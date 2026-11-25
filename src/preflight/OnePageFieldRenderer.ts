@@ -17,6 +17,7 @@ import { normalizeNumericValue, normalizeSliderValue } from "src/utils/valueSynt
 import { decodeFileValue } from "src/utils/fileSyntax";
 import { basenameWithoutMdOrCanvas } from "src/utils/pathUtils";
 import type { FieldRequirement } from "./RequirementCollector";
+import type { DynamicFieldOptionsUpdate } from "./fieldRequirements";
 import { resolveDropdownInitialValue } from "./suggesterValueMapping";
 import { decodeDateToken, encodeDateToken } from "../utils/dateTokenCodec";
 import { namesExistingNote } from "src/engine/helpers/captureTargetResolution";
@@ -34,6 +35,8 @@ export interface FieldControl {
 	dispose: Array<() => void>;
 	commitDraft?: () => void;
 	validate?: () => string | null;
+	/** Replaces the field's options when another field's answer changes them. */
+	updateOptions?: (update: DynamicFieldOptionsUpdate) => void;
 }
 
 interface FieldRendererHost {
@@ -43,11 +46,52 @@ interface FieldRendererHost {
 	updatePreview(): void;
 	decorateLabel(requirement: FieldRequirement): string | DocumentFragment;
 	attachFreeText(requirement: FieldRequirement, input: HTMLInputElement | HTMLTextAreaElement): void;
+	onFieldValueChanged?(id: string, rawValue: unknown): void;
+}
+
+/** A field's answer as its widget holds it: the picks of a multi-select, else its text. */
+export function fieldAnswer(control: FieldControl): string | string[] {
+	if (!control.requirement.suggesterConfig?.multiSelect) return control.value;
+	return control.fileSelections ?? control.multiSelections ?? [];
 }
 
 function labelId(req: FieldRequirement): string {
 	// Encoded: an id with a space would read as two references in aria-labelledby.
 	return `qa-onepage-label-${encodeURIComponent(req.id)}`;
+}
+
+/**
+ * A quiet line under the field's label, such as "2 matching notes". Under the
+ * label rather than the control, where a row of controls would push it aside
+ * and a picker's suggestions would cover it. Created on first use.
+ */
+function fieldHint(setting: Setting, control: HTMLElement, req: FieldRequirement): (text: string) => void {
+	let hintEl: HTMLElement | undefined;
+	const show = (text: string) => {
+		if (!text && !hintEl) return;
+		if (!hintEl) {
+			hintEl = setting.infoEl.createDiv({ cls: "qa-onepage-field-hint" });
+			hintEl.id = `qa-onepage-hint-${encodeURIComponent(req.id)}`;
+			hintEl.setAttribute("aria-live", "polite");
+			control.setAttribute("aria-describedby", hintEl.id);
+		}
+		hintEl.setText(text);
+		hintEl.toggleClass("qa-hidden", !text);
+	};
+	show(req.hint ?? "");
+	return show;
+}
+
+function filePickerOptions(values: readonly string[], labels: readonly string[], aliases?: readonly string[][]): FilePickerOption[] {
+	return values.map((value, index) => {
+		const decoded = decodeFileValue(value);
+		return {
+			value,
+			label: labels[index] ?? value,
+			path: decoded.kind === "file" ? decoded.path : value,
+			aliases: aliases?.[index],
+		};
+	});
 }
 
 /** The option an optional dropdown offers for leaving its answer empty. */
@@ -85,6 +129,8 @@ export class OnePageFieldRenderer {
 		const setValue = (_id: string, value: string) => {
 			control.value = value;
 			this.host.publish(control);
+			// Before the preview, so it reads the answers the change leaves.
+			this.host.onFieldValueChanged?.(req.id, fieldAnswer(control));
 			this.host.updatePreview();
 		};
 		const providedStarting = this.host.initialValue(req.id) ?? req.defaultValue;
@@ -182,9 +228,19 @@ export class OnePageFieldRenderer {
 			case "dropdown": {
 				const setting = this.setting(req);
 				const dropdown = new DropdownComponent(setting.controlEl);
-				const options = req.options ?? [];
-				const displayOptions = req.displayOptions ?? options;
-				if (options.length > 0) {
+				let emptyNote: HTMLElement | undefined;
+				const fill = (options: readonly string[], displayOptions: readonly string[], wanted: string) => {
+					dropdown.selectEl.empty();
+					dropdown.setDisabled(options.length === 0);
+					if (options.length === 0) {
+						emptyNote ??= setting.controlEl.createDiv({
+							text: req.placeholder || "No options available",
+							cls: "qa-onepage-dropdown-note",
+						});
+						emptyNote.toggleClass("qa-hidden", false);
+						return;
+					}
+					emptyNote?.toggleClass("qa-hidden", true);
 					// Optional dropdowns offer an explicit skip entry, but the
 					// first real option stays preselected: adding |optional must
 					// not silently change what an untouched submit yields.
@@ -192,20 +248,19 @@ export class OnePageFieldRenderer {
 						dropdown.addOption("", SKIP_EMPTY_LABEL);
 					}
 					options.forEach((opt, index) => {
-						const display = displayOptions[index] ?? opt;
-						dropdown.addOption(opt, display);
+						dropdown.addOption(opt, displayOptions[index] ?? opt);
 					});
-					const selectedValue = resolveDropdownInitialValue(starting, options);
+					const selectedValue = resolveDropdownInitialValue(wanted, [...options]);
 					dropdown.setValue(selectedValue);
 					setValue(req.id, selectedValue);
-					dropdown.onChange((v) => setValue(req.id, v));
-				} else {
-					dropdown.setDisabled(true);
-					const note = setting.controlEl.createDiv({
-						text: req.placeholder || "No options available",
-					});
-					note.addClass("qa-onepage-dropdown-note");
-				}
+				};
+				fill(req.options ?? [], req.displayOptions ?? req.options ?? [], starting);
+				dropdown.onChange((v) => setValue(req.id, v));
+				const setHint = fieldHint(setting, dropdown.selectEl, req);
+				control.updateOptions = (update) => {
+					setHint(update.hint);
+					fill(update.options, update.displayOptions, update.selectionChanged ? (update.selectedValues[0] ?? "") : dropdown.getValue());
+				};
 				break;
 			}
 			case "date": {
@@ -351,6 +406,14 @@ export class OnePageFieldRenderer {
 				}
 				break;
 			}
+			case "toggle": {
+				const checked = starting === "true";
+				this.setting(req).addToggle((toggle) => {
+					toggle.setValue(checked).onChange((on) => setValue(req.id, on ? "true" : "false"));
+				});
+				control.value = checked ? "true" : "false";
+				break;
+			}
 			case "field-suggest": {
 				const setting = this.setting(req);
 				const input = new TextComponent(setting.controlEl);
@@ -378,7 +441,7 @@ export class OnePageFieldRenderer {
 				break;
 			}
 			case "file-picker": {
-				this.renderFilePickerField(req, starting, setValue);
+				this.renderFilePickerField(req, starting, control, setValue);
 				break;
 			}
 			default: {
@@ -427,6 +490,26 @@ export class OnePageFieldRenderer {
 		const startingOption = starting !== undefined ? options.find((option) => option.value === starting) : undefined;
 		const initialText = starting ?? "";
 		input.setValue(startingOption?.label ?? initialText);
+		const setHint = fieldHint(setting, input.inputEl, req);
+
+		// Attached once there is something to suggest, which a field whose
+		// options depend on another answer may only have later.
+		let suggester: SuggesterInputSuggest | undefined;
+		const attachSuggester = (onSelect: (option: SuggesterOption) => void) => {
+			if (suggester || options.length === 0) return;
+			suggester = new SuggesterInputSuggest(this.app, input.inputEl, {
+				getOptions: () => options,
+				onSelect,
+				caseSensitive,
+				renderOption: req.renderOption,
+			});
+			control.suggesters.push(suggester);
+		};
+		const replaceOptions = (update: DynamicFieldOptionsUpdate) => {
+			options.splice(0, options.length, ...suggesterOptions({ ...req, options: update.options, displayOptions: update.displayOptions }));
+			setHint(update.hint);
+			suggester?.close();
+		};
 
 		if (allowCustomInput) {
 			setValue(req.id, startingOption?.value ?? initialText);
@@ -434,13 +517,12 @@ export class OnePageFieldRenderer {
 				if ((event as CompletionInputEvent).fromCompletion) return;
 				setValue(req.id, input.inputEl.value);
 			});
-			if (options.length === 0) return;
-			control.suggesters.push(new SuggesterInputSuggest(this.app, input.inputEl, {
-				getOptions: () => options,
-				onSelect: (option) => setValue(req.id, option.value),
-				caseSensitive,
-				renderOption: req.renderOption,
-			}));
+			const onSelect = (option: SuggesterOption) => setValue(req.id, option.value);
+			attachSuggester(onSelect);
+			control.updateOptions = (update) => {
+				replaceOptions(update);
+				attachSuggester(onSelect);
+			};
 			return;
 		}
 
@@ -462,17 +544,21 @@ export class OnePageFieldRenderer {
 			unmatched || (!req.optional && !pickedOption)
 				? `QuickAdd: Choose an option for "${req.label}".`
 				: null;
-		if (options.length === 0) return;
-		control.suggesters.push(new SuggesterInputSuggest(this.app, input.inputEl, {
-			getOptions: () => options,
-			onSelect: (option) => {
-				pickedOption = option;
-				unmatched = false;
-				setValue(req.id, option.value);
-			},
-			caseSensitive,
-			renderOption: req.renderOption,
-		}));
+		const onSelect = (option: SuggesterOption) => {
+			pickedOption = option;
+			unmatched = false;
+			setValue(req.id, option.value);
+		};
+		attachSuggester(onSelect);
+		control.updateOptions = (update) => {
+			replaceOptions(update);
+			attachSuggester(onSelect);
+			pickedOption = options.find((option) => option.value === pickedOption?.value);
+			if (!pickedOption) {
+				input.setValue("");
+				matchTypedOption("");
+			}
+		};
 	}
 
 	private renderMultiSuggesterField(
@@ -512,6 +598,7 @@ export class OnePageFieldRenderer {
 		input.setPlaceholder(
 			req.placeholder ?? (allowCustomInput ? "Search or type to add..." : "Search and select..."),
 		);
+		const setHint = fieldHint(setting, input.inputEl, req);
 
 		let suggester: SuggesterInputSuggest | undefined;
 		const sync = () => {
@@ -575,28 +662,32 @@ export class OnePageFieldRenderer {
 			sync();
 		};
 
+		control.updateOptions = (update) => {
+			options.splice(0, options.length, ...suggesterOptions({ ...req, options: update.options, displayOptions: update.displayOptions }));
+			const picks = update.selectionChanged ? update.selectedValues : selected.map((option) => option.value);
+			const kept = picks.flatMap((value) =>
+				options.find((option) => option.value === value) ??
+				selected.find((option) => option.isCustom && option.value === value) ??
+				[]);
+			selected.splice(0, selected.length, ...kept);
+			setHint(update.hint);
+			suggester?.close();
+			sync();
+		};
+
 		sync();
 	}
 
 	private renderFilePickerField(
 		req: FieldRequirement,
 		starting: string,
+		control: FieldControl,
 		setValue: (id: string, value: string) => void,
 	): void {
 		const setting = this.setting(req);
 		setting.settingEl.addClass("qa-onepage-file-picker-setting");
 
-		const values = req.options ?? [];
-		const displayValues = req.displayOptions ?? values;
-		const options: FilePickerOption[] = values.map((value, index) => {
-			const decoded = decodeFileValue(value);
-			return {
-				value,
-				label: displayValues[index] ?? value,
-				path: decoded.kind === "file" ? decoded.path : value,
-				aliases: req.optionAliases?.[index],
-			};
-		});
+		const options = filePickerOptions(req.options ?? [], req.displayOptions ?? req.options ?? [], req.optionAliases);
 		const optionByValue = new Map(options.map((option) => [option.value, option]));
 		const multiSelect = req.suggesterConfig?.multiSelect ?? false;
 		const allowCustomInput =
@@ -620,14 +711,19 @@ export class OnePageFieldRenderer {
 		// Only a provided value starts picked. The first file is not picked for
 		// the user: an untouched Submit would capture into a note they never
 		// chose, so a required picker blocks Submit until it has a pick.
-		if (starting && optionByValue.has(starting)) {
-			selected.add(starting);
-		} else if (starting && allowCustomInput) {
-			const decoded = decodeFileValue(starting);
-			const customValue =
-				decoded.kind === "custom" ? decoded.text : starting;
-			addCustomOption(customValue);
-			selected.add(customValue);
+		const startingPicks = req.defaultValues && this.host.initialValue(req.id) === undefined
+			? req.defaultValues
+			: [starting];
+		for (const pick of multiSelect ? startingPicks : startingPicks.slice(0, 1)) {
+			if (pick && optionByValue.has(pick)) {
+				selected.add(pick);
+			} else if (pick && allowCustomInput) {
+				const decoded = decodeFileValue(pick);
+				const customValue =
+					decoded.kind === "custom" ? decoded.text : pick;
+				addCustomOption(customValue);
+				selected.add(customValue);
+			}
 		}
 
 		const container = setting.controlEl.createDiv({
@@ -639,14 +735,16 @@ export class OnePageFieldRenderer {
 		selectionEl.setAttribute("aria-live", "polite");
 		const input = new TextComponent(container);
 		input.inputEl.addClass("qa-onepage-file-picker__input");
+		const noun = req.typedInput ? "notes" : "files";
 		input.setPlaceholder(
 			req.placeholder ??
-				(multiSelect ? "Search and add files..." : "Search files..."),
+				(multiSelect ? `Search and add ${noun}...` : `Search ${noun}...`),
 		);
 		input.inputEl.setAttribute(
 			"aria-label",
-			multiSelect ? `Add files for ${req.label}` : `Choose file for ${req.label}`,
+			multiSelect ? `Add ${noun} for ${req.label}` : `Choose ${noun.slice(0, -1)} for ${req.label}`,
 		);
+		const setHint = fieldHint(setting, input.inputEl, req);
 
 		const orderedSelections = (): FilePickerOption[] => {
 			const ordered = options.filter((option) => selected.has(option.value));
@@ -659,7 +757,7 @@ export class OnePageFieldRenderer {
 		const sync = () => {
 			const picked = orderedSelections();
 			const pickedValues = picked.map((option) => option.value);
-			this.host.controlFor(req).fileSelections = pickedValues;
+			control.fileSelections = pickedValues;
 			setValue(
 				req.id,
 				multiSelect ? pickedValues.join(", ") : (pickedValues[0] ?? ""),
@@ -713,8 +811,9 @@ export class OnePageFieldRenderer {
 			}
 		});
 
+		let suggester: FilePickerInputSuggest | undefined;
 		try {
-			const suggester = new FilePickerInputSuggest(
+			suggester = new FilePickerInputSuggest(
 				this.app,
 				input.inputEl,
 				() => [...options, ...customOptions.values()],
@@ -726,11 +825,25 @@ export class OnePageFieldRenderer {
 					? this.noteNameExists(req.newNoteName, options.map((option) => option.path))
 					: undefined,
 			);
-			this.host.controlFor(req).suggesters.push(suggester);
+			control.suggesters.push(suggester);
 		} catch {
 			// A failed suggester should not break the rest of the one-page form.
 			input.setDisabled(true);
 		}
+
+		control.updateOptions = (update) => {
+			options.splice(0, options.length, ...filePickerOptions(update.options, update.displayOptions, update.optionAliases));
+			optionByValue.clear();
+			for (const option of options) optionByValue.set(option.value, option);
+			const picks = update.selectionChanged ? update.selectedValues : [...selected];
+			selected.clear();
+			for (const pick of picks) {
+				if (optionByValue.has(pick) || customOptions.has(pick)) selected.add(pick);
+			}
+			setHint(update.hint);
+			suggester?.close();
+			sync();
+		};
 
 		sync();
 	}

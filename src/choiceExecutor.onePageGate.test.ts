@@ -5,6 +5,7 @@ import { MacroChoice } from "./types/choices/MacroChoice";
 import { TemplateChoice } from "./types/choices/TemplateChoice";
 import { NestedChoiceCommand } from "./types/macros/QuickCommands/NestedChoiceCommand";
 import type IChoice from "./types/choices/IChoice";
+import type ITemplateChoice from "./types/choices/ITemplateChoice";
 
 // Mock the heavy leaves of the executor's import graph (mirrors
 // choiceExecutor.preload.test.ts).
@@ -113,6 +114,31 @@ describe("ChoiceExecutor one-page preflight gate", () => {
 		const executor = makeExecutor();
 		executor.promptProvider = {};
 		await executor.runOnePagePreflightIfEnabled(choice("Template", "never"));
+		expect(runOnePagePreflight).not.toHaveBeenCalled();
+	});
+
+	it("opens the form for a choice that declares inputs, with the global toggle off", async () => {
+		await makeExecutor().runOnePagePreflightIfEnabled({
+			...choice("Template"),
+			inputs: [{ id: "work", name: "work", type: "note" }],
+		});
+		expect(runOnePagePreflight).toHaveBeenCalledTimes(1);
+	});
+
+	it("opens the form for a macro whose step declares inputs", async () => {
+		const step: ITemplateChoice = new TemplateChoice("Scene");
+		step.inputs = [{ id: "work", name: "work", type: "note" }];
+		const parent = new MacroChoice("Scene macro");
+		parent.macro.commands = [new NestedChoiceCommand(step)];
+		await makeExecutor().runOnePagePreflightIfEnabled(parent);
+		expect(runOnePagePreflight).toHaveBeenCalledTimes(1);
+	});
+
+	it("per-choice 'never' beats declared inputs", async () => {
+		await makeExecutor().runOnePagePreflightIfEnabled({
+			...choice("Template", "never"),
+			inputs: [{ id: "work", name: "work", type: "note" }],
+		});
 		expect(runOnePagePreflight).not.toHaveBeenCalled();
 	});
 

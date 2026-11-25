@@ -59,6 +59,11 @@ import {
 } from "./macroFormRoster";
 import { defaultDateVariableFormat } from "../utils/dateTokenCodec";
 import { usesSelectionAsCaptureValue } from "src/utils/captureAction";
+import { getValueVariableBaseName } from "src/utils/valueSyntax";
+import { parseChoiceInputs } from "src/typedInputs/types";
+import { parseVariableExpression } from "src/typedInputs/renderValue";
+import { extractReferencedVariables } from "src/typedInputs/dependencyGraph";
+import { buildTypedInputRequirements, loadBaseContentsForInputs } from "./typedInputRequirements";
 
 interface CollectChoiceRequirementsOptions {
 	seedCaptureSelectionAsValue?: boolean;
@@ -164,6 +169,51 @@ async function scanTemplateBody(
 	);
 }
 
+/** The variable a field answers, lowercased: `work` for `work`, `Work` or `work.folder`. */
+function requirementRoot(id: string): string {
+	return (parseVariableExpression(getValueVariableBaseName(id))?.root ?? id).toLowerCase();
+}
+
+async function declaredInputRequirements(
+	app: App,
+	choiceExecutor: IChoiceExecutor,
+	rawInputs: unknown,
+): Promise<FieldRequirement[]> {
+	const inputs = parseChoiceInputs(rawInputs);
+	if (inputs.length === 0) return [];
+	return buildTypedInputRequirements(app, inputs, {
+		existingVariables: choiceExecutor.variables,
+		activeFile: choiceExecutor.triggerContext?.activeFile ?? null,
+		baseContents: await loadBaseContentsForInputs(app, inputs),
+	}).requirements;
+}
+
+/**
+ * Lists a choice's declared inputs ahead of the fields its format strings ask
+ * for. A token that names a declared input reads that input instead of asking
+ * again; it only marks the input as used in a path.
+ */
+function applyDeclaredInputs(
+	requirements: Map<string, FieldRequirement>,
+	declared: FieldRequirement[],
+	pathStrings: readonly string[],
+): void {
+	if (declared.length === 0) return;
+	const inputs = new Map(declared.map((requirement) => [requirement.id.toLowerCase(), requirement]));
+	for (const name of pathStrings.flatMap(extractReferencedVariables)) {
+		const input = inputs.get(name.toLowerCase());
+		if (input) input.pathContext = true;
+	}
+	const scanned = [...requirements];
+	requirements.clear();
+	for (const requirement of declared) requirements.set(requirement.id, requirement);
+	for (const [id, requirement] of scanned) {
+		const input = inputs.get(requirementRoot(id));
+		if (!input) requirements.set(id, requirement);
+		else if (requirement.pathContext) input.pathContext = true;
+	}
+}
+
 async function collectForTemplateChoice(
 	app: App,
 	plugin: PreflightPlugin,
@@ -215,6 +265,15 @@ async function collectForTemplateChoice(
 		if (valueRequirement) valueRequirement.runtimeOnly = true;
 	}
 
+	applyDeclaredInputs(
+		collector.requirements,
+		await declaredInputRequirements(app, choiceExecutor, choice.inputs),
+		[
+			choice.templatePath ?? "",
+			...(choice.folder && deriveFolderMode(choice.folder) === "specified" ? choice.folder.folders ?? [] : []),
+			choice.fileNameFormat?.enabled ? choice.fileNameFormat.format : "",
+		],
+	);
 	return collector;
 }
 
@@ -364,6 +423,12 @@ async function collectForCaptureChoice(
 		}
 	}
 
+	applyDeclaredInputs(
+		collector.requirements,
+		await declaredInputRequirements(app, choiceExecutor, choice.inputs),
+		[choice.captureTo ?? "", createWithTemplate?.createWithTemplate ? createWithTemplate.template ?? "" : ""],
+	);
+
 	if (seedCaptureSelectionAsValue) {
 		if (usesSelectionAsCaptureValue(choice, plugin.settings)) {
 			const existingValue = choiceExecutor.variables.get("value");
@@ -435,6 +500,9 @@ async function collectForMacroChoice(
 		(id) => plugin.findChoiceById(id), choice, choiceExecutor.variables.get("value"),
 	);
 	const merged = new Map<string, FieldRequirement>();
+	// Declared inputs by lowercased name, so every step's use of one shares its field.
+	const inputs = new Map<string, FieldRequirement>();
+	let afterTemplateStep = false;
 	const seedCaptureSelectionAsValue =
 		options?.seedCaptureSelectionAsValue ?? false;
 
@@ -470,6 +538,26 @@ async function collectForMacroChoice(
 						);
 
 		for (const requirement of collected) {
+			const root = requirementRoot(requirement.id);
+			// A Template step names the note it creates `createdNote` for the steps after it.
+			if (afterTemplateStep && root === "creatednote") continue;
+			const input = inputs.get(root);
+			if (input) {
+				if (requirement.typedInput) mergeRepeatedRequirement(input, requirement);
+				else if (requirement.pathContext) input.pathContext = true;
+				continue;
+			}
+			if (requirement.typedInput) {
+				const field = { ...requirement, group: entry.group };
+				for (const [id, earlier] of merged) {
+					if (requirementRoot(id) !== root) continue;
+					merged.delete(id);
+					if (earlier.pathContext) field.pathContext = true;
+				}
+				inputs.set(root, field);
+				merged.set(field.id, field);
+				continue;
+			}
 			const existing = merged.get(requirement.id);
 			if (existing) {
 				mergeRepeatedRequirement(existing, requirement);
@@ -477,6 +565,7 @@ async function collectForMacroChoice(
 			}
 			merged.set(requirement.id, { ...requirement, group: entry.group });
 		}
+		if (entry.kind === "choice" && isTemplateChoice(entry.choice)) afterTemplateStep = true;
 	}
 
 	registerSiblingCaptureTargets(choiceExecutor.variables, merged);

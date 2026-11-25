@@ -413,6 +413,54 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 	color: var(--text-muted);
 }
 
+/* A field's quiet note under its label, such as "2 matching notes" or
+   "Select Work first", set like core's setting descriptions. */
+.quickAddModal .qa-onepage-field-hint {
+	padding-top: var(--size-2-1);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	line-height: var(--line-height-tight);
+}
+
+/* Where the form's answers will write, on its own row above the footer's
+   buttons: the footer wraps, so a full-width item keeps them on the row
+   below. Scoped past .qa-hidden, which this rule would otherwise outrank. */
+.quickAddModal .qa-onepage-destination-preview:not(.qa-hidden) {
+	order: 0;
+	flex: 1 0 100%;
+	display: flex;
+	align-items: baseline;
+	gap: var(--size-4-2);
+	min-width: 0;
+	padding: var(--size-4-1) var(--size-4-2);
+	background: var(--background-secondary);
+	border: var(--border-width) solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	color: var(--text-muted);
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+}
+
+.quickAddModal .qa-onepage-destination-arrow {
+	flex: none;
+	color: var(--text-faint);
+}
+
+/* A right-to-left box around the path's left-to-right run, so an overlong
+   path loses its start to the ellipsis and keeps the note name. */
+.quickAddModal .qa-onepage-destination-path {
+	min-width: 0;
+	overflow: hidden;
+	direction: rtl;
+	text-align: left;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.quickAddModal .qa-onepage-destination-preview.is-error {
+	color: var(--text-error);
+}
+
 .quickAddModal .qa-onepage-file-picker,
 .quickAddModal .qa-onepage-multi-suggester {
 	display: flex;

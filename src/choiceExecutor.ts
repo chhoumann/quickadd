@@ -45,6 +45,7 @@ import { withPreparedChoiceInputs, clearPreparedChoiceInputs, createPreparedChoi
 import { isCaptureChoice, isMacroChoice, isTemplateChoice } from "./types/choices/choiceGuards";
 import { shouldRunTemplateNoteDiscovery } from "./utils/templateNoteDiscoveryEligibility";
 import { prepareDeclaredInputs } from "./typedInputs/prepareInputs";
+import { parseChoiceInputs } from "./typedInputs/types";
 import { commandListOf, isCommandLike } from "./utils/macroUtils";
 import { classifyStep } from "./preflight/macroCommandRole";
 
@@ -192,18 +193,25 @@ export class ChoiceExecutor implements IChoiceExecutor {
 	 * and the first step both see a note where the caller passed its name.
 	 */
 	private prepareDeclaredInputs(choice: IChoice): void {
+		const activeFile = this.triggerContext?.activeFile ?? null;
+		for (const step of this.inputSteps(choice)) {
+			prepareDeclaredInputs(this.app, step.inputs, this.variables, activeFile);
+		}
+	}
+
+	/** The choice, or for a macro the Template and Capture steps it runs, that can declare inputs. */
+	private inputSteps(choice: IChoice): Array<ITemplateChoice | ICaptureChoice> {
 		const steps = isMacroChoice(choice)
 			? commandListOf(choice.macro?.commands)
 					.filter(isCommandLike)
 					.map((command) => classifyStep(command, (id) => this.plugin.findChoiceById(id)).collect)
 					.flatMap((collect) => (collect.kind === "scanChoice" ? [collect.choice] : []))
 			: [choice];
-		const activeFile = this.triggerContext?.activeFile ?? null;
-		for (const step of steps) {
-			if (isTemplateChoice(step) || isCaptureChoice(step)) {
-				prepareDeclaredInputs(this.app, step.inputs, this.variables, activeFile);
-			}
-		}
+		return steps.filter((step) => isTemplateChoice(step) || isCaptureChoice(step));
+	}
+
+	private declaresInputs(choice: IChoice): boolean {
+		return this.inputSteps(choice).some((step) => parseChoiceInputs(step.inputs).length > 0);
 	}
 
 	async execute(
@@ -417,11 +425,12 @@ export class ChoiceExecutor implements IChoiceExecutor {
 		const globalEnabled = settingsStore.getState().onePageInputEnabled;
 		const override = choice.onePageInput ?? this.macroOnePageInput;
 		// A remote run has no in-app fallback, so it collects declared inputs up
-		// front regardless of the one-page setting.
+		// front regardless of the one-page setting. Typed inputs are only asked
+		// for by the form, so a choice that declares them always gets it.
 		const remote = this.promptProvider != null;
 		const shouldUseOnePager =
 			override === "always" ||
-			(override !== "never" && (globalEnabled || remote));
+			(override !== "never" && (globalEnabled || remote || this.declaresInputs(choice)));
 		if (
 			shouldUseOnePager &&
 			(choice.type === "Template" ||

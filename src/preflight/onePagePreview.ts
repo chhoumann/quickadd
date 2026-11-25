@@ -47,3 +47,28 @@ export function renderOnePagePreview(container: HTMLElement, rows: readonly Prev
 		}
 	}
 }
+
+/** Where the form's answers will write, such as the note a Template creates. */
+export type DestinationPreview = {
+	path: string;
+	error?: string;
+};
+
+/**
+ * Adds the footer line naming the destination, and returns what updates it.
+ * The path sits in an isolated left-to-right run inside a right-to-left box, so
+ * a long path loses its start to the ellipsis and keeps the note name.
+ */
+export function createDestinationPreview(parent: HTMLElement): (preview: DestinationPreview | null) => void {
+	const container = parent.createDiv({ cls: "qa-onepage-destination-preview qa-hidden" });
+	container.createSpan({ cls: "qa-visually-hidden", text: "Destination: " });
+	container.createSpan({ cls: "qa-onepage-destination-arrow", text: "→" }).setAttribute("aria-hidden", "true");
+	const pathEl = container.createSpan({ cls: "qa-onepage-destination-path" }).createEl("bdi");
+	return (preview) => {
+		const path = preview?.path ?? "";
+		container.toggleClass("qa-hidden", path === "");
+		container.toggleClass("is-error", Boolean(preview?.error));
+		pathEl.setText(path);
+		container.setAttribute("title", preview?.error ? `${path}\n${preview.error}` : path);
+	};
+}

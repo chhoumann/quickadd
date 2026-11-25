@@ -90,7 +90,7 @@ export class FileNameDisplayFormatter extends PreviewFormatter {
 
 	/** A title cycle is a formatting error, not a path error that capture-target previews may discard. */
 	private reportCircularTitle(input: string, output: string): void {
-		if (!TITLE_REGEX.test(input) && !TITLE_REGEX.test(output)) {
+		if (this.declaresInput("title") || (!TITLE_REGEX.test(input) && !TITLE_REGEX.test(output))) {
 			return;
 		}
 		this.reportProblem(

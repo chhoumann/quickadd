@@ -1,4 +1,4 @@
-import { OnePageFieldRenderer, SKIP_EMPTY_LABEL, type FieldControl } from "./OnePageFieldRenderer";
+import { OnePageFieldRenderer, SKIP_EMPTY_LABEL, fieldAnswer, type FieldControl } from "./OnePageFieldRenderer";
 import {
 	ButtonComponent,
 	Modal,
@@ -21,8 +21,9 @@ import type { FieldGroup, FieldRequirement } from "./RequirementCollector";
 import type { ImagePasteHandle } from "src/gui/imagePasteHandler";
 import { attachImagePasteHandler } from "src/gui/imagePasteHandler";
 import { promptCancelled } from "../errors/UserCancelError";
-import { renderOnePagePreview, type PreviewRow } from "./onePagePreview";
-export type { PreviewRow } from "./onePagePreview";
+import { createDestinationPreview, renderOnePagePreview, type DestinationPreview, type PreviewRow } from "./onePagePreview";
+export type { DestinationPreview, PreviewRow } from "./onePagePreview";
+import type { TypedInputCascadeController } from "./cascadeController";
 import { NoteDiscoveryInputSuggest } from "src/gui/suggesters/NoteDiscoveryInputSuggest";
 import { createTemplateNoteSelection, type TemplateNoteSelection } from "src/utils/templateNoteDiscovery";
 import { acceptsDiscoverySelection, resolveDiscoveryFieldRequirement, type DiscoveryFormConfig, type DiscoveryNoteField } from "./discoveryFormPlan";
@@ -67,9 +68,34 @@ type PreviewComputer = (
 	values: Record<string, unknown>,
 ) => Promise<PreviewRow[]> | PreviewRow[];
 
+type DestinationPreviewComputer = (
+	values: Record<string, unknown>,
+	typedVariables: Map<string, unknown>,
+) => Promise<DestinationPreview | null> | DestinationPreview | null;
+
 export interface OnePageInputModalOptions extends OnePageFormHeader {
 	computePreview?: PreviewComputer;
+	computeDestinationPreview?: DestinationPreviewComputer;
+	/** Re-scopes the fields that read another field's answer as it changes. */
+	cascadeController?: TypedInputCascadeController;
 	discoveryForm?: DiscoveryFormConfig;
+}
+
+async function attempt<T>(compute: () => Promise<T> | T): Promise<T | null> {
+	try {
+		return await compute();
+	} catch {
+		return null;
+	}
+}
+
+function answerValues(control: FieldControl): string[] {
+	const answer = fieldAnswer(control);
+	return Array.isArray(answer) ? answer : answer ? [answer] : [];
+}
+
+function sameValues(a: readonly string[], b: readonly string[]): boolean {
+	return a.length === b.length && [...a].sort().join("\n") === [...b].sort().join("\n");
 }
 
 
@@ -98,6 +124,11 @@ export class OnePageInputModal extends Modal {
 	// Date fields whose current (non-blank) text failed to parse.
 	private readonly dateParseErrors = new Set<string>();
 	private readonly computePreview?: PreviewComputer;
+	private readonly computeDestinationPreview?: DestinationPreviewComputer;
+	private readonly cascadeController?: TypedInputCascadeController;
+	/** False until the form is drawn, and while it applies a cascade's updates. */
+	private cascadeListening = false;
+	private showDestination?: (preview: DestinationPreview | null) => void;
 	private readonly discoveryForm?: DiscoveryFormConfig;
 	private readonly formTitle: string;
 	private readonly formDescription?: string;
@@ -124,6 +155,8 @@ export class OnePageInputModal extends Modal {
 	) {
 		super(app);
 		this.computePreview = options?.computePreview;
+		this.computeDestinationPreview = options?.computeDestinationPreview;
+		this.cascadeController = options?.cascadeController;
 		this.discoveryForm = options?.discoveryForm;
 		this.formTitle = options?.title?.trim() || DEFAULT_ONE_PAGE_FORM_TITLE;
 		this.formDescription = options?.description?.trim() || undefined;
@@ -206,16 +239,13 @@ export class OnePageInputModal extends Modal {
 		}
 		this.updateFieldVisibility(false);
 
-		// After the fields: renderField populates `this.result`, so an earlier
-		// pass would flash stand-ins over prefilled answers.
-		if (this.computePreview) void this.updatePreviews();
-
 		// A sibling of the fields rather than their last row, so Submit stays in
 		// view however long the form is.
 		this.modalEl.addClass("qa-has-modal-footer");
 		const buttonBar = this.modalEl.createDiv({
 			cls: "qa-prompt-actions qa-modal-footer",
 		});
+		if (this.computeDestinationPreview) this.showDestination = createDestinationPreview(buttonBar);
 		const primary = buttonBar.createDiv({
 			cls: "qa-prompt-actions-primary",
 		});
@@ -234,6 +264,50 @@ export class OnePageInputModal extends Modal {
 				.setButtonText("Peek at note")
 				.onClick(() => this.peek.peek()),
 		);
+
+		this.startCascade();
+		// After the fields: renderField populates `this.result`, so an earlier
+		// pass would flash stand-ins over prefilled answers.
+		if (this.computePreview || this.computeDestinationPreview) void this.updatePreviews();
+	}
+
+	/**
+	 * Hands the controller every typed field's answer as drawn, defaults and
+	 * auto-picked options included, so what the form shows and what it scopes
+	 * by agree from the start.
+	 */
+	private startCascade(): void {
+		if (!this.cascadeController) return;
+		this.cascadeListening = true;
+		for (const control of this.fieldControls.values()) {
+			if (control.requirement.typedInput && this.requirements.includes(control.requirement)) {
+				this.cascadeFrom(control.requirement.id, fieldAnswer(control), new Set());
+			}
+		}
+	}
+
+	/**
+	 * Re-scopes the fields that read `id`. A field can settle on a pick the
+	 * controller did not name (a required dropdown selects its first option), so
+	 * that field cascades in turn, each field at most once per change.
+	 */
+	private cascadeFrom(id: string, rawValue: unknown, fed: Set<string>): void {
+		if (!this.cascadeController || fed.has(id)) return;
+		fed.add(id);
+		const settledElsewhere: FieldControl[] = [];
+		this.cascadeListening = false;
+		try {
+			for (const update of this.cascadeController.setRawValue(id, rawValue)) {
+				const control = Array.from(this.fieldControls.values()).find((candidate) =>
+					candidate.requirement.id === update.id && this.requirements.includes(candidate.requirement));
+				if (!control?.updateOptions) continue;
+				control.updateOptions(update);
+				if (!sameValues(answerValues(control), update.selectedValues)) settledElsewhere.push(control);
+			}
+		} finally {
+			this.cascadeListening = true;
+		}
+		for (const control of settledElsewhere) this.cascadeFrom(control.requirement.id, fieldAnswer(control), fed);
 	}
 
 	// Obsidian focuses the modal's first focusable element after onOpen. When the
@@ -458,6 +532,9 @@ export class OnePageInputModal extends Modal {
 			initialValue: (id) => this.initialValues.get(id),
 			publish: (control) => this.publishControl(control),
 			updatePreview: () => this.updatePreviewDebounced(),
+			onFieldValueChanged: (id, rawValue) => {
+				if (this.cascadeListening && !this.settled) this.cascadeFrom(id, rawValue, new Set());
+			},
 			decorateLabel: (requirement) => this.decorateLabel(requirement),
 			attachFreeText: (requirement, input) => {
 				this.enableImagePaste(requirement, input);
@@ -699,18 +776,21 @@ export class OnePageInputModal extends Modal {
 	}
 
 	private async updatePreviews() {
-		if (!this.computePreview || !this.previewContainerEl) return;
+		const { computePreview, computeDestinationPreview } = this;
+		if (!computePreview && !computeDestinationPreview) return;
 		// Debouncing orders starts, not completions. Commit only the latest pass.
 		const token = ++this.previewToken;
-		try {
-			// The same answers submit() hands over, so an untouched required
-			// {{VDATE:}} previews its example date rather than an empty one.
-			const rows = await this.computePreview(this.collectPreviewAnswers());
-			if (token !== this.previewToken || !this.previewContainerEl) return;
-
-			renderOnePagePreview(this.previewContainerEl, rows);
-		} catch {
-			// Ignore preview errors
-		}
+		// The same answers submit() hands over, so an untouched required
+		// {{VDATE:}} previews its example date rather than an empty one.
+		const answers = this.collectPreviewAnswers();
+		const typedVariables = this.cascadeController?.getTypedVariables() ?? new Map<string, unknown>();
+		// A failed preview shows nothing rather than failing the form.
+		const [rows, destination] = await Promise.all([
+			computePreview && attempt(() => computePreview(answers)),
+			computeDestinationPreview && attempt(() => computeDestinationPreview(answers, typedVariables)),
+		]);
+		if (token !== this.previewToken) return;
+		if (rows && this.previewContainerEl) renderOnePagePreview(this.previewContainerEl, rows);
+		this.showDestination?.(destination ?? null);
 	}
 }

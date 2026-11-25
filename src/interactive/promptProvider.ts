@@ -286,12 +286,13 @@ export class RemotePromptProvider implements PromptProvider {
 		const formFields: FormField[] = fields.map((field) => ({
 			id: field.id,
 			label: field.label ?? field.id,
-			type: field.type === "file-picker" ? "suggester" : field.type,
+			// A toggle travels as the true/false dropdown a checkbox VALUE uses.
+			type: field.type === "file-picker" ? "suggester" : field.type === "toggle" ? "dropdown" : field.type,
 			placeholder: field.placeholder,
 			defaultValue: field.defaultValue,
 			defaultValues: field.defaultValues,
 			description: field.description,
-			options: field.options,
+			options: field.type === "toggle" ? ["true", "false"] : field.options,
 			displayOptions: field.displayOptions,
 			dateFormat: field.dateFormat,
 			optional: field.optional,

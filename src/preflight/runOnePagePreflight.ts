@@ -18,6 +18,7 @@ import {
 	getUnresolvedRequirements,
 } from "./collectChoiceRequirements";
 import type { FormAnswer } from "src/interactive/promptProvider";
+import type { FieldRequirement } from "./fieldRequirements";
 import { QA_INTERNAL_DATE_ORIGIN } from "src/constants";
 import type { RunClocks } from "src/types/dateOrigin";
 import { dateOriginInput, planDateOrigin } from "src/utils/resolveDateOrigin";
@@ -25,6 +26,10 @@ import { buildDiscoveryFormPlan, storeDiscoveryFormAnswers } from "./discoveryFo
 import { hasActivePreparedChoiceInputs } from "./preparedChoiceInputs";
 import { optionValuesByLabel } from "./suggesterValueMapping";
 import { multiSelectSeparator, shouldReturnArray } from "src/api/requestInputOptions";
+import { prepareDeclaredInputs } from "src/typedInputs/prepareInputs";
+import { TypedInputCascadeController } from "./cascadeController";
+import { destinationStep, previewDestination } from "./destinationPreview";
+import { loadBaseContentsForInputs } from "./typedInputRequirements";
 
 /**
  * The clocks the run will format `{{DATE}}` with, resolved from the choice's
@@ -211,16 +216,47 @@ export async function runOnePagePreflight(
 		// Nobody is at the window in a non-interactive run. Each prompt then
 		// aborts and names the input to pass.
 		if (!provider && choiceExecutor.interactive === false) return false;
+
+		// Every declared input, answered or not, so a field scopes by an input
+		// the caller already answered.
+		const declaredInputs = requirements.flatMap((requirement) => requirement.typedInput ?? []);
+		const declaredNames = new Set(declaredInputs.map((input) => input.name));
+		const activeFile = choiceExecutor.triggerContext?.activeFile ?? null;
+		const step = declaredInputs.length > 0
+			? destinationStep(plugin, choice, choiceExecutor.variables.get("value"))
+			: null;
+		// A declared input previews by its typed answer alone, so a cleared one
+		// reads as its token rather than as an empty path segment.
+		const computeDestinationPreview = step
+			? (values: Record<string, unknown>, typedVariables: Map<string, unknown>) =>
+					previewDestination(app, plugin, step, {
+						variables: new Map([
+							...choiceExecutor.variables,
+							...Object.entries(values).filter(([key]) => !declaredNames.has(key)),
+							...typedVariables,
+						]),
+						clocks: previewRunClocks(choice, choiceExecutor, values),
+						activeFile,
+					})
+			: undefined;
+
 		let modal: OnePageInputModal | null = null;
 		let values: Record<string, FormAnswer>;
 		if (provider) {
 			values = await provider.requestInputs(modalRequirements);
 		} else {
+			const cascadeController = declaredInputs.length > 0
+				? new TypedInputCascadeController(app, declaredInputs, {
+						initialVariables: choiceExecutor.variables,
+						activeFile,
+						baseContents: await loadBaseContentsForInputs(app, declaredInputs),
+					})
+				: undefined;
 			modal = new OnePageInputModal(
 				app,
 				modalRequirements,
 				choiceExecutor.variables,
-				{ computePreview, discoveryForm: discoveryPlan?.config },
+				{ computePreview, computeDestinationPreview, cascadeController, discoveryForm: discoveryPlan?.config },
 			);
 			values = await modal.waitForClose;
 		}
@@ -248,7 +284,12 @@ export async function runOnePagePreflight(
 				joinWith?: string;
 			}
 		>();
+		const typedInputFields = new Map<string, FieldRequirement>();
 		for (const req of modal?.activeRequirements ?? modalRequirements) {
+			if (req.typedInput) {
+				typedInputFields.set(req.id, req);
+				continue;
+			}
 			if (req.id.startsWith(FILE_VARIABLE_PREFIX)) {
 				const options = req.options ?? [];
 				fileInfoByKey.set(req.id, {
@@ -281,6 +322,14 @@ export async function runOnePagePreflight(
 
 		const answerVariables = discoveryPlan ? new Map<string, unknown>() : choiceExecutor.variables;
 		Object.entries(values).forEach(([k, v]) => {
+			// The picks of a multi-select, else the answer; typed below.
+			const typedInputField = typedInputFields.get(k);
+			if (typedInputField) {
+				answerVariables.set(k, typedInputField.suggesterConfig?.multiSelect
+					? (modal?.fileSelections.get(k) ?? modal?.multiSelections.get(k) ?? v)
+					: v);
+				return;
+			}
 			const fileInfo = fileInfoByKey.get(k);
 			if (fileInfo !== undefined) {
 				const structuredPicks = modal?.fileSelections.get(k) ??
@@ -325,6 +374,9 @@ export async function runOnePagePreflight(
 			}
 			answerVariables.set(k, v);
 		});
+		// Notes, note lists, numbers, toggles and dates take their typed shape,
+		// in dependency order, so an empty optional note stays answered.
+		prepareDeclaredInputs(app, declaredInputs, answerVariables, activeFile);
 		if (discoveryPlan && modal) {
 			storeDiscoveryFormAnswers(choiceExecutor, discoveryPlan, answerVariables, modal.discoverySelections);
 		}

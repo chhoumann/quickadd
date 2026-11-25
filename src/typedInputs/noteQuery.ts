@@ -254,7 +254,7 @@ export function filterFilesByBaseYaml(
 	});
 }
 
-function findBaseFile(app: App, basePath: string): TFile | null {
+export function findBaseFile(app: App, basePath: string): TFile | null {
 	for (const path of [basePath, `${basePath}.base`]) {
 		const file = app.vault.getAbstractFileByPath(path);
 		if (file instanceof TFile) return file;

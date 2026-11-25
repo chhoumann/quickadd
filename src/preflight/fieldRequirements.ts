@@ -1,4 +1,5 @@
 import type { SearchMatches } from "obsidian";
+import type { ChoiceInputDefinition } from "src/typedInputs/types";
 import type { NumericInputConfig, SliderConfig } from "src/utils/valueSyntaxTypes";
 
 export type FieldType =
@@ -10,7 +11,8 @@ export type FieldType =
 	| "date"
 	| "field-suggest"
 	| "file-picker"
-	| "suggester";
+	| "suggester"
+	| "toggle";
 
 export interface FieldRequirement {
 	id: string; // variable key or special input id
@@ -51,6 +53,23 @@ export interface FieldRequirement {
 	};
 	renderOption?: (value: string, el: HTMLElement, matches: SearchMatches) => void;
 	group?: FieldGroup;
+	/** The choice input this field answers, when the choice declares it. */
+	typedInput?: ChoiceInputDefinition;
+	/** Quiet text beside the control, such as "2 matching notes". */
+	hint?: string;
+}
+
+/** New options for a field whose choices depend on another field's answer. */
+export interface DynamicFieldOptionsUpdate {
+	options: string[];
+	displayOptions: string[];
+	optionAliases?: string[][];
+	/** Empty hides the hint. */
+	hint: string;
+	/** The field's picks after the change, as option values. */
+	selectedValues: string[];
+	/** Whether the change dropped a pick the field held. */
+	selectionChanged: boolean;
 }
 
 export interface FieldGroup {
