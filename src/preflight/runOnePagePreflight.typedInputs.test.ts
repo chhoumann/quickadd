@@ -198,4 +198,28 @@ describe("one-page preflight with declared inputs", () => {
 		expect(requestInputs.mock.calls[0][0].map((field) => field.id)).toEqual(["work", "characters", "title"]);
 		expect(isTypedNoteValue(run.executor.variables.get("work"))).toBe(true);
 	});
+
+	it("omits the redundant top File name preview when the footer destination preview is active, and passes declaredInputNames when it is not", async () => {
+		const run = scenePreflight();
+		form.answers = { work: file(DUNE), title: "Opening Scene" };
+		form.fileSelections.set("work", [file(DUNE)]);
+
+		const choice = sceneTemplateChoice();
+		await runOnePagePreflight(run.app, run.plugin, run.executor, choice);
+		expect(form.opened[0].options.computePreview).toBeUndefined();
+		const dest = await form.opened[0].options.computeDestinationPreview?.(
+			{ title: "Opening Scene" },
+			run.executor.variables,
+		);
+		expect(dest).toEqual({ path: "Writing/Fiction/Dune/Fragments/Opening Scene.md" });
+
+		// When folder is prompted at runtime (no definite footer destination), top preview still knows declared `title`.
+		const run2 = scenePreflight();
+		const promptFolderChoice = sceneTemplateChoice();
+		promptFolderChoice.folder.chooseWhenCreatingNote = true;
+		await runOnePagePreflight(run2.app, run2.plugin, run2.executor, promptFolderChoice);
+		const rows = await form.opened[1].options.computePreview?.({ title: "Opening Scene" });
+		expect(rows?.[0]?.text).toBe("Opening Scene");
+		expect(rows?.[0]?.diagnostics).toEqual([]);
+	});
 });

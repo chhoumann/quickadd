@@ -159,6 +159,11 @@ export async function runOnePagePreflight(
 		);
 		if (modalRequirements.length === 0) return false;
 
+		// Every declared input, answered or not, so a field scopes by an input
+		// the caller already answered.
+		const declaredInputs = requirements.flatMap((requirement) => requirement.typedInput ?? []);
+		const declaredNames = new Set(declaredInputs.map((input) => input.name));
+
 		// Optional live preview of a couple of key outputs (best-effort)
 		const computePreview = async (
 			values: Record<string, unknown>,
@@ -172,6 +177,9 @@ export async function runOnePagePreflight(
 				formatter.setRunClocks(
 					previewRunClocks(choice, choiceExecutor, values),
 				);
+				if (declaredNames.size > 0) {
+					formatter.setPromptRunContext({ declaredInputNames: [...declaredNames] });
+				}
 				const out: PreviewRow[] = [];
 				if (choice.type === "Template") {
 					const tmpl = choice as ITemplateChoice;
@@ -217,10 +225,6 @@ export async function runOnePagePreflight(
 		// aborts and names the input to pass.
 		if (!provider && choiceExecutor.interactive === false) return false;
 
-		// Every declared input, answered or not, so a field scopes by an input
-		// the caller already answered.
-		const declaredInputs = requirements.flatMap((requirement) => requirement.typedInput ?? []);
-		const declaredNames = new Set(declaredInputs.map((input) => input.name));
 		const activeFile = choiceExecutor.triggerContext?.activeFile ?? null;
 		const step = declaredInputs.length > 0
 			? destinationStep(plugin, choice, choiceExecutor.variables.get("value"))
@@ -256,7 +260,13 @@ export async function runOnePagePreflight(
 				app,
 				modalRequirements,
 				choiceExecutor.variables,
-				{ computePreview, computeDestinationPreview, cascadeController, discoveryForm: discoveryPlan?.config },
+				{
+					// Omit the top File name row when the footer already shows the full destination path.
+					computePreview: computeDestinationPreview ? undefined : computePreview,
+					computeDestinationPreview,
+					cascadeController,
+					discoveryForm: discoveryPlan?.config,
+				},
 			);
 			values = await modal.waitForClose;
 		}

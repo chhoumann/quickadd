@@ -30,11 +30,14 @@ export function destinationStep(
 	choice: IChoice,
 	seededValue: unknown,
 ): DestinationStep | null {
-	if (isTemplateChoice(choice) || isCaptureChoice(choice)) return choice;
+	if (isTemplateChoice(choice)) return deriveFolderMode(choice.folder) === "prompt" ? null : choice;
+	if (isCaptureChoice(choice)) return choice;
 	if (!isMacroChoice(choice)) return null;
 	const steps = buildFormRoster((id) => plugin.findChoiceById(id), choice, seededValue).members
 		.flatMap((entry) => (entry.kind === "choice" ? [entry.choice] : []));
-	return steps.find((step) => isTemplateChoice(step)) ?? steps[0] ?? null;
+	return steps.find((step) => isTemplateChoice(step) && deriveFolderMode(step.folder) !== "prompt")
+		?? steps.find((step) => isCaptureChoice(step))
+		?? null;
 }
 
 export interface DestinationPreviewContext {
