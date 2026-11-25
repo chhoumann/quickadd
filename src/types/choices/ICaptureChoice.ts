@@ -1,6 +1,7 @@
 import type IChoice from "./IChoice";
 import type { AppendLinkOptions } from "../linkPlacement";
 import type { FileOpeningSettings } from "../fileOpening";
+import type { ChoiceInputDefinition } from "../../typedInputs/types";
 
 export type BlankLineAfterMatchMode = "auto" | "skip" | "none";
 
@@ -106,6 +107,7 @@ export default interface ICaptureChoice extends IChoice {
 	templater?: {
 		afterCapture?: "none" | "wholeFile";
 	};
+	inputs?: ChoiceInputDefinition[];
 }
 
 export function parsePropertyCapture(input: unknown): PropertyCapture {

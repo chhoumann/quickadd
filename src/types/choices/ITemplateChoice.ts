@@ -2,6 +2,7 @@ import type IChoice from "./IChoice";
 import type { AppendLinkOptions } from "../linkPlacement";
 import type { FileOpeningSettings } from "../fileOpening";
 import type { TemplateExistingNoteAction, TemplateFileExistsBehavior } from "../../template/fileExistsPolicy";
+import type { ChoiceInputDefinition } from "../../typedInputs/types";
 
 /**
  * Destination configuration for a Template choice. These four booleans encode a
@@ -38,4 +39,5 @@ export default interface ITemplateChoice extends IChoice {
 	openFile: boolean;
 	fileOpening: FileOpeningSettings;
 	fileExistsBehavior: TemplateFileExistsBehavior;
+	inputs?: ChoiceInputDefinition[];
 }
