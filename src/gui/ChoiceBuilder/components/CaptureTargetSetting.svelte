@@ -15,6 +15,7 @@ import FormatPreviewField from "./FormatPreviewField.svelte";
 import FormatTokenHint from "./FormatTokenHint.svelte";
 import CanvasNodePicker from "./CanvasNodePicker.svelte";
 import { getCaptureTargetFeedback } from "./captureTargetFeedback";
+import { declaredInputNames } from "../../../typedInputs/prepareInputs";
 
 let {
 	choice = $bindable(),
@@ -176,6 +177,7 @@ function validateCaptureTo(value: string) {
 					{app}
 					{plugin}
 					hideWhen={isPickerTargetSyntax}
+					declaredInputNames={declaredInputNames(choice.inputs)}
 				/>
 			{/if}
 		{/snippet}

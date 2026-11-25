@@ -260,7 +260,7 @@ function parsePropertyClause(raw: unknown): PropertyFilterClause | null {
 	});
 }
 
-function parseNoteFilterSpec(raw: unknown): NoteFilterSpec | undefined {
+export function parseNoteFilterSpec(raw: unknown): NoteFilterSpec | undefined {
 	if (!isRecord(raw)) return undefined;
 	const properties = Array.isArray(raw.properties)
 		? raw.properties.map(parsePropertyClause).filter((clause) => clause !== null)

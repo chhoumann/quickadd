@@ -41,10 +41,12 @@ import OnePageOverrideSetting from "./components/OnePageOverrideSetting.svelte";
 import DateOriginSetting from "./components/DateOriginSetting.svelte";
 import CommandPaletteSetting from "./components/CommandPaletteSetting.svelte";
 import ChoiceIconSetting from "./components/ChoiceIconSetting.svelte";
+import InputsSection from "./components/InputsSection.svelte";
 import { suggester } from "./components/suggesterAction";
 import { VALUE_SYNTAX } from "../../constants";
 import { usesDefaultTemplateTitlePrompt } from "../../utils/templateNoteDiscoveryEligibility";
 import { likelyTargetFolderPath } from "../../utils/previewTargetFolder";
+import { declaredInputNames } from "../../typedInputs/prepareInputs";
 
 /**
  * Conditional rows are {#if} blocks over the $state-backed choice proxy, so
@@ -199,10 +201,13 @@ function onModeChange(value: string) {
 				targetFolderPath={likelyTargetFolderPath(choice.folder)}
 				{app}
 				{plugin}
+				declaredInputNames={declaredInputNames(choice.inputs)}
 			/>
 		{/snippet}
 	</LabeledField>
 </SettingGroup>
+
+<InputsSection bind:inputs={choice.inputs} {app} />
 
 {#snippet folderSelection()}
 	<div class="folderSelectionContainer">

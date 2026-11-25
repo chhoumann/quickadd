@@ -20,6 +20,8 @@ import CommandPaletteSetting from "./components/CommandPaletteSetting.svelte";
 import CaptureTargetSetting from "./components/CaptureTargetSetting.svelte";
 import WritePositionSetting from "./components/WritePositionSetting.svelte";
 import ChoiceIconSetting from "./components/ChoiceIconSetting.svelte";
+import InputsSection from "./components/InputsSection.svelte";
+import { declaredInputNames } from "../../typedInputs/prepareInputs";
 
 /**
  * Every conditional row (capture target, create-if-missing, write position and
@@ -118,6 +120,8 @@ function onTemplaterAfterCaptureChange(value: boolean) {
 	{/if}
 </SettingGroup>
 
+<InputsSection bind:inputs={choice.inputs} {app} />
+
 <SettingGroup heading="Position">
 	<WritePositionSetting bind:choice {app} {plugin} />
 </SettingGroup>
@@ -172,7 +176,12 @@ function onTemplaterAfterCaptureChange(value: boolean) {
 				/>
 			{/key}
 			<FormatTokenHint value={captureFormat} />
-			<FormatPreviewField value={captureFormat} {app} {plugin} />
+			<FormatPreviewField
+				value={captureFormat}
+				{app}
+				{plugin}
+				declaredInputNames={declaredInputNames(choice.inputs)}
+			/>
 		{/snippet}
 	</LabeledField>
 </SettingGroup>

@@ -94,6 +94,21 @@ describe("FormatPreviewField", () => {
 		expect(issues(container as HTMLElement)).toEqual([]);
 	});
 
+	it("previews {{title}} in a file name as the declared input, not a title cycle", async () => {
+		const props = { value: "{{title}}", formatterKind: "fileName" as const, app, plugin };
+		const undeclared = render(FormatPreviewField, { props });
+		await settleAndIdle();
+		expect(issues(undeclared.container as HTMLElement)).toEqual([
+			"A file name cannot contain {{title}}, because the title is derived from the file name itself - so this choice would fail at run time.",
+		]);
+		undeclared.unmount();
+
+		const declared = render(FormatPreviewField, { props: { ...props, declaredInputNames: ["title"] } });
+		await settleAndIdle();
+		expect(issues(declared.container as HTMLElement)).toEqual([]);
+		expect(declared.container.querySelector(".qa-preview-label")?.textContent).toBe("Preview: ");
+	});
+
 	it("shows a token problem inline instead of firing a Notice", async () => {
 		const { container } = render(FormatPreviewField, {
 			props: { value: "{{VALUE:title|case:pasc}}", app, plugin },

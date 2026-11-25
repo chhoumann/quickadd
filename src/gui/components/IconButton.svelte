@@ -12,6 +12,7 @@
         onclick,
         size = 16,
         ariaPressed,
+        ariaExpanded,
         ariaHasPopup,
         extraClass = "",
         title,
@@ -24,6 +25,8 @@
         size?: number;
         /** Set for toggle buttons; the pressed STATE (not the label) conveys on/off. */
         ariaPressed?: boolean;
+        /** Set for disclosure buttons that show or hide a region. */
+        ariaExpanded?: boolean;
         ariaHasPopup?: "menu" | "dialog" | "true";
         /** Extra classes (e.g. "clickable" retained for existing test selectors). */
         extraClass?: string;
@@ -38,6 +41,7 @@
     class:is-pressed={ariaPressed === true}
     aria-label={label}
     aria-pressed={ariaPressed}
+    aria-expanded={ariaExpanded}
     aria-haspopup={ariaHasPopup}
     {title}
     {disabled}

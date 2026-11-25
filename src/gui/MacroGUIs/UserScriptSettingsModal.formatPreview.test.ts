@@ -41,7 +41,7 @@ vi.mock("../suggesters/formatSyntaxSuggester", () => ({
 }));
 
 // Full contract, not just format(): FormatPreviewField also calls
-// setTargetFolderPath and reads `diagnostics`.
+// setPromptRunContext and setTargetFolderPath, and reads `diagnostics`.
 vi.mock("../../formatters/formatDisplayFormatter", () => ({
 	FormatDisplayFormatter: class {
 		private readonly record = { formatted: [] as string[] };
@@ -52,6 +52,8 @@ vi.mock("../../formatters/formatDisplayFormatter", () => ({
 		constructor() {
 			mocks.instances.push(this.record);
 		}
+
+		setPromptRunContext(): void {}
 
 		setTargetFolderPath(path: string | null): void {
 			mocks.targetFolderPaths.push(path);

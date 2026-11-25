@@ -718,6 +718,280 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 	text-align: left;
 }
 
+/* Typed inputs (InputsSection.svelte): one bordered card per input inside the
+   Inputs group. The header is one line; the body opens one card at a time. */
+.quickAddModal .qa-inputs-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+	padding: var(--setting-items-padding-y) var(--setting-items-padding-x);
+}
+
+.quickAddModal .qa-input-card {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background: var(--background-primary);
+}
+
+.quickAddModal .qa-input-card-header {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	padding: var(--size-4-1) var(--size-4-2);
+}
+
+.quickAddModal .qa-input-card-header .qa-icon-button {
+	--qa-icon-button-padding: var(--size-2-2);
+	color: var(--text-muted);
+}
+
+.quickAddModal .qa-input-card-header .qa-icon-button:hover {
+	color: var(--text-normal);
+}
+
+/* A fixed width, so the type dropdowns line up down the list. */
+.quickAddModal .qa-input-name {
+	flex: none;
+	width: 9rem;
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-small);
+}
+
+.quickAddModal .qa-input-badges {
+	display: flex;
+	flex: 1 1 auto;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-1);
+	min-width: 0;
+}
+
+.quickAddModal .qa-input-match-badge,
+.quickAddModal .qa-input-flag {
+	padding: 1px var(--size-4-2);
+	border-radius: var(--pill-radius);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	white-space: nowrap;
+}
+
+.quickAddModal .qa-input-match-badge {
+	background: var(--background-modifier-hover);
+}
+
+.quickAddModal .qa-input-match-badge.is-dynamic {
+	color: var(--text-accent);
+}
+
+.quickAddModal .qa-input-match-badge.is-empty {
+	color: var(--text-warning);
+}
+
+.quickAddModal .qa-input-flag {
+	border: 1px solid var(--background-modifier-border);
+}
+
+.quickAddModal .qa-input-card-actions {
+	display: flex;
+	flex: none;
+	gap: var(--size-2-1);
+	margin-left: auto;
+}
+
+.quickAddModal .qa-input-name-error {
+	padding: 0 var(--size-4-3) var(--size-4-2);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-error);
+}
+
+.quickAddModal .qa-input-card-body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-3);
+	padding: var(--size-4-3);
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.quickAddModal .qa-input-var-hints {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-1);
+}
+
+/* Doubled, as .qa-icon-button: theme rules for `.modal button` would win otherwise. */
+.quickAddModal .qa-input-var-chip.qa-input-var-chip {
+	height: auto;
+	padding: 1px var(--size-4-1);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
+	box-shadow: none;
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.quickAddModal .qa-input-var-chip.qa-input-var-chip:hover {
+	color: var(--text-normal);
+	border-color: var(--background-modifier-border-hover);
+}
+
+.quickAddModal .qa-input-fields {
+	display: grid;
+	grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
+	align-items: center;
+	gap: var(--size-4-2) var(--size-4-4);
+}
+
+.quickAddModal .qa-input-field-label {
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}
+
+/* Beside a multi-row control, the label lines up with its first row. */
+.quickAddModal .qa-input-field-label--top {
+	align-self: start;
+	line-height: var(--input-height);
+}
+
+.quickAddModal .qa-input-fields > input,
+.quickAddModal .qa-input-inline > input,
+.quickAddModal .qa-input-prop-filter-row > input {
+	width: 100%;
+	min-width: 0;
+}
+
+.quickAddModal .qa-input-inline,
+.quickAddModal .qa-input-prop-filter-row {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	min-width: 0;
+}
+
+.quickAddModal .qa-input-inline > input,
+.quickAddModal .qa-input-prop-filter-row > input {
+	flex: 1 1 0;
+}
+
+.quickAddModal .qa-input-subheading,
+.quickAddModal .qa-input-advanced {
+	grid-column: 1 / -1;
+}
+
+.quickAddModal .qa-input-subheading {
+	margin-top: var(--size-4-1);
+	padding-top: var(--size-4-3);
+	border-top: 1px solid var(--background-modifier-border);
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-semibold);
+}
+
+.quickAddModal .qa-input-prop-filters {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--size-4-2);
+	min-width: 0;
+}
+
+.quickAddModal .qa-input-prop-filter-row {
+	width: 100%;
+}
+
+.quickAddModal .qa-input-advanced > summary {
+	cursor: pointer;
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}
+
+.quickAddModal .qa-input-advanced[open] > summary {
+	margin-bottom: var(--size-4-2);
+}
+
+.quickAddModal .qa-input-cycle-warning {
+	padding: var(--size-4-2) var(--size-4-3);
+	border-radius: var(--radius-s);
+	background: rgba(var(--color-red-rgb), 0.1);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-error);
+}
+
+.quickAddModal .qa-inputs-footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-2) var(--size-4-3);
+}
+
+.quickAddModal .qa-inputs-add {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-1);
+}
+
+.quickAddModal .qa-inputs-summary {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-1);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.quickAddModal .qa-inputs-summary code {
+	font-size: inherit;
+}
+
+/* A toggle row is two cells of the field grid, and on a phone one line with
+   the toggle at the end, as in Obsidian's own settings. */
+.quickAddModal .qa-input-toggle-row {
+	display: contents;
+}
+
+/* Phone: the name and actions share the first line, the type and badges the
+   second, and each field sits under its label. */
+.is-phone .quickAddModal .qa-input-card-header,
+.is-phone .quickAddModal .qa-input-prop-filter-row {
+	flex-wrap: wrap;
+}
+
+/* A full-width item that breaks the line: what has order 1 goes below it. */
+.is-phone .quickAddModal .qa-input-card-header::after,
+.is-phone .quickAddModal .qa-input-prop-filter-row::after {
+	content: "";
+	flex-basis: 100%;
+}
+
+.is-phone .quickAddModal .qa-input-name {
+	flex: 1 1 0;
+	width: auto;
+	min-width: 0;
+}
+
+.is-phone .quickAddModal .qa-input-card-header > .dropdown,
+.is-phone .quickAddModal .qa-input-badges,
+.is-phone .quickAddModal .qa-input-prop-filter-row > .dropdown,
+.is-phone .quickAddModal .qa-input-prop-value {
+	order: 1;
+}
+
+.is-phone .quickAddModal .qa-input-fields {
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--size-4-1);
+}
+
+.is-phone .quickAddModal .qa-input-field-label--top {
+	line-height: inherit;
+}
+
+.is-phone .quickAddModal .qa-input-toggle-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
 .quickAddModal .qa-prompt-actions {
 	display: flex;
 	align-items: center;

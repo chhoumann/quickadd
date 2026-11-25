@@ -17,6 +17,7 @@ let {
 	plugin,
 	targetFolderPath,
 	hideWhen,
+	declaredInputNames = [],
 }: {
 	value: string;
 	/**
@@ -39,7 +40,12 @@ let {
 	 * than a path.
 	 */
 	hideWhen?: (resolvedPreview: string) => boolean;
+	/** The choice's declared input names; a declared `title` is the input, not the note title. */
+	declaredInputNames?: readonly string[];
 } = $props();
+
+// A string, so an input edit that keeps the same names does not rerun the pass.
+const declaredNamesKey = $derived(declaredInputNames.join("\n"));
 
 /** How long the field must sit still before its problems are shown. */
 const DIAGNOSTICS_IDLE_MS = 500;
@@ -93,6 +99,7 @@ $effect(() => {
 			: new FormatDisplayFormatter(app, plugin, undefined, {
 					resolveActiveFolder: formatterKind !== "lineTarget",
 				});
+	formatter.setPromptRunContext({ declaredInputNames: declaredNamesKey ? declaredNamesKey.split("\n") : [] });
 	formatter.setTargetFolderPath(
 		targetFolderPath === null
 			? null
