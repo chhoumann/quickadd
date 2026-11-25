@@ -187,7 +187,9 @@ const createEngine = () => {
 		workspace: {
 			getActiveFile: vi.fn(() => null),
 		},
+		metadataCache: { getFileCache: vi.fn(() => null) },
 		fileManager: {
+			generateMarkdownLink: vi.fn((file: { basename: string }) => `[[${file.basename}]]`),
 			getNewFileParent: vi.fn(() => ({ path: "" })),
 		},
 		vault: {
@@ -633,6 +635,7 @@ describe("TemplateChoiceEngine collision behavior", () => {
 			expect(templateInsertSetPromptRunContextMock).toHaveBeenCalledWith({
 				draftScopeId: engine.choice.id,
 				choiceName: engine.choice.name,
+				declaredInputNames: [],
 				destination: existingFile.path,
 				destinationKind: "file",
 			});

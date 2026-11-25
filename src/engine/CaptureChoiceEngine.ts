@@ -23,6 +23,7 @@ import {
 	VALUE_SYNTAX,
 } from "../constants";
 import { CaptureChoiceFormatter } from "../formatters/captureChoiceFormatter";
+import { declaredInputNames } from "../typedInputs/prepareInputs";
 import { extractHeadingsFromLines } from "../utils/sectionLink";
 import { log } from "../logger/logManager";
 import type { ChoiceRuntimePlugin } from "../types/pluginContext";
@@ -155,6 +156,7 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 		this.formatter.setPromptRunContext({
 			draftScopeId: choice.id,
 			choiceName: choice.name,
+			declaredInputNames: declaredInputNames(choice.inputs),
 		});
 	}
 

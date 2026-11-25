@@ -10,6 +10,12 @@ import {
 	parseMultiValueFormat,
 	type MultiValueFormat,
 } from "./multiValueFormat";
+import { parseInlinePropertyFilter } from "../typedInputs/propertyMatch";
+import {
+	isTokenOutputPipe,
+	type OutputPipe,
+	type PropertyFilterClause,
+} from "../typedInputs/types";
 
 /**
  * Every filter key the `{{FIELD:...}}` grammar recognises, in warning order.
@@ -33,6 +39,11 @@ export const FIELD_FILTER_KEYS = [
 	"format",
 	"label",
 	"name",
+	"as",
+	"property",
+	"exclude-property",
+	"where",
+	"base",
 ] as const;
 
 /**
@@ -128,6 +139,10 @@ export interface FieldFilter {
 	excludeFolders?: string[];
 	excludeTags?: string[];
 	excludeFiles?: string[];
+	/** `|property:`, `|exclude-property:` and `|where:` clauses; every one must match. */
+	properties?: PropertyFilterClause[];
+	/** A `.base` file whose filters the files must also pass. */
+	basePath?: string;
 }
 
 /** What the shared `|key:value` grammar reads out of a token's pipe segments. */
@@ -139,11 +154,13 @@ export interface ParsedFilterSegments {
 	label?: string;
 	/** The run variable the answer is read from and written to, as `{{VALUE:<name>}}` does. */
 	name?: string;
+	/** Bare `|link`, `|slug`, ... that reshape the answer as it is written. */
+	outputPipes?: OutputPipe[];
 }
 
 /** A segment the shared grammar skipped because it can do nothing with it. */
 export type SkippedFilterSegment =
-	/** A key outside {@link FIELD_FILTER_KEYS}, or a bare word that is not `multi`. */
+	/** A key outside {@link FIELD_FILTER_KEYS}, or a bare word that is neither `multi` nor an output pipe. */
 	| { kind: "unknown"; key: string }
 	/** A recognised key written without its value, e.g. `|folder`. */
 	| { kind: "valueless"; key: string }
@@ -177,6 +194,7 @@ export function parseFilterSegments(
 	let multiFormatExplicit = false;
 	let label: string | undefined;
 	let name: string | undefined;
+	const outputPipes: OutputPipe[] = [];
 
 	for (const rawSegment of segments) {
 		const filterPart = rawSegment.trim();
@@ -187,17 +205,22 @@ export function parseFilterSegments(
 
 		const parsed = parsePipeKeyValue(filterPart);
 		if (!parsed) {
-			// A pipe part with no colon. `multi` is the only legal bare flag and
-			// was consumed above, so anything left here does nothing at all and
+			// A pipe part with no colon. `multi` and the output pipes are the
+			// legal bare words, so anything left here does nothing at all and
 			// would otherwise vanish without a trace - `|mutli` quietly
 			// downgrades a multi-select prompt to a single-select one. A
-			// correctly spelled key is a different mistake (a missing value).
+			// correctly spelled key is a different mistake (a missing value),
+			// which is why `|folder` stays a filter missing its value rather
+			// than the folder pipe.
 			const bareKey = filterPart.toLowerCase();
+			const isFilterKey = (FIELD_FILTER_KEYS as readonly string[]).includes(bareKey);
+			if (!isFilterKey && isTokenOutputPipe(bareKey)) {
+				outputPipes.push(bareKey);
+				continue;
+			}
 			if (bareKey) {
 				options.onSkipped?.({
-					kind: (FIELD_FILTER_KEYS as readonly string[]).includes(bareKey)
-						? "valueless"
-						: "unknown",
+					kind: isFilterKey ? "valueless" : "unknown",
 					key: bareKey,
 				});
 			}
@@ -220,6 +243,7 @@ export function parseFilterSegments(
 				label = filterValue || undefined;
 				break;
 			case "name":
+			case "as":
 				if (!RESERVED_VALUE_NAMES.has(filterValue.toLowerCase())) {
 					name = filterValue || undefined;
 				} else {
@@ -286,6 +310,18 @@ export function parseFilterSegments(
 				filters.excludeFiles ??= [];
 				filters.excludeFiles.push(filterValue);
 				break;
+			case "property":
+			case "exclude-property":
+			case "where": {
+				const clause = parseInlinePropertyFilter(filterPart);
+				if (clause) (filters.properties ??= []).push(clause);
+				else options.onSkipped?.({ kind: "valueless", key: filterType });
+				break;
+			}
+			case "base":
+				if (filterValue) filters.basePath = filterValue;
+				else options.onSkipped?.({ kind: "valueless", key: filterType });
+				break;
 		}
 	}
 
@@ -302,6 +338,7 @@ export function parseFilterSegments(
 		...(multiFormat !== "auto" ? { multiFormat } : {}),
 		...(label ? { label } : {}),
 		...(name ? { name } : {}),
+		...(outputPipes.length > 0 ? { outputPipes } : {}),
 	};
 }
 

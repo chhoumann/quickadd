@@ -4,7 +4,7 @@ import { decodeDateToken, defaultDateVariableFormat } from "../utils/dateTokenCo
 import { findInlineScriptSpans } from "../utils/inlineScriptSpans";
 import { replaceCurrentFileTokens, type CurrentFileTokenOptions } from "./helpers/currentFileTokens";
 import { TFile } from "obsidian";
-import { FILE_REGEX, MACRO_REGEX, MATH_VALUE_REGEX, TEMPLATE_REGEX, FIELD_VAR_REGEX_WITH_FILTERS, FIELD_VARIABLE_PREFIX, SELECTED_REGEX, CLIPBOARD_REGEX, RANDOM_REGEX, PROPERTY_REGEX, MAX_TEMPLATE_INCLUSION_DEPTH } from "../constants";
+import { FILE_REGEX, MACRO_REGEX, MATH_VALUE_REGEX, TEMPLATE_REGEX, FIELD_VAR_REGEX_WITH_FILTERS, FIELD_VARIABLE_PREFIX, SELECTED_REGEX, CLIPBOARD_REGEX, RANDOM_REGEX, PROPERTY_REGEX, MAX_TEMPLATE_INCLUSION_DEPTH, VARIABLE_REGEX } from "../constants";
 import {
 	decodeFileValue,
 	fileLinkNameFromPath,
@@ -15,10 +15,18 @@ import { renderStoredFileValue } from "./helpers/fileTokenRendering";
 import { getPeriodicNoteSettings, PERIODIC_NOTE_REGEX, type Period, periodicNoteLink, periodicNotePath } from "../utils/periodicNotes";
 import type { RunClocks } from "../types/dateOrigin";
 import type { IDateParser } from "../parsers/IDateParser";
-import { escapeValueInsideQuotedYamlScalar } from "../utils/yamlScalarQuoting";
+import { escapeValueInsideQuotedYamlScalar, quoteWikilinkYamlScalar } from "../utils/yamlScalarQuoting";
 import { FieldSuggestionParser } from "../utils/FieldSuggestionParser";
 import { parseMacroToken } from "../utils/macroSyntax";
-import { resolveExistingVariableKey } from "../utils/valueSyntax";
+import { RESERVED_VALUE_NAMES, resolveExistingVariableKey } from "../utils/valueSyntax";
+import { applyOutputPipes, parseVariableExpression } from "../typedInputs/renderValue";
+import {
+	createCustomTypedNote,
+	createTypedNoteFromFile,
+	createTypedNoteFromPath,
+	createTypedNoteList,
+} from "../typedInputs/typedValue";
+import type { OutputPipe, TypedNoteValue } from "../typedInputs/types";
 import { stringifyPropertyTokenValue } from "../utils/propertyCaptureFormat";
 import type { CompleteFormatter } from "./completeFormatter";
 import type { SettingsProvider } from "../types/pluginContext";
@@ -191,9 +199,10 @@ export abstract class Formatter extends ValueFormatter {
 				// The FIELD key, not the bare specifier: the specifier would cross-read
 				// the {{VALUE}} namespace. A FIELD shares its answer only through its
 				// own `|name:`.
-				const rawValue = this.hasConcreteVariable(fieldVariableKey)
+				const storedValue = this.hasConcreteVariable(fieldVariableKey)
 					? this.variables.get(fieldVariableKey)
 					: this.getVariableValue(fieldVariableKey);
+				const rawValue = this.applyTokenPipes(storedValue, parsed.outputPipes);
 				if (!parsed.multiFormat || parsed.multiFormat === "auto") {
 					this.retainSingleTokenValue(input, match.index, match.index + match[0].length, rawValue);
 				}
@@ -211,13 +220,11 @@ export abstract class Formatter extends ValueFormatter {
 						multiFormat: parsed.multiFormat ?? "auto",
 						}) ?? rawValue.join(",");
 				} else {
-					replacement = escapeValueInsideQuotedYamlScalar(
-						input,
-						match.index,
-						match.index + match[0].length,
-						// A named FIELD reads as {{VALUE:<name>}} writes it, so a date stays formatted.
-						String((parsed.name ? this.getValueTokenText(fieldVariableKey) : rawValue) ?? ""),
-					);
+					// A named FIELD reads as {{VALUE:<name>}} writes it, so a date stays formatted.
+					const text = String((parsed.name && !parsed.outputPipes ? this.getValueTokenText(fieldVariableKey) : rawValue) ?? "");
+					const start = match.index;
+					const end = match.index + match[0].length;
+					replacement = quoteWikilinkYamlScalar(input, start, end, escapeValueInsideQuotedYamlScalar(input, start, end, text));
 				}
 
 				output += this.userText(replacement);
@@ -257,7 +264,82 @@ export abstract class Formatter extends ValueFormatter {
 			const parsed = FieldSuggestionParser.parse(fieldSpecifier);
 			if (parsed.name) await this.resolveFieldVariable(fieldSpecifier, parsed);
 		}
+		await this.resolveFilesNamedByValues(input);
 		return super.replaceVariableInString(input);
+	}
+
+	/**
+	 * A `{{FILE:...|as:<name>}}` asks before a `{{VALUE:<name>...}}` reads it,
+	 * wherever in the text either one sits.
+	 */
+	private async resolveFilesNamedByValues(input: string): Promise<void> {
+		const valueRoots = new Set<string>();
+		for (const match of input.matchAll(new RegExp(VARIABLE_REGEX.source, "gi"))) {
+			const root = parseVariableExpression(match[1] ?? "")?.root;
+			if (root) valueRoots.add(root.toLowerCase());
+		}
+		if (valueRoots.size === 0) return;
+		for (const match of input.matchAll(new RegExp(FILE_REGEX.source, "gi"))) {
+			const parsed = parseFileToken(match[1] ?? "");
+			if (parsed?.aliasName && valueRoots.has(parsed.aliasName.toLowerCase())) {
+				await this.resolveFileToken(parsed);
+			}
+		}
+	}
+
+	/** Asks for a FILE that has no pick yet, shares a named pick as a note, and returns the stored pick. */
+	private async resolveFileToken(parsed: ParsedFileToken): Promise<unknown> {
+		const key = parsed.variableKey;
+		if (!this.hasConcreteVariable(key)) {
+			this.variables.set(key, await this.suggestForFile(parsed));
+		}
+		const stored = this.variables.get(key);
+		const alias = parsed.aliasName;
+		if (alias && !RESERVED_VALUE_NAMES.has(alias.toLowerCase())) {
+			const notes = (Array.isArray(stored) ? stored : [stored])
+				.map((value) => this.noteForFileValue(value))
+				.filter((note) => note !== null);
+			this.variables.set(
+				resolveExistingVariableKey(this.variables, alias) ?? alias,
+				parsed.multiSelect || Array.isArray(stored) ? createTypedNoteList(notes) : (notes[0] ?? ""),
+			);
+		}
+		return stored;
+	}
+
+	/** A stored FILE pick as a note: a vault file with its properties, or the typed text. */
+	private noteForFileValue(stored: unknown): TypedNoteValue | null {
+		const decoded = decodeFileValue(stored);
+		switch (decoded.kind) {
+			case "empty":
+				return null;
+			case "custom":
+				return createCustomTypedNote(decoded.text);
+			case "raw":
+				return createCustomTypedNote(decoded.value);
+			case "file": {
+				const file = this.app?.vault.getAbstractFileByPath(decoded.path);
+				return this.app && file instanceof TFile
+					? createTypedNoteFromFile(this.app, file, this.getLinkSourcePath() ?? undefined)
+					: createTypedNoteFromPath(decoded.path);
+			}
+		}
+	}
+
+	private applyTokenPipes(value: unknown, pipes: readonly OutputPipe[] | undefined): unknown {
+		return pipes ? applyOutputPipes(value, pipes, { app: this.app, sourcePath: this.getLinkSourcePath() }) : value;
+	}
+
+	/** A FILE pick rendered by its mode, then by its output pipes. */
+	private renderFileValue(stored: unknown, parsed: ParsedFileToken): string | string[] {
+		const resolveLink = (value: unknown) => this.getFileLinkForStoredValue(value);
+		if (!parsed.outputPipes) return renderStoredFileValue(stored, parsed.mode, resolveLink);
+		const pipes: OutputPipe[] = parsed.mode === "name" ? parsed.outputPipes : [parsed.mode, ...parsed.outputPipes];
+		const render = (value: unknown) => {
+			const note = this.noteForFileValue(value);
+			return note ? String(this.applyTokenPipes(note, pipes) ?? "") : "";
+		};
+		return Array.isArray(stored) ? stored.map(render) : render(stored);
 	}
 
 	/** Resolve FILE tokens once per identity, retaining real picks and custom text as distinct values. */
@@ -280,16 +362,7 @@ export abstract class Formatter extends ValueFormatter {
 				continue;
 			}
 
-			const key = parsed.variableKey;
-			if (!this.hasConcreteVariable(key)) {
-				this.variables.set(key, await this.suggestForFile(parsed));
-			}
-
-			const renderedValue = renderStoredFileValue(
-				this.variables.get(key),
-				parsed.mode,
-				(stored) => this.getFileLinkForStoredValue(stored),
-			);
+			const renderedValue = this.renderFileValue(await this.resolveFileToken(parsed), parsed);
 			if (Array.isArray(renderedValue)) {
 				const replacement = this.renderCollectedOrArrayValue({
 					input,
@@ -302,7 +375,9 @@ export abstract class Formatter extends ValueFormatter {
 				});
 				output += this.userText(replacement ?? renderedValue.join(","));
 			} else {
-				output += this.userText(renderedValue);
+				output += this.userText(
+					quoteWikilinkYamlScalar(input, match.index, match.index + match[0].length, renderedValue),
+				);
 			}
 			lastIndex = regex.lastIndex;
 		}
@@ -332,15 +407,6 @@ export abstract class Formatter extends ValueFormatter {
 			);
 		}
 		return `[[${fileLinkNameFromPath(path)}]]`;
-	}
-
-	/**
-	 * Source path used to resolve {{FILE:...|link}} (and other) wikilinks.
-	 * Defaults to none (resolve from the vault root); CaptureChoiceFormatter
-	 * overrides this with the capture destination so relative links are correct.
-	 */
-	protected getLinkSourcePath(): string | null {
-		return null;
 	}
 
 	/**

@@ -30,6 +30,7 @@ function makeApp(paths: string[]) {
 		vault: {
 			getAbstractFileByPath: (p: string) => files.get(p) ?? null,
 		},
+		metadataCache: { getFileCache: () => null },
 		fileManager: {
 			generateMarkdownLink: vi.fn(
 				(file: TFile, source: string) => `[[${file.basename}@${source}]]`,

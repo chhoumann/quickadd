@@ -158,7 +158,9 @@ const createEngine = (
 		workspace: {
 			getActiveFile: vi.fn(() => null),
 		},
+		metadataCache: { getFileCache: vi.fn(() => null) },
 		fileManager: {
+			generateMarkdownLink: vi.fn((file: { basename: string }) => `[[${file.basename}]]`),
 			getNewFileParent: vi.fn(() => ({ path: "" })),
 		},
 		vault: {

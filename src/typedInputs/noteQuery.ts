@@ -11,26 +11,24 @@ import {
 	resolvePropertyPath,
 	type ParsedVariableExpression,
 } from "./renderValue";
-import { extractWikilinkTarget, readProperty, resolveNoteByRef, stripWikilink } from "./typedValue";
+import { resolveExistingVariableKey } from "../utils/valueSyntax";
 import {
-	isTypedNoteListValue,
-	isTypedNoteValue,
-	type NoteFilterSpec,
-	type PropertyFilterClause,
-	type PropertyFilterOperator,
-} from "./types";
-
-function isEmptyValue(value: unknown): boolean {
-	if (value === undefined || value === null) return true;
-	if (typeof value === "string") return value.trim() === "";
-	if (Array.isArray(value)) return value.length === 0;
-	return isTypedNoteListValue(value) && value.items.length === 0;
-}
+	isEmptyValue,
+	matchesResolvedClause,
+	normalizeRefKey,
+	toRefs,
+	valueMatches,
+	type Ref,
+	type ResolvedClause,
+} from "./propertyMatch";
+import { readProperty, resolveNoteByRef, stripWikilink } from "./typedValue";
+import { isTypedNoteListValue, isTypedNoteValue, type NoteFilterSpec, type PropertyFilterClause } from "./types";
 
 type Lookup = { missing: string } | { value: unknown };
 
 function lookupExpression(expr: ParsedVariableExpression, variables: ReadonlyMap<string, unknown>, app?: App): Lookup {
-	const root = variables.get(expr.root);
+	const key = resolveExistingVariableKey(variables, expr.root);
+	const root = key === null ? undefined : variables.get(key);
 	if (isEmptyValue(root)) return { missing: expr.root };
 	return { value: applyOutputPipes(resolvePropertyPath(root, expr.path, app), expr.pipes, { app }) };
 }
@@ -93,61 +91,6 @@ export function resolveTemplateValue(
 	return { value: interpolated.resolved, missing: interpolated.missingVars };
 }
 
-interface Ref {
-	key: string;
-	isLink: boolean;
-}
-
-function normalizeRefKey(text: string): string {
-	return text.trim().toLowerCase().replace(/\.md$/, "");
-}
-
-function toRefs(value: unknown): Ref[] {
-	if (value === undefined || value === null) return [];
-	if (isTypedNoteValue(value)) return [{ key: normalizeRefKey(value.path), isLink: true }];
-	if (isTypedNoteListValue(value)) return value.items.flatMap(toRefs);
-	if (Array.isArray(value)) return value.flatMap(toRefs);
-	if (typeof value === "object") return [];
-	const text = String(value);
-	const target = extractWikilinkTarget(text);
-	return [{ key: normalizeRefKey(target ?? text), isLink: target !== null }];
-}
-
-function lastSegment(key: string): string {
-	return key.slice(key.lastIndexOf("/") + 1);
-}
-
-function sameRef(a: Ref, b: Ref): boolean {
-	if (a.key === b.key) return true;
-	if (!a.isLink && !b.isLink) return false;
-	return (!a.key.includes("/") && a.key === lastSegment(b.key)) || (!b.key.includes("/") && b.key === lastSegment(a.key));
-}
-
-type MatchMode = "equals" | "contains";
-
-function valueMatches(raw: unknown, needles: readonly Ref[], mode: MatchMode): boolean {
-	const found = toRefs(raw);
-	if (found.some((ref) => needles.some((needle) => sameRef(ref, needle)))) return true;
-	if (mode === "equals" || Array.isArray(raw) || typeof raw !== "string") return false;
-	const haystack = raw.toLowerCase();
-	return needles.some((needle) => haystack.includes(needle.isLink ? lastSegment(needle.key) : needle.key));
-}
-
-interface ResolvedClause {
-	property: string;
-	operator: PropertyFilterOperator;
-	needles: Ref[] | null;
-}
-
-function matchesResolvedClause(frontmatter: Record<string, unknown> | undefined, clause: ResolvedClause): boolean {
-	const { found, value } = readProperty(frontmatter, clause.property);
-	const presence = clause.operator === "exists" || clause.operator === "notExists" || clause.needles === null;
-	const positive = presence
-		? found
-		: found && valueMatches(value, clause.needles ?? [], clause.operator === "contains" ? "contains" : "equals");
-	return clause.operator === "notEquals" || clause.operator === "notExists" ? !positive : positive;
-}
-
 function resolveClause(
 	clause: PropertyFilterClause,
 	variables: ReadonlyMap<string, unknown> | undefined,
@@ -167,34 +110,6 @@ export function matchesPropertyClause(
 ): boolean {
 	const resolved = resolveClause(clause, variables, app);
 	return resolved.missing.length === 0 && matchesResolvedClause(frontmatter, resolved.clause);
-}
-
-const NEGATED_OPERATOR: Partial<Record<PropertyFilterOperator, PropertyFilterOperator>> = {
-	equals: "notEquals",
-	notEquals: "equals",
-	exists: "notExists",
-	notExists: "exists",
-};
-
-export function parseInlinePropertyFilter(raw: string, negated = false): PropertyFilterClause | null {
-	const segment = raw.trim().replace(/^\|/, "");
-	const colon = segment.indexOf(":");
-	if (colon === -1) return null;
-	const kind = segment.slice(0, colon).trim().toLowerCase();
-	if (kind !== "property" && kind !== "exclude-property" && kind !== "where") return null;
-	const body = segment.slice(colon + 1);
-	const eq = body.indexOf("=");
-	const marker = eq > 0 ? body[eq - 1] : "";
-	const operatorMarker = kind === "where" && (marker === "!" || marker === "~") ? marker : "";
-	const property = (eq === -1 ? body : body.slice(0, eq - operatorMarker.length)).trim();
-	if (!property) return null;
-	const value = eq === -1 ? "" : body.slice(eq + 1).trim();
-	const operator: PropertyFilterOperator = !value
-		? "exists"
-		: operatorMarker === "!" ? "notEquals" : operatorMarker === "~" ? "contains" : "equals";
-	const finalOperator = negated !== (kind === "exclude-property") ? NEGATED_OPERATOR[operator] : operator;
-	if (!finalOperator) return null;
-	return value ? { property, operator: finalOperator, value } : { property, operator: finalOperator };
 }
 
 interface BaseLiteral {

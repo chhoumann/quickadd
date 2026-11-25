@@ -109,3 +109,15 @@ export function shouldQuoteTextScalar(
 	if (!ctx.isInYaml || ctx.isQuoted) return false;
 	return ctx.isKeyValuePosition || ctx.isListItemPosition;
 }
+
+/** An unquoted wikilink value reads as a nested YAML list, so it is double-quoted to stay a link. */
+export function quoteWikilinkYamlScalar(
+	input: string,
+	matchStart: number,
+	matchEnd: number,
+	value: string,
+): string {
+	return /^\[\[[^\n]*\]\]$/.test(value) && shouldQuoteTextScalar(input, matchStart, matchEnd)
+		? quoteYamlDouble(value)
+		: value;
+}

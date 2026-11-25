@@ -8,6 +8,7 @@ import {
 import type { MultiValueFormat } from "./multiValueFormat";
 import { normalizeVaultPathSeparators } from "./pathUtils";
 import type { WarnSink } from "./warnSink";
+import { isTokenOutputPipe, type OutputPipe } from "../typedInputs/types";
 
 // Namespaces FILE variable values in the variables map, separate from plain
 // VALUE/FIELD variables (parallel to FIELD_VARIABLE_PREFIX in constants.ts).
@@ -27,7 +28,7 @@ export type ParsedFileToken = {
 	folderPath: string;
 	mode: FileMode;
 	label?: string;
-	/** Explicit shared key from `|name:`; undefined when not provided. */
+	/** Explicit shared key from `|name:` or `|as:`; undefined when not provided. */
 	aliasName?: string;
 	optional: boolean;
 	allowCustomInput: boolean;
@@ -43,6 +44,8 @@ export type ParsedFileToken = {
 	extensions?: ReadonlySet<string> | "any";
 	/** Variables-map key. Full token identity by default; `|name:` shares it. */
 	variableKey: string;
+	/** Bare pipes other than the modes (`|slug`, `|folder`, ...), applied after the mode. */
+	outputPipes?: OutputPipe[];
 };
 
 const MODE_FLAGS = new Set<FileMode>(["name", "link", "path"]);
@@ -116,6 +119,9 @@ function buildFileScopeSignature(
 		parts.push(`xtag=${encodeSignatureList(filter.excludeTags)}`);
 	if (filter.excludeFiles?.length)
 		parts.push(`xfile=${encodeSignatureList(filter.excludeFiles)}`);
+	if (filter.properties?.length)
+		parts.push(`props=${encodeSignatureList(filter.properties.map((clause) => JSON.stringify(clause)))}`);
+	if (filter.basePath) parts.push(`base=${normalizeVaultPathSeparators(filter.basePath)}`);
 	return parts.join("|");
 }
 
@@ -134,6 +140,7 @@ function buildFileSignature(parsed: {
 	multiSelect: boolean;
 	filter: FieldFilter;
 	extensions: ParsedFileToken["extensions"];
+	outputPipes: readonly OutputPipe[];
 }): string {
 	const {
 		folderPath,
@@ -144,11 +151,13 @@ function buildFileSignature(parsed: {
 		multiSelect,
 		filter,
 		extensions,
+		outputPipes,
 	} = parsed;
 	const parts = [
 		buildFileScopeSignature(folderPath, filter, extensions),
 		`mode=${mode}`,
 	];
+	if (outputPipes.length > 0) parts.push(`pipes=${outputPipes.join(",")}`);
 	if (label) parts.push(`label=${label}`);
 	if (optional) parts.push("optional");
 	if (allowCustomInput) parts.push("custom");
@@ -186,11 +195,16 @@ export function parseFileToken(
 	const bareMultiSelect = multiResult.found;
 
 	let mode: FileMode = "name";
+	const outputPipes: OutputPipe[] = [];
 	const afterMode: string[] = [];
 	for (const part of remaining) {
 		const trimmed = part.trim().toLowerCase();
 		if (MODE_FLAGS.has(trimmed as FileMode)) {
 			mode = trimmed as FileMode; // last one wins
+			continue;
+		}
+		if (isTokenOutputPipe(trimmed)) {
+			outputPipes.push(trimmed);
 			continue;
 		}
 		afterMode.push(part);
@@ -205,7 +219,7 @@ export function parseFileToken(
 		const parsed = parsePipeKeyValue(part);
 		if (!parsed) continue;
 		if (parsed.key === "label" && parsed.value) label = parsed.value;
-		else if (parsed.key === "name" && parsed.value) aliasName = parsed.value;
+		else if ((parsed.key === "name" || parsed.key === "as") && parsed.value) aliasName = parsed.value;
 		else if (parsed.key === "type")
 			for (const type of parseFileTypes(parsed.value))
 				if (!types.includes(type)) types.push(type);
@@ -226,6 +240,8 @@ export function parseFileToken(
 		excludeFolders: fieldParsed.filters.excludeFolders,
 		excludeTags: fieldParsed.filters.excludeTags,
 		excludeFiles: fieldParsed.filters.excludeFiles,
+		properties: fieldParsed.filters.properties,
+		basePath: fieldParsed.filters.basePath,
 	};
 
 	// Sharing (`|name:`) is scoped to the picker's SCOPE (folder + filters): a pick
@@ -244,6 +260,7 @@ export function parseFileToken(
 				multiSelect,
 				filter,
 				extensions,
+				outputPipes,
 			})}`;
 
 	return {
@@ -260,6 +277,7 @@ export function parseFileToken(
 		types,
 		extensions,
 		variableKey,
+		...(outputPipes.length > 0 ? { outputPipes } : {}),
 	};
 }
 

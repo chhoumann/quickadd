@@ -6,6 +6,7 @@ import { FieldValueProcessor } from "./FieldValueProcessor";
 import { InlineFieldParser } from "./InlineFieldParser";
 import { getMetadataCacheTags } from "./obsidianInternals";
 import { noteTags } from "./tagNormalizer";
+import { evaluateBaseFilter } from "../typedInputs/noteQuery";
 
 // Arrays are JSON-encoded so element boundaries survive: ["A,B"] and
 // ["A", "B"] are different filters.
@@ -22,6 +23,8 @@ export function generateFieldCacheKey(filters: FieldFilter): string {
 	if (filters.excludeFolders) parts.push(`exclude-folders:${JSON.stringify(filters.excludeFolders)}`);
 	if (filters.excludeTags) parts.push(`exclude-tags:${JSON.stringify(filters.excludeTags)}`);
 	if (filters.excludeFiles) parts.push(`exclude-files:${JSON.stringify(filters.excludeFiles)}`);
+	if (filters.properties?.length) parts.push(`properties:${JSON.stringify(filters.properties)}`);
+	if (filters.basePath) parts.push(`base:${filters.basePath}`);
 	if (filters.defaultValue) parts.push(`default:${filters.defaultValue}`);
 	if (filters.defaultEmpty) parts.push("default-empty:true");
 	if (filters.defaultAlways) parts.push("default-always:true");
@@ -126,10 +129,11 @@ async function collectFromFiles(
 	collect: (file: TFile, values: Set<string>) => Promise<void> | void,
 ): Promise<Set<string>> {
 	const values = new Set<string>();
-	const files = FieldSuggestionFileFilter.filterFiles(
+	const filtered = FieldSuggestionFileFilter.filterFiles(
 		app.vault.getMarkdownFiles(), filters,
 		(file) => app.metadataCache.getFileCache(file),
 	);
+	const files = filters.basePath ? await evaluateBaseFilter(app, filters.basePath, filtered) : filtered;
 	// Bound concurrent reads and merge in vault order, regardless of completion order.
 	for (let i = 0; i < files.length; i += 50) {
 		const results = await Promise.all(files.slice(i, i + 50).map(async (file) => {

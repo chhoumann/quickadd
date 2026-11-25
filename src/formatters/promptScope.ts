@@ -33,6 +33,8 @@ export interface PromptRunContext {
 	draftScopeId?: string;
 	destination?: string;
 	destinationKind?: "file" | "folder";
+	/** The inputs the choice declares; one named `title` wins over the note title. */
+	declaredInputNames?: readonly string[];
 }
 
 interface ScopeCopy {

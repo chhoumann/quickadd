@@ -126,6 +126,8 @@ export class CompleteFormatter extends Formatter {
 		output = await this.replaceVariableInString(output);
 		output = await this.replaceFieldVarInString(output);
 		output = await this.replaceFileInString(output);
+		// After FIELD and FILE, so a `|as:` pick is readable as {{name}} in the same text.
+		output = this.replaceTypedVarInString(output);
 		output = await this.replaceMathValueInString(output);
 		output = this.replaceRandomInString(output);
 		// PROPERTY last so seeded property text is never re-scanned as format
@@ -147,8 +149,8 @@ export class CompleteFormatter extends Formatter {
 		input: string,
 		scope: PromptScopeKind = "generic",
 	): Promise<string> {
-		// {{title}} in a file name would recurse.
-		if (TITLE_REGEX.test(input)) {
+		// {{title}} in a file name would recurse, unless it is a declared input.
+		if (TITLE_REGEX.test(input) && !this.declaresInput("title")) {
 			throw new Error(
 				"{{title}} cannot be used in file names as it would create a circular dependency. The title is derived from the filename itself.",
 			);
@@ -293,7 +295,7 @@ export class CompleteFormatter extends Formatter {
 	}
 
 	async formatFolderPath(folderName: string): Promise<string> {
-		if (TITLE_REGEX.test(folderName)) {
+		if (TITLE_REGEX.test(folderName) && !this.declaresInput("title")) {
 			throw new Error(
 				"{{title}} cannot be used in folder paths as it would create a circular dependency. The title is derived from the filename itself.",
 			);

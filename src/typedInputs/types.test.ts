@@ -50,6 +50,10 @@ describe("parseChoiceInputs", () => {
 		expect(parseChoiceInputs({ inputs: [] })).toEqual([]);
 	});
 
+	it("accepts an input named title, which a note's title field naturally is", () => {
+		expect(parseChoiceInputs([{ name: "title", type: "text" }])).toEqual([{ id: "title", name: "title", type: "text" }]);
+	});
+
 	it("defaults an option's source to static and rejects malformed defaults", () => {
 		expect(parseChoiceInputs([{ id: "o", name: "role", type: "option", source: "sql", default: { kind: "active-property" } }])).toEqual([
 			{ id: "o", name: "role", type: "option", source: "static" },

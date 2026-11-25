@@ -8,6 +8,7 @@ import { splitPipeParts, stripLeadingPipe } from "./pipeSyntax";
 import { isSupportedCaseStyle, SUPPORTED_CASE_STYLES } from "./caseTransform";
 import type { MultiValueFormat } from "./multiValueFormat";
 import { NOTICE_WARN, type WarnSink } from "./warnSink";
+import { isTokenOutputPipe, type OutputPipe } from "../typedInputs/types";
 import type {
 	MultiEmit,
 	NumericInputConfig,
@@ -56,6 +57,8 @@ export type ParsedValueToken = {
 	multiEmit: MultiEmit;
 	/** Explicit output shape for a multi-select; auto preserves legacy behavior. */
 	multiFormat: MultiValueFormat;
+	/** Bare `|link`, `|slug`, ... that reshape the answer as it is written. */
+	outputPipes?: OutputPipe[];
 };
 
 export function buildValueVariableKey(
@@ -75,7 +78,7 @@ export function getValueVariableBaseName(variableKey: string): string {
 }
 
 export function resolveExistingVariableKey(
-	vars: Map<string, unknown>,
+	vars: ReadonlyMap<string, unknown>,
 	variableKey: string,
 ): string | null {
 	if (!variableKey) return null;
@@ -159,10 +162,17 @@ export function parseValueToken(
 	const hasOptions = suggestedValues.length > 1;
 
 	const {
-		remaining: optionParts,
+		remaining: flaglessParts,
 		optional: bareOptional,
 		trim: bareTrim,
 	} = extractBareValueFlags(parts);
+	const outputPipes: OutputPipe[] = [];
+	const optionParts = flaglessParts.filter((part) => {
+		const word = part.trim().toLowerCase();
+		if (!isTokenOutputPipe(word)) return true;
+		outputPipes.push(word);
+		return false;
+	});
 	const tokenDisplay = `{{VALUE:${raw}}}`;
 	const options = parseOptions(optionParts, hasOptions, true, tokenDisplay, warn);
 	let { label, caseStyle, defaultValue, allowCustomInput } = options;
@@ -318,6 +328,7 @@ export function parseValueToken(
 		multiSelect,
 		multiEmit,
 		multiFormat,
+		...(outputPipes.length > 0 ? { outputPipes } : {}),
 	};
 }
 

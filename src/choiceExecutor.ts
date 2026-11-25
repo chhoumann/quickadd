@@ -42,8 +42,11 @@ import { log } from "./logger/logManager";
 import type { ICommand } from "./types/macros/ICommand";
 import type { LoadedUserScript } from "./utils/userScript";
 import { withPreparedChoiceInputs, clearPreparedChoiceInputs, createPreparedChoiceInputState } from "./preflight/preparedChoiceInputs";
-import { isTemplateChoice } from "./types/choices/choiceGuards";
+import { isCaptureChoice, isMacroChoice, isTemplateChoice } from "./types/choices/choiceGuards";
 import { shouldRunTemplateNoteDiscovery } from "./utils/templateNoteDiscoveryEligibility";
+import { prepareDeclaredInputs } from "./typedInputs/prepareInputs";
+import { commandListOf, isCommandLike } from "./utils/macroUtils";
+import { classifyStep } from "./preflight/macroCommandRole";
 
 export class ChoiceExecutor implements IChoiceExecutor {
 	public variables: Map<string, unknown> = new Map<string, LoadedUserScript>();
@@ -163,6 +166,7 @@ export class ChoiceExecutor implements IChoiceExecutor {
 			// Inside the envelope, so a self-call caught here still ends the run and
 			// clears a note named for it.
 			const chain = enterChoice(choice, options.ancestry ?? this.dispatchAncestry);
+			this.prepareDeclaredInputs(choice);
 			await this.runOnePagePreflightIfEnabled(choice);
 			return await withPreparedChoiceInputs(this, choice.id, async () => {
 				await this.applyDateOrigin(choice);
@@ -179,6 +183,26 @@ export class ChoiceExecutor implements IChoiceExecutor {
 			throw error;
 		} finally {
 			this.endExecutionContext(enclosingClocks);
+		}
+	}
+
+	/**
+	 * Types the declared inputs a caller already answered, for this choice or,
+	 * for a macro, the Template and Capture steps it runs, so the one-page form
+	 * and the first step both see a note where the caller passed its name.
+	 */
+	private prepareDeclaredInputs(choice: IChoice): void {
+		const steps = isMacroChoice(choice)
+			? commandListOf(choice.macro?.commands)
+					.filter(isCommandLike)
+					.map((command) => classifyStep(command, (id) => this.plugin.findChoiceById(id)).collect)
+					.flatMap((collect) => (collect.kind === "scanChoice" ? [collect.choice] : []))
+			: [choice];
+		const activeFile = this.triggerContext?.activeFile ?? null;
+		for (const step of steps) {
+			if (isTemplateChoice(step) || isCaptureChoice(step)) {
+				prepareDeclaredInputs(this.app, step.inputs, this.variables, activeFile);
+			}
 		}
 	}
 

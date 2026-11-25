@@ -108,13 +108,34 @@ export function isOutputPipe(name: string): name is OutputPipe {
 	return OUTPUT_PIPE_SET.has(name);
 }
 
+/**
+ * The pipes a bare word means on `{{VALUE:}}`, `{{FIELD:}}` and `{{FILE:}}`.
+ * Those grammars predate output pipes and read other bare words (a legacy
+ * default value, a mode), so they take this shorter list.
+ */
+const TOKEN_OUTPUT_PIPES: ReadonlySet<string> = new Set<OutputPipe>([
+	"link",
+	"text",
+	"unlink",
+	"path",
+	"folder",
+	"slug",
+	"lower",
+	"upper",
+]);
+
+export function isTokenOutputPipe(name: string): name is OutputPipe {
+	return TOKEN_OUTPUT_PIPES.has(name);
+}
+
+// `title` is not here: QuickAdd fills it from the note name, but a choice may
+// declare an input of that name, which then wins (see Formatter.declaresInput).
 const BUILT_IN_TOKENS: ReadonlySet<string> = new Set([
 	"date",
 	"time",
 	"value",
 	"name",
 	"mvalue",
-	"title",
 	"property",
 	"selected",
 	"clipboard",

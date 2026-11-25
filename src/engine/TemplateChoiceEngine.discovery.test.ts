@@ -159,7 +159,9 @@ function buildEngine(
 			getActiveViewOfType: vi.fn(() => null),
 			getLeavesOfType: vi.fn(() => []),
 		},
+		metadataCache: { getFileCache: vi.fn(() => null) },
 		fileManager: {
+			generateMarkdownLink: vi.fn((file: { basename: string }) => `[[${file.basename}]]`),
 			getNewFileParent: vi.fn(() => ({ path: "" })),
 		},
 		vault: {

@@ -54,6 +54,8 @@ import { mapEditorCursorPlacement } from "../utils/editorCursorPlacement";
 import { getTemplateFile } from "../utils/templateFolderUtils";
 import { deriveFolderMode, type FolderMode } from "../utils/folderMode";
 import { canonicalFolderPath, chooseFolder } from "./folderSelection";
+import { declaredInputNames } from "../typedInputs/prepareInputs";
+import { createTypedNoteFromFile } from "../typedInputs/typedValue";
 
 type NormalizedAppendLinkOptions = ReturnType<typeof normalizeAppendLinkOptions>;
 
@@ -78,8 +80,15 @@ export class TemplateChoiceEngine extends TemplateEngine {
 		this.formatter.setPromptRunContext({
 			draftScopeId: choice.id,
 			choiceName: choice.name,
+			declaredInputNames: declaredInputNames(choice.inputs),
 		});
 		this.formatter.choiceChain = chain;
+	}
+
+	/** Records the run's note and names it `createdNote` for the steps after this one. */
+	private succeed(file: TFile, effect: ChoiceEffect): void {
+		this.outcome.success(file, effect);
+		this.choiceExecutor.variables.set("createdNote", createTypedNoteFromFile(this.app, file));
 	}
 
 	public async run(): Promise<void> {
@@ -126,7 +135,7 @@ export class TemplateChoiceEngine extends TemplateEngine {
 					const action = getExistingNoteAction(this.choice.existingNoteAction);
 					if (action === "open") {
 						await this.openDiscoveredExistingNote(discovery.file);
-						this.outcome.success(discovery.file, "unchanged");
+						this.succeed(discovery.file, "unchanged");
 						return;
 					}
 					selectedUpdate = { file: discovery.file, mode: action };
@@ -243,7 +252,7 @@ export class TemplateChoiceEngine extends TemplateEngine {
 			// File is created/resolved (the commit point). Record success before
 			// append-link/open-file steps so a later post-commit failure cannot make
 			// automation callers retry and duplicate the Template side effect.
-			this.outcome.success(createdFile, effect);
+			this.succeed(createdFile, effect);
 			const cursorBeforeLink = this.cursorPlacement;
 
 			if (linkOptions.enabled && createdFile) {
@@ -549,6 +558,7 @@ export class TemplateChoiceEngine extends TemplateEngine {
 		insertEngine.setPromptRunContext({
 			draftScopeId: this.choice.id,
 			choiceName: this.choice.name,
+			declaredInputNames: declaredInputNames(this.choice.inputs),
 			destination: existingFile.path,
 			destinationKind: "file",
 		});

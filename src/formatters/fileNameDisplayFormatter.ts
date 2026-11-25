@@ -166,6 +166,7 @@ export class FileNameDisplayFormatter extends PreviewFormatter {
 		output = await this.replaceVariableInString(output);
 		output = await this.replaceFieldVarInString(output);
 		output = await this.replaceFileInString(output);
+		output = this.replaceTypedVarInString(output);
 		// Where the run has it: after {{FILE:}}, before {{RANDOM:}}. formatFileName
 		// really prompts here.
 		output = await this.replaceMathValueInString(output);

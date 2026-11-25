@@ -11,6 +11,7 @@ import { resolveActiveNoteFieldDefault } from "../../utils/activeNoteFieldDefaul
 import { buildFileDisplayInfos, FILE_CUSTOM_PREFIX, FILE_PICK_PREFIX, itemWithAlias, type ParsedFileToken } from "../../utils/fileSyntax";
 import { log } from "../../logger/logManager";
 import { getFileTokenFiles } from "../../utils/vaultQueries";
+import { evaluateBaseFilter } from "../../typedInputs/noteQuery";
 import { promptOrCancel } from "./promptOrCancel";
 
 interface VaultPromptContext {
@@ -176,7 +177,9 @@ export async function suggestForFile({ app, executor, getSourcePath }: VaultProm
 	// driving; the vault-side file filtering below still runs unchanged.
 	const provider = executor?.promptProvider;
 	return await promptOrCancel(async () => {
-		const files = getFileTokenFiles(app, parsed);
+		const scoped = getFileTokenFiles(app, parsed);
+		const basePath = parsed.filter.basePath;
+		const files = basePath ? await evaluateBaseFilter(app, basePath, scoped) : scoped;
 
 		const placeholder =
 			parsed.label ?? `Select a file from ${parsed.folderPath}`;

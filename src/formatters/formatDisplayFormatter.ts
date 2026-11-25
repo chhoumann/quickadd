@@ -70,6 +70,7 @@ export class FormatDisplayFormatter extends PreviewFormatter {
 		output = await this.replaceTemplateOutsideScripts(output);
 		output = await this.replaceFieldVarInString(output);
 		output = await this.replaceFileInString(output);
+		output = this.replaceTypedVarInString(output);
 		// Where the run has it: after {{FILE:}}, before {{RANDOM:}}.
 		output = await this.replaceMathValueInString(output);
 		output = this.replaceRandomInString(output);

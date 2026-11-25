@@ -1,9 +1,10 @@
 import type { TFile, CachedMetadata } from "obsidian";
 import type { FieldFilter } from "./FieldSuggestionParser";
+import { matchesLiteralPropertyClause } from "../typedInputs/propertyMatch";
 import { isPathWithinFolder, normalizeVaultPathSeparators } from "./pathUtils";
 import { noteTags, normalizeTag } from "./tagNormalizer";
 
-/** Whether `filter` narrows which files qualify: a folder, tag or exclude-* filter. */
+/** Whether `filter` narrows which files qualify: a folder, tag, property, base or exclude-* filter. */
 export function hasFileFilter(filter: FieldFilter): boolean {
 	return Boolean(
 		filter.folder ||
@@ -11,7 +12,9 @@ export function hasFileFilter(filter: FieldFilter): boolean {
 			filter.tags?.length ||
 			filter.excludeFolders?.length ||
 			filter.excludeTags?.length ||
-			filter.excludeFiles?.length,
+			filter.excludeFiles?.length ||
+			filter.properties?.length ||
+			filter.basePath,
 	);
 }
 
@@ -43,6 +46,14 @@ export class FieldSuggestionFileFilter {
 			includedFiles = includedFiles.filter(file =>
 				this.matchesTags(file, filters.tags ?? [], metadataCache, "all")
 			);
+		}
+
+		const clauses = filters.properties ?? [];
+		if (clauses.length > 0) {
+			includedFiles = includedFiles.filter(file => {
+				const frontmatter = metadataCache(file)?.frontmatter;
+				return clauses.every(clause => matchesLiteralPropertyClause(frontmatter, clause));
+			});
 		}
 
 		return includedFiles;

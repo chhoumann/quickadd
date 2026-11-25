@@ -29,11 +29,14 @@ const SUGGESTIONS: Array<[typed: string, expected: string[]]> = [
 	["excludetag", ["exclude-tag"]],
 	["case-sensitve", ["case-sensitive"]],
 	["lable", ["label"]],
+	["propery", ["property"]],
+	["were", ["where"]],
 	// Right family, wrong key.
 	["tags", ["tag"]],
 	["folders", ["folder"]],
 	["exclude", ["exclude-folder", "exclude-tag", "exclude-file"]],
-	["case", ["case-sensitive"]],
+	// One edit from `base` beats sharing a prefix with `case-sensitive`.
+	["case", ["base"]],
 	["inline-code", ["inline-code-blocks", "inline"]],
 	["multi-select", ["multi"]],
 	// Half-typed, which is most of what a live preview sees.
@@ -88,7 +91,7 @@ describe("describeUnknownFieldFilter", () => {
 	it("keeps the full vocabulary when nothing is close", () => {
 		const message = describeUnknownFieldFilter("sortby", "status|sortby:x");
 		expect(message).toBe(
-			'Unknown FIELD filter "sortby" in {{FIELD:status|sortby:x}} was ignored. Supported filters: folder, tag, inline, inline-code-blocks, exclude-folder, exclude-tag, exclude-file, default, default-from, default-empty, default-always, case-sensitive, multi, format, label, name.',
+			'Unknown FIELD filter "sortby" in {{FIELD:status|sortby:x}} was ignored. Supported filters: folder, tag, inline, inline-code-blocks, exclude-folder, exclude-tag, exclude-file, default, default-from, default-empty, default-always, case-sensitive, multi, format, label, name, as, property, exclude-property, where, base.',
 		);
 	});
 
@@ -101,7 +104,7 @@ describe("describeUnknownFieldFilter", () => {
 		// clamped, so an absurd token cannot re-inflate what #1564 shrank.
 		expect(message).toContain(`"${"x".repeat(32)}…"`);
 		expect(message).toContain(`{{FIELD:status|${"y".repeat(41)}…}}`);
-		expect(message.length).toBeLessThan(340);
+		expect(message.length).toBeLessThan(400);
 	});
 });
 

@@ -18,10 +18,11 @@ const VALUE_OPTION_KEYS = new Set([
 	"format",
 ]);
 
-// `name` is recognized ONLY on the named `{{VALUE:...}}` grammar, never on the
-// anonymous `{{VALUE|...}}` grammar (which shares parseOptions). Gating it here
-// keeps `{{VALUE|name:x}}` parsing its old "name:x" default unchanged.
-const NAMED_VALUE_OPTION_KEYS = new Set([...VALUE_OPTION_KEYS, "name"]);
+// `name` (and its synonym `as`) is recognized ONLY on the named `{{VALUE:...}}`
+// grammar, never on the anonymous `{{VALUE|...}}` grammar (which shares
+// parseOptions). Gating it here keeps `{{VALUE|name:x}}` parsing its old
+// "name:x" default unchanged.
+const NAMED_VALUE_OPTION_KEYS = new Set([...VALUE_OPTION_KEYS, "name", "as"]);
 
 export function extractBareValueFlags(parts: string[]): {
 	remaining: string[];
@@ -132,6 +133,7 @@ export function parseOptions(
 				options.multiFormat = parseMultiValueFormat(value, tokenDisplay, warn);
 				break;
 			case "name":
+			case "as":
 				if (value) options.name = value;
 				else
 					warn(

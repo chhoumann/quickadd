@@ -7,9 +7,9 @@ import {
 	interpolateFilterTemplate,
 	interpolateFilterTemplateDetailed,
 	matchesPropertyClause,
-	parseInlinePropertyFilter,
 	queryNotes,
 } from "./noteQuery";
+import { parseInlinePropertyFilter } from "./propertyMatch";
 import { createCustomTypedNote, createTypedNoteFromFile, createTypedNoteList } from "./typedValue";
 import type { NoteFilterSpec, PropertyFilterClause } from "./types";
 
@@ -161,6 +161,10 @@ describe("interpolateFilterTemplateDetailed", () => {
 
 	it("keeps link text in value mode", () => {
 		expect(interpolateFilterTemplateDetailed("{{status}}", variables, app, "value").resolved).toBe("[[Active]]");
+	});
+
+	it("finds a variable whatever the case it is written in", () => {
+		expect(interpolateFilterTemplate("{{Work.folder}}", variables, app)).toBe("Writing/Fiction/Dune");
 	});
 
 	it("reports missing variables and leaves QuickAdd's own tokens alone", () => {

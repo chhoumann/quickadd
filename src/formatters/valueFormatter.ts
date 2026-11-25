@@ -39,6 +39,14 @@ import type {
 } from "../utils/valueSyntaxTypes";
 import { SILENT_WARN, type WarnSink } from "../utils/warnSink";
 import { formatUnknownValue } from "../utils/conditionalHelpers";
+import { decodeDateToken } from "../utils/dateTokenCodec";
+import {
+	parseVariableExpression,
+	renderTypedValueForContext,
+	VARIABLE_TOKEN_PATTERN,
+	type ParsedVariableExpression,
+} from "../typedInputs/renderValue";
+import { isTokenOutputPipe, isTypedValue } from "../typedInputs/types";
 
 export interface PromptContext {
 	type?: string;
@@ -88,7 +96,7 @@ export abstract class ValueFormatter {
 	/** A format that is exactly one token or one inline script keeps its native value (number, list, ...). */
 	protected async preserveSingleTokenValue(input: string, work: () => Promise<string>): Promise<unknown> {
 		const previous = this.singleTokenValue;
-		const capture: typeof this.singleTokenValue = /^(?:\{\{(?:VALUE|NAME)(?::[^{}]+|\|[^{}]+)?\}\}|\{\{(?:FIELD|FILE):[^{}]+\}\}|\{\{PROPERTY\}\}|`{3,}js quickadd[\s\S]*`{3,})$/i.test(input)
+		const capture: typeof this.singleTokenValue = /^(?:\{\{(?:VALUE|NAME)(?::[^{}]+|\|[^{}]+)?\}\}|\{\{(?:FIELD|FILE):[^{}]+\}\}|\{\{PROPERTY\}\}|\{\{[^{}:\n\r]+\}\}|`{3,}js quickadd[\s\S]*`{3,})$/i.test(input)
 			? { input }
 			: undefined;
 		this.singleTokenValue = capture;
@@ -181,6 +189,102 @@ export abstract class ValueFormatter {
 	protected hasConcreteVariable(name: string): boolean {
 		if (!this.variables.has(name)) return false;
 		return this.variables.get(name) !== undefined;
+	}
+
+	protected declaresInput(name: string): boolean {
+		const wanted = name.toLowerCase();
+		return this.promptRunContext?.declaredInputNames?.some((declared) => declared.toLowerCase() === wanted) ?? false;
+	}
+
+	/**
+	 * Source path used to resolve {{FILE:...|link}} (and other) wikilinks.
+	 * Defaults to none (resolve from the vault root); CaptureChoiceFormatter
+	 * overrides this with the capture destination so relative links are correct.
+	 */
+	protected getLinkSourcePath(): string | null {
+		return null;
+	}
+
+	/**
+	 * The key a `{{name...}}` expression reads, or null when the run holds no
+	 * value for it. `{{title}}` stays QuickAdd's own token unless the choice
+	 * declares an input named `title`.
+	 */
+	private typedVariableKey(expr: ParsedVariableExpression): string | null {
+		if (expr.root.toLowerCase() === "title" && !this.declaresInput("title")) return null;
+		return resolveExistingVariableKey(this.variables, expr.root);
+	}
+
+	/** A stored `@date:` answer reads as the date it names, in the format it was asked in. */
+	private typedVariableValue(key: string, expr: ParsedVariableExpression): unknown {
+		const stored = this.variables.get(key);
+		return expr.path.length === 0 && decodeDateToken(stored) !== null ? this.getValueTokenText(key) : stored;
+	}
+
+	/**
+	 * Writes `value`, reshaped by `expr`, over [start, end) of `input` in the form
+	 * its place there needs: a path segment, a wikilink target, a YAML value or
+	 * body text. Returns the new text and where scanning resumes.
+	 */
+	private spliceTypedValue(
+		input: string,
+		start: number,
+		end: number,
+		expr: ParsedVariableExpression,
+		value: unknown,
+	): { output: string; resumeAt: number } {
+		const rendered = renderTypedValueForContext(value, expr, {
+			input,
+			matchStart: start,
+			matchEnd: end,
+			scope: this.promptScope,
+			isSoleCaptureTarget: this.promptScope === "captureTarget" && input.trim() === input.slice(start, end),
+			app: this.app,
+			sourcePath: this.getLinkSourcePath(),
+		});
+		const scalar = typeof value === "number" || typeof value === "boolean";
+		this.retainSingleTokenValue(input, start, end, rendered.structuredValue ?? (scalar && expr.pipes.length === 0 ? value : rendered.text));
+		const replacement = this.userText(rendered.text);
+		const from = rendered.consumeQuotes ? start - 1 : start;
+		const to = rendered.consumeQuotes ? end + 1 : end;
+		return { output: input.slice(0, from) + replacement + input.slice(to), resumeAt: from + replacement.length };
+	}
+
+	/**
+	 * `{{name}}`, `{{name.property}}` and `{{name|pipe}}` for a variable the run
+	 * holds (a declared input, a `|as:` pick, `createdNote`, ...). Any other
+	 * `{{...}}` is left exactly as written.
+	 */
+	protected replaceTypedVarInString(input: string): string {
+		const regex = new RegExp(VARIABLE_TOKEN_PATTERN.source, "g");
+		let output = input;
+		let match: RegExpExecArray | null;
+		while ((match = regex.exec(output)) !== null) {
+			const expr = parseVariableExpression(match[1]);
+			const key = expr && this.typedVariableKey(expr);
+			if (!expr || !key) continue;
+			const spliced = this.spliceTypedValue(output, match.index, match.index + match[0].length, expr, this.typedVariableValue(key, expr));
+			output = spliced.output;
+			regex.lastIndex = spliced.resumeAt;
+		}
+		return output;
+	}
+
+	/**
+	 * A `{{VALUE:...}}` that reads a typed value or a property of one, or pipes
+	 * a value the run already holds. On a plain value only the token pipes
+	 * count, since `|trim` is VALUE's own flag. A VALUE literally named `a.b`
+	 * keeps its answer.
+	 */
+	private typedValueToken(body: string): { expr: ParsedVariableExpression; key: string } | null {
+		const expr = parseVariableExpression(body);
+		const key = expr && this.typedVariableKey(expr);
+		if (!expr || !key) return null;
+		if (expr.path.length > 0) {
+			return resolveExistingVariableKey(this.variables, body.split("|")[0].trim()) ? null : { expr, key };
+		}
+		const pipesOnly = expr.pipes.length > 0 && expr.pipes.every(isTokenOutputPipe);
+		return isTypedValue(this.variables.get(key)) || pipesOnly ? { expr, key } : null;
 	}
 
 	public setTitle(title: string): void {
@@ -622,6 +726,14 @@ export abstract class ValueFormatter {
 				throw new Error(`Unable to parse variable. Invalid syntax in: "${output.substring(Math.max(0, match.index - 10), Math.min(output.length, match.index + 30))}..."`);
 			}
 
+			const typed = this.typedValueToken(match[1]);
+			if (typed) {
+				const spliced = this.spliceTypedValue(output, match.index, match.index + match[0].length, typed.expr, this.typedVariableValue(typed.key, typed.expr));
+				output = spliced.output;
+				regex.lastIndex = spliced.resumeAt;
+				continue;
+			}
+
 			const parsed = parseValueToken(match[1], { warn: this.warnSink });
 			if (!parsed) {
 				throw new Error(`Unable to parse variable. Invalid syntax in: "${output.substring(Math.max(0, match.index - 10), Math.min(output.length, match.index + 30))}..."`);
@@ -633,6 +745,13 @@ export abstract class ValueFormatter {
 
 			const rawValue = this.variables.get(effectiveKey);
 			const effectiveRawValue = this.applyValueTokenOptions(rawValue, parsed);
+			if (parsed.outputPipes) {
+				const spliced = this.spliceTypedValue(output, match.index, match.index + match[0].length,
+					{ root: effectiveKey, path: [], pipes: parsed.outputPipes }, effectiveRawValue);
+				output = spliced.output;
+				regex.lastIndex = spliced.resumeAt;
+				continue;
+			}
 			if (this.singleTokenValue && (!parsed.multiFormat || parsed.multiFormat === "auto")) {
 				this.retainSingleTokenValue(output, match.index, match.index + match[0].length,
 					this.propertyTokenValue(effectiveRawValue, parsed.inputTypeOverride));

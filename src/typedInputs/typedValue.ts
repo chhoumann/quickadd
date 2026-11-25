@@ -65,6 +65,19 @@ export function createTypedNoteFromFile(app: App, file: TFile, sourcePath?: stri
 	};
 }
 
+/** A note known only by its path, as a pick of a file that is no longer in the vault. */
+export function createTypedNoteFromPath(path: string): TypedNoteValue {
+	const name = lastSegmentWithoutMd(path);
+	return {
+		[TYPED_VALUE_BRAND]: "note",
+		path,
+		name,
+		folder: parentFolderPath(path),
+		wikilink: `[[${name}]]`,
+		properties: {},
+	};
+}
+
 export function createCustomTypedNote(text: string): TypedNoteValue {
 	const trimmed = text.trim();
 	const target = extractWikilinkTarget(trimmed);

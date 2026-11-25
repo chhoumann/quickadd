@@ -1,4 +1,4 @@
-import type { App } from "obsidian";
+import { TFile, type App } from "obsidian";
 import { isPathScope, type PromptScopeKind } from "../formatters/promptScope";
 import { transformCase } from "../utils/caseTransform";
 import { parseMultiValueFormat, renderExplicitMultiValue, type MultiValueFormat } from "../utils/multiValueFormat";
@@ -115,6 +115,24 @@ interface PipeContext {
 	sourcePath?: string | null;
 }
 
+/** A link written from `ctx.sourcePath`, so a relative link format points at the right note. */
+function linkFrom(file: TFile, ctx: PipeContext & { app: App }): string {
+	return ctx.app.fileManager.generateMarkdownLink(file, ctx.sourcePath ?? "");
+}
+
+function noteLink(note: TypedNoteValue, ctx: PipeContext): string {
+	if (note.custom || !ctx.app || !ctx.sourcePath) return note.wikilink;
+	const file = ctx.app.vault.getAbstractFileByPath(note.path);
+	return file instanceof TFile ? linkFrom(file, { ...ctx, app: ctx.app }) : note.wikilink;
+}
+
+function textLink(text: string, ctx: PipeContext): string {
+	const target = text.trim();
+	if (!target || isWikilink(text)) return text;
+	const file = ctx.app ? resolveNoteByRef(ctx.app, target, undefined, ctx.sourcePath ?? undefined) : null;
+	return file && ctx.app ? linkFrom(file, { ...ctx, app: ctx.app }) : `[[${target}]]`;
+}
+
 function linkedPath(text: string, ctx: PipeContext): string {
 	const target = extractWikilinkTarget(text) ?? text.trim();
 	const file = ctx.app && target ? resolveNoteByRef(ctx.app, target, undefined, ctx.sourcePath ?? undefined) : null;
@@ -124,7 +142,7 @@ function linkedPath(text: string, ctx: PipeContext): string {
 function applyTextPipe(text: string, pipe: OutputPipe, ctx: PipeContext): string {
 	switch (pipe) {
 		case "link":
-			return !text.trim() || isWikilink(text) ? text : `[[${text.trim()}]]`;
+			return textLink(text, ctx);
 		case "text":
 		case "unlink":
 			return stripWikilink(text);
@@ -144,7 +162,7 @@ function applyPipe(value: unknown, pipe: OutputPipe, ctx: PipeContext): unknown 
 	if (isTypedNoteListValue(value)) return value.items.map((item) => applyPipe(item, pipe, ctx));
 	if (Array.isArray(value)) return value.map((item) => applyPipe(item, pipe, ctx));
 	if (isTypedNoteValue(value)) {
-		if (pipe === "link") return value.wikilink;
+		if (pipe === "link") return noteLink(value, ctx);
 		if (pipe === "path") return value.path;
 		if (pipe === "folder") return value.folder;
 		return applyTextPipe(value.name, pipe, ctx);
