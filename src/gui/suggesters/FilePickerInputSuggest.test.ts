@@ -122,4 +122,26 @@ describe("FilePickerInputSuggest", () => {
 		expect(input.value).toBe("");
 		suggest.destroy();
 	});
+
+	it("suppresses the empty dropdown when inline quick-picks are shown, while still filtering typed queries", () => {
+		const input = document.createElement("input");
+		const app = {
+			dom: { appContainerEl: document.body },
+			keymap: { pushScope: vi.fn(), popScope: vi.fn() },
+		} as unknown as App;
+		const suggest = new FilePickerInputSuggest(
+			app,
+			input,
+			() => options,
+			() => false,
+			vi.fn(),
+			true,
+			false,
+			undefined,
+			() => true,
+		);
+		expect(suggest.getSuggestions("")).toEqual([]);
+		expect(suggest.getSuggestions("Ada")).toEqual([options[0]]);
+		suggest.destroy();
+	});
 });

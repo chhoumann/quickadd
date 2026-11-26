@@ -42,6 +42,11 @@ export class FilePickerInputSuggest extends TextInputSuggest<FilePickerOption> {
 		 * reads "Create new note", as in the run's picker.
 		 */
 		private readonly newNoteExists?: (value: string) => boolean,
+		/**
+		 * When true, an empty query does not pop a redundant dropdown over
+		 * inline quick-pick pills already shown directly underneath the input.
+		 */
+		private readonly suppressEmptyPopup?: () => boolean,
 	) {
 		super(app, inputEl);
 		if (multiSelect) inputEl.setAttribute("aria-multiselectable", "true");
@@ -49,6 +54,7 @@ export class FilePickerInputSuggest extends TextInputSuggest<FilePickerOption> {
 
 	getSuggestions(query: string): FilePickerOption[] {
 		const trimmed = query.trim();
+		if (!trimmed && this.suppressEmptyPopup?.()) return [];
 		const available = this.getOptions().filter(
 			(option) => !this.isSelected(option.value),
 		);

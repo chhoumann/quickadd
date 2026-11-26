@@ -1,4 +1,4 @@
-import { DropdownComponent, Setting, TextAreaComponent, TextComponent, type App } from "obsidian";
+import { DropdownComponent, Setting, TextAreaComponent, TextComponent, setIcon, type App } from "obsidian";
 import { FIELD_VARIABLE_PREFIX } from "src/constants";
 import { attachCalendarToggle, createDatePicker } from "src/gui/date-picker/datePicker";
 import { FieldValueInputSuggest } from "src/gui/suggesters/FieldValueInputSuggest";
@@ -43,10 +43,21 @@ interface FieldRendererHost {
 	controlFor(requirement: FieldRequirement): FieldControl;
 	initialValue(id: string): string | undefined;
 	publish(control: FieldControl): void;
-	updatePreview(): void;
+	updatePreview(immediate?: boolean): void;
 	decorateLabel(requirement: FieldRequirement): string | DocumentFragment;
 	attachFreeText(requirement: FieldRequirement, input: HTMLInputElement | HTMLTextAreaElement): void;
 	onFieldValueChanged?(id: string, rawValue: unknown): void;
+}
+
+const QUICK_PICK_LIMIT = 6;
+
+function trySetIcon(el: HTMLElement, icon: string): void {
+	el.empty();
+	try {
+		setIcon(el, icon);
+	} catch {
+		// jsdom stubs without an icon implementation leave the span empty.
+	}
 }
 
 /** A field's answer as its widget holds it: the picks of a multi-select, else its text. */
@@ -126,12 +137,12 @@ export class OnePageFieldRenderer {
 
 	render(req: FieldRequirement) {
 		const control = this.host.controlFor(req);
-		const setValue = (_id: string, value: string) => {
+		const setValue = (_id: string, value: string, immediate = false) => {
 			control.value = value;
 			this.host.publish(control);
 			// Before the preview, so it reads the answers the change leaves.
 			this.host.onFieldValueChanged?.(req.id, fieldAnswer(control));
-			this.host.updatePreview();
+			this.host.updatePreview(immediate);
 		};
 		const providedStarting = this.host.initialValue(req.id) ?? req.defaultValue;
 		const starting = providedStarting ?? "";
@@ -229,14 +240,14 @@ export class OnePageFieldRenderer {
 				const setting = this.setting(req);
 				const dropdown = new DropdownComponent(setting.controlEl);
 				let emptyNote: HTMLElement | undefined;
-				const fill = (options: readonly string[], displayOptions: readonly string[], wanted: string) => {
+				const fill = (options: readonly string[], displayOptions: readonly string[], wanted: string, emptyText?: string) => {
 					dropdown.selectEl.empty();
 					dropdown.setDisabled(options.length === 0);
 					if (options.length === 0) {
 						emptyNote ??= setting.controlEl.createDiv({
-							text: req.placeholder || "No options available",
 							cls: "qa-onepage-dropdown-note",
 						});
+						emptyNote.setText(emptyText || req.gatedPlaceholder || req.placeholder || "No options available");
 						emptyNote.toggleClass("qa-hidden", false);
 						return;
 					}
@@ -255,11 +266,16 @@ export class OnePageFieldRenderer {
 					setValue(req.id, selectedValue);
 				};
 				fill(req.options ?? [], req.displayOptions ?? req.options ?? [], starting);
-				dropdown.onChange((v) => setValue(req.id, v));
+				dropdown.onChange((v) => setValue(req.id, v, true));
 				const setHint = fieldHint(setting, dropdown.selectEl, req);
 				control.updateOptions = (update) => {
 					setHint(update.hint);
-					fill(update.options, update.displayOptions, update.selectionChanged ? (update.selectedValues[0] ?? "") : dropdown.getValue());
+					fill(
+						update.options,
+						update.displayOptions,
+						update.selectionChanged ? (update.selectedValues[0] ?? "") : dropdown.getValue(),
+						update.gatedPlaceholder,
+					);
 				};
 				break;
 			}
@@ -408,8 +424,10 @@ export class OnePageFieldRenderer {
 			}
 			case "toggle": {
 				const checked = starting === "true";
-				this.setting(req).addToggle((toggle) => {
-					toggle.setValue(checked).onChange((on) => setValue(req.id, on ? "true" : "false"));
+				const setting = this.setting(req);
+				setting.settingEl.addClass("qa-onepage-toggle-setting");
+				setting.addToggle((toggle) => {
+					toggle.setValue(checked).onChange((on) => setValue(req.id, on ? "true" : "false", true));
 				});
 				control.value = checked ? "true" : "false";
 				break;
@@ -682,7 +700,7 @@ export class OnePageFieldRenderer {
 		req: FieldRequirement,
 		starting: string,
 		control: FieldControl,
-		setValue: (id: string, value: string) => void,
+		setValue: (id: string, value: string, immediate?: boolean) => void,
 	): void {
 		const setting = this.setting(req);
 		setting.settingEl.addClass("qa-onepage-file-picker-setting");
@@ -694,6 +712,7 @@ export class OnePageFieldRenderer {
 			req.suggesterConfig?.allowCustomInput ?? false;
 		const selected = new Set<string>();
 		const customOptions = new Map<string, FilePickerOption>();
+		let gatedPlaceholder = req.gatedPlaceholder;
 
 		const addCustomOption = (value: string): FilePickerOption => {
 			const existing = customOptions.get(value);
@@ -727,24 +746,10 @@ export class OnePageFieldRenderer {
 		}
 
 		const container = setting.controlEl.createDiv({
-			cls: "qa-onepage-file-picker",
+			cls: `qa-onepage-file-picker ${multiSelect ? "qa-onepage-file-picker--multi" : "qa-onepage-file-picker--single"}`,
 		});
-		const selectionEl = container.createDiv({
-			cls: "qa-onepage-file-picker__selection",
-		});
-		selectionEl.setAttribute("aria-live", "polite");
-		const input = new TextComponent(container);
-		input.inputEl.addClass("qa-onepage-file-picker__input");
 		const noun = req.typedInput ? "notes" : "files";
-		input.setPlaceholder(
-			req.placeholder ??
-				(multiSelect ? `Search and add ${noun}...` : `Search ${noun}...`),
-		);
-		input.inputEl.setAttribute(
-			"aria-label",
-			multiSelect ? `Add ${noun} for ${req.label}` : `Choose ${noun.slice(0, -1)} for ${req.label}`,
-		);
-		const setHint = fieldHint(setting, input.inputEl, req);
+		const defaultPlaceholder = req.placeholder ?? (multiSelect ? `Search and add ${noun}...` : `Search ${noun}...`);
 
 		const orderedSelections = (): FilePickerOption[] => {
 			const ordered = options.filter((option) => selected.has(option.value));
@@ -754,48 +759,234 @@ export class OnePageFieldRenderer {
 			return ordered;
 		};
 
-		const sync = () => {
+		let suggester: FilePickerInputSuggest | undefined;
+		let input: TextComponent;
+		let syncUi: () => void;
+		let searching = false;
+
+		const sync = (immediate = false) => {
 			const picked = orderedSelections();
 			const pickedValues = picked.map((option) => option.value);
 			control.fileSelections = pickedValues;
 			setValue(
 				req.id,
 				multiSelect ? pickedValues.join(", ") : (pickedValues[0] ?? ""),
+				immediate,
 			);
-
-			selectionEl.empty();
-			selectionEl.toggleClass("qa-hidden", picked.length === 0);
-			for (const option of picked) {
-				const chip = selectionEl.createDiv({
-					cls: "qa-onepage-file-picker__chip",
-				});
-				chip.setAttribute("title", option.path);
-				chip.createSpan({
-					cls: "qa-onepage-file-picker__chip-label",
-					text: option.label,
-				});
-				const remove = chip.createEl("button", {
-					cls: "qa-onepage-file-picker__remove",
-					text: "×",
-				});
-				remove.type = "button";
-				remove.setAttribute("aria-label", `Remove ${option.label}`);
-				remove.addEventListener("click", () => {
-					selected.delete(option.value);
-					sync();
-					input.inputEl.focus();
-				});
-			}
+			syncUi();
 		};
 
 		const selectOption = (option: FilePickerOption) => {
 			const selectedOption = option.isCustom
 				? addCustomOption(option.value)
 				: option;
-			if (!multiSelect) selected.clear();
+			if (!multiSelect) {
+				selected.clear();
+				searching = false;
+			}
 			selected.add(selectedOption.value);
-			sync();
+			input.inputEl.value = "";
+			sync(true);
 		};
+
+		if (!multiSelect) {
+			// True single-line combobox: one row holds either the picked note
+			// (icon + name + clear + chevron) or the inline search box.
+			const combobox = container.createDiv({ cls: "qa-note-combobox" });
+			const leadingIcon = combobox.createSpan({ cls: "qa-note-combobox__icon" });
+			leadingIcon.setAttribute("aria-hidden", "true");
+
+			const displayEl = combobox.createDiv({ cls: "qa-note-combobox__display" });
+			displayEl.setAttribute("aria-live", "polite");
+			displayEl.tabIndex = 0;
+
+			input = new TextComponent(combobox);
+			input.inputEl.addClass("qa-onepage-file-picker__input");
+			input.inputEl.setAttribute("aria-label", `Choose ${noun.slice(0, -1)} for ${req.label}`);
+
+			const chevronEl = combobox.createSpan({ cls: "qa-note-combobox__chevron" });
+			chevronEl.setAttribute("aria-hidden", "true");
+			trySetIcon(chevronEl, "chevron-down");
+
+			const enterSearch = (seedChar?: string) => {
+				if (gatedPlaceholder) return;
+				searching = true;
+				syncUi();
+				input.inputEl.value = seedChar ?? "";
+				input.inputEl.focus();
+				if (seedChar) input.inputEl.dispatchEvent(new Event("input"));
+				else suggester?.openNow();
+			};
+
+			syncUi = () => {
+				const picked = orderedSelections()[0];
+				const showDisplay = Boolean(picked) && !searching;
+				combobox.toggleClass("is-selected", Boolean(picked));
+				combobox.toggleClass("is-searching", searching);
+				combobox.toggleClass("is-gated", Boolean(gatedPlaceholder));
+				trySetIcon(leadingIcon, showDisplay ? "file-text" : "search");
+
+				displayEl.empty();
+				displayEl.toggleClass("qa-hidden", !showDisplay);
+				input.inputEl.hidden = showDisplay;
+				input.setPlaceholder(gatedPlaceholder ?? (picked ? "Switch note..." : defaultPlaceholder));
+
+				if (showDisplay && picked) {
+					const labelEl = displayEl.createSpan({
+						cls: "qa-onepage-file-picker__chip-label",
+						text: picked.label,
+					});
+					labelEl.setAttribute("title", picked.path);
+					const remove = displayEl.createEl("button", {
+						cls: "qa-onepage-file-picker__remove",
+						text: "×",
+					});
+					remove.type = "button";
+					remove.setAttribute("aria-label", `Remove ${picked.label}`);
+					remove.addEventListener("click", (event) => {
+						event.stopPropagation();
+						selected.delete(picked.value);
+						searching = false;
+						sync(true);
+						input.inputEl.focus();
+						suggester?.openNow();
+					});
+				}
+			};
+
+			combobox.addEventListener("click", (event) => {
+				if ((event.target as HTMLElement | null)?.closest(".qa-onepage-file-picker__remove")) return;
+				if (selected.size > 0 && !searching) {
+					enterSearch();
+				} else if (!gatedPlaceholder) {
+					input.inputEl.focus();
+					suggester?.openNow();
+				}
+			});
+
+			displayEl.addEventListener("keydown", (event) => {
+				if (event.key === "Backspace" || event.key === "Delete") {
+					event.preventDefault();
+					selected.clear();
+					searching = false;
+					sync(true);
+					input.inputEl.focus();
+					return;
+				}
+				if (event.key === "Enter" || event.key === " " || event.key === "ArrowDown") {
+					event.preventDefault();
+					enterSearch();
+					return;
+				}
+				if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+					event.preventDefault();
+					enterSearch(event.key);
+				}
+			});
+
+			input.inputEl.addEventListener("blur", () => {
+				if (searching && selected.size > 0) {
+					searching = false;
+					input.inputEl.value = "";
+					syncUi();
+				}
+			});
+
+			input.inputEl.addEventListener("keydown", (event) => {
+				if (event.key === "Escape" && searching && selected.size > 0) {
+					event.preventDefault();
+					event.stopPropagation();
+					suggester?.close();
+					searching = false;
+					input.inputEl.value = "";
+					syncUi();
+				}
+			});
+		} else {
+			// Multi-select: inline chips inside one Obsidian-native pill box,
+			// plus 1-click quick-pick pills underneath for small filtered sets.
+			const multiBox = container.createDiv({ cls: "qa-note-multi-box" });
+			const selectionEl = multiBox.createDiv({
+				cls: "qa-onepage-file-picker__selection",
+			});
+			selectionEl.setAttribute("aria-live", "polite");
+			input = new TextComponent(multiBox);
+			input.inputEl.addClass("qa-onepage-file-picker__input");
+			input.inputEl.setAttribute("aria-label", `Add ${noun} for ${req.label}`);
+
+			const quickPicksEl = container.createDiv({ cls: "qa-note-quick-picks qa-hidden" });
+
+			multiBox.addEventListener("click", (event) => {
+				if ((event.target as HTMLElement | null)?.closest(".qa-onepage-file-picker__remove")) return;
+				if (!gatedPlaceholder) input.inputEl.focus();
+			});
+
+			syncUi = () => {
+				const picked = orderedSelections();
+				const isGated = Boolean(gatedPlaceholder);
+				multiBox.toggleClass("is-gated", isGated);
+				input.setDisabled(isGated);
+
+				selectionEl.empty();
+				selectionEl.toggleClass("qa-hidden", picked.length === 0);
+				for (const option of picked) {
+					const chip = selectionEl.createDiv({
+						cls: "qa-onepage-file-picker__chip",
+					});
+					chip.setAttribute("title", option.path);
+					chip.createSpan({
+						cls: "qa-onepage-file-picker__chip-label",
+						text: option.label,
+					});
+					const remove = chip.createEl("button", {
+						cls: "qa-onepage-file-picker__remove",
+						text: "×",
+					});
+					remove.type = "button";
+					remove.setAttribute("aria-label", `Remove ${option.label}`);
+					remove.addEventListener("click", (event) => {
+						event.stopPropagation();
+						selected.delete(option.value);
+						sync(true);
+						input.inputEl.focus();
+					});
+				}
+
+				// Smart quick-picks for small filtered note sets (<= 6 candidates).
+				const showQuickPicks =
+					req.typedInput?.type === "note" &&
+					!isGated &&
+					options.length > 0 &&
+					options.length <= QUICK_PICK_LIMIT;
+				const remaining = showQuickPicks
+					? options.filter((option) => !selected.has(option.value))
+					: [];
+				quickPicksEl.empty();
+				quickPicksEl.toggleClass("qa-hidden", remaining.length === 0);
+				for (const option of remaining) {
+					const pill = quickPicksEl.createEl("button", { cls: "qa-note-quick-pick" });
+					pill.type = "button";
+					pill.setAttribute("title", option.path);
+					pill.createSpan({ cls: "qa-note-quick-pick__plus", text: "+" });
+					pill.createSpan({ text: option.label });
+					pill.addEventListener("click", () => {
+						selectOption(option);
+					});
+				}
+
+				if (isGated) {
+					input.setPlaceholder(gatedPlaceholder ?? "");
+				} else if (picked.length > 0) {
+					input.setPlaceholder("Add more...");
+				} else if (remaining.length > 0 && !req.placeholder) {
+					input.setPlaceholder("Search or click below...");
+				} else {
+					input.setPlaceholder(defaultPlaceholder);
+				}
+			};
+		}
+
+		const setHint = fieldHint(setting, input.inputEl, req);
 
 		input.inputEl.addEventListener("keydown", (event) => {
 			if (
@@ -807,11 +998,10 @@ export class OnePageFieldRenderer {
 				if (!last) return;
 				event.preventDefault();
 				selected.delete(last.value);
-				sync();
+				sync(true);
 			}
 		});
 
-		let suggester: FilePickerInputSuggest | undefined;
 		try {
 			suggester = new FilePickerInputSuggest(
 				this.app,
@@ -824,6 +1014,9 @@ export class OnePageFieldRenderer {
 				req.newNoteName
 					? this.noteNameExists(req.newNoteName, options.map((option) => option.path))
 					: undefined,
+				multiSelect && req.typedInput?.type === "note"
+					? () => !gatedPlaceholder && options.length > 0 && options.length <= QUICK_PICK_LIMIT
+					: undefined,
 			);
 			control.suggesters.push(suggester);
 		} catch {
@@ -835,6 +1028,7 @@ export class OnePageFieldRenderer {
 			options.splice(0, options.length, ...filePickerOptions(update.options, update.displayOptions, update.optionAliases));
 			optionByValue.clear();
 			for (const option of options) optionByValue.set(option.value, option);
+			gatedPlaceholder = update.gatedPlaceholder;
 			const picks = update.selectionChanged ? update.selectedValues : [...selected];
 			selected.clear();
 			for (const pick of picks) {
@@ -842,7 +1036,7 @@ export class OnePageFieldRenderer {
 			}
 			setHint(update.hint);
 			suggester?.close();
-			sync();
+			sync(true);
 		};
 
 		sync();

@@ -66,6 +66,8 @@ export interface TypedInputChoices {
 	optionAliases?: string[][];
 	/** Empty when there is nothing to say. */
 	hint: string;
+	/** Calm placeholder while gated on unselected parent input(s). */
+	gatedPlaceholder?: string;
 	/** What a pick must be to stay: a note's path, or an option's value. */
 	validValues: Set<string>;
 	candidateFiles?: TFile[];
@@ -78,13 +80,8 @@ function orderedNotes(app: App, result: NoteQueryResult): TFile[] {
 	return [...suggested, ...orderFilesForPicker(rest, buildPickerOrderingDeps(app))];
 }
 
-function matchingNotesHint(count: number): string {
-	if (count === 0) return "No matching notes";
-	return count === 1 ? "1 matching note" : `${count} matching notes`;
-}
-
-function missingAnswersHint(unresolvedDeps: readonly string[], labelOf: (name: string) => string): string {
-	return `Select ${unresolvedDeps.map(labelOf).join(" and ")} first`;
+function missingAnswersPlaceholder(unresolvedDeps: readonly string[], labelOf: (name: string) => string): string {
+	return `Select ${unresolvedDeps.map(labelOf).join(" and ")} first...`;
 }
 
 export function resolveInputChoices(
@@ -102,24 +99,29 @@ export function resolveInputChoices(
 		});
 		const files = orderedNotes(app, result);
 		const infos = buildFileDisplayInfos(files, (file) => app.metadataCache.getFileCache(file));
-		const hint = result.unresolvedDeps.length > 0
-			? missingAnswersHint(result.unresolvedDeps, labelOf)
-			: def.filters ? matchingNotesHint(files.length) : "";
+		const gatedPlaceholder = result.unresolvedDeps.length > 0
+			? missingAnswersPlaceholder(result.unresolvedDeps, labelOf)
+			: undefined;
 		return {
 			options: files.map((file) => `${FILE_PICK_PREFIX}${file.path}`),
 			displayOptions: infos.map((info) => info.label),
 			optionAliases: infos.map((info) => info.aliases),
-			hint,
+			hint: "",
+			...(gatedPlaceholder ? { gatedPlaceholder } : {}),
 			validValues: new Set(files.map((file) => file.path)),
 			candidateFiles: files,
 		};
 	}
 	if (def.type === "option") {
 		const { options, unresolvedDeps } = queryOptionValuesForInput(app, def, variables, baseContents);
+		const gatedPlaceholder = unresolvedDeps.length > 0
+			? missingAnswersPlaceholder(unresolvedDeps, labelOf)
+			: undefined;
 		return {
 			options,
 			displayOptions: options,
-			hint: unresolvedDeps.length > 0 ? missingAnswersHint(unresolvedDeps, labelOf) : "",
+			hint: "",
+			...(gatedPlaceholder ? { gatedPlaceholder } : {}),
 			validValues: new Set(options),
 		};
 	}
@@ -202,6 +204,7 @@ function toRequirement(def: ChoiceInputDefinition, choices: TypedInputChoices | 
 		typedInput: def,
 		...(def.placeholder ? { placeholder: def.placeholder } : {}),
 		...(choices?.hint ? { hint: choices.hint } : {}),
+		...(choices?.gatedPlaceholder ? { gatedPlaceholder: choices.gatedPlaceholder } : {}),
 		...(picks.length === 0 ? {} : isMultiInput(def) ? { defaultValues: picks } : { defaultValue: picks[0] }),
 	};
 }

@@ -70,6 +70,7 @@ export class TypedInputCascadeController {
 			displayOptions: choices.displayOptions,
 			...(choices.optionAliases ? { optionAliases: choices.optionAliases } : {}),
 			hint: choices.hint,
+			...(choices.gatedPlaceholder ? { gatedPlaceholder: choices.gatedPlaceholder } : {}),
 			selectedValues: encodeWidgetValues(pruned.value),
 			selectionChanged: pruned.changed,
 		}];

@@ -110,8 +110,11 @@ describe("one-page preflight with declared inputs", () => {
 		await runOnePagePreflight(run.app, run.plugin, run.executor, sceneTemplateChoice());
 
 		const [{ requirements, options }] = form.opened;
+		expect(options.title).toBe("New Scene");
+		expect(options.submitLabel).toBe("Create");
 		expect(requirements.map((requirement) => requirement.id)).toEqual(["characters", "title"]);
-		expect(requirements[0]).toMatchObject({ options: [file(JESSICA), file(PAUL)], hint: "2 matching notes" });
+		expect(requirements[0]).toMatchObject({ options: [file(JESSICA), file(PAUL)] });
+		expect(requirements[0].hint).toBeUndefined();
 		const update = options.cascadeController?.setRawValue("title", "Opening Scene");
 		expect(update).toEqual([]);
 		expect(options.cascadeController?.getTypedVariables().get("work")).toBe("Dune");

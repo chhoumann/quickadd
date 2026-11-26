@@ -1,3 +1,4 @@
+import { setIcon } from "obsidian";
 import type { PreviewDiagnostic } from "src/formatters/previewDiagnostics";
 
 export type PreviewRow = {
@@ -48,27 +49,53 @@ export function renderOnePagePreview(container: HTMLElement, rows: readonly Prev
 	}
 }
 
+export type DestinationPreviewSegment = {
+	text: string;
+	placeholder?: boolean;
+};
+
 /** Where the form's answers will write, such as the note a Template creates. */
 export type DestinationPreview = {
 	path: string;
+	segments?: DestinationPreviewSegment[];
 	error?: string;
 };
 
 /**
- * Adds the footer line naming the destination, and returns what updates it.
+ * Adds a quiet, borderless destination caption above the footer buttons.
  * The path sits in an isolated left-to-right run inside a right-to-left box, so
  * a long path loses its start to the ellipsis and keeps the note name.
  */
-export function createDestinationPreview(parent: HTMLElement): (preview: DestinationPreview | null) => void {
+export function createDestinationPreview(
+	parent: HTMLElement,
+	kind: "create" | "capture" = "create",
+): (preview: DestinationPreview | null) => void {
 	const container = parent.createDiv({ cls: "qa-onepage-destination-preview qa-hidden" });
 	container.createSpan({ cls: "qa-visually-hidden", text: "Destination: " });
-	container.createSpan({ cls: "qa-onepage-destination-arrow", text: "→" }).setAttribute("aria-hidden", "true");
+	const iconEl = container.createSpan({ cls: "qa-onepage-destination-icon" });
+	iconEl.setAttribute("aria-hidden", "true");
+	try {
+		setIcon(iconEl, kind === "capture" ? "file-input" : "file-plus");
+	} catch {
+		// In jsdom tests without a full icon stub, leave the icon span empty.
+	}
 	const pathEl = container.createSpan({ cls: "qa-onepage-destination-path" }).createEl("bdi");
 	return (preview) => {
 		const path = preview?.path ?? "";
 		container.toggleClass("qa-hidden", path === "");
 		container.toggleClass("is-error", Boolean(preview?.error));
-		pathEl.setText(path);
+		pathEl.empty();
+		if (preview?.segments && preview.segments.length > 0) {
+			for (const segment of preview.segments) {
+				if (segment.placeholder) {
+					pathEl.createSpan({ cls: "qa-onepage-destination-placeholder", text: segment.text });
+				} else {
+					pathEl.appendText(segment.text);
+				}
+			}
+		} else {
+			pathEl.setText(path);
+		}
 		container.setAttribute("title", preview?.error ? `${path}\n${preview.error}` : path);
 	};
 }

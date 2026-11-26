@@ -92,7 +92,18 @@ async function openForm(options: Parameters<typeof scenePreflight>[0] = {}, inpu
 		modal,
 		submitted,
 		field,
+		title: () => modal.contentEl.querySelector("h2.qa-onepage-title")?.textContent ?? null,
 		hint: (id: string) => field(id).querySelector(".qa-onepage-field-hint:not(.qa-hidden)")?.textContent ?? null,
+		placeholder: (id: string) => field(id).querySelector<HTMLInputElement>(".qa-onepage-file-picker__input")?.placeholder ?? null,
+		quickPicks: (id: string) =>
+			Array.from(field(id).querySelectorAll<HTMLButtonElement>(".qa-note-quick-picks:not(.qa-hidden) .qa-note-quick-pick"), (btn) => btn.textContent?.replace(/^\+\s*/, "")),
+		clickQuickPick: (id: string, label: string) => {
+			const pill = Array.from(field(id).querySelectorAll<HTMLButtonElement>(".qa-note-quick-pick")).find(
+				(btn) => btn.textContent?.replace(/^\+\s*/, "") === label,
+			);
+			if (!pill) throw new Error(`No quick-pick ${label} in ${id}`);
+			pill.click();
+		},
 		offered: (id: string) => picker(id).getOptions().map((option) => option.label),
 		chips: (id: string) => Array.from(field(id).querySelectorAll(".qa-onepage-file-picker__chip-label"), (chip) => chip.textContent),
 		pick: (id: string, label: string) => {
@@ -121,40 +132,49 @@ describe("one-page form with declared inputs", () => {
 		imagePasteFields.length = 0;
 	});
 
-	it("re-scopes characters as the work changes and moves the destination with it", async () => {
+	it("re-scopes characters, updates 1-click quick-picks, and moves the destination without raw braces", async () => {
 		const form = await openForm({ activeFile: "Templates/Scene.md" });
-		expect(form.hint("characters")).toBe("Select Work first");
+		expect(form.title()).toBe("New Scene");
+		expect(form.hint("characters")).toBeNull();
+		expect(form.placeholder("characters")).toBe("Select Work first...");
+		expect(form.quickPicks("characters")).toEqual([]);
 		expect(form.offered("characters")).toEqual([]);
+		await vi.waitFor(() => expect(form.destination()).toBe("<Work folder>/Fragments/Untitled.md"));
 
 		form.pick("work", "Dune");
-		expect(form.hint("characters")).toBe("2 matching notes");
+		expect(form.hint("characters")).toBeNull();
 		expect(form.offered("characters")).toEqual(["Jessica", "Paul"]);
+		expect(form.quickPicks("characters")).toEqual(["Jessica", "Paul"]);
+		expect(form.field("work").querySelector<HTMLInputElement>(".qa-onepage-file-picker__input")?.hidden).toBe(true);
+		await vi.waitFor(() => expect(form.destination()).toBe("Writing/Fiction/Dune/Fragments/Untitled.md"));
 
 		form.type("title", "Opening Scene");
 		await vi.waitFor(() => expect(form.destination()).toBe("Writing/Fiction/Dune/Fragments/Opening Scene.md"));
 		expect(form.destinationFlagged()).toBe(false);
 
-		form.pick("characters", "Paul");
+		form.clickQuickPick("characters", "Paul");
 		expect(form.chips("characters")).toEqual(["Paul"]);
+		expect(form.quickPicks("characters")).toEqual(["Jessica"]);
 
 		form.pick("work", "Foundation");
 		expect(form.chips("work")).toEqual(["Foundation"]);
 		expect(form.chips("characters")).toEqual([]);
 		expect(form.offered("characters")).toEqual(["Gaal Dornick", "Hari Seldon"]);
-		expect(form.hint("characters")).toBe("2 matching notes");
+		expect(form.quickPicks("characters")).toEqual(["Gaal Dornick", "Hari Seldon"]);
 		await vi.waitFor(() => expect(form.destination()).toBe("Writing/Fiction/Foundation/Fragments/Opening Scene.md"));
 	});
 
 	it("starts from the work the run was started in", async () => {
 		const form = await openForm({ activeFile: DUNE });
 		expect(form.chips("work")).toEqual(["Dune"]);
-		expect(form.hint("characters")).toBe("2 matching notes");
+		expect(form.hint("characters")).toBeNull();
 		expect(form.offered("characters")).toEqual(["Jessica", "Paul"]);
+		expect(form.quickPicks("characters")).toEqual(["Jessica", "Paul"]);
 
-		form.pick("characters", "Jessica");
+		form.clickQuickPick("characters", "Jessica");
 		form.type("title", "Opening Scene");
 		await vi.waitFor(() => expect(form.destination()).toBe("Writing/Fiction/Dune/Fragments/Opening Scene.md"));
-		modalButton(form.modal).click();
+		modalButton(form.modal, "Create").click();
 		await expect(form.submitted).resolves.toBe(true);
 		const characters = form.executor.variables.get("characters") as { items: Array<{ path: string }> };
 		expect(form.executor.variables.get("work")).toMatchObject({ path: DUNE });
@@ -168,7 +188,7 @@ describe("one-page form with declared inputs", () => {
 		expect(form.chips("characters")).toEqual(["Paul"]);
 		expect(form.offered("characters")).toContain("Paul");
 		expect(form.executor.variables.has("characters")).toBe(false);
-		modalButton(form.modal).click();
+		modalButton(form.modal, "Create").click();
 		await form.submitted;
 		const characters = form.executor.variables.get("characters") as { items: Array<{ path: string }> };
 		expect(characters.items.map((item) => item.path)).toEqual([PAUL]);
@@ -192,8 +212,8 @@ describe("one-page form with declared inputs", () => {
 			{ id: "draft", name: "draft", label: "Draft", type: "toggle" },
 		]);
 
-		expect(form.field("work").querySelector<HTMLInputElement>(".qa-onepage-file-picker__input")?.placeholder).toBe("Search notes...");
-		expect(form.field("characters").querySelector<HTMLInputElement>(".qa-onepage-file-picker__input")?.placeholder).toBe("Search and add notes...");
+		expect(form.field("work").querySelector<HTMLInputElement>(".qa-onepage-file-picker__input")?.placeholder).toBe("Switch note...");
+		expect(form.field("characters").querySelector<HTMLInputElement>(".qa-onepage-file-picker__input")?.placeholder).toBe("Search or click below...");
 		expect(form.field("title").querySelector("input")).not.toBeNull();
 		expect(Array.from(form.field("mood").querySelectorAll("option"), (option) => option.value)).toEqual(["Tense", "Calm"]);
 		expect(form.field("tags").querySelector(".qa-onepage-multi-suggester__input")).not.toBeNull();
@@ -207,7 +227,7 @@ describe("one-page form with declared inputs", () => {
 		toggle!.dispatchEvent(new Event("change"));
 		form.type("words", "1200");
 		form.type("title", "Opening Scene");
-		modalButton(form.modal).click();
+		modalButton(form.modal, "Create").click();
 		await form.submitted;
 		expect(form.executor.variables.get("draft")).toBe(true);
 		expect(form.executor.variables.get("words")).toBe(1200);

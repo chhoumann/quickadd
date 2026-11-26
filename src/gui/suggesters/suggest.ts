@@ -582,6 +582,14 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 		);
 	}
 
+	/** Opens the suggestion list immediately for the focused input without waiting for debounce. */
+	public openNow(): void {
+		if (this.destroyed) return;
+		this.listQuery = null;
+		this.debouncedOnInputChanged.cancel();
+		void this.onInputChanged();
+	}
+
 
 
 	abstract getSuggestions(inputStr: string): T[] | Promise<T[]>;

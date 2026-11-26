@@ -9,6 +9,8 @@ import { classifyCaptureTargetScope, markdownFilePathForFolderCandidate } from "
 import { FileNameDisplayFormatter } from "src/formatters/fileNameDisplayFormatter";
 import type { PromptScopeKind } from "src/formatters/promptScope";
 import { declaredInputNames } from "src/typedInputs/prepareInputs";
+import { parseVariableToken, VARIABLE_TOKEN_PATTERN } from "src/typedInputs/renderValue";
+import type { ChoiceInputDefinition } from "src/typedInputs/types";
 import { isCaptureChoice, isMacroChoice, isTemplateChoice } from "src/types/choices/choiceGuards";
 import type ICaptureChoice from "src/types/choices/ICaptureChoice";
 import type IChoice from "src/types/choices/IChoice";
@@ -20,7 +22,7 @@ import { parentFolderPath } from "src/utils/pathUtils";
 import { isFolder } from "src/utils/vaultQueries";
 import type { PreflightPlugin } from "./collectChoiceRequirements";
 import { buildFormRoster } from "./macroFormRoster";
-import type { DestinationPreview } from "./onePagePreview";
+import type { DestinationPreview, DestinationPreviewSegment } from "./onePagePreview";
 
 type DestinationStep = ITemplateChoice | ICaptureChoice;
 
@@ -131,6 +133,57 @@ async function captureNotePath(app: App, choice: ICaptureChoice, formatter: File
 	return /\.(md|canvas|base)$/i.test(target) ? target : `${target}.md`;
 }
 
+function placeholderLabelForToken(
+	rawInner: string,
+	isSoleFileName: boolean,
+	inputsByLowerName: ReadonlyMap<string, ChoiceInputDefinition>,
+): string {
+	const trimmed = rawInner.trim();
+	if (/^(value|name)$/i.test(trimmed)) return isSoleFileName ? "Untitled" : "…";
+	const parsed = parseVariableToken(trimmed);
+	if (!parsed) return isSoleFileName ? "Untitled" : "…";
+	if (isSoleFileName && parsed.path.length === 0) return "Untitled";
+	const def = inputsByLowerName.get(parsed.root.toLowerCase());
+	const base = def?.label?.trim() || parsed.root;
+	return parsed.path.length > 0 ? `<${base} ${parsed.path.join(" ")}>` : `<${base}>`;
+}
+
+/**
+ * Replaces any still-empty `{{...}}` tokens with calm muted placeholders so
+ * raw double-brace syntax never flashes or stares at the user in the modal.
+ */
+function buildDestinationSegments(
+	rawPath: string,
+	inputs: readonly ChoiceInputDefinition[] | undefined,
+): { path: string; segments?: DestinationPreviewSegment[] } {
+	const inputsByLowerName = new Map(
+		(inputs ?? []).map((input) => [input.name.toLowerCase(), input] as const),
+	);
+	const lastSlash = rawPath.lastIndexOf("/");
+	const dotExt = rawPath.search(/\.(md|canvas|base)$/i);
+	const fileNameStart = lastSlash + 1;
+	const fileNameEnd = dotExt > fileNameStart ? dotExt : rawPath.length;
+
+	const segments: DestinationPreviewSegment[] = [];
+	let cursor = 0;
+	let hasPlaceholder = false;
+	for (const match of rawPath.matchAll(VARIABLE_TOKEN_PATTERN)) {
+		const start = match.index ?? 0;
+		const end = start + match[0].length;
+		if (start > cursor) segments.push({ text: rawPath.slice(cursor, start) });
+		const isSoleFileName = start === fileNameStart && end === fileNameEnd;
+		segments.push({
+			text: placeholderLabelForToken(match[1], isSoleFileName, inputsByLowerName),
+			placeholder: true,
+		});
+		hasPlaceholder = true;
+		cursor = end;
+	}
+	if (!hasPlaceholder) return { path: rawPath };
+	if (cursor < rawPath.length) segments.push({ text: rawPath.slice(cursor) });
+	return { path: segments.map((segment) => segment.text).join(""), segments };
+}
+
 /** Where the step will write, as far as the form's current answers say. */
 export async function previewDestination(
 	app: App,
@@ -142,10 +195,15 @@ export async function previewDestination(
 	formatter.setRunClocks(context.clocks);
 	formatter.setPromptRunContext({ declaredInputNames: declaredInputNames(step.inputs) });
 	formatter.seedAnswers(Object.fromEntries(context.variables));
-	const path = isTemplateChoice(step)
+	const rawPath = isTemplateChoice(step)
 		? await createdNotePath(app, step, context.activeFile, formatter)
 		: await captureNotePath(app, step, formatter);
-	if (!path) return null;
+	if (!rawPath) return null;
+	const { path, segments } = buildDestinationSegments(rawPath, step.inputs);
 	const error = formatter.diagnostics.list().find((diagnostic) => diagnostic.severity === "error");
-	return error ? { path, error: error.message } : { path };
+	return {
+		path,
+		...(segments ? { segments } : {}),
+		...(error ? { error: error.message } : {}),
+	};
 }

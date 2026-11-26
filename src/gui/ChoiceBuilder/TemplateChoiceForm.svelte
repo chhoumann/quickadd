@@ -207,7 +207,15 @@ function onModeChange(value: string) {
 	</LabeledField>
 </SettingGroup>
 
-<InputsSection bind:inputs={choice.inputs} {app} />
+<InputsSection
+	bind:inputs={choice.inputs}
+	{app}
+	templatePath={choice.templatePath}
+	formatSources={[
+		choice.fileNameFormat.enabled ? choice.fileNameFormat.format : "",
+		...(folderMode === "specified" ? choice.folder.folders : []),
+	]}
+/>
 
 {#snippet folderSelection()}
 	<div class="folderSelectionContainer">

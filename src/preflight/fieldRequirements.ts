@@ -55,8 +55,10 @@ export interface FieldRequirement {
 	group?: FieldGroup;
 	/** The choice input this field answers, when the choice declares it. */
 	typedInput?: ChoiceInputDefinition;
-	/** Quiet text beside the control, such as "2 matching notes". */
+	/** Quiet text beside the control, when a non-placeholder message is needed. */
 	hint?: string;
+	/** Calm placeholder shown while waiting on an unselected parent input (e.g. "Select Work first..."). */
+	gatedPlaceholder?: string;
 }
 
 /** New options for a field whose choices depend on another field's answer. */
@@ -66,6 +68,8 @@ export interface DynamicFieldOptionsUpdate {
 	optionAliases?: string[][];
 	/** Empty hides the hint. */
 	hint: string;
+	/** Present while waiting on an unselected parent input. */
+	gatedPlaceholder?: string;
 	/** The field's picks after the change, as option values. */
 	selectedValues: string[];
 	/** Whether the change dropped a pick the field held. */

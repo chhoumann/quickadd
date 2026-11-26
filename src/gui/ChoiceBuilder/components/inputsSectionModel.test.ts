@@ -7,8 +7,15 @@ import type {
 	TextInputDefinition,
 } from "../../../typedInputs/types";
 import {
+	availableVariableReferences,
+	collapsedRowSummary,
+	compactMatchLabels,
 	convertInputType,
+	detectUndeclaredVariables,
 	noteMatchFeedback,
+	optionsSummary,
+	resolveVariableChip,
+	slugifyInputName,
 	validateInputName,
 	variableHintsForInput,
 } from "./inputsSectionModel";
@@ -178,5 +185,60 @@ describe("convertInputType", () => {
 		const word: TextInputDefinition = { ...yes, default: { kind: "static", value: "maybe" } };
 		expect(convertInputType(yes, "toggle").default).toEqual({ kind: "static", value: "true" });
 		expect(convertInputType(word, "toggle").default).toBeUndefined();
+	});
+});
+
+describe("template-first discovery and visual summaries", () => {
+	it("detects undeclared variables and ignores built-ins and declared inputs", () => {
+		const detected = detectUndeclaredVariables(
+			[
+				"---\nwork: {{work}}\ngenre: {{work.genre}}\ncharacters: {{characters}}\ndate: {{DATE}}\n---\n# {{title}}\n{{VALUE}} {{createdNote}}",
+				"{{work.folder}}/Fragments",
+			],
+			[{ id: "t", name: "title", type: "text" }],
+		);
+		expect(detected).toEqual([
+			{ name: "work", suggestedType: "note", suggestedLabel: "Work" },
+			{ name: "characters", suggestedType: "note", suggestedMulti: true, suggestedLabel: "Characters" },
+		]);
+	});
+
+	it("auto-slugifies display names into unique valid keys", () => {
+		expect(slugifyInputName("Scene title", [work], "new")).toBe("scene_title");
+		expect(slugifyInputName("Work", [work], "new")).toBe("work2");
+		expect(slugifyInputName("Date", [work], "new")).toBe("date_input");
+	});
+
+	it("resolves visual variable chips and lists available variable references", () => {
+		const labeledWork = { ...work, label: "Work" };
+		expect(resolveVariableChip("{{work}}", [labeledWork, characters], characters.id)).toMatchObject({
+			label: "Work",
+		});
+		expect(resolveVariableChip("{{work.folder}}", [labeledWork, characters], characters.id)).toMatchObject({
+			label: "Work → folder",
+		});
+		expect(resolveVariableChip("character", [labeledWork, characters], characters.id)).toBeNull();
+		expect(availableVariableReferences([labeledWork, characters], characters.id)).toEqual([
+			{ token: "{{work}}", label: "Work", inputName: "work", kind: "input" },
+			{ token: "{{work.folder}}", label: "Work → folder", inputName: "work", kind: "folder" },
+		]);
+	});
+
+	it("formats 1-line collapsed summaries without raw braces and summarizes Options", () => {
+		const labeledWork = { ...work, label: "Work", default: { kind: "active-note" as const } };
+		expect(collapsedRowSummary(labeledWork, [labeledWork, characters])).toBe("Note · type is work");
+		expect(collapsedRowSummary(characters, [labeledWork, characters])).toBe("Notes · work is Work");
+		expect(optionsSummary(labeledWork)).toBe("Default: active note");
+		expect(compactMatchLabels({ kind: "count", count: 2, label: "2 matching notes" })).toEqual({
+			collapsed: "2 notes",
+			expanded: "2 notes",
+			kind: "count",
+		});
+		expect(compactMatchLabels({ kind: "dynamic", count: 2, label: "Dynamic · e.g. 2 matching notes", sample: "work = Dune" })).toEqual({
+			collapsed: "dynamic",
+			expanded: "e.g. 2 notes",
+			kind: "dynamic",
+			sample: "work = Dune",
+		});
 	});
 });

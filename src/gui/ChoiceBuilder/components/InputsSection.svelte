@@ -6,26 +6,72 @@ import SettingItem from "../../components/SettingItem.svelte";
 import ObsidianIcon from "../../components/ObsidianIcon.svelte";
 import { analyzeInputDependencies } from "../../../typedInputs/dependencyGraph";
 import { findBaseFile } from "../../../typedInputs/noteQuery";
+import { getTemplateFile } from "../../../utils/templateFolderUtils";
 import {
 	createDefaultInputDefinition,
 	type ChoiceInputDefinition,
 	type ChoiceInputType,
 } from "../../../typedInputs/types";
 import InputCard from "./InputCard.svelte";
-import { INPUT_TYPE_OPTIONS, describeCycle, variableHintsForInput } from "./inputsSectionModel";
+import {
+	INPUT_TYPE_OPTIONS,
+	createDetectedInputDefinition,
+	describeCycle,
+	detectUndeclaredVariables,
+	type DetectedTemplateVariable,
+} from "./inputsSectionModel";
 
 /**
  * The choice's declared inputs. A choice without any keeps `inputs` undefined,
  * so its saved settings are unchanged by this section.
  */
-let { inputs = $bindable(), app }: { inputs: ChoiceInputDefinition[] | undefined; app: App } = $props();
+let {
+	inputs = $bindable(),
+	app,
+	templatePath = undefined,
+	formatSources = [],
+}: {
+	inputs: ChoiceInputDefinition[] | undefined;
+	app: App;
+	templatePath?: string;
+	formatSources?: readonly string[];
+} = $props();
 
 const list = $derived(inputs ?? []);
 const cycles = $derived(analyzeInputDependencies(list).cycles);
-const summaryTokens = $derived([
-	...new Set(list.flatMap(variableHintsForInput).filter((token) => !token.endsWith(".<prop>}}"))),
-]);
 let expandedId = $state<string | null>(null);
+let autoKeyIds = $state<ReadonlySet<string>>(new Set());
+
+// Read the configured template file so undeclared {{var}} tokens surface automatically.
+let templateContent = $state("");
+$effect(() => {
+	const path = templatePath?.trim() ?? "";
+	if (!path) {
+		templateContent = "";
+		return;
+	}
+	let live = true;
+	const file = getTemplateFile(app, path);
+	if (!file) {
+		templateContent = "";
+		return;
+	}
+	void app.vault.cachedRead(file).then(
+		(text) => {
+			if (live) templateContent = text;
+		},
+		() => {
+			if (live) templateContent = "";
+		},
+	);
+	return () => {
+		live = false;
+	};
+});
+
+const detected = $derived(
+	detectUndeclaredVariables([templateContent, ...formatSources], list),
+);
 
 // The `.base` files the Note inputs filter by, read so the match counts apply them as a run does.
 const basePathsKey = $derived(
@@ -51,7 +97,21 @@ $effect(() => {
 function addInput(type: ChoiceInputType) {
 	const input = createDefaultInputDefinition(type, list.map((def) => def.name));
 	inputs = [...list, input];
+	autoKeyIds = new Set([...autoKeyIds, input.id]);
 	expandedId = input.id;
+}
+
+function addDetectedInput(variable: DetectedTemplateVariable) {
+	const input = createDetectedInputDefinition(variable);
+	inputs = [...list, input];
+	expandedId = input.id;
+}
+
+function lockAutoKey(id: string) {
+	if (!autoKeyIds.has(id)) return;
+	const next = new Set(autoKeyIds);
+	next.delete(id);
+	autoKeyIds = next;
 }
 
 function openAddMenu(event: MouseEvent) {
@@ -77,8 +137,11 @@ function move(index: number, delta: -1 | 1) {
 }
 
 function remove(index: number) {
+	const removedId = list[index]?.id;
 	const next = list.filter((_, i) => i !== index);
 	inputs = next.length > 0 ? next : undefined;
+	if (removedId && expandedId === removedId) expandedId = null;
+	if (removedId) lockAutoKey(removedId);
 }
 </script>
 
@@ -89,8 +152,29 @@ function remove(index: number) {
 	</button>
 {/snippet}
 
+{#snippet detectedStrip()}
+	{#if detected.length > 0}
+		<div class="qa-inputs-detected">
+			<span class="qa-inputs-detected-label">Detected in template:</span>
+			<div class="qa-inputs-detected-chips">
+				{#each detected as variable (variable.name)}
+					<button
+						type="button"
+						class="qa-inputs-detected-chip"
+						title={`Add ${variable.suggestedLabel} (${variable.suggestedType})`}
+						onclick={() => addDetectedInput(variable)}
+					>
+						<span class="qa-inputs-detected-plus">+</span>
+						<span>{variable.name}</span>
+					</button>
+				{/each}
+			</div>
+		</div>
+	{/if}
+{/snippet}
+
 <SettingGroup heading="Inputs">
-	{#if list.length === 0}
+	{#if list.length === 0 && detected.length === 0}
 		<SettingItem
 			name="Typed inputs"
 			desc="Ask for notes, options, dates and more, with smart defaults and filters."
@@ -103,29 +187,35 @@ function remove(index: number) {
 					Circular reference: {describeCycle(cycle)}. Each input waits for the next, so none of them can be filled.
 				</div>
 			{/each}
-			{#each list as input, index (input.id)}
-				<InputCard
-					bind:input={list[index]}
-					allInputs={list}
-					{app}
-					{baseContents}
-					expanded={expandedId === input.id}
-					isFirst={index === 0}
-					isLast={index === list.length - 1}
-					onToggle={() => (expandedId = expandedId === input.id ? null : input.id)}
-					onMove={(delta) => move(index, delta)}
-					onRemove={() => remove(index)}
-				/>
-			{/each}
-			<div class="qa-inputs-footer">
-				{@render addButton()}
-				{#if summaryTokens.length > 0}
-					<div class="qa-inputs-summary">
-						<span>Use in formats:</span>
-						{#each summaryTokens as token (token)}<code>{token}</code>{/each}
-					</div>
-				{/if}
-			</div>
+
+			{#if list.length === 0}
+				<div class="qa-inputs-empty-detected">
+					{@render detectedStrip()}
+					{@render addButton()}
+				</div>
+			{:else}
+				{#each list as input, index (input.id)}
+					<InputCard
+						bind:input={list[index]}
+						allInputs={list}
+						{app}
+						{baseContents}
+						expanded={expandedId === input.id}
+						autoDeriveKey={autoKeyIds.has(input.id)}
+						isFirst={index === 0}
+						isLast={index === list.length - 1}
+						onToggle={() => (expandedId = expandedId === input.id ? null : input.id)}
+						onCustomKey={() => lockAutoKey(input.id)}
+						onMove={(delta) => move(index, delta)}
+						onRemove={() => remove(index)}
+					/>
+				{/each}
+
+				<div class="qa-inputs-footer">
+					{@render addButton()}
+					{@render detectedStrip()}
+				</div>
+			{/if}
 		</div>
 	{/if}
 </SettingGroup>

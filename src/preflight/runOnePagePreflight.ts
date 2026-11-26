@@ -261,6 +261,9 @@ export async function runOnePagePreflight(
 				modalRequirements,
 				choiceExecutor.variables,
 				{
+					title: choice.name?.trim() || undefined,
+					submitLabel: choice.type === "Template" ? "Create" : undefined,
+					destinationKind: step?.type === "Capture" ? "capture" : "create",
 					// Omit the top File name row when the footer already shows the full destination path.
 					computePreview: computeDestinationPreview ? undefined : computePreview,
 					computeDestinationPreview,

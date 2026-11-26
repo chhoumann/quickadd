@@ -120,7 +120,19 @@ function onTemplaterAfterCaptureChange(value: boolean) {
 	{/if}
 </SettingGroup>
 
-<InputsSection bind:inputs={choice.inputs} {app} />
+<InputsSection
+	bind:inputs={choice.inputs}
+	{app}
+	templatePath={choice.createFileIfItDoesntExist.enabled && choice.createFileIfItDoesntExist.createWithTemplate
+		? choice.createFileIfItDoesntExist.template
+		: undefined}
+	formatSources={[
+		choice.captureTo,
+		choice.format.enabled ? choice.format.format : "",
+		choice.insertAfter?.enabled ? choice.insertAfter.after : "",
+		choice.insertBefore?.enabled ? choice.insertBefore.before : "",
+	]}
+/>
 
 <SettingGroup heading="Position">
 	<WritePositionSetting bind:choice {app} {plugin} />

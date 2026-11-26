@@ -1309,7 +1309,7 @@ describe("OnePageInputModal", () => {
 			submitButton.click();
 		};
 
-		it("renders an (optional) badge for optional fields only", () => {
+		it("renders a quiet Optional badge for optional fields only", () => {
 			const requirements: FieldRequirement[] = [
 				{ id: "note", label: "note", type: "text", optional: true },
 				{ id: "title", label: "title", type: "text" },
@@ -1319,7 +1319,7 @@ describe("OnePageInputModal", () => {
 				".qa-onepage-optional-badge",
 			);
 			expect(badges).toHaveLength(1);
-			expect(badges[0].textContent).toBe(" (optional)");
+			expect(badges[0].textContent).toBe("Optional");
 		});
 
 		it("submits '' for an optional text field left empty", async () => {

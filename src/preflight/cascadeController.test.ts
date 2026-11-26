@@ -40,7 +40,7 @@ describe("TypedInputCascadeController", () => {
 			options: [file(JESSICA), file(PAUL)],
 			displayOptions: ["Jessica", "Paul"],
 			optionAliases: [[], []],
-			hint: "2 matching notes",
+			hint: "",
 			selectedValues: [],
 			selectionChanged: false,
 		}]);
@@ -52,7 +52,7 @@ describe("TypedInputCascadeController", () => {
 			id: "characters",
 			options: [file(GAAL), file(HARI)],
 			displayOptions: ["Gaal Dornick", "Hari Seldon"],
-			hint: "2 matching notes",
+			hint: "",
 			selectedValues: [],
 			selectionChanged: true,
 		});
@@ -81,7 +81,8 @@ describe("TypedInputCascadeController", () => {
 			options: [],
 			displayOptions: [],
 			optionAliases: [],
-			hint: "Select Work first",
+			hint: "",
+			gatedPlaceholder: "Select Work first...",
 			selectedValues: [],
 			selectionChanged: true,
 		}]);
@@ -106,9 +107,9 @@ describe("TypedInputCascadeController", () => {
 		controller.setRawValue("characters", [file(PAUL)]);
 
 		const updates = controller.setRawValue("genre", "Space Opera");
-		expect(updates.map(({ id, options, hint, selectionChanged }) => ({ id, options, hint, selectionChanged }))).toEqual([
-			{ id: "book", options: [file("Writing/Fiction/Hyperion/Hyperion.md")], hint: "1 matching note", selectionChanged: true },
-			{ id: "characters", options: [], hint: "Select Book first", selectionChanged: true },
+		expect(updates.map(({ id, options, gatedPlaceholder, selectionChanged }) => ({ id, options, gatedPlaceholder, selectionChanged }))).toEqual([
+			{ id: "book", options: [file("Writing/Fiction/Hyperion/Hyperion.md")], gatedPlaceholder: undefined, selectionChanged: true },
+			{ id: "characters", options: [], gatedPlaceholder: "Select Book first...", selectionChanged: true },
 		]);
 		expect([...controller.getTypedVariables().keys()]).toEqual(["genre"]);
 	});
@@ -175,10 +176,10 @@ describe("buildTypedInputRequirements", () => {
 			id: "characters",
 			type: "file-picker",
 			options: [file(JESSICA), file(PAUL)],
-			hint: "2 matching notes",
 			optional: true,
 			suggesterConfig: { multiSelect: true, allowCustomInput: false },
 		});
+		expect(characters.hint).toBeUndefined();
 		expect(title).toMatchObject({ id: "title", label: "Title", type: "text", optional: false });
 	});
 
@@ -186,14 +187,15 @@ describe("buildTypedInputRequirements", () => {
 		const { requirements, seededDefaults } = build("Templates/Scene.md");
 		expect(seededDefaults.size).toBe(0);
 		expect(requirements[0].defaultValue).toBeUndefined();
-		expect(requirements[0].hint).toBe("3 matching notes");
-		expect(requirements[1]).toMatchObject({ options: [], hint: "Select Work first" });
+		expect(requirements[0].hint).toBeUndefined();
+		expect(requirements[1]).toMatchObject({ options: [], gatedPlaceholder: "Select Work first..." });
 	});
 
 	it("keeps a work the caller supplied over the note the run started in", () => {
 		const { requirements, seededDefaults } = build(FOUNDATION, new Map([["work", "Dune"]]));
 		expect(seededDefaults.has("work")).toBe(false);
-		expect(requirements[1]).toMatchObject({ options: [file(JESSICA), file(PAUL)], hint: "2 matching notes" });
+		expect(requirements[1]).toMatchObject({ options: [file(JESSICA), file(PAUL)] });
+		expect(requirements[1].hint).toBeUndefined();
 	});
 
 	it("lists fields in declaration order even when a field reads a later one", () => {

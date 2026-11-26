@@ -74,6 +74,8 @@ type DestinationPreviewComputer = (
 ) => Promise<DestinationPreview | null> | DestinationPreview | null;
 
 export interface OnePageInputModalOptions extends OnePageFormHeader {
+	submitLabel?: string;
+	destinationKind?: "create" | "capture";
 	computePreview?: PreviewComputer;
 	computeDestinationPreview?: DestinationPreviewComputer;
 	/** Re-scopes the fields that read another field's answer as it changes. */
@@ -132,10 +134,12 @@ export class OnePageInputModal extends Modal {
 	private readonly discoveryForm?: DiscoveryFormConfig;
 	private readonly formTitle: string;
 	private readonly formDescription?: string;
+	private readonly submitLabel: string;
+	private readonly destinationKind: "create" | "capture";
 	private previewContainerEl: HTMLElement | null = null;
 	/** Monotonic guard so a slow preview pass cannot commit over a newer one. */
 	private previewToken = 0;
-	private updatePreviewDebounced: () => void;
+	private updatePreviewDebounced: (() => void) & { cancel?: () => void };
 	private settled = false;
 	private readonly imagePasteHandles = new Map<FieldRequirement, ImagePasteHandle>();
 	private readonly imagePasteInputs = new Map<FieldRequirement, HTMLInputElement | HTMLTextAreaElement>();
@@ -160,6 +164,8 @@ export class OnePageInputModal extends Modal {
 		this.discoveryForm = options?.discoveryForm;
 		this.formTitle = options?.title?.trim() || DEFAULT_ONE_PAGE_FORM_TITLE;
 		this.formDescription = options?.description?.trim() || undefined;
+		this.submitLabel = options?.submitLabel?.trim() || "Submit";
+		this.destinationKind = options?.destinationKind ?? "create";
 		this.requirements = requirements.map((requirement) => ({ ...requirement }));
 		this.updateFieldMetadata();
 		this.initialValues = new Map<string, string>();
@@ -245,12 +251,14 @@ export class OnePageInputModal extends Modal {
 		const buttonBar = this.modalEl.createDiv({
 			cls: "qa-prompt-actions qa-modal-footer",
 		});
-		if (this.computeDestinationPreview) this.showDestination = createDestinationPreview(buttonBar);
+		if (this.computeDestinationPreview) {
+			this.showDestination = createDestinationPreview(buttonBar, this.destinationKind);
+		}
 		const primary = buttonBar.createDiv({
 			cls: "qa-prompt-actions-primary",
 		});
 		new ButtonComponent(primary)
-			.setButtonText("Submit")
+			.setButtonText(this.submitLabel)
 			.setCta()
 			.onClick(() => this.submit());
 		new ButtonComponent(primary)
@@ -317,12 +325,12 @@ export class OnePageInputModal extends Modal {
 	// empty picker is that field itself.
 	open() {
 		super.open();
-		if (!this.modalEl.ownerDocument.activeElement?.matches(".qa-onepage-file-picker__remove, .qa-onepage-multi-suggester__remove")) return;
+		if (!this.modalEl.ownerDocument.activeElement?.matches(".qa-onepage-file-picker__remove, .qa-onepage-multi-suggester__remove, .qa-note-combobox__display")) return;
 		const controls = Array.from(this.contentEl.querySelectorAll<HTMLElement>("input, textarea, select"))
-			.filter((control) => !control.closest("[hidden]") && !control.matches(":disabled"));
+			.filter((control) => !control.hidden && !control.closest("[hidden]") && !control.matches(":disabled"));
 		const unpicked = controls.find((control) =>
 			!control.closest(".qa-onepage-file-picker, .qa-onepage-multi-suggester")
-				?.querySelector(".qa-onepage-file-picker__chip, .qa-onepage-multi-suggester__chip"));
+				?.querySelector(".qa-onepage-file-picker__chip-label, .qa-onepage-multi-suggester__chip"));
 		(unpicked ?? controls[0])?.focus();
 	}
 
@@ -531,7 +539,14 @@ export class OnePageInputModal extends Modal {
 			controlFor: (requirement) => this.controlFor(requirement),
 			initialValue: (id) => this.initialValues.get(id),
 			publish: (control) => this.publishControl(control),
-			updatePreview: () => this.updatePreviewDebounced(),
+			updatePreview: (immediate) => {
+				if (immediate) {
+					this.updatePreviewDebounced.cancel?.();
+					void this.updatePreviews();
+				} else {
+					this.updatePreviewDebounced();
+				}
+			},
 			onFieldValueChanged: (id, rawValue) => {
 				if (this.cascadeListening && !this.settled) this.cascadeFrom(id, rawValue, new Set());
 			},
@@ -606,7 +621,7 @@ export class OnePageInputModal extends Modal {
 		const doc = this.contentEl.ownerDocument;
 		const fragment = doc.win.createFragment();
 		fragment.appendChild(doc.createTextNode(req.label));
-		fragment.createSpan({ text: " (optional)", cls: "qa-onepage-optional-badge" });
+		fragment.createSpan({ text: "Optional", cls: "qa-onepage-optional-badge" });
 		return fragment;
 	}
 

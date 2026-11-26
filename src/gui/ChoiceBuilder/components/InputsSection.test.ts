@@ -19,8 +19,12 @@ const MenuStub = Menu as unknown as {
 	lastShown: { items: Array<{ title: string; clickHandler: (() => void) | null }> } | null;
 };
 
-function mountSection(inputs?: ChoiceInputDefinition[]) {
-	const props = reactiveProps<{ inputs: ChoiceInputDefinition[] | undefined; app: typeof app }>({ inputs, app });
+function mountSection(inputs?: ChoiceInputDefinition[], extra?: { formatSources?: string[] }) {
+	const props = reactiveProps<{
+		inputs: ChoiceInputDefinition[] | undefined;
+		app: typeof app;
+		formatSources?: string[];
+	}>({ inputs, app, ...(extra ?? {}) });
 	const result = render(InputsSection, { props });
 	return { ...result, props };
 }
@@ -35,24 +39,26 @@ async function addInput(container: HTMLElement, type: string) {
 
 function card(container: HTMLElement, name: string): HTMLElement {
 	const found = Array.from(container.querySelectorAll<HTMLElement>(".qa-input-card")).find(
-		(el) => el.querySelector<HTMLInputElement>(".qa-input-name")?.value === name,
+		(el) => el.dataset.inputName === name,
 	);
 	if (!found) throw new Error(`No input card named ${name}`);
 	return found;
 }
 
-const badge = (el: HTMLElement) => el.querySelector(".qa-input-match-badge")?.textContent ?? null;
+const matchCount = (el: HTMLElement) =>
+	el.querySelector(".qa-input-match-count")?.textContent?.trim() ??
+	el.querySelector(".qa-input-row-count")?.textContent?.trim() ??
+	null;
 
-async function rename(container: HTMLElement, from: string, to: string) {
-	await fireEvent.input(card(container, from).querySelector(".qa-input-name") as HTMLInputElement, {
-		target: { value: to },
+async function renameDisplayName(container: HTMLElement, fromKey: string, toDisplay: string) {
+	await fireEvent.input(card(container, fromKey).querySelector(".qa-input-name") as HTMLInputElement, {
+		target: { value: toDisplay },
 	});
 }
 
-/** Fills the last property-filter row of `name`'s card. */
 async function addPropertyFilter(container: HTMLElement, name: string, property: string, value: string) {
 	const el = card(container, name);
-	await fireEvent.click(within(el).getByRole("button", { name: "Add property filter" }));
+	await fireEvent.click(within(el).getByRole("button", { name: "Property" }));
 	const rows = el.querySelectorAll(".qa-input-prop-filter-row");
 	const row = rows[rows.length - 1] as HTMLElement;
 	await fireEvent.input(within(row).getByLabelText("Property name"), { target: { value: property } });
@@ -68,55 +74,107 @@ describe("InputsSection", () => {
 		expect(props.inputs).toBeUndefined();
 	});
 
-	it("adds a Note input with a live match count and the tokens it provides", async () => {
+	it("detects undeclared template variables and adds them on click", async () => {
+		const { container, props } = mountSection(undefined, {
+			formatSources: ["{{work.folder}}/Fragments/{{title}}", "{{characters}}"],
+		});
+		const chips = Array.from(container.querySelectorAll(".qa-inputs-detected-chip"), (el) =>
+			el.textContent?.replace(/^\+\s*/, "").trim(),
+		);
+		expect(chips).toEqual(["work", "title", "characters"]);
+
+		await fireEvent.click(within(container).getByRole("button", { name: /\+\s*work/i }));
+		expect(props.inputs).toHaveLength(1);
+		expect(props.inputs?.[0]).toMatchObject({ name: "work", label: "Work", type: "note" });
+
+		await fireEvent.click(within(container).getByRole("button", { name: /\+\s*characters/i }));
+		expect(props.inputs?.[1]).toMatchObject({ name: "characters", label: "Characters", type: "note", multi: true });
+	});
+
+	it("adds a Note input with auto-slugified key, live compact count, and visual variable chip", async () => {
 		const { container, props } = mountSection();
 		await addInput(container, "Note");
 
 		expect(props.inputs).toHaveLength(1);
 		expect(props.inputs?.[0]).toMatchObject({ type: "note", name: "note1" });
-		await rename(container, "note1", "work");
-		expect(props.inputs?.[0].name).toBe("work");
+		await renameDisplayName(container, "note1", "Work");
+		expect(props.inputs?.[0]).toMatchObject({ name: "work", label: "Work" });
 
 		const el = card(container, "work");
-		// Every markdown note in the vault, before any filter.
-		expect(badge(el)).toBe("11 matching notes");
+		expect(matchCount(el)).toBe("11 notes");
+		// Folders box is hidden until added via + Folder.
+		expect(within(el).queryByLabelText("Folders")).toBeNull();
+		await fireEvent.click(within(el).getByRole("button", { name: "Folder" }));
 		await fireEvent.input(within(el).getByLabelText("Folders"), { target: { value: "Writing/Fiction, " } });
 		expect(props.inputs?.[0]).toMatchObject({ filters: { folders: ["Writing/Fiction"] } });
-		expect(badge(el)).toBe("6 matching notes");
+		expect(matchCount(el)).toBe("6 notes");
 		await addPropertyFilter(container, "work", "type", "work");
-		expect(badge(el)).toBe("3 matching notes");
+		expect(matchCount(el)).toBe("3 notes");
 
-		const chips = Array.from(el.querySelectorAll(".qa-input-var-chip"), (chip) => chip.textContent);
-		expect(chips).toEqual(["{{work}}", "{{work.folder}}", "{{work.<prop>}}"]);
+		// Inline clickable {{work}} badge sits in the expanded header.
+		expect(el.querySelector(".qa-input-var-chip")?.textContent?.trim()).toBe("{{work}}");
+
+		// Inline Single | Multi segmented toggle updates multi without extra rows.
+		await fireEvent.click(within(el).getByRole("button", { name: "Multi" }));
+		expect(props.inputs?.[0]).toMatchObject({ multi: true });
 	});
 
-	it("previews a cascading filter with a sample answer and flags a circular one", async () => {
+	it("renders a visual variable chip in cascading filters, humanizes collapsed rows, and flags cycles", async () => {
 		const { container, props } = mountSection();
 		await addInput(container, "Note");
-		await rename(container, "note1", "work");
+		await renameDisplayName(container, "note1", "Work");
 		await addPropertyFilter(container, "work", "type", "work");
 
 		await addInput(container, "Note");
-		await rename(container, "note1", "characters");
+		await renameDisplayName(container, "note1", "Characters");
 		await addPropertyFilter(container, "characters", "type", "character");
-		await addPropertyFilter(container, "characters", "work", "{{work}}");
-		// The vault lists Foundation first; Hari is its only character.
-		expect(badge(card(container, "characters"))).toBe("Dynamic · e.g. 1 matching note");
+		// Use visual variable picker to bind property value to Work.
+		const charCard = card(container, "characters");
+		await fireEvent.click(within(charCard).getByRole("button", { name: "Property" }));
+		const rows = charCard.querySelectorAll(".qa-input-prop-filter-row");
+		const lastRow = rows[rows.length - 1] as HTMLElement;
+		await fireEvent.input(within(lastRow).getByLabelText("Property name"), { target: { value: "work" } });
+		await fireEvent.click(within(lastRow).getByRole("button", { name: "Pick input variable" }));
+		const workMenuItem = MenuStub.lastShown?.items.find((entry) => entry.title === "Work");
+		if (!workMenuItem?.clickHandler) throw new Error("No Work option in variable picker");
+		workMenuItem.clickHandler();
+		await Promise.resolve();
+
+		expect(props.inputs?.[1]).toMatchObject({
+			filters: {
+				properties: [
+					{ property: "type", operator: "equals", value: "character" },
+					{ property: "work", operator: "equals", value: "{{work}}" },
+				],
+			},
+		});
+		expect(charCard.querySelector(".qa-input-var-pill")?.textContent?.trim()).toBe("Work");
+		expect(matchCount(charCard)).toBe("e.g. 1 note");
 		expect(container.querySelector(".qa-input-cycle-warning")).toBeNull();
 
-		await fireEvent.click(within(card(container, "work")).getByRole("button", { name: "Expand work" }));
+		// Collapsed Work row renders 1-line metadata with no raw {{...}}.
+		const workCollapsed = card(container, "work");
+		expect(workCollapsed.querySelector(".qa-input-row-meta")?.textContent).toBe("Note · type is work");
+		expect(matchCount(workCollapsed)).toBe("3 notes");
+
+		// Expand Work -> Characters collapses and shows humanized summary ("Note · work is Work") + "dynamic".
+		await fireEvent.click(within(workCollapsed).getByRole("button", { name: "Expand Work" }));
+		const charCollapsed = card(container, "characters");
+		expect(charCollapsed.querySelector(".qa-input-row-meta")?.textContent).toBe("Note · work is Work");
+		expect(matchCount(charCollapsed)).toBe("dynamic");
+
 		await addPropertyFilter(container, "work", "lead", "{{characters}}");
 		expect(container.querySelector(".qa-input-cycle-warning")?.textContent).toContain("work → characters → work");
-		expect(badge(card(container, "work"))).toBe("Dynamic (uses characters)");
-		expect(props.inputs?.map((input) => input.name)).toEqual(["work", "characters"]);
+		expect(matchCount(card(container, "work"))).toBe("dynamic");
 	});
 
-	it("switches an input's type and drops the settings the new type cannot use", async () => {
+	it("switches an input's type and drops settings inside Options that the new type cannot use", async () => {
 		const { container, props } = mountSection();
 		await addInput(container, "Note");
 		const el = card(container, "note1");
 		await fireEvent.change(within(el).getByLabelText("Default"), { target: { value: "active-note" } });
 		expect(props.inputs?.[0].default).toEqual({ kind: "active-note" });
+		expect(el.querySelector(".qa-input-options-meta")?.textContent).toBe("Default: active note");
 		expect(within(el).getByLabelText("Default property").getAttribute("placeholder")).toBe(
 			"Fallback property (default: note1)",
 		);
@@ -124,7 +182,7 @@ describe("InputsSection", () => {
 		await fireEvent.change(within(el).getByLabelText("Input type"), { target: { value: "option" } });
 		expect(props.inputs?.[0]).toMatchObject({ id: expect.any(String), name: "note1", type: "option", source: "static" });
 		expect(props.inputs?.[0].default).toBeUndefined();
-		expect(badge(card(container, "note1"))).toBeNull();
+		expect(matchCount(card(container, "note1"))).toBeNull();
 		const defaults = within(card(container, "note1")).getByLabelText<HTMLSelectElement>("Default");
 		expect(Array.from(defaults.options, (option) => option.value)).toEqual(["none", "static", "active-property"]);
 
@@ -134,11 +192,12 @@ describe("InputsSection", () => {
 		expect(props.inputs?.[0]).toMatchObject({ options: ["draft", "review"] });
 	});
 
-	it("flags a name another input already uses", async () => {
+	it("flags a custom variable key another input already uses", async () => {
 		const { container } = mountSection();
 		await addInput(container, "Text");
 		await addInput(container, "Text");
-		await rename(container, "text2", "TEXT1");
+		const second = card(container, "text2");
+		await fireEvent.input(within(second).getByLabelText("Variable key"), { target: { value: "TEXT1" } });
 		expect(card(container, "TEXT1").querySelector(".qa-input-name-error")?.textContent).toBe(
 			"Another input already uses this name.",
 		);
@@ -148,7 +207,7 @@ describe("InputsSection", () => {
 		const { container, props } = mountSection();
 		await addInput(container, "Text");
 		await addInput(container, "Date");
-		await fireEvent.click(within(container).getByRole("button", { name: "Move date1 up" }));
+		await fireEvent.click(within(container).getByRole("button", { name: "Move Date1 up" }));
 		expect(props.inputs?.map((input) => input.name)).toEqual(["date1", "text1"]);
 	});
 
@@ -156,9 +215,9 @@ describe("InputsSection", () => {
 		const { container, props } = mountSection();
 		await addInput(container, "Text");
 		await addInput(container, "Toggle");
-		await fireEvent.click(within(container).getByRole("button", { name: "Delete text1" }));
+		await fireEvent.click(within(container).getByRole("button", { name: "Delete Text1" }));
 		expect(props.inputs?.map((input) => input.name)).toEqual(["toggle1"]);
-		await fireEvent.click(within(container).getByRole("button", { name: "Delete toggle1" }));
+		await fireEvent.click(within(container).getByRole("button", { name: "Delete Toggle1" }));
 		expect(props.inputs).toBeUndefined();
 		expect(settingNames(container)).toEqual(["Inputs", "Typed inputs"]);
 	});

@@ -332,8 +332,17 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 	overflow: hidden;
 }
 
+.quickAddModal.onePageInputModal .modal {
+	min-width: min(440px, calc(100vw - 32px));
+	width: min(480px, calc(100vw - 32px));
+}
+
 .quickAddModal .qa-onepage-title {
-	text-align: center;
+	margin: 0 0 1rem;
+	text-align: left;
+	font-size: var(--font-ui-large);
+	font-weight: var(--font-semibold);
+	letter-spacing: -0.01em;
 	overflow-wrap: break-word;
 }
 
@@ -343,7 +352,7 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 
 .quickAddModal .qa-onepage-description {
 	margin: 0 0 1rem;
-	text-align: center;
+	text-align: left;
 	color: var(--text-muted);
 	font-size: var(--font-ui-small);
 	line-height: var(--line-height-tight);
@@ -391,30 +400,77 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 	color: var(--text-muted);
 }
 
-/* One control column for every row, so inputs line up however long their
-   labels are. Stacked rows (dates, narrow screens, discovery forms) override
-   the width below. */
-.quickAddModal.onePageInputModal .setting-item-control {
-	flex: none;
-	width: 60%;
+/* Tight vertical stacked layout (label above full-width control) for the
+   one-page modal so every input starts at the same x and wastes no space. */
+.quickAddModal.onePageInputModal .setting-item,
+.quickAddModal.onePageInputModal .setting-item + .setting-item {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 6px;
+	padding: 0;
+	margin-bottom: 14px;
+	border-top: none;
 }
 
-.quickAddModal.onePageInputModal .setting-item-control > input {
+.quickAddModal.onePageInputModal .setting-item:last-of-type {
+	margin-bottom: 0;
+}
+
+.quickAddModal.onePageInputModal .setting-item-info {
+	margin: 0;
 	width: 100%;
+}
+
+.quickAddModal.onePageInputModal .setting-item-name {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-medium);
+	color: var(--text-normal);
+	line-height: 1.3;
+}
+
+.quickAddModal.onePageInputModal .setting-item-control {
+	flex: none;
+	width: 100%;
+	justify-content: flex-start;
+}
+
+.quickAddModal.onePageInputModal .setting-item-control > input,
+.quickAddModal.onePageInputModal .setting-item-control > select,
+.quickAddModal.onePageInputModal .setting-item-control > textarea {
+	width: 100%;
+}
+
+/* Toggle rows keep their switch beside the label on a single calm line. */
+.quickAddModal.onePageInputModal .setting-item.qa-onepage-toggle-setting {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	padding: 2px 0;
+}
+
+.quickAddModal.onePageInputModal .setting-item.qa-onepage-toggle-setting .setting-item-info {
+	width: auto;
+}
+
+.quickAddModal.onePageInputModal .setting-item.qa-onepage-toggle-setting .setting-item-control {
+	width: auto;
+	justify-content: flex-end;
 }
 
 .quickAddModal .qa-onepage-textarea {
 	width: 100%;
-	height: 120px;
+	height: 108px;
 }
 
 .quickAddModal .qa-onepage-dropdown-note {
-	margin-left: 0.5rem;
 	color: var(--text-muted);
+	font-size: var(--font-ui-small);
 }
 
-/* A field's quiet note under its label, such as "2 matching notes" or
-   "Select Work first", set like core's setting descriptions. */
+/* A field's quiet note under its label, set like core's setting descriptions. */
 .quickAddModal .qa-onepage-field-hint {
 	padding-top: var(--size-2-1);
 	color: var(--text-muted);
@@ -422,28 +478,33 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 	line-height: var(--line-height-tight);
 }
 
-/* Where the form's answers will write, on its own row above the footer's
-   buttons: the footer wraps, so a full-width item keeps them on the row
-   below. Scoped past .qa-hidden, which this rule would otherwise outrank. */
+/* Quiet, borderless destination caption above the footer buttons. Scoped past
+   .qa-hidden, which this rule would otherwise outrank. */
 .quickAddModal .qa-onepage-destination-preview:not(.qa-hidden) {
 	order: 0;
 	flex: 1 0 100%;
 	display: flex;
-	align-items: baseline;
-	gap: var(--size-4-2);
+	align-items: center;
+	gap: 6px;
 	min-width: 0;
-	padding: var(--size-4-1) var(--size-4-2);
-	background: var(--background-secondary);
-	border: var(--border-width) solid var(--background-modifier-border);
-	border-radius: var(--radius-s);
+	padding: 0 0 2px;
+	background: transparent;
+	border: none;
 	color: var(--text-muted);
-	font-family: var(--font-monospace);
 	font-size: var(--font-ui-smaller);
+	line-height: 1.35;
 }
 
-.quickAddModal .qa-onepage-destination-arrow {
+.quickAddModal .qa-onepage-destination-icon {
 	flex: none;
+	display: inline-flex;
+	align-items: center;
 	color: var(--text-faint);
+}
+
+.quickAddModal .qa-onepage-destination-icon svg {
+	width: 13px;
+	height: 13px;
 }
 
 /* A right-to-left box around the path's left-to-right run, so an overlong
@@ -457,6 +518,11 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 	white-space: nowrap;
 }
 
+.quickAddModal .qa-onepage-destination-placeholder {
+	color: var(--text-faint);
+	font-style: italic;
+}
+
 .quickAddModal .qa-onepage-destination-preview.is-error {
 	color: var(--text-error);
 }
@@ -465,31 +531,196 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 .quickAddModal .qa-onepage-multi-suggester {
 	display: flex;
 	flex-direction: column;
-	gap: 0.375rem;
+	gap: 6px;
 	width: 100%;
-	min-width: 16rem;
+	min-width: 0;
+}
+
+/* Single-select Note combobox: one clean input row for both display and search. */
+.quickAddModal .qa-note-combobox {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	min-height: var(--input-height, 30px);
+	padding: 0 8px 0 9px;
+	background: var(--background-modifier-form-field);
+	border: var(--input-border-width, 1px) solid var(--background-modifier-border);
+	border-radius: var(--input-radius, 4px);
+	cursor: text;
+	transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.quickAddModal .qa-note-combobox:hover {
+	border-color: var(--background-modifier-border-hover);
+}
+
+.quickAddModal .qa-note-combobox:focus-within {
+	border-color: var(--background-modifier-border-focus);
+	box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+}
+
+.quickAddModal .qa-note-combobox.is-gated {
+	background: var(--background-secondary);
+	cursor: default;
+}
+
+.quickAddModal .qa-note-combobox__icon,
+.quickAddModal .qa-note-combobox__chevron {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	color: var(--text-faint);
+}
+
+.quickAddModal .qa-note-combobox.is-selected .qa-note-combobox__icon {
+	color: var(--text-muted);
+}
+
+.quickAddModal .qa-note-combobox__icon svg,
+.quickAddModal .qa-note-combobox__chevron svg {
+	width: 14px;
+	height: 14px;
+}
+
+.quickAddModal .qa-note-combobox__display {
+	flex: 1 1 0;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	cursor: pointer;
+	outline: none;
+}
+
+.quickAddModal .qa-note-combobox__display .qa-onepage-file-picker__chip-label {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--font-ui-small);
+	color: var(--text-normal);
+}
+
+.quickAddModal .qa-note-combobox input.qa-onepage-file-picker__input,
+.quickAddModal .qa-note-combobox input.qa-onepage-file-picker__input:hover,
+.quickAddModal .qa-note-combobox input.qa-onepage-file-picker__input:focus {
+	flex: 1 1 0;
+	min-width: 0;
+	width: 100%;
+	height: calc(var(--input-height, 30px) - 2px);
+	padding: 0;
+	border: none;
+	background: transparent;
+	box-shadow: none;
+}
+
+/* Multi-select Note box: Obsidian Properties-style inline pills + input. */
+.quickAddModal .qa-note-multi-box {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	width: 100%;
+	min-height: var(--input-height, 30px);
+	padding: 3px 8px;
+	background: var(--background-modifier-form-field);
+	border: var(--input-border-width, 1px) solid var(--background-modifier-border);
+	border-radius: var(--input-radius, 4px);
+	cursor: text;
+	transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.quickAddModal .qa-note-multi-box:hover {
+	border-color: var(--background-modifier-border-hover);
+}
+
+.quickAddModal .qa-note-multi-box:focus-within {
+	border-color: var(--background-modifier-border-focus);
+	box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+}
+
+.quickAddModal .qa-note-multi-box.is-gated {
+	background: var(--background-secondary);
+	cursor: default;
+}
+
+.quickAddModal .qa-note-multi-box > .qa-onepage-file-picker__selection:not(.qa-hidden) {
+	display: contents;
+}
+
+.quickAddModal .qa-note-multi-box input.qa-onepage-file-picker__input,
+.quickAddModal .qa-note-multi-box input.qa-onepage-file-picker__input:hover,
+.quickAddModal .qa-note-multi-box input.qa-onepage-file-picker__input:focus {
+	flex: 1 1 80px;
+	min-width: 64px;
+	width: auto;
+	height: 22px;
+	padding: 0 2px;
+	border: none;
+	background: transparent;
+	box-shadow: none;
+}
+
+/* Quiet 1-click quick-pick pills under multi-select Note inputs (<= 6 notes). */
+.quickAddModal .qa-note-quick-picks:not(.qa-hidden) {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px;
+}
+
+.quickAddModal .qa-note-quick-pick.qa-note-quick-pick {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: auto;
+	padding: 2px 9px;
+	background: transparent;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--pill-radius, 12px);
+	box-shadow: none;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-weight: 400;
+	line-height: 1.4;
+	cursor: pointer;
+	transition: background-color 100ms ease, border-color 100ms ease, color 100ms ease;
+}
+
+.quickAddModal .qa-note-quick-pick.qa-note-quick-pick:hover,
+.quickAddModal .qa-note-quick-pick.qa-note-quick-pick:focus-visible {
+	background: var(--background-modifier-hover);
+	border-color: var(--background-modifier-border-hover);
+	color: var(--text-normal);
+}
+
+.quickAddModal .qa-note-quick-pick__plus {
+	color: var(--text-faint);
+	font-weight: 500;
 }
 
 .quickAddModal .qa-onepage-file-picker__selection,
 .quickAddModal .qa-onepage-multi-suggester__selection {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0.25rem;
+	gap: 4px;
 }
 
 .quickAddModal .qa-onepage-file-picker__chip,
 .quickAddModal .qa-onepage-multi-suggester__chip {
 	display: inline-flex;
 	align-items: center;
-	gap: 0.25rem;
+	gap: 2px;
 	max-width: 100%;
-	min-height: 1.75rem;
-	padding: 0.125rem 0.25rem 0.125rem 0.5rem;
-	background: var(--background-secondary);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: var(--radius-s);
+	min-height: 22px;
+	padding: 1px 3px 1px 8px;
+	background: var(--pill-background, var(--background-modifier-hover));
+	border: 1px solid var(--pill-border-color, transparent);
+	border-radius: var(--pill-radius, 12px);
 	color: var(--text-normal);
-	font-size: var(--font-ui-small);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.3;
 }
 
 .quickAddModal .qa-onepage-file-picker__chip-label,
@@ -504,15 +735,16 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 1.4rem;
-	height: 1.4rem;
-	min-width: 1.4rem;
+	width: 18px;
+	height: 18px;
+	min-width: 18px;
 	padding: 0;
 	background: transparent;
 	border: 0;
+	border-radius: 50%;
 	box-shadow: none;
 	color: var(--text-muted);
-	font-size: 1rem;
+	font-size: 0.9rem;
 	line-height: 1;
 	cursor: pointer;
 }
@@ -520,8 +752,14 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 /* On phones Obsidian stretches every button in a modal's setting control to
    full width with 10px padding, which leaves the note's name a few letters. */
 .is-phone .quickAddModal .setting-item-control button.qa-onepage-file-picker__remove,
+.is-phone .quickAddModal .setting-item-control button.qa-onepage-multi-suggester__remove,
+.is-phone .quickAddModal .setting-item-control button.qa-note-quick-pick {
+	width: auto;
+}
+
+.is-phone .quickAddModal .setting-item-control button.qa-onepage-file-picker__remove,
 .is-phone .quickAddModal .setting-item-control button.qa-onepage-multi-suggester__remove {
-	width: 1.4rem;
+	width: 18px;
 	padding: 0;
 }
 
@@ -640,7 +878,7 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 }
 
 .quickAddModal .qa-onepage-optional-badge {
-	color: var(--text-muted);
+	color: var(--text-faint);
 	font-size: var(--font-ui-smaller);
 	font-weight: 400;
 }
@@ -718,13 +956,68 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 	text-align: left;
 }
 
-/* Typed inputs (InputsSection.svelte): one bordered card per input inside the
-   Inputs group. The header is one line; the body opens one card at a time. */
+/* Typed inputs (InputsSection.svelte): compact 1-line collapsed rows and a
+   calm, uncluttered expanded card with visual filter variable chips. */
 .quickAddModal .qa-inputs-list {
 	display: flex;
 	flex-direction: column;
-	gap: var(--size-4-2);
+	gap: 6px;
 	padding: var(--setting-items-padding-y) var(--setting-items-padding-x);
+}
+
+.quickAddModal .qa-inputs-empty-detected {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.quickAddModal .qa-inputs-detected {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.quickAddModal .qa-inputs-detected-label {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.quickAddModal .qa-inputs-detected-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.quickAddModal .qa-inputs-detected-chip.qa-inputs-detected-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: auto;
+	padding: 2px 8px;
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--pill-radius, 12px);
+	box-shadow: none;
+	color: var(--text-muted);
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	cursor: pointer;
+	transition: background-color 100ms ease, border-color 100ms ease, color 100ms ease;
+}
+
+.quickAddModal .qa-inputs-detected-chip.qa-inputs-detected-chip:hover {
+	background: var(--background-modifier-hover);
+	border-color: var(--background-modifier-border-hover);
+	color: var(--text-normal);
+}
+
+.quickAddModal .qa-inputs-detected-plus {
+	color: var(--text-accent);
+	font-family: var(--font-interface);
+	font-weight: 600;
 }
 
 .quickAddModal .qa-input-card {
@@ -736,12 +1029,83 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 .quickAddModal .qa-input-card-header {
 	display: flex;
 	align-items: center;
-	gap: var(--size-4-2);
-	padding: var(--size-4-1) var(--size-4-2);
+	gap: 6px;
+	min-height: 36px;
+	padding: 4px 8px;
+}
+
+.quickAddModal .qa-input-row-toggle.qa-input-row-toggle {
+	flex: 1 1 0;
+	min-width: 0;
+	height: auto;
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: 6px;
+	padding: 2px 4px;
+	background: transparent;
+	border: none;
+	box-shadow: none;
+	text-align: left;
+	cursor: pointer;
+	overflow: hidden;
+}
+
+.quickAddModal .qa-input-row-toggle.qa-input-row-toggle:hover {
+	background: transparent;
+}
+
+.quickAddModal .qa-input-row-chevron {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	color: var(--text-faint);
+}
+
+.quickAddModal .qa-input-row-title {
+	flex: none;
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-medium);
+	color: var(--text-normal);
+	white-space: nowrap;
+}
+
+.quickAddModal .qa-input-row-sep {
+	flex: none;
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+}
+
+.quickAddModal .qa-input-row-meta {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.quickAddModal .qa-input-row-count {
+	flex: none;
+	margin-left: auto;
+	padding-left: 8px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+	white-space: nowrap;
+}
+
+.quickAddModal .qa-input-row-count.is-empty {
+	color: var(--text-warning);
 }
 
 .quickAddModal .qa-input-card-header .qa-icon-button {
-	--qa-icon-button-padding: var(--size-2-2);
+	--qa-icon-button-padding: 3px;
+	color: var(--text-faint);
+}
+
+.quickAddModal .qa-input-card-header:hover .qa-icon-button,
+.quickAddModal .qa-input-card.is-expanded .qa-input-card-header .qa-icon-button {
 	color: var(--text-muted);
 }
 
@@ -749,79 +1113,18 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 	color: var(--text-normal);
 }
 
-/* A fixed width, so the type dropdowns line up down the list. */
-.quickAddModal .qa-input-name {
-	flex: none;
-	width: 9rem;
-	font-family: var(--font-monospace);
-	font-size: var(--font-ui-small);
-}
-
-.quickAddModal .qa-input-badges {
-	display: flex;
-	flex: 1 1 auto;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--size-4-1);
-	min-width: 0;
-}
-
-.quickAddModal .qa-input-match-badge,
-.quickAddModal .qa-input-flag {
-	padding: 1px var(--size-4-2);
-	border-radius: var(--pill-radius);
-	font-size: var(--font-ui-smaller);
-	color: var(--text-muted);
-	white-space: nowrap;
-}
-
-.quickAddModal .qa-input-match-badge {
-	background: var(--background-modifier-hover);
-}
-
-.quickAddModal .qa-input-match-badge.is-dynamic {
-	color: var(--text-accent);
-}
-
-.quickAddModal .qa-input-match-badge.is-empty {
-	color: var(--text-warning);
-}
-
-.quickAddModal .qa-input-flag {
-	border: 1px solid var(--background-modifier-border);
-}
-
 .quickAddModal .qa-input-card-actions {
 	display: flex;
 	flex: none;
-	gap: var(--size-2-1);
+	gap: 2px;
 	margin-left: auto;
-}
-
-.quickAddModal .qa-input-name-error {
-	padding: 0 var(--size-4-3) var(--size-4-2);
-	font-size: var(--font-ui-smaller);
-	color: var(--text-error);
-}
-
-.quickAddModal .qa-input-card-body {
-	display: flex;
-	flex-direction: column;
-	gap: var(--size-4-3);
-	padding: var(--size-4-3);
-	border-top: 1px solid var(--background-modifier-border);
-}
-
-.quickAddModal .qa-input-var-hints {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--size-4-1);
 }
 
 /* Doubled, as .qa-icon-button: theme rules for `.modal button` would win otherwise. */
 .quickAddModal .qa-input-var-chip.qa-input-var-chip {
+	flex: none;
 	height: auto;
-	padding: 1px var(--size-4-1);
+	padding: 2px 7px;
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-s);
 	background: var(--background-secondary);
@@ -837,11 +1140,262 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 	border-color: var(--background-modifier-border-hover);
 }
 
+.quickAddModal .qa-input-name-error {
+	padding: 2px 0 0;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-error);
+}
+
+.quickAddModal .qa-input-card > .qa-input-name-error {
+	padding: 0 12px 8px;
+}
+
+.quickAddModal .qa-input-card-body {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 10px 12px 12px;
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.quickAddModal .qa-input-top-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.quickAddModal .qa-input-top-row > .qa-input-name {
+	flex: 1 1 0;
+	min-width: 0;
+	font-family: var(--font-interface);
+	font-size: var(--font-ui-small);
+}
+
+/* Inline Single | Multi segmented toggle */
+.quickAddModal .qa-segmented-control {
+	display: inline-flex;
+	flex: none;
+	padding: 2px;
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+}
+
+.quickAddModal .qa-segmented-btn.qa-segmented-btn {
+	height: 24px;
+	padding: 0 9px;
+	border: none;
+	border-radius: calc(var(--radius-s) - 2px);
+	background: transparent;
+	box-shadow: none;
+	font-size: var(--font-ui-smaller);
+	font-weight: 400;
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.quickAddModal .qa-segmented-btn.qa-segmented-btn:hover {
+	color: var(--text-normal);
+}
+
+.quickAddModal .qa-segmented-btn.qa-segmented-btn.is-active {
+	background: var(--background-primary);
+	color: var(--text-normal);
+	font-weight: var(--font-medium);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+
+/* Compact Note filters section */
+.quickAddModal .qa-input-filters {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.quickAddModal .qa-input-filters-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.quickAddModal .qa-input-filters-title {
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-semibold);
+	color: var(--text-muted);
+}
+
+.quickAddModal .qa-input-match-count {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.quickAddModal .qa-input-match-count.is-dynamic {
+	color: var(--text-accent);
+}
+
+.quickAddModal .qa-input-match-count.is-empty {
+	color: var(--text-warning);
+}
+
+.quickAddModal .qa-input-filter-rows {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.quickAddModal .qa-input-filter-row,
+.quickAddModal .qa-input-prop-filter-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.quickAddModal .qa-input-filter-kind {
+	flex: none;
+	width: 56px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.quickAddModal .qa-input-prop-name {
+	flex: 0.9 1 0;
+	min-width: 72px;
+}
+
+.quickAddModal .qa-input-value-slot {
+	position: relative;
+	flex: 1.2 1 0;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+
+.quickAddModal .qa-input-value-slot > input {
+	flex: 1 1 0;
+	width: 100%;
+	min-width: 0;
+}
+
+.quickAddModal .qa-input-var-trigger.qa-input-var-trigger {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: var(--input-height, 30px);
+	padding: 0;
+	background: transparent;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--input-radius, 4px);
+	box-shadow: none;
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.quickAddModal .qa-input-var-trigger.qa-input-var-trigger:hover {
+	background: var(--background-modifier-hover);
+	color: var(--text-accent);
+	border-color: var(--background-modifier-border-hover);
+}
+
+.quickAddModal .qa-input-var-pill-box {
+	flex: 1 1 0;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px;
+	min-height: var(--input-height, 30px);
+	padding: 2px 6px;
+	background: var(--background-modifier-form-field);
+	border: var(--input-border-width, 1px) solid var(--background-modifier-border);
+	border-radius: var(--input-radius, 4px);
+}
+
+.quickAddModal .qa-input-var-pill.qa-input-var-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 100%;
+	height: 22px;
+	padding: 0 8px;
+	background: rgba(var(--interactive-accent-rgb), 0.14);
+	border: 1px solid rgba(var(--interactive-accent-rgb), 0.28);
+	border-radius: var(--pill-radius, 12px);
+	box-shadow: none;
+	color: var(--text-accent);
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-medium);
+	cursor: pointer;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.quickAddModal .qa-input-var-pill.qa-input-var-pill:hover {
+	background: rgba(var(--interactive-accent-rgb), 0.22);
+}
+
+.quickAddModal .qa-input-var-pill-clear.qa-input-var-pill-clear {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	padding: 0;
+	background: transparent;
+	border: none;
+	border-radius: 50%;
+	box-shadow: none;
+	color: var(--text-faint);
+	font-size: 0.9rem;
+	cursor: pointer;
+}
+
+.quickAddModal .qa-input-var-pill-clear.qa-input-var-pill-clear:hover {
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.quickAddModal .qa-input-filter-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	padding-top: 2px;
+}
+
+.quickAddModal .qa-input-add-filter.qa-input-add-filter {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: auto;
+	padding: 3px 8px;
+	background: transparent;
+	border: 1px dashed var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	box-shadow: none;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	cursor: pointer;
+}
+
+.quickAddModal .qa-input-add-filter.qa-input-add-filter:hover {
+	background: var(--background-modifier-hover);
+	border-style: solid;
+	color: var(--text-normal);
+}
+
 .quickAddModal .qa-input-fields {
 	display: grid;
 	grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
 	align-items: center;
-	gap: var(--size-4-2) var(--size-4-4);
+	gap: 8px var(--size-4-4);
 }
 
 .quickAddModal .qa-input-field-label {
@@ -849,65 +1403,84 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 	color: var(--text-muted);
 }
 
-/* Beside a multi-row control, the label lines up with its first row. */
-.quickAddModal .qa-input-field-label--top {
-	align-self: start;
-	line-height: var(--input-height);
-}
-
 .quickAddModal .qa-input-fields > input,
 .quickAddModal .qa-input-inline > input,
-.quickAddModal .qa-input-prop-filter-row > input {
+.quickAddModal .qa-input-key-input {
 	width: 100%;
 	min-width: 0;
 }
 
-.quickAddModal .qa-input-inline,
-.quickAddModal .qa-input-prop-filter-row {
+.quickAddModal .qa-input-key-field {
 	display: flex;
-	align-items: center;
-	gap: var(--size-4-2);
+	flex-direction: column;
 	min-width: 0;
 }
 
-.quickAddModal .qa-input-inline > input,
-.quickAddModal .qa-input-prop-filter-row > input {
+.quickAddModal .qa-input-key-input {
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-small);
+}
+
+.quickAddModal .qa-input-inline {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.quickAddModal .qa-input-inline > input {
 	flex: 1 1 0;
 }
 
-.quickAddModal .qa-input-subheading,
-.quickAddModal .qa-input-advanced {
-	grid-column: 1 / -1;
-}
-
-.quickAddModal .qa-input-subheading {
-	margin-top: var(--size-4-1);
-	padding-top: var(--size-4-3);
+/* Collapsible Options disclosure */
+.quickAddModal .qa-input-options {
+	padding-top: 6px;
 	border-top: 1px solid var(--background-modifier-border);
-	font-size: var(--font-ui-small);
-	font-weight: var(--font-semibold);
 }
 
-.quickAddModal .qa-input-prop-filters {
+.quickAddModal .qa-input-options-summary {
 	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: var(--size-4-2);
-	min-width: 0;
-}
-
-.quickAddModal .qa-input-prop-filter-row {
-	width: 100%;
-}
-
-.quickAddModal .qa-input-advanced > summary {
+	align-items: center;
+	gap: 8px;
 	cursor: pointer;
-	font-size: var(--font-ui-small);
+	font-size: var(--font-ui-smaller);
 	color: var(--text-muted);
+	list-style: none;
 }
 
-.quickAddModal .qa-input-advanced[open] > summary {
-	margin-bottom: var(--size-4-2);
+.quickAddModal .qa-input-options-summary::-webkit-details-marker {
+	display: none;
+}
+
+.quickAddModal .qa-input-options-summary::before {
+	content: "▸";
+	font-size: 0.75em;
+	color: var(--text-faint);
+	transition: transform 120ms ease;
+}
+
+.quickAddModal .qa-input-options[open] > .qa-input-options-summary::before {
+	transform: rotate(90deg);
+}
+
+.quickAddModal .qa-input-options-label {
+	font-weight: var(--font-medium);
+}
+
+.quickAddModal .qa-input-options-meta {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--text-faint);
+}
+
+.quickAddModal .qa-input-options[open] > .qa-input-options-meta {
+	display: none;
+}
+
+.quickAddModal .qa-input-options-body {
+	margin-top: 8px;
 }
 
 .quickAddModal .qa-input-cycle-warning {
@@ -922,7 +1495,8 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--size-4-2) var(--size-4-3);
+	gap: 8px 12px;
+	padding-top: 2px;
 }
 
 .quickAddModal .qa-inputs-add {
@@ -931,59 +1505,21 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 	gap: var(--size-4-1);
 }
 
-.quickAddModal .qa-inputs-summary {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--size-4-1);
-	font-size: var(--font-ui-smaller);
-	color: var(--text-muted);
-}
-
-.quickAddModal .qa-inputs-summary code {
-	font-size: inherit;
-}
-
 /* A toggle row is two cells of the field grid, and on a phone one line with
    the toggle at the end, as in Obsidian's own settings. */
 .quickAddModal .qa-input-toggle-row {
 	display: contents;
 }
 
-/* Phone: the name and actions share the first line, the type and badges the
-   second, and each field sits under its label. */
-.is-phone .quickAddModal .qa-input-card-header,
+/* Phone adjustments for the compact input cards. */
+.is-phone .quickAddModal .qa-input-top-row,
 .is-phone .quickAddModal .qa-input-prop-filter-row {
 	flex-wrap: wrap;
-}
-
-/* A full-width item that breaks the line: what has order 1 goes below it. */
-.is-phone .quickAddModal .qa-input-card-header::after,
-.is-phone .quickAddModal .qa-input-prop-filter-row::after {
-	content: "";
-	flex-basis: 100%;
-}
-
-.is-phone .quickAddModal .qa-input-name {
-	flex: 1 1 0;
-	width: auto;
-	min-width: 0;
-}
-
-.is-phone .quickAddModal .qa-input-card-header > .dropdown,
-.is-phone .quickAddModal .qa-input-badges,
-.is-phone .quickAddModal .qa-input-prop-filter-row > .dropdown,
-.is-phone .quickAddModal .qa-input-prop-value {
-	order: 1;
 }
 
 .is-phone .quickAddModal .qa-input-fields {
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--size-4-1);
-}
-
-.is-phone .quickAddModal .qa-input-field-label--top {
-	line-height: inherit;
 }
 
 .is-phone .quickAddModal .qa-input-toggle-row {
@@ -1024,6 +1560,22 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 	display: inline-flex;
 	align-items: center;
 	gap: 0.35rem;
+}
+
+/* Subtle ghost treatment in the one-page modal so Create/Submit + Cancel hold
+   clear visual hierarchy. */
+.quickAddModal.onePageInputModal .qa-peek-button.qa-peek-button {
+	background: transparent;
+	border: none;
+	box-shadow: none;
+	color: var(--text-muted);
+	padding-inline: 8px;
+}
+
+.quickAddModal.onePageInputModal .qa-peek-button.qa-peek-button:hover,
+.quickAddModal.onePageInputModal .qa-peek-button.qa-peek-button:focus-visible {
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
 }
 
 .quickAddModal .qa-peek-button-icon {
