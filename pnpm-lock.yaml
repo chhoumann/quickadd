@@ -15,8 +15,8 @@ importers:
         specifier: ^7.5.0
         version: 7.5.0
       svelte-dnd-action:
-        specifier: 0.9.80
-        version: 0.9.80(svelte@5.57.3)
+        specifier: 0.9.81
+        version: 0.9.81(svelte@5.57.3)
       three-way-merge:
         specifier: ^0.1.0
         version: 0.1.0
@@ -1160,8 +1160,8 @@ packages:
       svelte: ^4.0.0 || ^5.0.0-next.0
       typescript: ^5.0.0 || ^6.0.0
 
-  svelte-dnd-action@0.9.80:
-    resolution: {integrity: sha512-GweBRVBMp0F3T/e3O8EZoukRbbi+NhYlOghn5cE69CFmkDH1AuY0P/FklTlQxAfWw+SUkSm+iZyvYaRljgKUOA==}
+  svelte-dnd-action@0.9.81:
+    resolution: {integrity: sha512-MYRwG5s+G7c+I3VWAkLGbb+X2laHsU+qo2MdNwZd2mCT+PkgReTr9I8yKaF5HVkykRddPWJiUfiTa7jJ3/58pA==}
     peerDependencies:
       svelte: '>=3.23.0 || ^5.0.0-next.0'
 
@@ -2154,7 +2154,7 @@ snapshots:
     transitivePeerDependencies:
       - picomatch
 
-  svelte-dnd-action@0.9.80(svelte@5.57.3):
+  svelte-dnd-action@0.9.81(svelte@5.57.3):
     dependencies:
       svelte: 5.57.3
 
