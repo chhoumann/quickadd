@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { dirname, extname, join, relative, resolve } from "node:path";
+import { dirname, extname, join, relative, resolve, win32 } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -193,27 +193,59 @@ function stronglyConnectedComponents(): Map<string, number> {
 	return sccId;
 }
 
+const ALLOWED_VALUE_CYCLE = new Set([
+	"src/gui/choiceList/ChoiceList.svelte",
+	"src/gui/choiceList/MultiChoiceListItem.svelte",
+]);
+
+function repoPath(
+	file: string,
+	rel: (from: string, to: string) => string = relative,
+): string {
+	return rel(ROOT, file).replace(/\\/g, "/");
+}
+
+function disallowedCycles(
+	sccId: Map<string, number>,
+	rel: (from: string, to: string) => string = relative,
+): string[][] {
+	const members = new Map<number, string[]>();
+	for (const [file, id] of sccId) {
+		members.set(id, [...(members.get(id) ?? []), repoPath(file, rel)]);
+	}
+	return [...members.values()].filter(
+		(cycle) =>
+			cycle.length > 1 &&
+			!cycle.every((file) => ALLOWED_VALUE_CYCLE.has(file)),
+	);
+}
+
 describe("import cycles (#1249 regression guard)", () => {
 	it("has no value-import cycle other than the recursive choice list", () => {
 		// A folder row renders a nested list of rows, so these two components
 		// import each other. Svelte reaches them while rendering, never while
 		// the modules load.
-		const allowed = new Set([
-			"src/gui/choiceList/ChoiceList.svelte",
-			"src/gui/choiceList/MultiChoiceListItem.svelte",
-		]);
-		const members = new Map<number, string[]>();
-		for (const [file, id] of stronglyConnectedComponents()) {
-			members.set(id, [...(members.get(id) ?? []), relative(ROOT, file)]);
-		}
-		const cycles = [...members.values()].filter(
-			(cycle) => cycle.length > 1 && !cycle.every((file) => allowed.has(file)),
-		);
+		const cycles = disallowedCycles(stronglyConnectedComponents());
 
 		expect(
 			cycles,
 			"These modules value-import each other. Pass the dependency in from the module that builds them, or move the shared part to a module both can import.",
 		).toEqual([]);
+	});
+
+	it("normalizes Windows path separators when checking value-import cycles", () => {
+		expect(
+			disallowedCycles(stronglyConnectedComponents(), win32.relative),
+		).toEqual([]);
+		expect(
+			disallowedCycles(
+				new Map([
+					[join(SRC, "a.ts"), 0],
+					[join(SRC, "b.ts"), 0],
+				]),
+				win32.relative,
+			),
+		).toEqual([["src/a.ts", "src/b.ts"]]);
 	});
 
 	it("no class extends a base value-imported from its own dependency cycle", () => {
@@ -229,7 +261,7 @@ describe("import cycles (#1249 regression guard)", () => {
 				for (const name of edge.names) {
 					if (extendsNames.has(name)) {
 						offenders.push(
-							`${relative(ROOT, file)} extends ${name} (value-imported from ${relative(ROOT, edge.to)} in the same import cycle)`,
+							`${repoPath(file)} extends ${name} (value-imported from ${repoPath(edge.to)} in the same import cycle)`,
 						);
 					}
 				}
