@@ -347,7 +347,7 @@ export class TemplateInsertEngine extends TemplateEngine {
 			await this.rebaseCursorAfterFileChanges(this.targetFile);
 			return this.targetFile;
 		} finally {
-			await finishTemplaterExecution(this.app, { trigger: committed });
+			await finishTemplaterExecution(this.app, { trigger: committed, owner: this.formatter });
 		}
 	}
 
@@ -383,7 +383,7 @@ export class TemplateInsertEngine extends TemplateEngine {
 
 			// Cursor rebasing and pending Templater hooks read the saved note on disk.
 			if (
-				((this.cursorPlacement && frontmatterYaml) || hasPendingTemplaterExecution(this.app)) &&
+				((this.cursorPlacement && frontmatterYaml) || hasPendingTemplaterExecution(this.app, this.formatter)) &&
 				typeof view.save === "function"
 			) {
 				await view.save();
@@ -396,7 +396,7 @@ export class TemplateInsertEngine extends TemplateEngine {
 			if (frontmatterYaml) await this.rebaseCursorAfterFileChanges(this.targetFile);
 			return this.targetFile;
 		} finally {
-			await finishTemplaterExecution(this.app, { trigger: committed });
+			await finishTemplaterExecution(this.app, { trigger: committed, owner: this.formatter });
 		}
 	}
 
@@ -429,6 +429,7 @@ export class TemplateInsertEngine extends TemplateEngine {
 				this.app,
 				formatted,
 				this.targetFile,
+				this.formatter,
 			);
 		}
 

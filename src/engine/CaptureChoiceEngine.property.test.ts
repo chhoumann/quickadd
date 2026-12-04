@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { TFile, type App } from "obsidian";
+import { Notice, TFile, type App } from "obsidian";
 import type QuickAdd from "../main";
 import type * as Obsidian from "obsidian";
 import { CaptureChoice } from "../types/choices/CaptureChoice";
@@ -8,6 +8,7 @@ import { UserCancelError } from "../errors/UserCancelError";
 import { CaptureChoiceEngine } from "./CaptureChoiceEngine";
 import { readCaptureFrontmatter, serializeCaptureFrontmatter } from "./captureProperty";
 import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
+import { openFile } from "../utils/fileOpening";
 import { overwriteTemplaterOnce, templaterParseTemplate } from "../utils/templaterIntegration";
 
 const mocks = vi.hoisted(() => ({
@@ -355,7 +356,12 @@ describe("Capture property writes", () => {
 		await test.run();
 
 		expect(overwriteTemplaterOnce).toHaveBeenCalledTimes(1);
-		expect(templaterParseTemplate).toHaveBeenCalledExactlyOnceWith(expect.anything(), "<% tp.file.title %>", test.file);
+		expect(templaterParseTemplate).toHaveBeenCalledExactlyOnceWith(
+			expect.anything(),
+			"<% tp.file.title %>",
+			test.file,
+			expect.anything(),
+		);
 		expect(readCaptureFrontmatter(test.read() ?? "")).toEqual({ status: "Inbox" });
 	});
 
@@ -372,5 +378,75 @@ describe("Capture property writes", () => {
 
 		expect(templaterParseTemplate).not.toHaveBeenCalled();
 		expect(readCaptureFrontmatter(test.read() ?? "")).toEqual({ status: "<% tp.file.title %>" });
+	});
+
+	it("rejects a missing property before creating a plain note even when the value has Templater tags", async () => {
+		const test = fixture();
+		test.choice.createFileIfItDoesntExist.enabled = true;
+		test.choice.propertyCapture!.createIfMissing = false;
+		mocks.value.mockResolvedValue("<% tp.file.title %>");
+
+		await test.run();
+
+		expect(test.create).not.toHaveBeenCalled();
+		expect(test.createFolder).not.toHaveBeenCalled();
+		expect(templaterParseTemplate).not.toHaveBeenCalled();
+		expect(test.executor.recordExecutionResult).toHaveBeenCalledExactlyOnceWith({
+			status: "error",
+			reason: expect.stringContaining("Property 'status' is missing"),
+		});
+	});
+
+	it("defers missing-property validation when createWithTemplate can supply the property", async () => {
+		const test = fixture();
+		test.choice.createFileIfItDoesntExist = { enabled: true, createWithTemplate: true, template: "Template.md" };
+		test.choice.propertyCapture!.createIfMissing = false;
+		mocks.template.mockResolvedValue("<% tp.file.title %>\nBody\n");
+		mocks.value.mockResolvedValue("<% tp.file.title %>");
+		vi.mocked(overwriteTemplaterOnce).mockImplementationOnce(async () => {
+			test.overwrite("---\nstatus: initial\n---\nBody\n");
+			return false;
+		});
+		vi.mocked(templaterParseTemplate).mockResolvedValueOnce("Inbox");
+
+		await test.run();
+
+		expect(test.create).toHaveBeenCalledTimes(1);
+		expect(readCaptureFrontmatter(test.read() ?? "")).toEqual({ status: "Inbox" });
+	});
+
+	it("does not report a property capture when addToList Templater output is empty on a new note", async () => {
+		const notices = (Notice as unknown as { instances: Array<{ message: string }> }).instances;
+		notices.length = 0;
+		const test = fixture();
+		test.choice.createFileIfItDoesntExist.enabled = true;
+		test.choice.openFile = true;
+		test.choice.propertyCapture!.action = "addToList";
+		mocks.value.mockResolvedValue("<%* /* empty */ %>");
+		vi.mocked(templaterParseTemplate).mockResolvedValueOnce("");
+		const plugin = { settings: { useSelectionAsCaptureValue: false, showCaptureNotification: true } } as QuickAdd;
+		const app = {
+			vault: {
+				adapter: { exists: async (path: string) => path === "" || test.read() !== undefined },
+				getAbstractFileByPath: (path: string) => path === test.file.path && test.read() !== undefined ? test.file : null,
+				read: async () => test.read() ?? "",
+				create: test.create,
+				createFolder: test.createFolder,
+			},
+			workspace: { getActiveFile: () => test.file, getActiveViewOfType: () => null, getLeavesOfType: () => [] },
+			fileManager: { processFrontMatter: test.processFrontMatter },
+		};
+
+		await new CaptureChoiceEngine(app as unknown as App, plugin, testFormatterRuntime(), test.choice, test.executor).run();
+
+		expect(test.create).toHaveBeenCalledTimes(1);
+		expect(test.processFrontMatter).not.toHaveBeenCalled();
+		expect(openFile).not.toHaveBeenCalled();
+		expect(notices.map((n) => n.message)).toEqual(["Created 'Inbox' — nothing to capture (no content)"]);
+		expect(test.executor.recordExecutionResult).toHaveBeenCalledWith({
+			status: "success",
+			file: test.file,
+			effect: "created",
+		});
 	});
 });

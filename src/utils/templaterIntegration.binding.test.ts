@@ -7,6 +7,7 @@ import {
 	jumpToNextTemplaterCursorIfPossible,
 	overwriteTemplaterOnce,
 	templaterParseTemplate,
+	withTemplaterFileCreationSuppressed,
 } from "./templaterIntegration";
 
 describe("isTemplaterTriggerOnCreateEnabled", () => {
@@ -183,6 +184,180 @@ describe("templaterParseTemplate", () => {
 		await finishTemplaterExecution(app as any);
 		expect(trigger).not.toHaveBeenCalled();
 		expect(teardown).not.toHaveBeenCalled();
+	});
+
+	it("keeps an outer parse alive when a nested capture finishes or aborts first", async () => {
+		const app = new App();
+		const file = new TFile();
+		file.path = "QA.md";
+		file.extension = "md";
+		const trigger = vi.fn();
+		const teardown = vi.fn(async () => {});
+		const outerOwner = {};
+		const innerPlainOwner = {};
+		const innerTaggedOwner = {};
+		(app as any).workspace.trigger = trigger;
+		(app as any).plugins.plugins["templater-obsidian"] = {
+			templater: {
+				files_with_pending_templates: new Set<string>(),
+				functions_generator: { teardown },
+				parse_template: async (_opts: unknown, content: string) => {
+					if (content === "<% outer %>") {
+						// Plain nested capture finishes and aborts without touching outer.
+						await finishTemplaterExecution(app as any, { owner: innerPlainOwner, trigger: true });
+						await finishTemplaterExecution(app as any, { owner: innerPlainOwner, trigger: false });
+						expect(hasPendingTemplaterExecution(app as any, outerOwner)).toBe(true);
+						expect(trigger).not.toHaveBeenCalled();
+						expect(teardown).not.toHaveBeenCalled();
+
+						// Tagged nested capture aborts before outer completes: teardown stays deferred.
+						await templaterParseTemplate(app as any, "<% inner %>", file as any, innerTaggedOwner);
+						await finishTemplaterExecution(app as any, { owner: innerTaggedOwner, trigger: false });
+						expect(hasPendingTemplaterExecution(app as any, outerOwner)).toBe(true);
+						expect(trigger).not.toHaveBeenCalled();
+						expect(teardown).not.toHaveBeenCalled();
+					}
+					return "done";
+				},
+			},
+		};
+
+		await templaterParseTemplate(app as any, "<% outer %>", file as any, outerOwner);
+		expect(trigger).not.toHaveBeenCalled();
+		expect(teardown).not.toHaveBeenCalled();
+
+		await finishTemplaterExecution(app as any, { owner: outerOwner, trigger: true });
+		expect(trigger).toHaveBeenCalledExactlyOnceWith("templater:all-templates-executed");
+		expect(teardown).toHaveBeenCalledTimes(1);
+	});
+
+	it("preserves trigger=true from a committed nested capture if the outer capture aborts", async () => {
+		const app = new App();
+		const file = new TFile();
+		file.path = "QA.md";
+		file.extension = "md";
+		const trigger = vi.fn();
+		const teardown = vi.fn(async () => {});
+		const outerOwner = {};
+		const innerOwner = {};
+		(app as any).workspace.trigger = trigger;
+		(app as any).plugins.plugins["templater-obsidian"] = {
+			templater: {
+				files_with_pending_templates: new Set<string>(),
+				functions_generator: { teardown },
+				parse_template: async (_opts: unknown, content: string) => {
+					if (content === "<% outer %>") {
+						await templaterParseTemplate(app as any, "<% inner %>", file as any, innerOwner);
+						await finishTemplaterExecution(app as any, { owner: innerOwner, trigger: true });
+						expect(trigger).not.toHaveBeenCalled();
+						expect(teardown).not.toHaveBeenCalled();
+					}
+					return "done";
+				},
+			},
+		};
+
+		await templaterParseTemplate(app as any, "<% outer %>", file as any, outerOwner);
+		await finishTemplaterExecution(app as any, { owner: outerOwner, trigger: false });
+
+		expect(trigger).toHaveBeenCalledExactlyOnceWith("templater:all-templates-executed");
+		expect(teardown).toHaveBeenCalledTimes(1);
+	});
+
+	it("re-checks suppression after waiting on the teardown lock and retries once suppression ends", async () => {
+		const app = new App();
+		const file = new TFile();
+		file.path = "QA.md";
+		file.extension = "md";
+		const trigger = vi.fn();
+		const pendingFiles = new Set<string>();
+		let releaseFirstTeardown!: () => void;
+		let firstTeardownStarted!: () => void;
+		const firstStarted = new Promise<void>((resolve) => { firstTeardownStarted = resolve; });
+		const teardown = vi.fn()
+			.mockImplementationOnce(async () => {
+				firstTeardownStarted();
+				await new Promise<void>((resolve) => { releaseFirstTeardown = resolve; });
+			})
+			.mockResolvedValue(undefined);
+		(app as any).workspace.trigger = trigger;
+		(app as any).plugins.plugins["templater-obsidian"] = {
+			settings: { trigger_on_file_creation: true },
+			templater: {
+				files_with_pending_templates: pendingFiles,
+				functions_generator: { teardown },
+				parse_template: async () => "ok",
+			},
+		};
+
+		// First parse holds the teardown lock.
+		const ownerA = {};
+		await templaterParseTemplate(app as any, "<% a %>", file as any, ownerA);
+		const firstFinish = finishTemplaterExecution(app as any, { owner: ownerA });
+		await firstStarted;
+
+		// Second parse finishes while the first teardown still holds the lock.
+		const ownerB = {};
+		await templaterParseTemplate(app as any, "<% b %>", file as any, ownerB);
+		const queuedFinish = finishTemplaterExecution(app as any, { owner: ownerB });
+
+		// Suppression starts while queuedFinish is waiting on the lock.
+		let releaseSuppression!: () => void;
+		const suppression = withTemplaterFileCreationSuppressed(
+			app as any,
+			"Suppressed.md",
+			async () => {
+				await new Promise<void>((resolve) => { releaseSuppression = resolve; });
+			},
+		);
+
+		releaseFirstTeardown();
+		await firstFinish;
+		await queuedFinish;
+
+		// Queued teardown must NOT have run during the active suppression.
+		expect(trigger).toHaveBeenCalledTimes(1);
+		expect(teardown).toHaveBeenCalledTimes(1);
+
+		releaseSuppression();
+		await suppression;
+
+		// Deferred teardown runs once suppression ends and pendingFiles clears.
+		expect(trigger).toHaveBeenCalledTimes(2);
+		expect(teardown).toHaveBeenCalledTimes(2);
+	});
+
+	it("retries a skipped teardown when a suppression for an initially-pending path exits after pendingFiles drains", async () => {
+		const app = new App();
+		const file = new TFile();
+		file.path = "QA.md";
+		file.extension = "md";
+		const trigger = vi.fn();
+		const pendingFiles = new Set<string>(["ExistingPending.md"]);
+		const teardown = vi.fn(async () => {});
+		(app as any).workspace.trigger = trigger;
+		(app as any).plugins.plugins["templater-obsidian"] = {
+			settings: { trigger_on_file_creation: true },
+			templater: {
+				files_with_pending_templates: pendingFiles,
+				functions_generator: { teardown },
+				parse_template: async () => "ok",
+			},
+		};
+
+		const owner = {};
+		await templaterParseTemplate(app as any, "<% a %>", file as any, owner);
+
+		await withTemplaterFileCreationSuppressed(app as any, "ExistingPending.md", async () => {
+			await finishTemplaterExecution(app as any, { owner });
+			expect(trigger).not.toHaveBeenCalled();
+			expect(teardown).not.toHaveBeenCalled();
+			// Simulate Templater finishing the initially-pending file while suppression is still active.
+			pendingFiles.delete("ExistingPending.md");
+		});
+
+		expect(trigger).toHaveBeenCalledExactlyOnceWith("templater:all-templates-executed");
+		expect(teardown).toHaveBeenCalledTimes(1);
 	});
 });
 

@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Notice, prepareFuzzySearch, TFile, TFolder, View, type App, type SearchMatches } from "obsidian";
+import { MarkdownView, Notice, prepareFuzzySearch, TFile, TFolder, View, type App, type SearchMatches } from "obsidian";
 import InputSuggester from "src/gui/InputSuggester/inputSuggester";
 import { CaptureChoiceEngine } from "./CaptureChoiceEngine";
 import type ICaptureChoice from "../types/choices/ICaptureChoice";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import { getMarkdownFilesInFolder, getMarkdownFilesMatchingFilter, getMarkdownFilesWithProperty, isFolder } from "../utils/vaultQueries";
 import { insertOnNewLineBelow, insertFileLinkToCurrentNote, setMarkdownCursorAtOffset } from "../utils/editorInsertion";
-import { jumpToNextTemplaterCursorIfPossible, overwriteTemplaterOnce } from "../utils/templaterIntegration";
+import { jumpToNextTemplaterCursorIfPossible, overwriteTemplaterOnce, templaterParseTemplate } from "../utils/templaterIntegration";
 import { openFile } from "../utils/fileOpening";
 import { QA_INTERNAL_CAPTURE_TARGET_FILE_PATH } from "../constants";
 import { ChoiceAbortError } from "../errors/ChoiceAbortError";
@@ -18,6 +18,7 @@ import { InputPromptDraftStore } from "../utils/InputPromptDraftStore";
 import { log } from "../logger/logManager";
 import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
 import type * as VaultFiles from "./vaultFiles";
+import type * as TemplaterIntegration from "../utils/templaterIntegration";
 
 const {
 	setUseSelectionAsCaptureValueMock,
@@ -124,14 +125,21 @@ vi.mock("../utils/vaultQueries", () => ({
 	getMarkdownFilesWithTag: vi.fn(() => []),
 	isFolder: vi.fn(() => false),
 }));
-vi.mock("../utils/templaterIntegration", async (importOriginal) => ({
-	...(await importOriginal<object>()),
-	isTemplaterTriggerOnCreateEnabled: vi.fn(() => false),
-	jumpToNextTemplaterCursorIfPossible: vi.fn(),
-	overwriteTemplaterOnce: vi.fn(),
-	templaterParseTemplate: vi.fn(async (_app, content) => content),
-	createNoteAfterTemplaterTrigger: vi.fn(async (_app: unknown, _path: string, create: () => Promise<unknown>) => create()),
+const { realTemplaterIntegration } = vi.hoisted(() => ({
+	realTemplaterIntegration: {} as { templaterParseTemplate?: typeof templaterParseTemplate },
 }));
+vi.mock("../utils/templaterIntegration", async (importOriginal) => {
+	const actual = await importOriginal<typeof TemplaterIntegration>();
+	realTemplaterIntegration.templaterParseTemplate = actual.templaterParseTemplate;
+	return {
+		...actual,
+		isTemplaterTriggerOnCreateEnabled: vi.fn(() => false),
+		jumpToNextTemplaterCursorIfPossible: vi.fn(),
+		overwriteTemplaterOnce: vi.fn(),
+		templaterParseTemplate: vi.fn(async (_app, content) => content),
+		createNoteAfterTemplaterTrigger: vi.fn(async (_app: unknown, _path: string, create: () => Promise<unknown>) => create()),
+	};
+});
 vi.mock("../utils/fileOpening", () => ({
 	openExistingFileTab: vi.fn(() => null),
 	openFile: vi.fn(),
@@ -520,6 +528,57 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 		await engine.run();
 
 		expect(jumpToNextTemplaterCursorIfPossible).not.toHaveBeenCalled();
+	});
+
+	it("suppresses Templater completion hooks when flushing the editor fails after capture", async () => {
+		const app = createApp() as any;
+		const file = { path: "Test.md", basename: "Test", extension: "md" } as any;
+		const view = Object.assign(Object.create(MarkdownView.prototype) as MarkdownView, {
+			file,
+			editor: { getSelection: () => "" },
+			getMode: () => "source",
+			save: vi.fn().mockRejectedValue(new Error("save timed out")),
+		});
+		const trigger = vi.fn();
+		const teardown = vi.fn(async () => {});
+		app.workspace.getActiveViewOfType = vi.fn(() => view);
+		app.workspace.getActiveFile = vi.fn(() => file);
+		app.workspace.trigger = trigger;
+		app.plugins = {
+			plugins: {
+				"templater-obsidian": {
+					templater: {
+						files_with_pending_templates: new Set<string>(),
+						functions_generator: { teardown },
+						parse_template: async () => "parsed",
+					},
+				},
+			},
+		};
+		vi.mocked(templaterParseTemplate).mockImplementationOnce((...args) =>
+			realTemplaterIntegration.templaterParseTemplate!(...args),
+		);
+		const choice = createChoice({
+			openFile: false,
+			captureToActiveFile: true,
+			activeFileWritePosition: "cursor",
+		});
+		const engine = createCaptureEngine({ app, choice, selection: true });
+		(engine as any).getFormattedPathToCaptureTo = vi.fn().mockResolvedValue("Test.md");
+		engine.app.vault.adapter.exists = vi.fn(async () => true);
+		(engine as any).onFileExists = vi.fn().mockResolvedValue({
+			file,
+			newFileContent: "<% 'parsed' %>",
+			priorContent: "",
+			captureContent: "<% 'parsed' %>",
+			cursor: { kind: "none" },
+		});
+
+		await engine.run();
+
+		expect(view.save).toHaveBeenCalledTimes(1);
+		expect(trigger).not.toHaveBeenCalled();
+		expect(teardown).toHaveBeenCalledTimes(1);
 	});
 
 	async function captureWithWholeFileTemplater(content: string, templater: (disk: string) => string) {

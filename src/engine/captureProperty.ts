@@ -171,6 +171,38 @@ function dedupeAndSort(items: readonly string[], sort: PropertyListSort): string
 	return unique.sort((a, b) => direction * naturalOrder.compare(a, b));
 }
 
+/**
+ * Validates value-independent target constraints (property existence, existing
+ * value shape, and list/scalar compatibility) before writing or creating a note.
+ */
+export function validatePropertyTarget(args: {
+	frontmatter: Record<string, unknown>;
+	key: string;
+	config: Pick<PropertyCapture, "action" | "createIfMissing">;
+	registeredType: string | null;
+}): { key: string; current: CapturePropertyValue | null; type: PropertyType | null } {
+	const { frontmatter, config } = args;
+	const key = resolveCapturePropertyKey(frontmatter, args.key);
+	const exists = Object.prototype.hasOwnProperty.call(frontmatter, key);
+	if (!exists && !config.createIfMissing) {
+		throw new Error(`Property '${key}' is missing. Enable 'Create property if missing' to add it.`);
+	}
+	const existing = exists ? frontmatter[key] : undefined;
+	const current = existing == null ? null : propertyValueOf(existing, key);
+	const type = propertyType(args.registeredType, key) ?? (current === null ? null : inferType(current));
+	if (config.action === "addToList") {
+		if (current !== null && !Array.isArray(current)) {
+			throw new Error(`Property '${key}' is ${inferType(current)}. 'Add to list' requires a list.`);
+		}
+		if (type !== null && type !== "list") {
+			throw new Error(`Property '${key}' is ${type}. 'Add to list' requires a list.`);
+		}
+	} else if (type === "list" && current !== null && !Array.isArray(current)) {
+		throw new Error(`Property '${key}' contains ${inferType(current)}. Set a list only after correcting the existing property to a list.`);
+	}
+	return { key, current, type };
+}
+
 export function planPropertyUpdate(args: {
 	frontmatter: Record<string, unknown>;
 	key: string;
@@ -184,33 +216,18 @@ export function planPropertyUpdate(args: {
 	 */
 	compose?: boolean;
 }): CapturePropertyValue {
-	const { frontmatter, config } = args;
-	const key = resolveCapturePropertyKey(frontmatter, args.key);
-	const exists = Object.prototype.hasOwnProperty.call(frontmatter, key);
-	if (!exists && !config.createIfMissing) {
-		throw new Error(`Property '${key}' is missing. Enable 'Create property if missing' to add it.`);
-	}
-	const existing = exists ? frontmatter[key] : undefined;
+	const { config } = args;
+	const { key, current, type } = validatePropertyTarget(args);
 	const captured = propertyValueOf(args.value, key);
-	const current = existing == null ? null : propertyValueOf(existing, key);
-	const type = propertyType(args.registeredType, key) ?? (current === null ? null : inferType(current));
 	const lines = typeof captured === "string" ? captureListItems(captured) : null;
 	if (config.action === "addToList") {
-		if (current !== null && !Array.isArray(current)) {
-			throw new Error(`Property '${key}' is ${inferType(current)}. 'Add to list' requires a list.`);
-		}
-		if (type !== null && type !== "list") {
-			throw new Error(`Property '${key}' is ${type}. 'Add to list' requires a list.`);
-		}
+		const existingItems = Array.isArray(current) ? current : [];
 		const items = lines ?? captured;
 		if (!Array.isArray(items)) throw new Error(`Property '${key}' requires text or a list of text to add.`);
-		if (items.length === 0) return current ?? [];
+		if (items.length === 0) return existingItems;
 		// Token present ⇒ the composed list replaces the existing one (first occurrence wins).
 		if (args.compose) return dedupeAndSort(items, config.sort);
-		return dedupeAndSort([...(current ?? []), ...items], config.sort);
-	}
-	if (type === "list" && current !== null && !Array.isArray(current)) {
-		throw new Error(`Property '${key}' contains ${inferType(current)}. Set a list only after correcting the existing property to a list.`);
+		return dedupeAndSort([...existingItems, ...items], config.sort);
 	}
 	// Several lines into a typeless key usually mean a list, and line count is not
 	// a type signal, so guessing text here is both likely wrong and expensive: it

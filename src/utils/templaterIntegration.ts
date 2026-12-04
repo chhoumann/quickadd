@@ -320,7 +320,40 @@ const templaterFileCreationSuppressions = new Map<
 >();
 let activeTemplaterFileCreationSuppressions = 0;
 let templaterTeardownLock: Promise<void> | null = null;
-const pendingParseTeardown = new WeakSet<App>();
+
+type PendingParseState = {
+	owners: Set<object>;
+	activeParses: number;
+	shouldTrigger: boolean;
+};
+
+const DEFAULT_PARSE_OWNER: object = {};
+const pendingParseStates = new WeakMap<App, PendingParseState>();
+const deferredTeardowns = new WeakMap<App, { trigger: boolean; context: string }>();
+
+function getOrCreatePendingParseState(app: App): PendingParseState {
+	let state = pendingParseStates.get(app);
+	if (!state) {
+		state = { owners: new Set(), activeParses: 0, shouldTrigger: false };
+		pendingParseStates.set(app, state);
+	}
+	return state;
+}
+
+function hasActiveParseState(app: App): boolean {
+	const parseState = pendingParseStates.get(app);
+	return !!parseState && (parseState.owners.size > 0 || parseState.activeParses > 0);
+}
+
+function isTemplaterTeardownBlocked(
+	app: App,
+	plugin: TemplaterPluginLike,
+): boolean {
+	if (activeTemplaterFileCreationSuppressions > 0) return true;
+	const pendingFiles = plugin.templater?.files_with_pending_templates;
+	if (pendingFiles instanceof Set && pendingFiles.size !== 0) return true;
+	return hasActiveParseState(app);
+}
 
 // Templater waits ~300ms before checking `files_with_pending_templates` in its
 // on-create handler. We hold the entry slightly longer to ensure the bypass is
@@ -338,13 +371,33 @@ async function teardownTemplater(
 		await templaterTeardownLock;
 	}
 
-	if (options.trigger) {
-		pendingParseTeardown.delete(app);
+	// Re-check after acquiring the lock: a suppression, pending file task, or
+	// nested parse may have started while this call waited.
+	if (isTemplaterTeardownBlocked(app, plugin)) {
+		if (
+			activeTemplaterFileCreationSuppressions > 0 ||
+			hasActiveParseState(app)
+		) {
+			const existing = deferredTeardowns.get(app);
+			deferredTeardowns.set(app, {
+				trigger: (existing?.trigger ?? false) || options.trigger,
+				context: options.context,
+			});
+		} else {
+			// Blocked only by Templater's own pending files (or a suppression
+			// hold that will trigger teardown when it removes its entry).
+			deferredTeardowns.delete(app);
+		}
+		return;
 	}
+
+	const deferred = deferredTeardowns.get(app);
+	deferredTeardowns.delete(app);
+	const shouldTrigger = options.trigger || (deferred?.trigger ?? false);
 
 	templaterTeardownLock = (async () => {
 		try {
-			if (options.trigger) {
+			if (shouldTrigger) {
 				app.workspace?.trigger?.("templater:all-templates-executed");
 			}
 			await plugin.templater?.functions_generator?.teardown?.();
@@ -365,15 +418,21 @@ async function teardownTemplater(
 async function maybeTeardownTemplaterAfterSuppression(
 	app: App,
 	plugin: TemplaterPluginLike,
-	pendingFiles: Set<string>,
 ): Promise<void> {
-	if (activeTemplaterFileCreationSuppressions > 0) return;
-	if (pendingFiles.size !== 0) return;
-
 	await teardownTemplater(app, plugin, {
 		trigger: true,
 		context: "withTemplaterFileCreationSuppressed",
 	});
+}
+
+async function flushDeferredTeardown(
+	app: App,
+	plugin: TemplaterPluginLike,
+): Promise<void> {
+	const deferred = deferredTeardowns.get(app);
+	if (!deferred) return;
+	deferredTeardowns.delete(app);
+	await teardownTemplater(app, plugin, deferred);
 }
 
 export async function withTemplaterFileCreationSuppressed<T>(
@@ -433,7 +492,12 @@ export async function withTemplaterFileCreationSuppressed<T>(
 				// When the Set is empty again (and no suppressions are active),
 				// emulate the "all templates executed" teardown to avoid leaving
 				// internal state around.
-				await maybeTeardownTemplaterAfterSuppression(app, plugin, pendingFiles);
+				await maybeTeardownTemplaterAfterSuppression(app, plugin);
+			} else if (
+				activeTemplaterFileCreationSuppressions === 0 &&
+				deferredTeardowns.has(app)
+			) {
+				await flushDeferredTeardown(app, plugin);
 			}
 		}
 	}
@@ -533,7 +597,7 @@ async function withTemplaterFileLock<T>(
 export async function overwriteTemplaterOnce(
 	app: App,
 	file: TFile,
-	opts: { skipIfNoTags?: boolean; postWait?: boolean } = {},
+	opts: { skipIfNoTags?: boolean; postWait?: boolean; owner?: object } = {},
 ): Promise<boolean> {
 	if (file.extension !== "md") return false;
 
@@ -571,8 +635,27 @@ export async function overwriteTemplaterOnce(
 			// Preserve Templater's internal `this` context.
 			await overwrite.call(templater, file);
 			// overwrite_file_commands already triggered templater:all-templates-executed
-			// and ran teardown, so any earlier parse_template on this app is settled.
-			pendingParseTeardown.delete(app);
+			// and ran teardown, so settle this owner (or all non-nested parses).
+			const state = pendingParseStates.get(app);
+			if (state) {
+				if (opts.owner) {
+					state.owners.delete(opts.owner);
+				} else if (state.activeParses === 0) {
+					state.owners.clear();
+				}
+				if (state.owners.size === 0 && state.activeParses === 0) {
+					pendingParseStates.delete(app);
+				} else {
+					state.shouldTrigger = false;
+				}
+			}
+			const pendingFiles = templater.files_with_pending_templates;
+			if (
+				activeTemplaterFileCreationSuppressions === 0 &&
+				!(pendingFiles instanceof Set && pendingFiles.size !== 0)
+			) {
+				deferredTeardowns.delete(app);
+			}
 			const cursorHandled = didConsumeTemplaterCursorMarker(
 				renderedContent, getActiveEditorSnapshot(app, file).value,
 			);
@@ -596,6 +679,7 @@ export async function templaterParseTemplate(
 	app: App,
 	templateContent: string,
 	targetFile: TFile,
+	owner: object = DEFAULT_PARSE_OWNER,
 ) {
 	if (targetFile.extension !== "md") return templateContent;
 
@@ -615,37 +699,58 @@ export async function templaterParseTemplate(
 			// `frontmatter: {}` required since Templater 2.18.0
 			{ target_file: targetFile, run_mode: 4, frontmatter: {} };
 
-	if (templateContent.includes("<%")) {
-		pendingParseTeardown.add(app);
+	const state = templateContent.includes("<%")
+		? getOrCreatePendingParseState(app)
+		: undefined;
+	if (state) {
+		state.owners.add(owner);
+		state.activeParses++;
 	}
-	return await parseTemplate.call(templater, config, templateContent);
+	try {
+		return await parseTemplate.call(templater, config, templateContent);
+	} finally {
+		if (state) {
+			state.activeParses = Math.max(0, state.activeParses - 1);
+			if (state.owners.size === 0 && state.activeParses === 0) {
+				pendingParseStates.delete(app);
+			}
+		}
+	}
 }
 
-export function hasPendingTemplaterExecution(app: App): boolean {
-	return pendingParseTeardown.has(app);
+export function hasPendingTemplaterExecution(
+	app: App,
+	owner: object = DEFAULT_PARSE_OWNER,
+): boolean {
+	return pendingParseStates.get(app)?.owners.has(owner) ?? false;
 }
 
 /**
  * Finishes a direct `templaterParseTemplate` run once QuickAdd has committed
  * its write (or tears down registered hooks without firing them when `trigger`
- * is false). Mirrors Templater's `end_templater_task`.
+ * is false). Defers teardown while an enclosing parse or write is still active.
  */
 export async function finishTemplaterExecution(
 	app: App,
-	options: { trigger?: boolean } = {},
+	options: { trigger?: boolean; owner?: object } = {},
 ): Promise<void> {
-	if (!pendingParseTeardown.has(app)) return;
-	pendingParseTeardown.delete(app);
+	const owner = options.owner ?? DEFAULT_PARSE_OWNER;
+	const state = pendingParseStates.get(app);
+	if (!state?.owners.has(owner)) return;
+
+	state.owners.delete(owner);
+	if (options.trigger ?? true) {
+		state.shouldTrigger = true;
+	}
+	if (state.owners.size > 0 || state.activeParses > 0) return;
+
+	pendingParseStates.delete(app);
 
 	const plugin = getTemplaterPlugin(app);
 	if (!plugin) return;
 
-	const pendingFiles = plugin.templater?.files_with_pending_templates;
-	if (pendingFiles instanceof Set && pendingFiles.size !== 0) return;
-	if (activeTemplaterFileCreationSuppressions > 0) return;
-
 	await teardownTemplater(app, plugin, {
-		trigger: options.trigger ?? true,
+		trigger: state.shouldTrigger,
 		context: "finishTemplaterExecution",
 	});
 }
