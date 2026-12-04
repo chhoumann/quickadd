@@ -6,7 +6,7 @@ import type { ChoiceRuntimePlugin } from "../types/pluginContext";
 import type { FormatterExecutionRuntime } from "../formatters/formatterRuntime";
 import type ITemplateChoice from "../types/choices/ITemplateChoice";
 import { getMarkdownEditorViewForFile, insertCaptureInBoundEditor } from "../utils/editorInsertion";
-import { templaterParseTemplate } from "../utils/templaterIntegration";
+import { finishTemplaterExecution, hasPendingTemplaterExecution, templaterParseTemplate } from "../utils/templaterIntegration";
 import {
 	assignFrontmatterValue,
 	hasUnsafeFrontmatterKey,
@@ -312,37 +312,43 @@ export class TemplateInsertEngine extends TemplateEngine {
 	private async insertTemplateIntoFile(
 		position: "top" | "bottom",
 	): Promise<TFile> {
-		const { formatted, templatePropertyVars } =
-			await this.formatTemplateForTargetFile();
-		const split = splitTemplateFrontmatter(formatted);
-		const { frontmatterYaml } = split;
-		// At the bottom, the one blank line above the template replaces the
-		// template's own leading blank lines, such as the one after its frontmatter.
-		const body = position === "bottom" ? split.body.replace(LEADING_BLANK_LINES, "") : split.body;
+		let committed = false;
+		try {
+			const { formatted, templatePropertyVars } =
+				await this.formatTemplateForTargetFile();
+			const split = splitTemplateFrontmatter(formatted);
+			const { frontmatterYaml } = split;
+			// At the bottom, the one blank line above the template replaces the
+			// template's own leading blank lines, such as the one after its frontmatter.
+			const body = position === "bottom" ? split.body.replace(LEADING_BLANK_LINES, "") : split.body;
 
-		const cursor = this.cursorPlacement;
-		if (body.trim().length > 0 || cursor) {
-			await processNote(this.app, this.targetFile, (noteContent) => {
-				const inserted = insertBodyIntoNoteContent(noteContent, body, position);
-				if (cursor && inserted.insertedStartOffset !== null) {
-					const blockStart = inserted.insertedStartOffset;
-					const start = blockStart - (formatted.length - body.length);
-					this.cursorPlacement = {
-						content: inserted.content,
-						// A cursor in a dropped blank line goes to the start of the template.
-						offsets: cursor.offsets.map(offset => Math.max(blockStart, start + offset)),
-					};
-				}
-				return inserted.content;
-			});
+			const cursor = this.cursorPlacement;
+			if (body.trim().length > 0 || cursor) {
+				await processNote(this.app, this.targetFile, (noteContent) => {
+					const inserted = insertBodyIntoNoteContent(noteContent, body, position);
+					if (cursor && inserted.insertedStartOffset !== null) {
+						const blockStart = inserted.insertedStartOffset;
+						const start = blockStart - (formatted.length - body.length);
+						this.cursorPlacement = {
+							content: inserted.content,
+							// A cursor in a dropped blank line goes to the start of the template.
+							offsets: cursor.offsets.map(offset => Math.max(blockStart, start + offset)),
+						};
+					}
+					return inserted.content;
+				});
+			}
+
+			await this.mergeFrontmatterProperties(
+				frontmatterYaml,
+				templatePropertyVars,
+			);
+			committed = true;
+			await this.rebaseCursorAfterFileChanges(this.targetFile);
+			return this.targetFile;
+		} finally {
+			await finishTemplaterExecution(this.app, { trigger: committed });
 		}
-
-		await this.mergeFrontmatterProperties(
-			frontmatterYaml,
-			templatePropertyVars,
-		);
-		await this.rebaseCursorAfterFileChanges(this.targetFile);
-		return this.targetFile;
 	}
 
 	private async insertTemplateAtCursor(): Promise<TFile> {
@@ -354,33 +360,44 @@ export class TemplateInsertEngine extends TemplateEngine {
 
 		this.cursorView = view;
 		const editor = view.editor;
-		const { formatted, templatePropertyVars } =
-			await this.formatTemplateForTargetFile();
-		invariant(
-			view.file === this.targetFile && view.editor === editor &&
-				this.app.workspace.getLeavesOfType("markdown").some(leaf => leaf.view === view),
-			"Cannot insert at cursor: the original editor was closed or changed notes.",
-		);
-		const { frontmatterYaml, body } = splitTemplateFrontmatter(formatted);
+		let committed = false;
+		try {
+			const { formatted, templatePropertyVars } =
+				await this.formatTemplateForTargetFile();
+			invariant(
+				view.file === this.targetFile && view.editor === editor &&
+					this.app.workspace.getLeavesOfType("markdown").some(leaf => leaf.view === view),
+				"Cannot insert at cursor: the original editor was closed or changed notes.",
+			);
+			const { frontmatterYaml, body } = splitTemplateFrontmatter(formatted);
 
-		const offset = this.cursorPlacement?.offsets[0];
-		if (offset !== undefined) {
-			this.cursorPlacement = insertCaptureInBoundEditor({
-				content: body,
-				cursor: { kind: "offset", value: offset - (formatted.length - body.length), source: "marker" },
-			}, editor, "currentLine");
-		} else if (body.trim().length > 0) {
-			editor.replaceSelection(body);
+			const offset = this.cursorPlacement?.offsets[0];
+			if (offset !== undefined) {
+				this.cursorPlacement = insertCaptureInBoundEditor({
+					content: body,
+					cursor: { kind: "offset", value: offset - (formatted.length - body.length), source: "marker" },
+				}, editor, "currentLine");
+			} else if (body.trim().length > 0) {
+				editor.replaceSelection(body);
+			}
+
+			// Cursor rebasing and pending Templater hooks read the saved note on disk.
+			if (
+				((this.cursorPlacement && frontmatterYaml) || hasPendingTemplaterExecution(this.app)) &&
+				typeof view.save === "function"
+			) {
+				await view.save();
+			}
+			await this.mergeFrontmatterProperties(
+				frontmatterYaml,
+				templatePropertyVars,
+			);
+			committed = true;
+			if (frontmatterYaml) await this.rebaseCursorAfterFileChanges(this.targetFile);
+			return this.targetFile;
+		} finally {
+			await finishTemplaterExecution(this.app, { trigger: committed });
 		}
-
-		// Cursor rebasing reads the saved body after the frontmatter merge.
-		if (this.cursorPlacement && frontmatterYaml) await view.save();
-		await this.mergeFrontmatterProperties(
-			frontmatterYaml,
-			templatePropertyVars,
-		);
-		if (frontmatterYaml) await this.rebaseCursorAfterFileChanges(this.targetFile);
-		return this.targetFile;
 	}
 
 	private async formatTemplateForTargetFile(): Promise<{

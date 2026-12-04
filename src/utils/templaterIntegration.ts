@@ -319,7 +319,8 @@ const templaterFileCreationSuppressions = new Map<
 	TemplaterFileCreationSuppressionState
 >();
 let activeTemplaterFileCreationSuppressions = 0;
-let templaterSuppressionTeardownLock: Promise<void> | null = null;
+let templaterTeardownLock: Promise<void> | null = null;
+const pendingParseTeardown = new WeakSet<App>();
 
 // Templater waits ~300ms before checking `files_with_pending_templates` in its
 // on-create handler. We hold the entry slightly longer to ensure the bypass is
@@ -327,6 +328,39 @@ let templaterSuppressionTeardownLock: Promise<void> | null = null;
 // Tested with templater-obsidian v2.x; may need adjustment if Templater internals
 // change.
 const TEMPLATER_PENDING_CHECK_BUFFER_MS = 350;
+
+async function teardownTemplater(
+	app: App,
+	plugin: TemplaterPluginLike,
+	options: { trigger: boolean; context: string },
+): Promise<void> {
+	while (templaterTeardownLock) {
+		await templaterTeardownLock;
+	}
+
+	if (options.trigger) {
+		pendingParseTeardown.delete(app);
+	}
+
+	templaterTeardownLock = (async () => {
+		try {
+			if (options.trigger) {
+				app.workspace?.trigger?.("templater:all-templates-executed");
+			}
+			await plugin.templater?.functions_generator?.teardown?.();
+		} catch (err) {
+			log.logWarning(
+				`${options.context}: teardown failed – ${(err as Error).message}`,
+			);
+		}
+	})();
+
+	try {
+		await templaterTeardownLock;
+	} finally {
+		templaterTeardownLock = null;
+	}
+}
 
 async function maybeTeardownTemplaterAfterSuppression(
 	app: App,
@@ -336,27 +370,10 @@ async function maybeTeardownTemplaterAfterSuppression(
 	if (activeTemplaterFileCreationSuppressions > 0) return;
 	if (pendingFiles.size !== 0) return;
 
-	if (templaterSuppressionTeardownLock) {
-		await templaterSuppressionTeardownLock;
-		return;
-	}
-
-	templaterSuppressionTeardownLock = (async () => {
-		try {
-			app.workspace.trigger("templater:all-templates-executed");
-			await plugin.templater?.functions_generator?.teardown?.();
-		} catch (err) {
-			log.logWarning(
-				`withTemplaterFileCreationSuppressed: teardown failed – ${(err as Error).message}`,
-			);
-		}
-	})();
-
-	try {
-		await templaterSuppressionTeardownLock;
-	} finally {
-		templaterSuppressionTeardownLock = null;
-	}
+	await teardownTemplater(app, plugin, {
+		trigger: true,
+		context: "withTemplaterFileCreationSuppressed",
+	});
 }
 
 export async function withTemplaterFileCreationSuppressed<T>(
@@ -553,6 +570,9 @@ export async function overwriteTemplaterOnce(
 		try {
 			// Preserve Templater's internal `this` context.
 			await overwrite.call(templater, file);
+			// overwrite_file_commands already triggered templater:all-templates-executed
+			// and ran teardown, so any earlier parse_template on this app is settled.
+			pendingParseTeardown.delete(app);
 			const cursorHandled = didConsumeTemplaterCursorMarker(
 				renderedContent, getActiveEditorSnapshot(app, file).value,
 			);
@@ -595,7 +615,39 @@ export async function templaterParseTemplate(
 			// `frontmatter: {}` required since Templater 2.18.0
 			{ target_file: targetFile, run_mode: 4, frontmatter: {} };
 
+	if (templateContent.includes("<%")) {
+		pendingParseTeardown.add(app);
+	}
 	return await parseTemplate.call(templater, config, templateContent);
+}
+
+export function hasPendingTemplaterExecution(app: App): boolean {
+	return pendingParseTeardown.has(app);
+}
+
+/**
+ * Finishes a direct `templaterParseTemplate` run once QuickAdd has committed
+ * its write (or tears down registered hooks without firing them when `trigger`
+ * is false). Mirrors Templater's `end_templater_task`.
+ */
+export async function finishTemplaterExecution(
+	app: App,
+	options: { trigger?: boolean } = {},
+): Promise<void> {
+	if (!pendingParseTeardown.has(app)) return;
+	pendingParseTeardown.delete(app);
+
+	const plugin = getTemplaterPlugin(app);
+	if (!plugin) return;
+
+	const pendingFiles = plugin.templater?.files_with_pending_templates;
+	if (pendingFiles instanceof Set && pendingFiles.size !== 0) return;
+	if (activeTemplaterFileCreationSuppressions > 0) return;
+
+	await teardownTemplater(app, plugin, {
+		trigger: options.trigger ?? true,
+		context: "finishTemplaterExecution",
+	});
 }
 
 export async function jumpToNextTemplaterCursorIfPossible(

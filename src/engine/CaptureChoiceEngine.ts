@@ -14,7 +14,7 @@ import {
 import { getActiveMarkdownEditorView } from "src/utils/activeMarkdownEditor";
 import InputSuggester from "src/gui/InputSuggester/inputSuggester";
 import invariant from "src/utils/invariant";
-import { processNote, readNote, writeNote } from "../utils/noteContent";
+import { flushNote, processNote, readNote, writeNote } from "../utils/noteContent";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import {
 	CANVAS_FILE_EXTENSION_REGEX,
@@ -52,7 +52,15 @@ import {
 	placementSupportsFrontmatter,
 	type AppendLinkOptions,
 } from "../types/linkPlacement";
-import { createNoteAfterTemplaterTrigger, isTemplaterTriggerOnCreateEnabled, jumpToNextTemplaterCursorIfPossible, overwriteTemplaterOnce, templaterParseTemplate } from "../utils/templaterIntegration";
+import {
+	createNoteAfterTemplaterTrigger,
+	finishTemplaterExecution,
+	hasPendingTemplaterExecution,
+	isTemplaterTriggerOnCreateEnabled,
+	jumpToNextTemplaterCursorIfPossible,
+	overwriteTemplaterOnce,
+	templaterParseTemplate,
+} from "../utils/templaterIntegration";
 import { reportError } from "../utils/errorUtils";
 import {
 	ChoiceOutcomeRecorder,
@@ -533,6 +541,7 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 			if (contentCommitted) {
 				this.formatter.consumeCreatedClipboardAttachmentPaths();
 			}
+			await finishTemplaterExecution(this.app, { trigger: contentCommitted });
 		}
 	}
 
@@ -594,12 +603,19 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 			});
 		}
 		const activeDestination = getActiveMarkdownEditorView(this.app)?.file?.path === file.path;
-		if (this.choice.openFile || (marked && activeDestination)) {
-			const templaterHandled = await jumpToNextTemplaterCursorIfPossible(this.app, file);
-			if (!templaterHandled && cursor && (focus || (marked && activeDestination))) {
+		let templaterHandled = false;
+		if (this.choice.openFile || (activeDestination && !captureIsNoOp)) {
+			templaterHandled = await jumpToNextTemplaterCursorIfPossible(this.app, file);
+			if (!templaterHandled && cursor && ((this.choice.openFile && focus) || (marked && activeDestination))) {
 				if (cursor.offsets.length === 1) setMarkdownCursorAtOffset(this.app, file, cursor.offsets[0], cursor.content);
 				else setMarkdownCursorsAtOffsets(this.app, file, cursor.offsets, cursor.content);
 			}
+		}
+		if (hasPendingTemplaterExecution(this.app)) {
+			if ((isEditorAction(action) && !captureIsNoOp) || templaterHandled) {
+				await flushNote(this.app, file);
+			}
+			await finishTemplaterExecution(this.app);
 		}
 	}
 
@@ -712,24 +728,42 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 			seedPropertyCaptureVariables(this.choiceExecutor.variables, key, existingValue);
 			// Consume any stale flag from an earlier format pass on this formatter.
 			this.formatter.consumePropertyTokenExpanded();
-			const value = await this.formatter.formatPropertyValue(inheritPropertyValueType(
+			const rawValue = await this.formatter.formatPropertyValue(inheritPropertyValueType(
 				propertyFormat, inputType,
 			), {
 				listItems: capturesListItems({ key, action: config.action, registeredType, existing: existingValue }),
+				keepUserTextProtected: true,
 			});
 			// Raw-format detection covers the common case. The expansion flag covers
 			// {{PROPERTY}} injected by macros, templates, or global variables.
 			const compose = formatContainsPropertyToken(propertyFormat)
 				|| this.formatter.consumePropertyTokenExpanded();
+			const hasTemplaterValue = typeof rawValue === "string" && rawValue.includes("<%");
+			let value: unknown = rawValue;
+			if (typeof rawValue === "string") {
+				if (file && hasTemplaterValue) {
+					const parsed = await templaterParseTemplate(this.app, rawValue, file);
+					value = restoreUserText(typeof parsed === "string" ? parsed : rawValue);
+				} else if (!hasTemplaterValue) {
+					value = restoreUserText(rawValue);
+				}
+			}
 			const plan = (current: Record<string, unknown>) => planPropertyUpdate({
 				frontmatter: current, key, value, config,
 				registeredType: resolveObsidianPropertyType(this.app, key, { registeredOnly: true }),
 				compose,
 			});
-			const prepared = plan(frontmatter);
-			if (config.action === "addToList" && isEmptyCaptureListValue(value)) {
-				this.outcome.success(file, "unchanged");
-				return;
+			const deferPropertyWrite = !file && (
+				createWithTemplate || isTemplaterTriggerOnCreateEnabled(this.app) || hasTemplaterValue
+			);
+			let prepared: ReturnType<typeof plan> | undefined;
+			if (!hasTemplaterValue || file) {
+				prepared = plan(frontmatter);
+				if (config.action === "addToList" && isEmptyCaptureListValue(value)) {
+					await finishTemplaterExecution(this.app);
+					this.outcome.success(file, "unchanged");
+					return;
+				}
 			}
 
 			let priorContent = "";
@@ -739,19 +773,42 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 					current[resolveCapturePropertyKey(current, key)] = plan(current);
 				});
 			} else {
-				frontmatter[key] = prepared;
-				const create = () => createFileWithInput(this.app, filePath, serializeCaptureFrontmatter(initialContent, frontmatter), {
+				let contentToCreate = initialContent;
+				if (!deferPropertyWrite) {
+					frontmatter[key] = prepared;
+					contentToCreate = serializeCaptureFrontmatter(initialContent, frontmatter);
+				} else if (templateVars.size > 0) {
+					contentToCreate = serializeCaptureFrontmatter(initialContent, frontmatter);
+				}
+				const create = () => createFileWithInput(this.app, filePath, contentToCreate, {
 					suppressTemplaterOnCreate: createWithTemplate,
 				});
 				file = createWithTemplate ? await create() : await createNoteAfterTemplaterTrigger(this.app, filePath, create);
 			}
 			args.onCommit();
-			if (!fileAlreadyExists && (createWithTemplate || isTemplaterTriggerOnCreateEnabled(this.app))) {
-				if (createWithTemplate) await overwriteTemplaterOnce(this.app, file);
-				await this.app.fileManager.processFrontMatter(file, (current: Record<string, unknown>) => {
-					current[resolveCapturePropertyKey(current, key)] = plan(current);
-				});
+			if (deferPropertyWrite) {
+				let propertyWritten = false;
+				try {
+					if (createWithTemplate) await overwriteTemplaterOnce(this.app, file);
+					if (hasTemplaterValue && typeof rawValue === "string") {
+						const parsed = await templaterParseTemplate(this.app, rawValue, file);
+						value = restoreUserText(typeof parsed === "string" ? parsed : rawValue);
+					}
+					if (config.action === "addToList" && isEmptyCaptureListValue(value)) {
+						plan(readCaptureFrontmatter(await this.app.vault.read(file)));
+					} else {
+						await this.app.fileManager.processFrontMatter(file, (current: Record<string, unknown>) => {
+							current[resolveCapturePropertyKey(current, key)] = plan(current);
+						});
+					}
+					propertyWritten = true;
+				} finally {
+					if (!propertyWritten) {
+						await finishTemplaterExecution(this.app, { trigger: false });
+					}
+				}
 			}
+			await finishTemplaterExecution(this.app);
 			const persistedContent = await this.app.vault.read(file);
 			this.outcome.success(file, !fileAlreadyExists ? "created" : persistedContent === priorContent ? "unchanged" : "changed");
 			if (this.plugin.settings.showCaptureNotification) {

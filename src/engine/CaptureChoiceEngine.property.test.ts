@@ -8,6 +8,7 @@ import { UserCancelError } from "../errors/UserCancelError";
 import { CaptureChoiceEngine } from "./CaptureChoiceEngine";
 import { readCaptureFrontmatter, serializeCaptureFrontmatter } from "./captureProperty";
 import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
+import { overwriteTemplaterOnce, templaterParseTemplate } from "../utils/templaterIntegration";
 
 const mocks = vi.hoisted(() => ({
 	value: vi.fn<() => Promise<unknown>>(),
@@ -57,8 +58,10 @@ vi.mock("../utils/fileOpening", () => ({
 	openExistingFileTab: () => null,
 	openFile: vi.fn(),
 }));
-vi.mock("../utils/templaterIntegration", () => ({
+vi.mock("../utils/templaterIntegration", async (importOriginal) => ({
+	...(await importOriginal<object>()),
 	overwriteTemplaterOnce: vi.fn(),
+	templaterParseTemplate: vi.fn(async (_app: unknown, content: string) => content),
 	isTemplaterTriggerOnCreateEnabled: () => mocks.templaterEnabled,
 	createNoteAfterTemplaterTrigger: async (_app: unknown, _path: string, create: () => Promise<unknown>) => {
 		const file = await create();
@@ -337,5 +340,37 @@ describe("Capture property writes", () => {
 		await test.run();
 		expect(readCaptureFrontmatter(test.read() ?? "")).toEqual({ status: "done" });
 		expect(mocks.picker).not.toHaveBeenCalled();
+	});
+
+	it("runs Templater once for a property capture on a newly created template note without executing it in the initial write", async () => {
+		const test = fixture();
+		test.choice.createFileIfItDoesntExist = { enabled: true, createWithTemplate: true, template: "Template.md" };
+		mocks.value.mockResolvedValue("<% tp.file.title %>");
+		vi.mocked(templaterParseTemplate).mockResolvedValueOnce("Inbox");
+		vi.mocked(overwriteTemplaterOnce).mockImplementationOnce(async () => {
+			expect(test.read()).not.toContain("<% tp.file.title %>");
+			return false;
+		});
+
+		await test.run();
+
+		expect(overwriteTemplaterOnce).toHaveBeenCalledTimes(1);
+		expect(templaterParseTemplate).toHaveBeenCalledExactlyOnceWith(expect.anything(), "<% tp.file.title %>", test.file);
+		expect(readCaptureFrontmatter(test.read() ?? "")).toEqual({ status: "Inbox" });
+	});
+
+	it("does not write a user-entered Templater tag into a template note before overwriteTemplaterOnce runs", async () => {
+		const test = fixture();
+		test.choice.createFileIfItDoesntExist = { enabled: true, createWithTemplate: true, template: "Template.md" };
+		mocks.value.mockResolvedValue("<\uFDD0% tp.file.title %\uFDD0>");
+		vi.mocked(overwriteTemplaterOnce).mockImplementationOnce(async () => {
+			expect(test.read()).not.toContain("tp.file.title");
+			return false;
+		});
+
+		await test.run();
+
+		expect(templaterParseTemplate).not.toHaveBeenCalled();
+		expect(readCaptureFrontmatter(test.read() ?? "")).toEqual({ status: "<% tp.file.title %>" });
 	});
 });

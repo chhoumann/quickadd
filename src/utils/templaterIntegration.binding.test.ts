@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { App, TFile } from "obsidian";
-import { isTemplaterTriggerOnCreateEnabled, jumpToNextTemplaterCursorIfPossible, templaterParseTemplate } from "./templaterIntegration";
+import {
+	finishTemplaterExecution,
+	hasPendingTemplaterExecution,
+	isTemplaterTriggerOnCreateEnabled,
+	jumpToNextTemplaterCursorIfPossible,
+	overwriteTemplaterOnce,
+	templaterParseTemplate,
+} from "./templaterIntegration";
 
 describe("isTemplaterTriggerOnCreateEnabled", () => {
 	it.each([true, false])("reads the current local setting: %s", (enabled) => {
@@ -70,6 +77,112 @@ describe("templaterParseTemplate", () => {
 
 		const result = await templaterParseTemplate(app as any, "hello", file as any);
 		expect(result).toBe("rendered:hello");
+		expect(hasPendingTemplaterExecution(app as any)).toBe(false);
+	});
+
+	it("triggers all-templates-executed and tears down once after finishing a tagged parse", async () => {
+		const app = new App();
+		const file = new TFile();
+		file.path = "QA.md";
+		file.extension = "md";
+		const trigger = vi.fn();
+		const teardown = vi.fn(async () => {});
+		(app as any).workspace.trigger = trigger;
+		(app as any).plugins.plugins["templater-obsidian"] = {
+			templater: {
+				files_with_pending_templates: new Set<string>(),
+				functions_generator: { teardown },
+				parse_template: async (_opts: unknown, content: string) => content.replace("<% x %>", "done"),
+			},
+		};
+
+		expect(await templaterParseTemplate(app as any, "<% x %>", file as any)).toBe("done");
+		expect(hasPendingTemplaterExecution(app as any)).toBe(true);
+		expect(trigger).not.toHaveBeenCalled();
+
+		await finishTemplaterExecution(app as any);
+		expect(hasPendingTemplaterExecution(app as any)).toBe(false);
+		expect(trigger).toHaveBeenCalledExactlyOnceWith("templater:all-templates-executed");
+		expect(teardown).toHaveBeenCalledTimes(1);
+
+		await finishTemplaterExecution(app as any);
+		expect(trigger).toHaveBeenCalledTimes(1);
+		expect(teardown).toHaveBeenCalledTimes(1);
+	});
+
+	it("tears down without firing callbacks when trigger is false", async () => {
+		const app = new App();
+		const file = new TFile();
+		file.path = "QA.md";
+		file.extension = "md";
+		const trigger = vi.fn();
+		const teardown = vi.fn(async () => {});
+		(app as any).workspace.trigger = trigger;
+		(app as any).plugins.plugins["templater-obsidian"] = {
+			templater: {
+				files_with_pending_templates: new Set<string>(),
+				functions_generator: { teardown },
+				parse_template: async () => "",
+			},
+		};
+
+		await templaterParseTemplate(app as any, "<%* hook() %>", file as any);
+		await finishTemplaterExecution(app as any, { trigger: false });
+
+		expect(trigger).not.toHaveBeenCalled();
+		expect(teardown).toHaveBeenCalledTimes(1);
+	});
+
+	it("defers firing and teardown while Templater has pending file tasks", async () => {
+		const app = new App();
+		const file = new TFile();
+		file.path = "QA.md";
+		file.extension = "md";
+		const trigger = vi.fn();
+		const teardown = vi.fn(async () => {});
+		(app as any).workspace.trigger = trigger;
+		(app as any).plugins.plugins["templater-obsidian"] = {
+			templater: {
+				files_with_pending_templates: new Set<string>(["Other.md"]),
+				functions_generator: { teardown },
+				parse_template: async () => "ok",
+			},
+		};
+
+		await templaterParseTemplate(app as any, "<% x %>", file as any);
+		await finishTemplaterExecution(app as any);
+
+		expect(trigger).not.toHaveBeenCalled();
+		expect(teardown).not.toHaveBeenCalled();
+	});
+
+	it("does not double-fire when overwriteTemplaterOnce settles an earlier parse", async () => {
+		const app = new App();
+		const file = new TFile();
+		file.path = "QA.md";
+		file.extension = "md";
+		const trigger = vi.fn();
+		const teardown = vi.fn(async () => {});
+		(app as any).workspace.trigger = trigger;
+		(app as any).workspace.on = vi.fn(() => ({}));
+		(app as any).workspace.offref = vi.fn();
+		(app as any).vault.read = vi.fn(async () => "<% remaining %>");
+		(app as any).plugins.plugins["templater-obsidian"] = {
+			templater: {
+				files_with_pending_templates: new Set<string>(),
+				functions_generator: { teardown },
+				parse_template: async () => "<% remaining %>",
+				overwrite_file_commands: vi.fn(async () => {}),
+			},
+		};
+
+		await templaterParseTemplate(app as any, "<% first %>", file as any);
+		await overwriteTemplaterOnce(app as any, file as any, { postWait: false });
+		expect(hasPendingTemplaterExecution(app as any)).toBe(false);
+
+		await finishTemplaterExecution(app as any);
+		expect(trigger).not.toHaveBeenCalled();
+		expect(teardown).not.toHaveBeenCalled();
 	});
 });
 
