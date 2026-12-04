@@ -67,7 +67,8 @@ vi.mock("./promptForTemplateNoteDiscovery", async () => {
 	};
 });
 
-vi.mock("../utils/templaterIntegration", () => ({
+vi.mock("../utils/templaterIntegration", async (importOriginal) => ({
+	...(await importOriginal<object>()),
 	overwriteTemplaterOnce: vi.fn(),
 	templaterParseTemplate: async (_app: App, content: string) => content,
 	jumpToNextTemplaterCursorIfPossible: vi.fn(),

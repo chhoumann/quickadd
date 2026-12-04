@@ -245,8 +245,9 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 				this.app,
 				formatted,
 				this.file,
+				this,
 			);
-			if (templaterFormatted) {
+			if (typeof templaterFormatted === "string") {
 				formatted = templaterFormatted;
 			}
 			this.templaterProcessed = true;

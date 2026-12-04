@@ -71,7 +71,8 @@ vi.mock("../utils/fileOpening", () => ({
 	openExistingFileTab: vi.fn(() => null),
 	openFile: vi.fn(),
 }));
-vi.mock("../utils/templaterIntegration", () => ({
+vi.mock("../utils/templaterIntegration", async (importOriginal) => ({
+	...(await importOriginal<object>()),
 	overwriteTemplaterOnce: vi.fn(),
 	templaterParseTemplate: vi.fn(async (_app: unknown, content: string) => content),
 	isTemplaterTriggerOnCreateEnabled: vi.fn(() => false),

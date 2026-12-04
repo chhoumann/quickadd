@@ -230,7 +230,10 @@ export class CompleteFormatter extends Formatter {
 	}
 
 	/** `listItems`: the value lands in a list, so each list pick becomes its own line (item). */
-	async formatPropertyValue(input: string, options: { listItems?: boolean } = {}): Promise<unknown> {
+	async formatPropertyValue(
+		input: string,
+		options: { listItems?: boolean; keepUserTextProtected?: boolean } = {},
+	): Promise<unknown> {
 		const value = await this.preserveSingleTokenValue(input, () =>
 			this.withPromptScope("propertyValue", input, async () => {
 				// Author and current-file tokens run first; PROPERTY expands last
@@ -251,7 +254,11 @@ export class CompleteFormatter extends Formatter {
 			}),
 		);
 		// A value that is not the formatted text is the token's own value, kept as data.
-		return typeof value === "string" ? restoreUserText(stripCursorMarkers(value)) : value;
+		if (typeof value !== "string") return value;
+		const cleaned = stripCursorMarkers(value);
+		return options.keepUserTextProtected || this.keepUserTextProtected
+			? cleaned
+			: restoreUserText(cleaned);
 	}
 
 	async formatTemplateContent(input: string): Promise<string> {

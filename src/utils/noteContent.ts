@@ -33,7 +33,7 @@ export function getOpenNoteEditorView(app: App, file: TFile): MarkdownView | nul
 }
 
 /** Saves unsaved editor text so disk-based reads and writes see what the user sees. */
-async function flushNote(app: App, file: TFile): Promise<void> {
+export async function flushNote(app: App, file: TFile): Promise<void> {
 	const view = getOpenNoteEditorView(app, file);
 	if (view) await saveView(view);
 }
@@ -110,7 +110,7 @@ export async function processNoteFrontMatter(
 	await app.fileManager.processFrontMatter(file, fn);
 }
 
-async function saveView(view: MarkdownView): Promise<void> {
+export async function saveView(view: MarkdownView): Promise<void> {
 	await view.save();
 	// save() returns at once while an earlier save is still writing; that save
 	// then re-saves the latest text. Wait for both before trusting the disk,

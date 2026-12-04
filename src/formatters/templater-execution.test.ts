@@ -27,4 +27,24 @@ describe("Templater execution control", () => {
 		expect(parse).toHaveBeenCalledTimes(1);
 		expect(second.content).toBe(input);
 	});
+
+	it("preserves empty-string output from Templater instead of pasting raw tags", async () => {
+		const parse = vi.mocked(templaterParseTemplate);
+		parse.mockResolvedValueOnce("");
+		const formatter = new CaptureChoiceFormatter(createMockApp(), createCaptureFormatterPlugin());
+		const choice = new CaptureChoice("exec-only");
+		choice.captureToActiveFile = false;
+		choice.prepend = true;
+
+		const result = await formatter.formatContentWithFile(
+			"<%* await tp.file.rename('Renamed') %>",
+			choice,
+			"# Note\n",
+			createFile(),
+		);
+
+		expect(parse).toHaveBeenCalledTimes(1);
+		expect(result.captureContent).toBe("");
+		expect(result.content).toBe("# Note\n");
+	});
 });

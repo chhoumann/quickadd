@@ -121,7 +121,8 @@ vi.mock("../utils/editorInsertion", () => ({
 	insertOnNewLineAbove: vi.fn(),
 	insertOnNewLineBelow: vi.fn(),
 }));
-vi.mock("../utils/templaterIntegration", () => ({
+vi.mock("../utils/templaterIntegration", async (importOriginal) => ({
+	...(await importOriginal<object>()),
 	createNoteAfterTemplaterTrigger: vi.fn(async (_app: unknown, _path: string, create: () => Promise<unknown>) => create()),
 	isTemplaterTriggerOnCreateEnabled: vi.fn().mockReturnValue(false),
 	jumpToNextTemplaterCursorIfPossible: vi.fn().mockResolvedValue(undefined),
