@@ -1125,4 +1125,57 @@ describe("TemplateInsertEngine Templater flush before completion hooks", () => {
 		// No editor save may run after processFrontMatter writes merged frontmatter.
 		expect(events.slice(fmIndex + 1)).toEqual(["trigger", "teardown"]);
 	});
+
+	it("flushes an open editor before firing completion hooks on an empty Templater insert in top/bottom mode", async () => {
+		const file = makeFile();
+		const events: string[] = [];
+		const view = Object.assign(Object.create(MarkdownView.prototype) as MarkdownView, {
+			file,
+			getMode: () => "source",
+			save: vi.fn(async () => { events.push("save"); }),
+			editor: { getValue: () => "unsaved typing" },
+		});
+		const trigger = vi.fn(() => { events.push("trigger"); });
+		const teardown = vi.fn(async () => { events.push("teardown"); });
+		const templateFile = makeFile({ path: TEMPLATE_PATH, basename: "tpl" });
+		const app = {
+			vault: {
+				getAbstractFileByPath: (path: string) => (path === TEMPLATE_PATH ? templateFile : null),
+				cachedRead: async () => "<%* /* side effect only */ %>",
+				read: async () => "unsaved typing",
+			},
+			workspace: {
+				getActiveViewOfType: () => view,
+				getLeavesOfType: () => [{ view }],
+				trigger,
+			},
+			plugins: {
+				plugins: {
+					"templater-obsidian": {
+						templater: {
+							files_with_pending_templates: new Set<string>(),
+							functions_generator: { teardown },
+							parse_template: async () => "",
+						},
+					},
+				},
+			},
+		} as unknown as App;
+		vi.mocked(templaterParseTemplate).mockImplementationOnce((...args) =>
+			realTemplaterIntegration.templaterParseTemplate!(...args),
+		);
+
+		const engine = new TemplateInsertEngine(
+			app,
+			{} as QuickAdd,
+			testFormatterRuntime(),
+			file,
+			TEMPLATE_PATH,
+			"top",
+		);
+
+		await engine.apply();
+
+		expect(events).toEqual(["save", "trigger", "teardown"]);
+	});
 });

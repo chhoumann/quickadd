@@ -337,9 +337,9 @@ export class TemplateInsertEngine extends TemplateEngine {
 					}
 					return inserted.content;
 				});
-				if (hasPendingTemplaterExecution(this.app, this.formatter)) {
-					await flushNote(this.app, this.targetFile);
-				}
+			}
+			if (hasPendingTemplaterExecution(this.app, this.formatter)) {
+				await flushNote(this.app, this.targetFile);
 			}
 
 			await this.mergeFrontmatterProperties(
