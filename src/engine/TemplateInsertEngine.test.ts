@@ -64,13 +64,23 @@ vi.mock("../formatters/completeFormatter", () => {
 	return { CompleteFormatter: CompleteFormatterMock };
 });
 
-vi.mock("../utils/templaterIntegration", async (importOriginal) => ({
-	...(await importOriginal<object>()),
-	overwriteTemplaterOnce: vi.fn(),
-	templaterParseTemplate: vi.fn(
+import type * as TemplaterIntegration from "../utils/templaterIntegration";
+
+const { realTemplaterIntegration } = vi.hoisted(() => ({
+	realTemplaterIntegration: {} as { templaterParseTemplate?: typeof TemplaterIntegration.templaterParseTemplate },
+}));
+
+vi.mock("../utils/templaterIntegration", async (importOriginal) => {
+	const actual = await importOriginal<typeof TemplaterIntegration>();
+	realTemplaterIntegration.templaterParseTemplate = actual.templaterParseTemplate;
+	return {
+		...actual,
+		overwriteTemplaterOnce: vi.fn(),
+		templaterParseTemplate: vi.fn(
 			async (_app: unknown, content: string) => content,
 		),
-}));
+	};
+});
 
 import { templaterParseTemplate } from "../utils/templaterIntegration";
 import { TFile, TFolder, MarkdownView, type App } from "obsidian";
@@ -907,5 +917,135 @@ describe("TemplateInsertEngine.computeChoiceTargetPath", () => {
 		).computeChoiceTargetPath(choice);
 
 		expect(target).toBe(file.path);
+	});
+});
+
+describe("TemplateInsertEngine Templater flush before completion hooks", () => {
+	it("suppresses completion hooks in top/bottom mode when flushing the editor fails", async () => {
+		const file = makeFile();
+		let editorText = "EXISTING";
+		const save = vi.fn()
+			.mockResolvedValueOnce(undefined)
+			.mockRejectedValueOnce(new Error("save failed in processNote"))
+			.mockRejectedValueOnce(new Error("save failed in flushNote"));
+		const trigger = vi.fn();
+		const teardown = vi.fn(async () => {});
+		const view = Object.assign(Object.create(MarkdownView.prototype) as MarkdownView, {
+			file,
+			getMode: () => "source",
+			save,
+			editor: {
+				getValue: () => editorText,
+				offsetToPos: (offset: number) => ({ line: 0, ch: offset }),
+				transaction: ({ changes }: { changes: Array<{ from: { ch: number }; to: { ch: number }; text: string }> }) => {
+					for (const change of changes) {
+						editorText = editorText.slice(0, change.from.ch) + change.text + editorText.slice(change.to.ch);
+					}
+				},
+			},
+		});
+		const templateFile = makeFile({ path: TEMPLATE_PATH, basename: "tpl" });
+		const app = {
+			vault: {
+				getAbstractFileByPath: (path: string) => (path === TEMPLATE_PATH ? templateFile : null),
+				cachedRead: async (target: TFile) => (target.path === TEMPLATE_PATH ? "<% 'NEW' %>" : "EXISTING"),
+				read: async () => "EXISTING",
+			},
+			workspace: {
+				getActiveViewOfType: () => view,
+				getLeavesOfType: () => [{ view }],
+				trigger,
+			},
+			plugins: {
+				plugins: {
+					"templater-obsidian": {
+						templater: {
+							files_with_pending_templates: new Set<string>(),
+							functions_generator: { teardown },
+							parse_template: async () => "NEW",
+						},
+					},
+				},
+			},
+		} as unknown as App;
+		vi.mocked(templaterParseTemplate).mockImplementationOnce((...args) =>
+			realTemplaterIntegration.templaterParseTemplate!(...args),
+		);
+
+		const engine = new TemplateInsertEngine(
+			app,
+			{} as QuickAdd,
+			testFormatterRuntime(),
+			file,
+			TEMPLATE_PATH,
+			"top",
+		);
+
+		await expect(engine.apply()).rejects.toThrow("save failed in flushNote");
+		expect(editorText).toBe("NEW\nEXISTING");
+		expect(trigger).not.toHaveBeenCalled();
+		expect(teardown).toHaveBeenCalledTimes(1);
+	});
+
+	it("waits for an in-flight view save before firing completion hooks at cursor", async () => {
+		const file = makeFile();
+		const events: string[] = [];
+		const view = Object.assign(Object.create(MarkdownView.prototype) as MarkdownView, {
+			file,
+			getMode: () => "source",
+			saving: true,
+			save: vi.fn(async () => {
+				events.push("save-called");
+				setTimeout(() => {
+					(view as unknown as { saving: boolean }).saving = false;
+					events.push("save-settled");
+				}, 25);
+			}),
+			editor: {
+				replaceSelection: vi.fn(),
+			},
+		});
+		const trigger = vi.fn(() => { events.push("trigger"); });
+		const teardown = vi.fn(async () => { events.push("teardown"); });
+		const templateFile = makeFile({ path: TEMPLATE_PATH, basename: "tpl" });
+		const app = {
+			vault: {
+				getAbstractFileByPath: (path: string) => (path === TEMPLATE_PATH ? templateFile : null),
+				cachedRead: async () => "<% 'NEW' %>",
+				read: async () => "NEW",
+			},
+			workspace: {
+				getActiveViewOfType: () => view,
+				getLeavesOfType: () => [{ view }],
+				trigger,
+			},
+			plugins: {
+				plugins: {
+					"templater-obsidian": {
+						templater: {
+							files_with_pending_templates: new Set<string>(),
+							functions_generator: { teardown },
+							parse_template: async () => "NEW",
+						},
+					},
+				},
+			},
+		} as unknown as App;
+		vi.mocked(templaterParseTemplate).mockImplementationOnce((...args) =>
+			realTemplaterIntegration.templaterParseTemplate!(...args),
+		);
+
+		const engine = new TemplateInsertEngine(
+			app,
+			{} as QuickAdd,
+			testFormatterRuntime(),
+			file,
+			TEMPLATE_PATH,
+			"cursor",
+		);
+
+		await engine.apply();
+
+		expect(events).toEqual(["save-called", "save-settled", "trigger", "teardown"]);
 	});
 });

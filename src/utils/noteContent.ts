@@ -110,7 +110,7 @@ export async function processNoteFrontMatter(
 	await app.fileManager.processFrontMatter(file, fn);
 }
 
-async function saveView(view: MarkdownView): Promise<void> {
+export async function saveView(view: MarkdownView): Promise<void> {
 	await view.save();
 	// save() returns at once while an earlier save is still writing; that save
 	// then re-saves the latest text. Wait for both before trusting the disk,

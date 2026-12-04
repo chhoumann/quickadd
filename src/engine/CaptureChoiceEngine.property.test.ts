@@ -380,6 +380,23 @@ describe("Capture property writes", () => {
 		expect(readCaptureFrontmatter(test.read() ?? "")).toEqual({ status: "<% tp.file.title %>" });
 	});
 
+	it("writes safe literal property values before creation-template Templater runs", async () => {
+		const test = fixture();
+		test.choice.createFileIfItDoesntExist = { enabled: true, createWithTemplate: true, template: "Template.md" };
+		mocks.template.mockResolvedValue("---\nstatus: draft\n---\n<% tp.frontmatter.status %>\n");
+		mocks.value.mockResolvedValue("ready");
+		let frontmatterSeenByTemplate: Record<string, unknown> | undefined;
+		vi.mocked(overwriteTemplaterOnce).mockImplementationOnce(async () => {
+			frontmatterSeenByTemplate = readCaptureFrontmatter(test.read() ?? "");
+			return false;
+		});
+
+		await test.run();
+
+		expect(frontmatterSeenByTemplate).toEqual({ status: "ready" });
+		expect(readCaptureFrontmatter(test.read() ?? "")).toEqual({ status: "ready" });
+	});
+
 	it("rejects a missing property before creating a plain note even when the value has Templater tags", async () => {
 		const test = fixture();
 		test.choice.createFileIfItDoesntExist.enabled = true;

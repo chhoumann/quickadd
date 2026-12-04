@@ -581,6 +581,57 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 		expect(teardown).toHaveBeenCalledTimes(1);
 	});
 
+	it("flushes a committed editor capture before triggering hooks even when a post-commit step throws", async () => {
+		const events: string[] = [];
+		const app = createApp() as any;
+		const file = { path: "Test.md", basename: "Test", extension: "md" } as any;
+		const view = Object.assign(Object.create(MarkdownView.prototype) as MarkdownView, {
+			file,
+			editor: { getSelection: () => "" },
+			getMode: () => "source",
+			save: vi.fn(async () => { events.push("save"); }),
+		});
+		const trigger = vi.fn(() => { events.push("trigger"); });
+		const teardown = vi.fn(async () => { events.push("teardown"); });
+		app.workspace.getActiveViewOfType = vi.fn(() => view);
+		app.workspace.getActiveFile = vi.fn(() => file);
+		app.workspace.trigger = trigger;
+		app.plugins = {
+			plugins: {
+				"templater-obsidian": {
+					templater: {
+						files_with_pending_templates: new Set<string>(),
+						functions_generator: { teardown },
+						parse_template: async () => "parsed",
+					},
+				},
+			},
+		};
+		vi.mocked(templaterParseTemplate).mockImplementationOnce((...args) =>
+			realTemplaterIntegration.templaterParseTemplate!(...args),
+		);
+		const choice = createChoice({
+			openFile: false,
+			captureToActiveFile: true,
+			activeFileWritePosition: "cursor",
+		});
+		const engine = createCaptureEngine({ app, choice, selection: true });
+		(engine as any).getFormattedPathToCaptureTo = vi.fn().mockResolvedValue("Test.md");
+		engine.app.vault.adapter.exists = vi.fn(async () => true);
+		(engine as any).onFileExists = vi.fn().mockResolvedValue({
+			file,
+			newFileContent: "<% 'parsed' %>",
+			priorContent: "",
+			captureContent: "<% 'parsed' %>",
+			cursor: { kind: "none" },
+		});
+		(engine as any).insertCaptureLink = vi.fn().mockRejectedValue(new Error("append link failed"));
+
+		await engine.run();
+
+		expect(events).toEqual(["save", "trigger", "teardown"]);
+	});
+
 	async function captureWithWholeFileTemplater(content: string, templater: (disk: string) => string) {
 		const app = createApp();
 		let disk = "";

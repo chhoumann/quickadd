@@ -116,6 +116,14 @@ function hasContextualMultiSelectToken(input: string): boolean {
 	);
 }
 
+function valueContainsTemplaterTag(value: unknown): boolean {
+	if (typeof value === "string") return value.includes("<%");
+	if (Array.isArray(value)) {
+		return value.some((item) => typeof item === "string" && item.includes("<%"));
+	}
+	return false;
+}
+
 type NormalizedAppendLinkOptions = ReturnType<typeof normalizeAppendLinkOptions>;
 
 type CaptureWriteResult = {
@@ -583,52 +591,60 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 			}
 		}
 
-		await this.copyCapturedFileLinkToClipboard(file);
-
-		if (cursor && linkOptions.enabled) {
-			const rewriteTarget = linkOptions.destination.type === "specifiedFile"
-				? getAppendLinkDestinationFile(this.app, linkOptions.destination)
-				: placementSupportsFrontmatter(linkOptions.placement)
-					? currentFile(this.app, this.choiceExecutor)
-					: this.choiceExecutor.focusedProperty?.file;
-			if (rewriteTarget?.path === file.path) cursor = null;
-		}
-		await this.insertCaptureLink(file, linkOptions, {
-			isCanvasTriggered,
-			onEditorTextMutation: marked && cursor && !placementSupportsFrontmatter(linkOptions.placement) ? mutation => {
-				if (marked && cursor && mutation.filePath === file.path) cursor = mapEditorCursorPlacement(cursor, mutation);
-			} : undefined,
-		});
-
-		let focus = normalizeFileOpening(this.choice.fileOpening).focus ?? true;
-		if (this.choice.openFile) {
-			focus = await openChoiceFile({
-				app: this.app, file, opening: this.choice.fileOpening, originLeaf: this.originLeaf,
-			});
-		}
-		const activeDestination = getActiveMarkdownEditorView(this.app)?.file?.path === file.path;
 		let templaterHandled = false;
-		if (this.choice.openFile || (activeDestination && !captureIsNoOp)) {
-			templaterHandled = await jumpToNextTemplaterCursorIfPossible(this.app, file);
-			if (!templaterHandled && cursor && ((this.choice.openFile && focus) || (marked && activeDestination))) {
-				if (cursor.offsets.length === 1) setMarkdownCursorAtOffset(this.app, file, cursor.offsets[0], cursor.content);
-				else setMarkdownCursorsAtOffsets(this.app, file, cursor.offsets, cursor.content);
+		let postCommitError: unknown;
+		let hasPostCommitError = false;
+		try {
+			await this.copyCapturedFileLinkToClipboard(file);
+
+			if (cursor && linkOptions.enabled) {
+				const rewriteTarget = linkOptions.destination.type === "specifiedFile"
+					? getAppendLinkDestinationFile(this.app, linkOptions.destination)
+					: placementSupportsFrontmatter(linkOptions.placement)
+						? currentFile(this.app, this.choiceExecutor)
+						: this.choiceExecutor.focusedProperty?.file;
+				if (rewriteTarget?.path === file.path) cursor = null;
 			}
+			await this.insertCaptureLink(file, linkOptions, {
+				isCanvasTriggered,
+				onEditorTextMutation: marked && cursor && !placementSupportsFrontmatter(linkOptions.placement) ? mutation => {
+					if (marked && cursor && mutation.filePath === file.path) cursor = mapEditorCursorPlacement(cursor, mutation);
+				} : undefined,
+			});
+
+			let focus = normalizeFileOpening(this.choice.fileOpening).focus ?? true;
+			if (this.choice.openFile) {
+				focus = await openChoiceFile({
+					app: this.app, file, opening: this.choice.fileOpening, originLeaf: this.originLeaf,
+				});
+			}
+			const activeDestination = getActiveMarkdownEditorView(this.app)?.file?.path === file.path;
+			if (this.choice.openFile || (activeDestination && !captureIsNoOp)) {
+				templaterHandled = await jumpToNextTemplaterCursorIfPossible(this.app, file);
+				if (!templaterHandled && cursor && ((this.choice.openFile && focus) || (marked && activeDestination))) {
+					if (cursor.offsets.length === 1) setMarkdownCursorAtOffset(this.app, file, cursor.offsets[0], cursor.content);
+					else setMarkdownCursorsAtOffsets(this.app, file, cursor.offsets, cursor.content);
+				}
+			}
+		} catch (err) {
+			postCommitError = err;
+			hasPostCommitError = true;
 		}
 		if (hasPendingTemplaterExecution(this.app, this.formatter)) {
 			if ((isEditorAction(action) && !captureIsNoOp) || templaterHandled) {
 				try {
 					await flushNote(this.app, file);
-				} catch (err) {
+				} catch (flushErr) {
 					await finishTemplaterExecution(this.app, {
 						trigger: false,
 						owner: this.formatter,
 					});
-					throw err;
+					throw hasPostCommitError ? postCommitError : flushErr;
 				}
 			}
 			await finishTemplaterExecution(this.app, { owner: this.formatter });
 		}
+		if (hasPostCommitError) throw postCommitError;
 	}
 
 	private async commitCapture(write: CaptureWriteResult, options: {
@@ -795,7 +811,9 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 				});
 			} else {
 				let contentToCreate = initialContent;
-				if (!deferPropertyWrite) {
+				const canWriteAtCreation = !deferPropertyWrite
+					|| (!hasTemplaterValue && !valueContainsTemplaterTag(prepared));
+				if (canWriteAtCreation) {
 					frontmatter[key] = prepared;
 					contentToCreate = serializeCaptureFrontmatter(initialContent, frontmatter);
 				} else if (templateVars.size > 0) {

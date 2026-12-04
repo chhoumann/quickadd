@@ -16,7 +16,7 @@ import { TemplatePropertyCollector } from "../utils/TemplatePropertyCollector";
 import { coerceYamlValue } from "../utils/yamlValues";
 import { parentFolderPath } from "../utils/pathUtils";
 import { insertAtNoteBodyStartWithResult, type NoteBodyInsertionResult } from "../utils/noteContentInsertion";
-import { processNote, processNoteFrontMatter } from "../utils/noteContent";
+import { flushNote, processNote, processNoteFrontMatter, saveView } from "../utils/noteContent";
 import { prepareTemplateContent } from "../utils/templateCursorPlacement";
 import { TemplateEngine } from "./TemplateEngine";
 import { normalizeGeneratedFilePath } from "../utils/generatedFilePath";
@@ -343,6 +343,9 @@ export class TemplateInsertEngine extends TemplateEngine {
 				frontmatterYaml,
 				templatePropertyVars,
 			);
+			if (hasPendingTemplaterExecution(this.app, this.formatter)) {
+				await flushNote(this.app, this.targetFile);
+			}
 			committed = true;
 			await this.rebaseCursorAfterFileChanges(this.targetFile);
 			return this.targetFile;
@@ -386,7 +389,7 @@ export class TemplateInsertEngine extends TemplateEngine {
 				((this.cursorPlacement && frontmatterYaml) || hasPendingTemplaterExecution(this.app, this.formatter)) &&
 				typeof view.save === "function"
 			) {
-				await view.save();
+				await saveView(view);
 			}
 			await this.mergeFrontmatterProperties(
 				frontmatterYaml,
