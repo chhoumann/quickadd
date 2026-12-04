@@ -337,15 +337,15 @@ export class TemplateInsertEngine extends TemplateEngine {
 					}
 					return inserted.content;
 				});
+				if (hasPendingTemplaterExecution(this.app, this.formatter)) {
+					await flushNote(this.app, this.targetFile);
+				}
 			}
 
 			await this.mergeFrontmatterProperties(
 				frontmatterYaml,
 				templatePropertyVars,
 			);
-			if (hasPendingTemplaterExecution(this.app, this.formatter)) {
-				await flushNote(this.app, this.targetFile);
-			}
 			committed = true;
 			await this.rebaseCursorAfterFileChanges(this.targetFile);
 			return this.targetFile;
