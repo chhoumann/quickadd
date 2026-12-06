@@ -693,6 +693,10 @@ A capture that is already a step inside a macro lists its steps but has no
 this is how entries land under the right heading. A journal capture might
 insert after `## What did I do today?`.
 
+The line's text shows right away. Everything else about the line sits behind
+**Line options**, whose row says what is set, such as "End of section, creates
+the line at the top if missing". Open it for the settings named below.
+
 By default, QuickAdd preserves blank lines after headings to keep spacing
 intact. **Blank lines after match** controls this:
 
