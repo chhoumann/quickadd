@@ -63,7 +63,7 @@ export abstract class BuilderPage<T> extends SettingPage {
 		// such as a folder typed without Add.
 		this.destroy();
 		super.hide();
-		this.onSave(this.result());
+		this.handOn(this.result());
 		if (this.opener) this.cancelOpenerFocus = focusOpenerAfterBack(this.opener);
 	}
 
