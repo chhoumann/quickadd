@@ -6,7 +6,7 @@ import type IMacroChoice from "../../types/choices/IMacroChoice";
 import type { IUserScript } from "../../types/macros/IUserScript";
 import type { IChoiceExecutor } from "../../IChoiceExecutor";
 import type { ChoiceChain } from "../../engine/choiceChain";
-import type { MacroAbortError } from "../../errors/MacroAbortError";
+import { MacroAbortError } from "../../errors/MacroAbortError";
 import { createPreparedChoiceInputState } from "../../preflight/preparedChoiceInputs";
 import { CaptureChoice } from "../../types/choices/CaptureChoice";
 import { migrateChoice } from "../migrate";
@@ -211,5 +211,76 @@ describe("runSteps", () => {
 		], executor);
 		expect(seen).toEqual([]);
 		expect(executor.consumeAbortSignal()?.message).toBe("stop here");
+	});
+
+	const wait = (id: string): Step => ({ id, type: "wait", time: 0 });
+	const open = (id: string): Step => ({ id, type: "open", note: RUN_NOTE, location: "tab", direction: "vertical", mode: "default", focus: true });
+
+	it("runs steps of every kind strictly in the order they are listed", async () => {
+		const action = captureTo("Inbox.md");
+		const executor = new FakeExecutor();
+		const execute = executor.execute.bind(executor);
+		executor.execute = async (...args) => { seen.push("write"); await execute(...args); };
+		openFileMock.mockImplementation(async () => { seen.push("open"); return {}; });
+		const steps = [script("first"), ...action.steps, wait("w"), script("between"), open("o"), script("last")];
+
+		await run(steps, executor, { ...action, steps });
+
+		expect(seen).toEqual(["first", "write", "between", "open", "last"]);
+	});
+
+	it("hands a write the variables an earlier step set", async () => {
+		const action = captureTo("Inbox.md");
+		const executor = new FakeExecutor();
+		const execute = executor.execute.bind(executor);
+		executor.execute = async (...args) => { seen.push(executor.variables.get("project")); await execute(...args); };
+		const steps = [script("sets", (params) => { params.variables.project = "Apollo"; }), ...action.steps];
+
+		await run(steps, executor, { ...action, steps });
+
+		expect(seen).toEqual(["Apollo"]);
+	});
+
+	it("stops the run when a write is cancelled: no later step runs, and the cancel is passed on", async () => {
+		const action = captureTo("Inbox.md");
+		const executor = new FakeExecutor();
+		// As the executor does when the Capture's prompt is dismissed.
+		executor.execute = async () => { executor.signalAbort(new MacroAbortError("Input cancelled by user")); };
+		const steps = [script("before"), ...action.steps, script("after"), open("o")];
+
+		await run(steps, executor, { ...action, steps });
+
+		expect(seen).toEqual(["before"]);
+		expect(openFileMock).not.toHaveBeenCalled();
+		expect(executor.runNote).toBeNull();
+		expect(executor.consumeAbortSignal()?.message).toBe("Input cancelled by user");
+	});
+
+	it("stops the run when a script throws: no later step runs", async () => {
+		const executor = new FakeExecutor();
+		const steps = [script("before"), script("throws", () => { throw new Error("boom"); }), script("after")];
+
+		await run(steps, executor).catch(() => undefined);
+
+		expect(seen).toEqual(["before"]);
+	});
+
+	it("runs an if inside an if, then carries on after both", async () => {
+		const isFalsy = (id: string, thenSteps: Step[], elseSteps: Step[] = []): Step => ({
+			id, type: "if", thenSteps, elseSteps,
+			condition: { mode: "variable", variableName: "missing", operator: "isFalsy", valueType: "string" },
+		});
+
+		await run([isFalsy("outer", [script("outer-then"), isFalsy("inner", [script("inner-then")], [script("inner-else")])]), script("after")]);
+
+		expect(seen).toEqual(["outer-then", "inner-then", "after"]);
+	});
+
+	it("runs a long sequence in order", async () => {
+		const names = Array.from({ length: 300 }, (_, index) => `step-${index}`);
+
+		await run(names.map((name) => script(name)));
+
+		expect(seen).toEqual(names);
 	});
 });

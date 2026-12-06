@@ -9,8 +9,33 @@ import { placementSupportsEmbed } from "../types/linkPlacement";
  * actions that Run action steps point at.
  */
 export function summarize(action: Action, nameOf: (id: string) => string | undefined = () => undefined): string {
-	const line = describeSteps(action.steps, nameOf);
+	const line = describeSequence(action.steps, nameOf);
 	return line ? capitalize(line) : "No steps yet";
+}
+
+/**
+ * A line names this many steps in full: a write with every follow-up it can
+ * have (Templater, a link, opening it), so no Template or Capture choice is
+ * cut short. A longer sequence names its first steps and counts the rest.
+ */
+const STEPS_IN_A_LINE = 4;
+
+/**
+ * An action's steps as a line to read at a glance. Among several steps, an
+ * action run in place reads by its name alone: the sequence page lists what
+ * each step does. A long sequence names its first steps and counts the rest.
+ */
+function describeSequence(steps: Step[], nameOf: (id: string) => string | undefined): string {
+	if (steps.length <= 1) return describeSteps(steps, nameOf);
+	const clauses = steps.map((step) =>
+		step.type === "inlineAction" && step.node.kind === "action" && step.node.name
+			? `runs '${step.node.name}'`
+			: describeStep(step, nameOf),
+	);
+	if (clauses.length <= STEPS_IN_A_LINE) return clauses.join(", ");
+	const shown = STEPS_IN_A_LINE - 1;
+	const rest = clauses.length - shown;
+	return `${clauses.slice(0, shown).join(", ")} and ${rest} more ${rest === 1 ? "step" : "steps"}`;
 }
 
 /** What one step does, as a line of its own: "Opens it". */
@@ -18,9 +43,17 @@ export function describeStepLine(step: Step, nameOf: (id: string) => string | un
 	return capitalize(describeStep(step, nameOf));
 }
 
-/** What a few steps do, as one line: "Adds a line at the bottom of Inbox, opens it". */
+/**
+ * What a step's row says under its name: "Adds a line at the bottom of Inbox,
+ * opens it". An action run in place reads as its own steps, since the row
+ * already shows its name.
+ */
 export function describeStepsLine(steps: Step[], nameOf: (id: string) => string | undefined = () => undefined): string {
-	return capitalize(describeSteps(steps, nameOf));
+	const [only] = steps;
+	const shown = steps.length === 1 && only.type === "inlineAction" && only.node.kind === "action" && only.node.steps.length > 0
+		? only.node.steps
+		: steps;
+	return capitalize(describeSteps(shown, nameOf));
 }
 
 function capitalize(line: string): string {
@@ -73,7 +106,8 @@ function describeInline(node: ActionNode, nameOf: (id: string) => string | undef
 	if (node.kind === "folder") return `asks which of ${node.items.map((item) => `'${item.name}'`).join(", ")} to run`;
 	const steps = describeSteps(node.steps, nameOf);
 	// Old versions saved some nested choices without a name.
-	return node.name ? `runs '${node.name}' (${steps})` : steps;
+	if (!node.name) return steps;
+	return steps ? `runs '${node.name}' (${steps})` : `runs '${node.name}'`;
 }
 
 function describeCreate(step: CreateNoteStep): string {

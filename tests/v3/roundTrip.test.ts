@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { delimiter } from "node:path";
+import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
 import type IChoice from "../../src/types/choices/IChoice";
+import { MacroChoice } from "../../src/types/choices/MacroChoice";
+import { ChoiceCommand } from "../../src/types/macros/ChoiceCommand";
 import { legacyTypeOf, lowerNode } from "../../src/v3/lower";
 import { buildReport, migrateChoice, migrateSettingsV2 } from "../../src/v3/migrate";
 import type { Action } from "../../src/v3/model";
@@ -50,6 +53,43 @@ describe("determinism", () => {
 		const again = migrateSettingsV2(migrated);
 		expect(JSON.stringify(again)).toBe(JSON.stringify(migrated));
 		expect(again).not.toHaveProperty("choices");
+	});
+});
+
+// The runtime lowers the stored actions on every load and migrates the choices
+// back on every save, so the pair has to settle after one pass, from both sides.
+describe("migrate and lower settle after one pass", () => {
+	it.each(cases)("actions: %s", (_name, choice) => {
+		const once = migrateChoice(choice).node;
+		const twice = migrateChoice(lowerNode(once)).node;
+		expect(twice).toEqual(once);
+	});
+
+	it.each(cases)("choices: %s", (_name, choice) => {
+		const once = lowerNode(migrateChoice(choice).node);
+		const twice = lowerNode(migrateChoice(once).node);
+		expect(twice).toEqual(once);
+	});
+
+	it("keeps a folder tree's shape and order, however deep", () => {
+		const leaf = (name: string) => Object.assign(new CaptureChoice(name), { captureTo: `${name}.md` });
+		const folder = (name: string, choices: IChoice[]): IChoice =>
+			({ id: `folder-${name}`, name, type: "Multi", command: false, collapsed: false, choices }) as unknown as IChoice;
+		let tree = folder("level-0", [leaf("a-0"), leaf("b-0")]);
+		for (let depth = 1; depth <= 12; depth++) tree = folder(`level-${depth}`, [leaf(`a-${depth}`), tree, leaf(`b-${depth}`)]);
+
+		const names = (choice: IChoice): unknown =>
+			choice.type === "Multi" ? [choice.name, (choice as unknown as { choices: IChoice[] }).choices.map(names)] : choice.name;
+
+		expect(names(lowerNode(migrateChoice(tree).node))).toEqual(names(tree));
+	});
+
+	it("keeps names that hold format syntax, quotes, slashes and emoji as written", () => {
+		const names = ["{{DATE}} log", 'He said "hi"', "a/b\\c", "日記 📓", "  padded  ", "constructor", "__proto__"];
+		for (const name of names) {
+			const choice = Object.assign(new CaptureChoice(name), { captureTo: "Inbox.md" });
+			expect(lowerNode(migrateChoice(choice).node).name).toBe(name);
+		}
 	});
 });
 
@@ -136,7 +176,18 @@ describe("report", () => {
 			migratedFrom: "Template",
 			steps: 1,
 		});
-		expect(report.rows.find((row) => row.id === "fx-macro")?.summary).toContain("runs 'Top of note', runs 'fx-missing'");
+		expect(report.rows.find((row) => row.id === "fx-macro")?.summary)
+			.toBe("Runs 'Toggle', paste in the editor, runs lib.js::build and 19 more steps");
+	});
+
+	it("names the choice a Run action step points at, and a missing one by its id", () => {
+		const inbox = new CaptureChoice("Inbox");
+		const morning = new MacroChoice("Morning");
+		morning.macro.commands.push(new ChoiceCommand("Inbox", inbox.id), new ChoiceCommand("Gone", "gone-id"));
+
+		const report = buildReport({ choices: [inbox, morning] });
+
+		expect(report.rows.find((row) => row.id === morning.id)?.summary).toBe("Runs 'Inbox', runs 'gone-id'");
 	});
 
 	it("lists the drops that real packages hit", () => {
