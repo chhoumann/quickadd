@@ -34,12 +34,14 @@ export function describePropertyClause({ field, value }: PropertyClause): string
  */
 function linkTarget(text: string): string | null {
 	let target: string | undefined;
-	if (text.startsWith("[[") && text.endsWith("]]")) {
+	// One link, not two side by side: the first `]]` is the one that ends the text.
+	if (text.startsWith("[[") && text.indexOf("]]") === text.length - 2) {
 		target = text.slice(2, -2).split("|")[0];
 	} else if (text.startsWith("[") && text.endsWith(")")) {
 		const open = text.indexOf("](");
 		if (open === -1) return null;
-		target = text.slice(open + 2, -1).trim().replace(/^<|>$/g, "");
+		// `[text](path "title")`: the title is not part of the path.
+		target = text.slice(open + 2, -1).trim().replace(/\s+"[^"]*"$/, "").replace(/^<|>$/g, "");
 		try {
 			target = decodeURIComponent(target);
 		} catch {
@@ -75,9 +77,11 @@ function sameNote(a: string, b: string): boolean {
  * - A list matches if ANY element does (`type: [draft, idea]` matches
  *   `draft`), mirroring multi-valued tags.
  * - Scalars match by `String(value)`, so `0` and `false` compare correctly.
- * - A link matches the note it points to, however it is written:
+ * - A link matches the note it points to, whatever its alias or heading:
  *   `[[Note]]`, `[[folder/Note|alias]]` and `[alias](folder/Note.md)` all
- *   match the target `Note`. The target may be written as a link too.
+ *   match the target `Note`. The target may be written as a link too. Links
+ *   are compared as written, not resolved: a bare name matches a note of that
+ *   name in any folder, and a `../` path only its own spelling.
  * - Nested objects never match.
  *
  * Obsidian stores frontmatter dates as strings, so no Date handling is needed.

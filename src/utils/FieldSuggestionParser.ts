@@ -171,13 +171,31 @@ interface FilterSegmentOptions {
 }
 
 /**
+ * Puts back together a wikilink that the split on `|` cut at its alias:
+ * `property:work=[[Dune` and `the novel]]` are one segment. A picked
+ * `{{FIELD}}` value arrives this way through `{{VALUE:<name>}}`.
+ */
+function rejoinWikilinkAliases(segments: readonly string[]): string[] {
+	const joined: string[] = [];
+	let open = false;
+	for (const segment of segments) {
+		if (open) joined[joined.length - 1] += `|${segment}`;
+		else joined.push(segment);
+		const current = joined[joined.length - 1];
+		open = current.lastIndexOf("[[") > current.lastIndexOf("]]");
+	}
+	return joined;
+}
+
+/**
  * Parses the `|key:value` segments the FIELD, FILE, property: and capture
  * grammars share (everything after the token's first segment).
  */
 export function parseFilterSegments(
-	segments: readonly string[],
+	rawSegments: readonly string[],
 	options: FilterSegmentOptions,
 ): ParsedFilterSegments {
+	const segments = rejoinWikilinkAliases(rawSegments);
 	const filters: FieldFilter = {};
 	let multiSelect = false;
 	let multiFormat: MultiValueFormat = "auto";

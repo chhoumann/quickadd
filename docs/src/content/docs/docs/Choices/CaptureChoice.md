@@ -167,8 +167,8 @@ Combine with the shared file filters using `|`, the same syntax as
 - `property:type=draft|folder:Notes` - only drafts inside `Notes/`.
 - `property:type=draft|exclude-folder:Archive` - drafts not in `Archive/`.
 - `property:type=draft|exclude-tag:done` - drafts not tagged `#done`.
-- `property:type=draft|property:project=Apollo` - drafts of one project.
-- `property:type=draft|exclude-property:archived=true` - drafts that aren't archived.
+- `property:type=draft|property:project=Apollo` - drafts of one project (QuickAdd 2.35.0 or later).
+- `property:type=draft|exclude-property:archived=true` - drafts that aren't archived (QuickAdd 2.35.0 or later).
 
 Good to know:
 

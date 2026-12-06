@@ -118,14 +118,21 @@ it("filters a picker by an earlier pick shared with |name:", async () => {
 	await expect.poll(rows, POLL_OPTS).toEqual(["[Dune](Books/Dune.md)", "[[Dune|the novel]]", "[[Emma]]"]);
 	await obsidian.dev.evalJson(`(() => {
 		const row = Array.from(document.querySelectorAll(${jsLiteral(promptRows)}))
-			.find((candidate) => candidate.textContent.includes("[[Emma]]"));
+			.find((candidate) => candidate.textContent.includes("[[Dune|the novel]]"));
 		row.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
 		row.click();
 		return true;
 	})()`);
 
-	// The picked value is a link; the filter finds the notes that link to the same note.
-	await expect.poll(rows, POLL_OPTS).toEqual(["Harriet"]);
-	await pressKey(obsidian, "Enter");
-	await expect.poll(() => read(choice.captureTo), POLL_OPTS).toBe("[[Emma]] > Harriet\n");
+	// The picked value is a link with an alias, whose pipe is not a filter
+	// separator; the filter finds the notes that link to the same note.
+	await expect.poll(rows, POLL_OPTS).toEqual(["Chani", "Jessica", "Paul"]);
+	await obsidian.dev.evalJson(`(() => {
+		const row = Array.from(document.querySelectorAll(${jsLiteral(promptRows)}))
+			.find((candidate) => candidate.textContent.includes("Paul"));
+		row.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+		row.click();
+		return true;
+	})()`);
+	await expect.poll(() => read(choice.captureTo), POLL_OPTS).toBe("[[Dune|the novel]] > Paul\n");
 });

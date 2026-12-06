@@ -212,6 +212,26 @@ describe("FieldSuggestionParser", () => {
 				},
 			],
 			[
+				"should keep a wikilink's alias pipe inside its property filter",
+				"fieldname|property:work=[[Books/Dune|the novel]]|exclude-property:author=[[Frank|F. H.]]|tag:scifi",
+				{
+					fieldName: "fieldname",
+					filters: {
+						properties: [{ field: "work", value: "[[Books/Dune|the novel]]" }],
+						excludeProperties: [{ field: "author", value: "[[Frank|F. H.]]" }],
+						tags: ["scifi"],
+					},
+				},
+			],
+			[
+				"should keep a wikilink's alias pipe inside a default",
+				"fieldname|default:[[Dune|the novel]]|folder:Books",
+				{
+					fieldName: "fieldname",
+					filters: { defaultValue: "[[Dune|the novel]]", folder: "Books", folders: ["Books"] },
+				},
+			],
+			[
 				"should parse case-sensitive filter",
 				"fieldname|case-sensitive:true",
 				{

@@ -1066,10 +1066,11 @@ in [`{{FILE}}`](#file), and after a Capture choice's
 | `\|exclude-property:archived=true` | Everything except notes whose `archived` is `true` |
 | `\|exclude-property:work` | Everything except notes that have a `work` property |
 
-- A link matches the note it points to, however it is written: `[[Dune]]`, `[[Books/Dune|the novel]]` and `[the novel](Books/Dune.md)` all match `Dune`.
+- A link matches the note it points to, whatever its alias or heading: `[[Dune]]`, `[[Books/Dune|the novel]]` and `[the novel](Books/Dune.md)` all match `Dune`.
+- Links are compared as written, not resolved. A bare name matches a note of that name in any folder, so name the folder (`Books/Dune`) to tell two notes of one name apart.
 - A list property matches when **any** of its entries does.
 - The field name and the value match case-insensitively.
-- Because `|` starts the next filter, write a link's target, not its alias: `|property:work=Dune`.
+- The value can be the note's name (`|property:work=Dune`) or a whole link (`|property:work=[[Dune|the novel]]`).
 
 The value can be an earlier answer. Give the first pick a
 [`|name:`](#field-name) and use it in the filter. Here you pick a work, then

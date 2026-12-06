@@ -91,6 +91,12 @@ describe("parseFileToken", () => {
 		expect(parsed?.filter.excludeProperties).toEqual([{ field: "archived", value: "true" }]);
 	});
 
+	it("keeps a wikilink's alias pipe inside a property filter", () => {
+		const parsed = parseFileToken("Scenes|property:work=[[Dune|the novel]]|link");
+		expect(parsed?.filter.properties).toEqual([{ field: "work", value: "[[Dune|the novel]]" }]);
+		expect(parsed?.mode).toBe("link");
+	});
+
 	it("lists Markdown notes only unless |type: is given", () => {
 		expect(parseFileToken("People")?.extensions).toBeUndefined();
 		expect(parseFileToken("People|type:any")?.extensions).toBe("any");

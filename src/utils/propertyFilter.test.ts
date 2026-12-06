@@ -77,6 +77,21 @@ describe("frontmatterValueMatches with links", () => {
 		expect(frontmatterValueMatches("[[Books/Dune]]", "Books/Dune")).toBe(true);
 	});
 
+	it("takes two links side by side as text, not as the first link", () => {
+		expect(frontmatterValueMatches("[[Dune|novel]] [[Emma]]", "Dune")).toBe(false);
+		expect(frontmatterValueMatches("[[Dune]][[Emma]]", "Dune")).toBe(false);
+	});
+
+	it("leaves a Markdown link's title out of its path", () => {
+		expect(frontmatterValueMatches('[novel](Books/Dune.md "The first book")', "Dune")).toBe(true);
+	});
+
+	it("compares links as written: a bare name matches any folder, a relative path only itself", () => {
+		expect(frontmatterValueMatches("[[Apollo]]", "Archive/Apollo")).toBe(true);
+		expect(frontmatterValueMatches("[Dune](../Books/Dune.md)", "Books/Dune")).toBe(false);
+		expect(frontmatterValueMatches("[Dune](../Books/Dune.md)", "Dune")).toBe(true);
+	});
+
 	it("leaves plain text as text: a path is not a note name, and text holding a link is not a link", () => {
 		expect(frontmatterValueMatches("Books/Dune", "Dune")).toBe(false);
 		expect(frontmatterValueMatches("see [[Dune]]", "Dune")).toBe(false);
