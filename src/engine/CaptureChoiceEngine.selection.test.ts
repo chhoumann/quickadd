@@ -200,6 +200,7 @@ const createApp = () => {
 		},
 		workspace: {
 			getActiveFile: vi.fn(() => null),
+			getMostRecentLeaf: () => null,
 			getActiveViewOfType: activeViewOfType(),
 			getLeavesOfType: vi.fn(() => []),
 		},

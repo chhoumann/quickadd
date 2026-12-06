@@ -27,6 +27,7 @@ function makeHost(
 		app: {
 			workspace: {
 				containerEl: document.body,
+				getMostRecentLeaf: () => null,
 				getActiveViewOfType: () =>
 					selection
 						? { editor: { getSelection: () => selection } }

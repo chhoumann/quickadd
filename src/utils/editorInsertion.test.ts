@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { frontmatterManager } from "../../tests/helpers/utilities/obsidianFixtures";
 import { describe, expect, it, vi } from "vitest";
-import type { App, Editor, TFile } from "obsidian";
+import { MarkdownView, type App, type Editor, type TFile } from "obsidian";
 import { prepareCapture } from "./capturePlacement";
 import {
 	appendToCurrentLine,
@@ -38,6 +38,7 @@ function createHarness({
 	const app = {
 		workspace: {
 			getLeavesOfType: vi.fn(() => []),
+			getMostRecentLeaf: () => null,
 			getActiveViewOfType: vi.fn(() => view),
 		},
 	} as unknown as App;
@@ -141,6 +142,7 @@ describe("insertFileLinkToCurrentNote", () => {
 		const app = {
 			workspace: {
 				getLeavesOfType: vi.fn(() => []),
+				getMostRecentLeaf: () => null,
 				getActiveViewOfType: vi.fn(() => ({
 					file: activeFile,
 					editor,
@@ -179,6 +181,7 @@ describe("insertFileLinkToCurrentNote", () => {
 		const app = {
 			workspace: {
 				getLeavesOfType: vi.fn(() => []),
+				getMostRecentLeaf: () => null,
 				getActiveViewOfType: vi.fn(() => ({
 					file: activeFile,
 					editor: {},
@@ -217,6 +220,7 @@ describe("insertFileLinkToCurrentNote", () => {
 		const app = {
 			workspace: {
 				getLeavesOfType: vi.fn(() => []),
+				getMostRecentLeaf: () => null,
 				getActiveViewOfType: vi.fn(() => ({ file: activeFile, editor })),
 			},
 			fileManager: {
@@ -254,6 +258,7 @@ describe("insertFileLinkToCurrentNote", () => {
 		const app = {
 			workspace: {
 				getLeavesOfType: vi.fn(() => []),
+				getMostRecentLeaf: () => null,
 				getActiveViewOfType: vi.fn(() => ({
 					file: activeFile,
 					editor: null,
@@ -282,6 +287,7 @@ describe("insertFileLinkToCurrentNote", () => {
 		const app = {
 			workspace: {
 				getLeavesOfType: vi.fn(() => []),
+				getMostRecentLeaf: () => null,
 				getActiveViewOfType: vi.fn(() => ({ file: { path: "Other.md" }, editor: otherEditor })),
 			},
 			vault: { process },
@@ -312,7 +318,7 @@ describe("insertFileLinkToCurrentNote", () => {
 		const currentNote = { path: "Host.md", extension: "md" } as TFile;
 		const process = vi.fn();
 		const app = {
-			workspace: { getLeavesOfType: vi.fn(() => []), getActiveViewOfType: vi.fn(() => null) },
+			workspace: { getLeavesOfType: vi.fn(() => []), getMostRecentLeaf: () => null, getActiveViewOfType: vi.fn(() => null) },
 			vault: { process },
 			fileManager: { generateMarkdownLink: vi.fn(() => "[[Created]]") },
 		} as unknown as App;
@@ -325,9 +331,38 @@ describe("insertFileLinkToCurrentNote", () => {
 		expect(process).not.toHaveBeenCalled();
 	});
 
+	it("inserts into the current note's editor while a sidebar pane has focus (#2291)", async () => {
+		const currentNote = { path: "Host.md", extension: "md" } as TFile;
+		const editor = {
+			listSelections: vi.fn(() => [{ anchor: { line: 0, ch: 4 }, head: { line: 0, ch: 4 } }]),
+			posToOffset: vi.fn(({ ch }: { ch: number }) => ch),
+			replaceSelection: vi.fn(),
+		};
+		const view = Object.assign(new MarkdownView(null as never), { file: currentNote, editor });
+		const app = {
+			workspace: {
+				// The file explorer has focus: no active view, but the note is
+				// still the active file and its tab the last-used leaf.
+				getActiveViewOfType: vi.fn(() => null),
+				getMostRecentLeaf: vi.fn(() => ({ view })),
+				getActiveFile: vi.fn(() => currentNote),
+			},
+			fileManager: { generateMarkdownLink: vi.fn(() => "[[Created]]") },
+		} as unknown as App;
+
+		await expect(
+			insertFileLinkToCurrentNote(app, { path: "Created.md" } as TFile, currentNote, {
+				enabled: true,
+				placement: "replaceSelection",
+				requireActiveFile: true,
+			}),
+		).resolves.toBe(true);
+		expect(editor.replaceSelection).toHaveBeenCalledWith("[[Created]]");
+	});
+
 	it("refuses a non-Markdown current note like no note at all", async () => {
 		const app = {
-			workspace: { getActiveViewOfType: vi.fn(() => null), getLeavesOfType: vi.fn(() => []) },
+			workspace: { getMostRecentLeaf: () => null, getActiveViewOfType: vi.fn(() => null), getLeavesOfType: vi.fn(() => []) },
 		} as unknown as App;
 		const canvas = { path: "Board.canvas", extension: "canvas" } as TFile;
 
@@ -351,6 +386,7 @@ describe("insertFileLinkToCurrentNote", () => {
 		const app = {
 			workspace: {
 				getLeavesOfType: vi.fn(() => []),
+				getMostRecentLeaf: () => null,
 				getActiveViewOfType: vi.fn(() => ({
 					file: { path: "Host.md" },
 					editor: {},
@@ -537,6 +573,7 @@ function createSelectionApp(
 	return {
 		workspace: {
 			getLeavesOfType: vi.fn(() => []),
+			getMostRecentLeaf: () => null,
 			getActiveViewOfType: vi.fn(() => ({
 				file: { path },
 				editor: harness.editor,
@@ -566,6 +603,7 @@ describe("insertLinkWithPlacement editor-less view (#1536)", () => {
 		({
 			workspace: {
 				getLeavesOfType: vi.fn(() => []),
+				getMostRecentLeaf: () => null,
 				getActiveViewOfType: vi.fn(() => ({
 					file: { path: "Host.md" },
 					editor: null,
@@ -768,7 +806,7 @@ describe("insertFileLinkToCurrentNote displayText", () => {
 describe("insertFileLinkToCurrentNote raw-caller guard semantics", () => {
 	it("skips silently when a partial options object omits requireActiveFile and there is no current note", async () => {
 		const app = {
-			workspace: { getActiveViewOfType: vi.fn(() => null), getLeavesOfType: vi.fn(() => []) },
+			workspace: { getMostRecentLeaf: () => null, getActiveViewOfType: vi.fn(() => null), getLeavesOfType: vi.fn(() => []) },
 		} as unknown as App;
 
 		// No "placement" key: normalization would treat this as a legacy value
@@ -783,7 +821,7 @@ describe("insertFileLinkToCurrentNote raw-caller guard semantics", () => {
 
 	it("still throws for strict callers when there is no current note", async () => {
 		const app = {
-			workspace: { getActiveViewOfType: vi.fn(() => null), getLeavesOfType: vi.fn(() => []) },
+			workspace: { getMostRecentLeaf: () => null, getActiveViewOfType: vi.fn(() => null), getLeavesOfType: vi.fn(() => []) },
 		} as unknown as App;
 
 		await expect(
@@ -817,7 +855,7 @@ describe("appendToCurrentLine and insertOnNewLine target the given note", () => 
 			getCursor: vi.fn(() => ({ line: 0, ch: 0 })),
 			getLine: vi.fn(() => "first"),
 		};
-		const app = { workspace: { getActiveViewOfType: vi.fn(() => ({ file: { path }, editor })) } } as unknown as App;
+		const app = { workspace: { getMostRecentLeaf: () => null, getActiveViewOfType: vi.fn(() => ({ file: { path }, editor })) } } as unknown as App;
 		return { app, editor };
 	}
 	const today = { path: "Daily/Today.md", extension: "md" } as TFile;

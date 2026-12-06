@@ -26,6 +26,7 @@ vi.mock("../main", () => ({ __esModule: true, default: class QuickAddMock {} }))
 function createFormatter(variables = new Map<string, unknown>()) {
 	const app = {
 		workspace: {
+			getMostRecentLeaf: () => null,
 			getActiveViewOfType: vi.fn().mockReturnValue(null),
 			getActiveFile: vi.fn().mockReturnValue(null),
 		},

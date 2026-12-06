@@ -38,6 +38,7 @@ function makeFakeApp(selection = "") {
 			containerEl: document.body,
 			on: () => ({}),
 			getActiveFile: () => null,
+			getMostRecentLeaf: () => null,
 			getActiveViewOfType: () =>
 				selection
 					? { editor: { getSelection: () => selection } }

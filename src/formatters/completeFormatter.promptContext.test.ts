@@ -69,7 +69,7 @@ import { CompleteFormatter } from "./completeFormatter";
 import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
 
 const app = {
-	workspace: { getActiveFile: () => null, getActiveViewOfType: () => null },
+	workspace: { getActiveFile: () => null, getMostRecentLeaf: () => null, getActiveViewOfType: () => null },
 	fileManager: { generateMarkdownLink: () => "" },
 } as never;
 const plugin = { settings: { globalVariables: {}, inputPrompt: "single-line" } } as never;

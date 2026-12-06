@@ -72,7 +72,7 @@ export function templateHarness(enabled = true) {
 	});
 	const app = {
 		vault, fileManager: { processFrontMatter },
-		workspace: { getActiveFile: () => null, getActiveViewOfType: () => null, getLeavesOfType: () => [] },
+		workspace: { getActiveFile: () => null, getMostRecentLeaf: () => null, getActiveViewOfType: () => null, getLeavesOfType: () => [] },
 		metadataCache: { getFileCache: () => null },
 		plugins: { plugins: {} },
 	} as unknown as App;

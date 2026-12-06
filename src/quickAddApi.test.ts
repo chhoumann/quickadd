@@ -170,6 +170,7 @@ type FakeFile = { path: string; basename?: string };
 function makeApp(overrides: Record<string, unknown> = {}) {
 	return {
 		workspace: {
+			getMostRecentLeaf: () => null,
 			getActiveViewOfType: vi.fn(() => undefined),
 		},
 		vault: {
@@ -659,6 +660,7 @@ describe("utility selection helpers", () => {
 	it("getSelection returns the editor selection when a view is active", () => {
 		const app = makeApp({
 			workspace: {
+				getMostRecentLeaf: () => null,
 				getActiveViewOfType: () => ({
 					editor: { getSelection: () => "selected text" },
 				}),
@@ -671,6 +673,7 @@ describe("utility selection helpers", () => {
 	it("getSelection coerces a null editor selection to empty string", () => {
 		const app = makeApp({
 			workspace: {
+				getMostRecentLeaf: () => null,
 				getActiveViewOfType: () => ({
 					editor: { getSelection: () => null },
 				}),
@@ -684,6 +687,7 @@ describe("utility selection helpers", () => {
 		// Thino-style Markdown-masquerading view: editor is null.
 		const app = makeApp({
 			workspace: {
+				getMostRecentLeaf: () => null,
 				getActiveViewOfType: () => ({ editor: null }),
 			},
 		});
@@ -700,6 +704,7 @@ describe("utility selection helpers", () => {
 	it("getSelectedText reports an error and returns '' when the active view has no editor (#1536)", () => {
 		const app = makeApp({
 			workspace: {
+				getMostRecentLeaf: () => null,
 				getActiveViewOfType: () => ({ editor: null }),
 			},
 		});
@@ -711,6 +716,7 @@ describe("utility selection helpers", () => {
 	it("getSelectedText reports an error when nothing is selected", () => {
 		const app = makeApp({
 			workspace: {
+				getMostRecentLeaf: () => null,
 				getActiveViewOfType: () => ({
 					editor: {
 						somethingSelected: () => false,
@@ -727,6 +733,7 @@ describe("utility selection helpers", () => {
 	it("getSelectedText returns the selection when something is selected", () => {
 		const app = makeApp({
 			workspace: {
+				getMostRecentLeaf: () => null,
 				getActiveViewOfType: () => ({
 					editor: {
 						somethingSelected: () => true,

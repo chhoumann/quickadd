@@ -80,7 +80,7 @@ export const mainMock = () => ({
 		static instance = {
 			settings: { inputPrompt: "single-line" },
 			app: {
-				workspace: { getActiveViewOfType: vi.fn().mockReturnValue(null) },
+				workspace: { getMostRecentLeaf: () => null, getActiveViewOfType: vi.fn().mockReturnValue(null) },
 			},
 		};
 		settings = QuickAdd.instance.settings;

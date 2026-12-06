@@ -5,7 +5,6 @@ import { suggestForField, suggestForFile } from "./helpers/vaultPrompts";
 import { unescapePipesInTokens } from "../utils/pipeEscapes";
 import { findNextInlineScript, inlineScriptRescanFrom } from "../utils/inlineScriptSpans";
 import type { App, TFile } from "obsidian";
-import { MarkdownView } from "obsidian";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import type { ChoiceChain } from "../engine/choiceChain";
 import type { RunClocks } from "../types/dateOrigin";
@@ -21,6 +20,7 @@ import type { InputPromptOptions } from "../types/inputPrompt";
 import { NLDParser } from "../parsers/NLDParser";
 import { type ParsedFileToken } from "../utils/fileSyntax";
 import { normalizeNumericValue } from "../utils/valueSyntax";
+import { getActiveMarkdownView } from "../utils/activeMarkdownEditor";
 import { currentFile, currentSelection, missingCurrentNoteMessage } from "../utils/currentFile";
 import { Formatter, type PromptContext } from "./formatter";
 import {
@@ -428,7 +428,7 @@ export class CompleteFormatter extends Formatter {
 
 	/** Build a heading subpath, including parents where needed to disambiguate duplicate headings. */
 	private getActiveHeadingSubpath(file: TFile): string | null {
-		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+		const view = getActiveMarkdownView(this.app);
 		// Only trust the cursor when the active markdown view is THIS file and is
 		// in an editing mode (reading mode has no meaningful cursor line).
 		if (!view || view.file?.path !== file.path) return null;

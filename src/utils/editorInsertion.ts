@@ -1,6 +1,5 @@
-import type { App, Editor, EditorChange, EditorPosition, TFile } from "obsidian";
-import { MarkdownView } from "obsidian";
-import { getActiveMarkdownEditorView } from "./activeMarkdownEditor";
+import type { App, Editor, EditorChange, EditorPosition, MarkdownView, TFile } from "obsidian";
+import { getActiveMarkdownEditorView, getActiveMarkdownView } from "./activeMarkdownEditor";
 import { log } from "../logger/logManager";
 import {
 	DEFAULT_FRONTMATTER_HANDLING,
@@ -225,7 +224,7 @@ export async function insertLinkWithPlacement(
 		textForSelection,
 		onEditorTextMutation,
 	} = options;
-	const view = app.workspace.getActiveViewOfType(MarkdownView);
+	const view = getActiveMarkdownView(app);
 	if (!view) {
 		const message = "Cannot append link because no active Markdown view is available.";
 		if (requireActiveView) {
@@ -443,7 +442,7 @@ export function setMarkdownCursorsAtOffsets(
 		if (file.extension !== "md") return false;
 		if (!offsets.length || offsets.some(offset => !Number.isSafeInteger(offset) || offset < 0 || offset > expectedContent.length)) return false;
 
-		const view = app.workspace.getActiveViewOfType(MarkdownView);
+		const view = getActiveMarkdownView(app);
 		if (!view || view.file?.path !== file.path) return false;
 		if (view.getMode() === "preview") return false;
 
