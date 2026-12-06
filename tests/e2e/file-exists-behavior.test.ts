@@ -518,28 +518,36 @@ describe("migration: repairTemplateFileExistsBehavior", () => {
 	});
 });
 
-describe("migration: retireLeaveUnchangedKeepMode", () => {
+describe("the retired leaveUnchanged keep mode", () => {
+	const openOn = "__qa-test-l1-open-on";
+	const openOff = "__qa-test-l2-open-off";
+
 	beforeAll(async () => {
 		const leaveUnchanged = { kind: "apply", mode: "leaveUnchanged" };
+		await seedFile("l1.md");
+		await seedFile("l2.md");
+		// As a device still on 2.33 or 2.34 writes it, after every migration ran here.
 		await qa.data<QuickAddData>().patch((data) => {
 			clearTestChoices(data);
 			data.choices.push(
-				{ ...templateChoice("__qa-test-l1-open-on", `${sandbox.root}/l1`, leaveUnchanged), openFile: true },
-				templateChoice("__qa-test-l2-open-off", `${sandbox.root}/l2`, leaveUnchanged),
+				{ ...templateChoice(openOn, `${sandbox.root}/l1`, leaveUnchanged), openFile: true },
+				templateChoice(openOff, `${sandbox.root}/l2`, leaveUnchanged),
 			);
-			data.migrations.retireLeaveUnchangedKeepMode = false;
 		});
-
-		await qa.reload();
-		await qa.waitForData<QuickAddData>(
-			(data) => data.migrations.retireLeaveUnchangedKeepMode === true,
-			{ timeoutMs: 10_000, intervalMs: 300 },
-		);
+		await qa.reload({ waitUntilReady: true });
 	}, 15_000);
 
-	it("keeps each choice's behavior: Open on opens the kept note, Open off leaves it closed", async () => {
-		const data = await qa.data<QuickAddData>().read();
-		expect(findChoice(data, "__qa-test-l1-open-on")?.fileExistsBehavior).toEqual(behavior.doNothing);
-		expect(findChoice(data, "__qa-test-l2-open-off")?.fileExistsBehavior).toEqual(behavior.leaveClosed);
+	it("loads as the keep mode with the same behavior: Open on opens the kept note, Open off leaves it closed", async () => {
+		const loaded = await obsidian.dev.evalJson<Record<string, unknown>>(
+			`Object.fromEntries(app.plugins.plugins.quickadd.settings.choices
+				.filter((choice) => choice.name.startsWith("__qa-test-l"))
+				.map((choice) => [choice.name, choice.fileExistsBehavior]))`,
+		);
+		expect(loaded).toEqual({ [openOn]: behavior.doNothing, [openOff]: behavior.leaveClosed });
+	});
+
+	it("runs: the kept note stays unchanged", async () => {
+		expect(await obsidian.execJson("quickadd:run", { choice: openOff, verify: true }))
+			.toMatchObject({ ok: true, effect: "unchanged", file: sandbox.path("l2.md") });
 	});
 });

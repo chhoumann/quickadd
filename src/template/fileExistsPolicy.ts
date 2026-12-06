@@ -75,7 +75,7 @@ export const fileExistsModes = [
 	},
 	{
 		// Replaces 2.33's leaveUnchanged, which opened the note when Open was on.
-		// normalizeTemplateChoice maps that id to doNothing or leaveClosed.
+		// retireLeaveUnchangedKeepMode maps that id to doNothing or leaveClosed.
 		id: "leaveClosed",
 		category: "keep",
 		label: "Do nothing",
