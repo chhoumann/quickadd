@@ -169,8 +169,6 @@ it("opens a macro's branch and Choice step as pages over it, and back returns to
 		'[...document.querySelectorAll(".macroBuilder .quickAddCommandLabel")].map((el) => el.textContent.trim())',
 	)).toContain("Log to journal");
 
-	// Nothing is saved until the macro itself is left.
-	expect(await storedThenCommands()).toEqual([]);
 	await leaveSettingsPage(obsidian);
 	const saved = (await storedMacro())?.macro.commands;
 	expect(saved?.find((c) => c.id === "pages-step-command")).toMatchObject({
@@ -340,6 +338,52 @@ it("saves the open page to disk when the app goes to the background, and leaves 
 	await rename("Inbox");
 	await leaveSettingsPage(obsidian);
 	await expect.poll(async () => (await onDisk("pages-inbox"))?.name, POLL_OPTS).toBe("Inbox");
+});
+
+it("writes a page's edits to disk while it stays open (#2143)", async () => {
+	await seed(capture("Inbox", "pages-inbox"));
+	await openSettings();
+	await click('[aria-label="Configure Inbox"]');
+	await rename("Inbox (as typed)");
+
+	await expect.poll(async () => (await onDisk("pages-inbox"))?.name, POLL_OPTS).toBe("Inbox (as typed)");
+	expect(await pageTitles()).toEqual(["Inbox (as typed)"]);
+	// The write left the field alone: typing carries on where it was.
+	await insertText(getContext().obsidian, "!");
+	await expect.poll(async () => (await onDisk("pages-inbox"))?.name, POLL_OPTS).toBe("Inbox (as typed)!");
+});
+
+it("writes a nested page's edits through the macro under it while both stay open (#2143)", async () => {
+	await seed(macroWithBranchAndStep());
+	await openSettings();
+	await click('[aria-label="Configure Morning"]');
+	await click('.macroBuilder [aria-label="Configure Log"]');
+	await rename("Log to journal");
+
+	await expect.poll(async () => {
+		const macro = (await onDisk("pages-macro")) as IMacroChoice | null;
+		return macro?.macro.commands.find((c) => c.id === "pages-step-command")?.name;
+	}, POLL_OPTS).toBe("Log to journal");
+	expect(await pageTitles()).toEqual(["Morning", "Log to journal"]);
+});
+
+it("leaves a folder that is still being typed in its field while it writes other edits (#2143)", async () => {
+	const { obsidian, sandbox } = getContext();
+	const template = new TemplateChoice("Book");
+	template.id = "pages-template";
+	template.folder = { ...template.folder, enabled: true, folders: [] };
+	await seed(template);
+	await openSettings();
+	await click('[aria-label="Configure Book"]');
+	await rename("Book (as typed)");
+	const folder = sandbox.path("Boo");
+	await typeInto(obsidian, ".templateChoiceBuilder .qa-folder-path-input", folder);
+
+	await expect.poll(async () => (await onDisk("pages-template"))?.name, POLL_OPTS).toBe("Book (as typed)");
+	expect(((await onDisk("pages-template")) as TemplateChoice).folder.folders).toEqual([]);
+	expect(await obsidian.dev.evalJson<string>(
+		'document.querySelector(".templateChoiceBuilder .qa-folder-path-input").value',
+	)).toBe(folder);
 });
 
 it("saves a folder typed without Add when the app goes to the background (#1993)", async () => {

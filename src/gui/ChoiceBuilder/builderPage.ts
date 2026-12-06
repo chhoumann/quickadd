@@ -12,11 +12,14 @@ import { getOwnerWindow } from "../../utils/activeWindow";
  * Leaving the page saves: going back, Esc, closing settings and switching tabs
  * all call `hide()`, which hands the result to `onSave`. Closing settings
  * hides the pages top first, so a nested builder hands its result to the one
- * below before that one hands on its own. `save()` hands it on without leaving
- * (see saveBuilderPages), so `onSave` must be safe to call more than once.
+ * below before that one hands on its own. `save()` and `saveEdits()` hand it
+ * on without leaving (see saveBuilderPages and saveEditedBuilderPages), so
+ * `onSave` must be safe to call more than once.
  */
 export abstract class BuilderPage<T> extends SettingPage {
 	private rendered = false;
+	/** The result as last handed to `onSave`, or as the page opened. */
+	private handedOn: string | undefined;
 	private opener: Opener | null = null;
 	private cancelOpenerFocus: (() => void) | null = null;
 
@@ -52,6 +55,7 @@ export abstract class BuilderPage<T> extends SettingPage {
 		if (this.rendered) return;
 		this.rendered = true;
 		this.render(this.containerEl);
+		this.handedOn = JSON.stringify(this.result());
 	}
 
 	hide(): void {
@@ -63,15 +67,39 @@ export abstract class BuilderPage<T> extends SettingPage {
 		if (this.opener) this.cancelOpenerFocus = focusOpenerAfterBack(this.opener);
 	}
 
-	/** Save what the page holds now, and stay open. */
+	/** Save what the page holds now, input not yet committed included, and stay open. */
 	save(): void {
-		this.onSave(this.result());
+		this.commitPending();
+		this.handOn(this.result());
+	}
+
+	/**
+	 * Save in place if the page was edited since it last saved. Leaves input
+	 * that is still being typed (see `commitPending`) alone, so this is safe
+	 * while the user edits. Returns whether it saved.
+	 */
+	saveEdits(): boolean {
+		const result = this.result();
+		if (JSON.stringify(result) === this.handedOn) return false;
+		this.handOn(result);
+		return true;
+	}
+
+	private handOn(result: T): void {
+		this.handedOn = JSON.stringify(result);
+		this.onSave(result);
 	}
 
 	protected abstract render(containerEl: HTMLElement): void;
 
 	/** What the page hands to `onSave`. */
 	protected abstract result(): T;
+
+	/**
+	 * Write input the page holds outside its result into it, such as a folder
+	 * typed without Add, leaving the page as it is.
+	 */
+	protected commitPending(): void {}
 
 	/** Tear down what `render` mounted. */
 	protected destroy(): void {}
@@ -175,14 +203,29 @@ export function saveBuilderPages(app: App): void {
 }
 
 /**
+ * Save the open builder pages that were edited since they last saved, top
+ * first, and leave them open. Returns whether any saved. For while the user
+ * edits: see `BuilderPage.saveEdits`.
+ */
+export function saveEditedBuilderPages(app: App): boolean {
+	const pages = pageStackOf(app)?.pageStack ?? [];
+	let saved = false;
+	for (const { page } of [...pages].reverse()) {
+		if (page instanceof BuilderPage && page.saveEdits()) saved = true;
+	}
+	return saved;
+}
+
+/**
  * Leave the open settings pages, top first, so open builders save (see
  * `hide()`). For when QuickAdd unloads or the app quits with a builder open:
  * Obsidian leaves settings open then. Leaving rather than saving in place
  * means no page saves into an unloaded plugin later.
  */
 export function leaveBuilderPages(app: App): void {
-	const setting = pageStackOf(app);
-	if (setting?.pageStack?.some((entry) => entry.page instanceof BuilderPage)) {
-		setting.clearPageStack?.();
-	}
+	if (isBuilderPageOpen(app)) pageStackOf(app)?.clearPageStack?.();
+}
+
+export function isBuilderPageOpen(app: App): boolean {
+	return pageStackOf(app)?.pageStack?.some((entry) => entry.page instanceof BuilderPage) ?? false;
 }

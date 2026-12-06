@@ -58,3 +58,51 @@ describe("BuilderPage back focus", () => {
 		expect(document.activeElement).toBe(content);
 	});
 });
+
+/** A page with a field whose text is in the result only once committed, like a folder typed without Add. */
+class DraftPage extends BuilderPage<string[]> {
+	draft = "";
+	private readonly items: string[] = [];
+	constructor(saved: string[][]) {
+		super(new App(), "Draft", (result) => saved.push([...result]));
+	}
+	protected render(): void {}
+	protected result(): string[] {
+		return this.items;
+	}
+	protected commitPending(): void {
+		if (this.draft) this.items.push(this.draft);
+		this.draft = "";
+	}
+	add(item: string) {
+		this.items.push(item);
+	}
+}
+
+describe("BuilderPage saving in place", () => {
+	it("saves edits only when the result changed since the page opened or last saved", () => {
+		const saved: string[][] = [];
+		const page = new DraftPage(saved);
+		page.display();
+
+		expect(page.saveEdits()).toBe(false);
+		page.add("Books");
+		expect(page.saveEdits()).toBe(true);
+		expect(page.saveEdits()).toBe(false);
+		expect(saved).toEqual([["Books"]]);
+	});
+
+	it("leaves input that is still being typed out of an edit save, and commits it on a full save", () => {
+		const saved: string[][] = [];
+		const page = new DraftPage(saved);
+		page.display();
+		page.draft = "Boo";
+
+		expect(page.saveEdits()).toBe(false);
+		expect(page.draft).toBe("Boo");
+
+		page.save();
+		expect(saved).toEqual([["Boo"]]);
+		expect(page.saveEdits()).toBe(false);
+	});
+});
