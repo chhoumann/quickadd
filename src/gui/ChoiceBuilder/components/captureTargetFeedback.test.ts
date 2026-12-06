@@ -90,6 +90,16 @@ describe("getCaptureTargetFeedback", () => {
 		expect(feedback?.message).toContain("excluding tag done");
 	});
 
+	it("summarizes property filters on a filtered picker", () => {
+		const feedback = getCaptureTargetFeedback(
+			"folder:Scenes|property:work=Dune|property:reviewed|exclude-property:archived=true",
+		);
+
+		expect(feedback?.message).toBe(
+			"Recognized filtered picker: folder Scenes; frontmatter work=Dune + reviewed; excluding frontmatter archived=true.",
+		);
+	});
+
 	it("rejects property targets without a field name", () => {
 		expect(getCaptureTargetFeedback("property:")).toMatchObject({
 			recognized: true,

@@ -1,9 +1,10 @@
 import type { TFile, CachedMetadata } from "obsidian";
 import type { FieldFilter } from "./FieldSuggestionParser";
 import { isPathWithinFolder, normalizeVaultPathSeparators } from "./pathUtils";
+import { frontmatterMatchesProperty } from "./propertyFilter";
 import { noteTags, normalizeTag } from "./tagNormalizer";
 
-/** Whether `filter` narrows which files qualify: a folder, tag or exclude-* filter. */
+/** Whether `filter` narrows which files qualify: a folder, tag, property or exclude-* filter. */
 export function hasFileFilter(filter: FieldFilter): boolean {
 	return Boolean(
 		filter.folder ||
@@ -11,7 +12,9 @@ export function hasFileFilter(filter: FieldFilter): boolean {
 			filter.tags?.length ||
 			filter.excludeFolders?.length ||
 			filter.excludeTags?.length ||
-			filter.excludeFiles?.length,
+			filter.excludeFiles?.length ||
+			filter.properties?.length ||
+			filter.excludeProperties?.length,
 	);
 }
 
@@ -45,6 +48,14 @@ export class FieldSuggestionFileFilter {
 			);
 		}
 
+		const properties = filters.properties ?? [];
+		if (properties.length > 0) {
+			includedFiles = includedFiles.filter(file => {
+				const frontmatter = metadataCache(file)?.frontmatter;
+				return properties.every(clause => frontmatterMatchesProperty(frontmatter, clause));
+			});
+		}
+
 		return includedFiles;
 	}
 
@@ -54,10 +65,13 @@ export class FieldSuggestionFileFilter {
 		metadataCache: (file: TFile) => CachedMetadata | null,
 	): TFile[] {
 		const excludeFolders = this.normalizedFolders(filters.excludeFolders ?? []);
+		const excludeProperties = filters.excludeProperties ?? [];
 		return files.filter(file =>
 			!excludeFolders.some(folder => isPathWithinFolder(file.path, folder)) &&
 			!(filters.excludeTags?.length && this.matchesTags(file, filters.excludeTags, metadataCache, "any")) &&
-			!(filters.excludeFiles?.length && filters.excludeFiles.some(target => this.matchesFile(file, target)))
+			!(filters.excludeFiles?.length && filters.excludeFiles.some(target => this.matchesFile(file, target))) &&
+			!(excludeProperties.length > 0 && excludeProperties.some(clause =>
+				frontmatterMatchesProperty(metadataCache(file)?.frontmatter, clause)))
 		);
 	}
 

@@ -22,6 +22,8 @@ export function generateFieldCacheKey(filters: FieldFilter): string {
 	if (filters.excludeFolders) parts.push(`exclude-folders:${JSON.stringify(filters.excludeFolders)}`);
 	if (filters.excludeTags) parts.push(`exclude-tags:${JSON.stringify(filters.excludeTags)}`);
 	if (filters.excludeFiles) parts.push(`exclude-files:${JSON.stringify(filters.excludeFiles)}`);
+	if (filters.properties?.length) parts.push(`properties:${JSON.stringify(filters.properties)}`);
+	if (filters.excludeProperties?.length) parts.push(`exclude-properties:${JSON.stringify(filters.excludeProperties)}`);
 	if (filters.defaultValue) parts.push(`default:${filters.defaultValue}`);
 	if (filters.defaultEmpty) parts.push("default-empty:true");
 	if (filters.defaultAlways) parts.push("default-always:true");

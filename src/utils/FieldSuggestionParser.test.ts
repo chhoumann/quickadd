@@ -201,6 +201,17 @@ describe("FieldSuggestionParser", () => {
 				},
 			],
 			[
+				"should parse property filters, repeated, with and without a value",
+				"fieldname|property:type=work|property:reviewed|exclude-property:archived=true|exclude-property:draft",
+				{
+					fieldName: "fieldname",
+					filters: {
+						properties: [{ field: "type", value: "work" }, { field: "reviewed" }],
+						excludeProperties: [{ field: "archived", value: "true" }, { field: "draft" }],
+					},
+				},
+			],
+			[
 				"should parse case-sensitive filter",
 				"fieldname|case-sensitive:true",
 				{

@@ -1,7 +1,7 @@
-import { filterFixture, fieldTag as makeTag } from "../../tests/helpers/suggesters/fieldFiles";
+import { fieldFile as createMockFile, filterFixture, fieldTag as makeTag } from "../../tests/helpers/suggesters/fieldFiles";
 import { describe, it, expect, beforeEach } from "vitest";
 import type { FieldFilter } from "./FieldSuggestionParser";
-import { FieldSuggestionFileFilter } from "./FieldSuggestionFileFilter";
+import { FieldSuggestionFileFilter, hasFileFilter } from "./FieldSuggestionFileFilter";
 import type { TFile, CachedMetadata } from "obsidian";
 
 describe("FieldSuggestionFileFilter", () => {
@@ -269,5 +269,67 @@ describe("FieldSuggestionFileFilter", () => {
 
 
 
+	});
+});
+
+describe("FieldSuggestionFileFilter property filters", () => {
+	const notes: Record<string, Record<string, unknown> | undefined> = {
+		"Scenes/Arrival.md": { type: "scene", work: "[[Dune|the novel]]", characters: ["[[Paul]]", "[[Jessica]]"] },
+		"Scenes/Duel.md": { type: "scene", work: "[[Books/Dune]]", characters: ["[[Paul]]"], archived: true },
+		"Scenes/Ball.md": { Type: "Scene", work: "[[Emma]]", characters: [] },
+		"Scenes/Notes.md": { type: "note" },
+		"Scenes/Bare.md": undefined,
+	};
+	const files = Object.keys(notes).map((path) => createMockFile(path));
+	const cache = (file: TFile): CachedMetadata | null => {
+		const frontmatter = notes[file.path];
+		return frontmatter ? { frontmatter } as CachedMetadata : null;
+	};
+	const matching = (filters: FieldFilter) =>
+		FieldSuggestionFileFilter.filterFiles(files, filters, cache).map((file) => file.basename);
+
+	it("keeps the notes whose property has the value, whatever the field's case", () => {
+		expect(matching({ properties: [{ field: "type", value: "scene" }] }))
+			.toEqual(["Arrival", "Duel", "Ball"]);
+	});
+
+	it("keeps the notes that link to a note, however the link is written", () => {
+		expect(matching({ properties: [{ field: "work", value: "Dune" }] })).toEqual(["Arrival", "Duel"]);
+	});
+
+	it("keeps the notes whose list holds the value among others", () => {
+		expect(matching({ properties: [{ field: "characters", value: "Jessica" }] })).toEqual(["Arrival"]);
+	});
+
+	it("requires every property filter", () => {
+		expect(matching({
+			properties: [{ field: "work", value: "Dune" }, { field: "characters", value: "Jessica" }],
+		})).toEqual(["Arrival"]);
+	});
+
+	it("keeps the notes that have the property when no value is given", () => {
+		expect(matching({ properties: [{ field: "work" }] })).toEqual(["Arrival", "Duel", "Ball"]);
+	});
+
+	it("leaves out the notes that match any exclusion, and keeps notes without the property", () => {
+		expect(matching({ excludeProperties: [{ field: "archived", value: "true" }] }))
+			.toEqual(["Arrival", "Ball", "Notes", "Bare"]);
+		expect(matching({ excludeProperties: [{ field: "work", value: "Emma" }, { field: "archived" }] }))
+			.toEqual(["Arrival", "Notes", "Bare"]);
+	});
+
+	it("combines with the other filters", () => {
+		expect(matching({
+			folder: "Scenes",
+			properties: [{ field: "type", value: "scene" }],
+			excludeProperties: [{ field: "archived", value: "true" }],
+			excludeFiles: ["Ball.md"],
+		})).toEqual(["Arrival"]);
+	});
+
+	it("counts a property filter as a file filter", () => {
+		expect(hasFileFilter({ properties: [{ field: "type" }] })).toBe(true);
+		expect(hasFileFilter({ excludeProperties: [{ field: "type" }] })).toBe(true);
+		expect(hasFileFilter({ defaultValue: "x" })).toBe(false);
 	});
 });

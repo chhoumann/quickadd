@@ -1,5 +1,6 @@
 import { parseFilterSegments, type FieldFilter } from "./FieldSuggestionParser";
 import { splitPipeParts } from "./pipeSyntax";
+import { parsePropertyClause } from "./propertyFilter";
 
 /**
  * A parsed "Capture to" frontmatter-property target. Mirrors the
@@ -50,20 +51,13 @@ export function parsePropertyTarget(raw: string): PropertyTarget | null {
 	const interior = trimmed.replace(PROPERTY_PREFIX, "");
 
 	// The first pipe part is the `field=value` core; the rest are the shared
-	// folder/tag/exclude-* filters, identical to {{FILE:}}/{{FIELD:}}. Only
-	// folder / tag / exclude-folder / exclude-tag / exclude-file are honored by
-	// the property query (see getMarkdownFilesWithProperty); other FIELD options
-	// the grammar accepts (default:/inline:/case-sensitive:) are inert here —
+	// folder/tag/property/exclude-* filters, identical to {{FILE:}}/{{FIELD:}}.
+	// Only the file filters are honored by the property query (see
+	// getMarkdownFilesWithProperty); other FIELD options
+	// the grammar accepts (default:/inline:/case-sensitive:) are inert here -
 	// value matching is always case-insensitive by design.
 	const [core = "", ...segments] = splitPipeParts(interior).map((part) => part.trim());
 	const { filters } = parseFilterSegments(segments, { token: trimmed });
 
-	const eq = core.indexOf("=");
-	const field = (eq >= 0 ? core.slice(0, eq) : core).trim();
-	// Split on the FIRST `=`, so values may contain further `=` (e.g. `a=b`).
-	const rawValue = eq >= 0 ? core.slice(eq + 1).trim() : "";
-	// Empty value (`property:type` or `property:type=`) → presence mode.
-	const value = rawValue.length > 0 ? rawValue : undefined;
-
-	return { field, value, filter: filters };
+	return { ...parsePropertyClause(core), filter: filters };
 }

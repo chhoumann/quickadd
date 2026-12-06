@@ -1,5 +1,6 @@
 import type { FieldFilter } from "../../../utils/FieldSuggestionParser";
 import { parseCaptureFileFilterTarget } from "../../../utils/captureFileFilterTarget";
+import { describePropertyClause } from "../../../utils/propertyFilter";
 import { parsePropertyTarget } from "../../../utils/propertyTarget";
 
 type CaptureTargetFeedback = {
@@ -30,6 +31,8 @@ function summarizeFilter(filter: FieldFilter): string {
 	const excludedFolders = compact(filter.excludeFolders);
 	const excludedTags = compact(filter.excludeTags);
 	const excludedFiles = compact(filter.excludeFiles);
+	const properties = (filter.properties ?? []).map(describePropertyClause);
+	const excludedProperties = (filter.excludeProperties ?? []).map(describePropertyClause);
 	const parts: string[] = [];
 
 	if (folders.length > 0) {
@@ -39,6 +42,9 @@ function summarizeFilter(filter: FieldFilter): string {
 	}
 	if (tags.length > 0) {
 		parts.push(`${tags.length === 1 ? "tag" : "tags"} ${formatList(tags, "+")}`);
+	}
+	if (properties.length > 0) {
+		parts.push(`frontmatter ${formatList(properties, "+")}`);
 	}
 	if (excludedFolders.length > 0) {
 		parts.push(
@@ -54,6 +60,10 @@ function summarizeFilter(filter: FieldFilter): string {
 		parts.push(
 			`excluding ${excludedFiles.length === 1 ? "file" : "files"} ${formatList(excludedFiles)}`,
 		);
+	}
+
+	if (excludedProperties.length > 0) {
+		parts.push(`excluding frontmatter ${formatList(excludedProperties)}`);
 	}
 
 	return parts.length > 0 ? parts.join("; ") : "all notes";

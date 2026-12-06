@@ -88,7 +88,7 @@ describe("describeUnknownFieldFilter", () => {
 	it("keeps the full vocabulary when nothing is close", () => {
 		const message = describeUnknownFieldFilter("sortby", "status|sortby:x");
 		expect(message).toBe(
-			'Unknown FIELD filter "sortby" in {{FIELD:status|sortby:x}} was ignored. Supported filters: folder, tag, inline, inline-code-blocks, exclude-folder, exclude-tag, exclude-file, default, default-from, default-empty, default-always, case-sensitive, multi, format, label, name.',
+			'Unknown FIELD filter "sortby" in {{FIELD:status|sortby:x}} was ignored. Supported filters: folder, tag, inline, inline-code-blocks, exclude-folder, exclude-tag, exclude-file, property, exclude-property, default, default-from, default-empty, default-always, case-sensitive, multi, format, label, name.',
 		);
 	});
 
@@ -101,7 +101,9 @@ describe("describeUnknownFieldFilter", () => {
 		// clamped, so an absurd token cannot re-inflate what #1564 shrank.
 		expect(message).toContain(`"${"x".repeat(32)}…"`);
 		expect(message).toContain(`{{FIELD:status|${"y".repeat(41)}…}}`);
-		expect(message.length).toBeLessThan(340);
+		// One character past each clamp already gives the longest message there is.
+		const justOver = describeUnknownFieldFilter("x".repeat(33), `status|${"y".repeat(42)}:z`);
+		expect(message).toBe(justOver);
 	});
 });
 
@@ -144,6 +146,17 @@ describe("FieldSuggestionParser warns through the new message", () => {
 			const { warnings } = parse(`status|${key}`);
 			expect(warnings).toEqual([
 				`FIELD filter "${key}" needs a value - write "${key}:value". Ignored in {{FIELD:status|${key}}}.`,
+			]);
+		}
+	});
+
+	it("tells a property filter that names no field it needs one", () => {
+		for (const written of ["property:", "property:=draft", "exclude-property:"]) {
+			const key = written.slice(0, written.indexOf(":"));
+			const { result, warnings } = parse(`status|${written}`);
+			expect(result.filters).toEqual({});
+			expect(warnings).toEqual([
+				`FIELD filter "${key}" needs a value - write "${key}:value". Ignored in {{FIELD:status|${written}}}.`,
 			]);
 		}
 	});

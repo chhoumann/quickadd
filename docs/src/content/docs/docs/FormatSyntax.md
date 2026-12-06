@@ -1035,15 +1035,55 @@ topics: {{FIELD:topics|multi|default-from:active}}
 | `{{FIELD:status\|exclude-folder:templates}}` | Everything except that folder |
 | `{{FIELD:status\|exclude-tag:deprecated}}` | Everything except files with that tag |
 | `{{FIELD:status\|exclude-file:example.md}}` | Everything except that file |
+| `{{FIELD:status\|property:type=project}}` | Only notes whose `type` property is `project` |
+| `{{FIELD:status\|exclude-property:archived=true}}` | Everything except notes whose `archived` is `true` |
 | `{{FIELD:id\|inline:true}}` | Also Dataview inline fields (`id:: value`) |
 | `{{FIELD:id\|inline:true\|inline-code-blocks:ad-note}}` | Also inline fields inside those fenced code blocks (opt-in) |
 
-Repeated `folder:` filters are OR (either folder). Repeated `tag:` filters are
-AND (all tags). Exclusions remove any matching file. Filters combine freely:
+Repeated `folder:` filters are OR (either folder). Repeated `tag:` and
+`property:` filters are AND (all of them). Exclusions remove any matching
+file. Filters combine freely:
 
 ```markdown
 {{FIELD:status|folder:goals|folder:projects|tag:work|exclude-folder:templates}}
 ```
+
+#### Filter by a property: `|property:` {#property-filter}
+
+_Requires QuickAdd 2.35.0 or later._
+
+`|property:<field>=<value>` keeps the notes whose frontmatter has that value.
+`|exclude-property:<field>=<value>` leaves them out. Both work in `{{FIELD}}`,
+in [`{{FILE}}`](#file), and after a Capture choice's
+[filtered target](/docs/Choices/CaptureChoice/#capturing-to-a-property).
+
+| You write | Notes that match |
+| --- | --- |
+| `\|property:type=scene` | `type` is `scene` |
+| `\|property:work=Dune` | `work` is `Dune`, or links to the note `Dune` |
+| `\|property:characters=Paul` | The `characters` list has `Paul` among its entries |
+| `\|property:work` | Have a `work` property, whatever its value |
+| `\|exclude-property:archived=true` | Everything except notes whose `archived` is `true` |
+| `\|exclude-property:work` | Everything except notes that have a `work` property |
+
+- A link matches the note it points to, however it is written: `[[Dune]]`, `[[Books/Dune|the novel]]` and `[the novel](Books/Dune.md)` all match `Dune`.
+- A list property matches when **any** of its entries does.
+- The field name and the value match case-insensitively.
+- Because `|` starts the next filter, write a link's target, not its alias: `|property:work=Dune`.
+
+The value can be an earlier answer. Give the first pick a
+[`|name:`](#field-name) and use it in the filter. Here you pick a work, then
+pick from that work's characters only:
+
+```markdown title="You write"
+---
+work: {{FIELD:work|name:work}}
+characters: {{FILE:Characters|property:work={{VALUE:work}}|multi|link}}
+---
+```
+
+In a [one-page input form](/docs/Advanced/onePageInputs/), the second picker
+opens after you submit the form, since its list depends on your first answer.
 
 Defaults work here too:
 
@@ -1186,13 +1226,13 @@ Options:
 - `|type:image` - pick images instead of notes. See [Pick attachments](#file-type).
 - `|label:Pick a person` - set the picker's placeholder text.
 - `|name:<id>` - share one pick between placeholders. FILE placeholders are cached by their full definition: placeholders that differ (folder, filters, mode, or `|label:`) prompt independently, while identical ones reuse one pick. To pick **two different** people, give the placeholders different labels (`{{FILE:People|label:Author}}` and `{{FILE:People|label:Reviewer}}`). To reuse **the same** pick - say, a name in one place and a link in another - give them the same `|name:`. Placeholders sharing an id should target the same folder and filters; the shared pick is required if *any* occurrence omits `|optional`.
-- Filters reuse the FIELD syntax: `|tag:`, `|exclude-folder:`, `|exclude-tag:`, `|exclude-file:` (each repeatable).
+- Filters reuse the FIELD syntax: `|tag:`, `|property:`, `|exclude-folder:`, `|exclude-tag:`, `|exclude-file:`, `|exclude-property:` (each repeatable). See [Filter by a property](#property-filter) to pick from notes whose frontmatter matches, as in `{{FILE:Scenes|property:work=Dune}}`.
 
 Good to know:
 
 - The folder is the first part of the placeholder. A `|folder:` option is FIELD syntax and is ignored here.
 - The folder matches **recursively** (subfolders included). Point at a leaf folder (like `{{FILE:fields/people}}`) to scope tightly.
-- Repeated `|tag:` filters are AND filters. Exclusions remove any matching file.
+- Repeated `|tag:` and `|property:` filters are AND filters. Exclusions remove any matching file.
 - Markdown notes only, unless you add `|type:`.
 - `|link` and `|path` insert characters that aren't valid in file names; in the **file name** field, use the default mode.
 - In a one-page input form, single and multi FILE pickers appear inline. Search matches the friendly title, file name, and full path. Selected files remain exact path-backed values internally, so commas in file names or labels are safe. A required single picker starts empty, and the form waits for a file before it submits (QuickAdd 2.30.0 or later).

@@ -85,6 +85,12 @@ describe("parseFileToken", () => {
 		expect(parsed?.filter.excludeFiles).toEqual(["tmp.md"]);
 	});
 
+	it("takes property filters from the same grammar", () => {
+		const parsed = parseFileToken("Scenes|property:work=Dune|exclude-property:archived=true");
+		expect(parsed?.filter.properties).toEqual([{ field: "work", value: "Dune" }]);
+		expect(parsed?.filter.excludeProperties).toEqual([{ field: "archived", value: "true" }]);
+	});
+
 	it("lists Markdown notes only unless |type: is given", () => {
 		expect(parseFileToken("People")?.extensions).toBeUndefined();
 		expect(parseFileToken("People|type:any")?.extensions).toBe("any");
@@ -120,6 +126,20 @@ describe("parseFileToken", () => {
 			const a = parseFileToken("People|tag:a|tag:b")!.variableKey;
 			const b = parseFileToken("People|tag:b|tag:a")!.variableKey;
 			expect(a).toBe(b);
+		});
+
+		it("differs by property filter, so two filtered pickers over one folder prompt apart", () => {
+			const base = parseFileToken("People")!.variableKey;
+			const authors = parseFileToken("People|property:role=author")!.variableKey;
+			const editors = parseFileToken("People|property:role=editor")!.variableKey;
+			const active = parseFileToken("People|exclude-property:role=author")!.variableKey;
+			expect(new Set([base, authors, editors, active]).size).toBe(4);
+		});
+
+		it("scopes a shared |name: to the property filter", () => {
+			const authors = parseFileToken("People|property:role=author|name:who")!.variableKey;
+			expect(parseFileToken("People|link|property:role=author|name:who")!.variableKey).toBe(authors);
+			expect(parseFileToken("People|name:who")!.variableKey).not.toBe(authors);
 		});
 
 		it("differs by optional/custom flags", () => {

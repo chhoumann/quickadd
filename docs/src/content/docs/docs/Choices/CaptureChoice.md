@@ -158,6 +158,7 @@ controls whether the capture updates one of that note's properties.
 - `property:type=draft` - notes whose `type` equals `draft`.
 - `property:type` - notes that **have** a `type` field, whatever the value.
 - Matching is case-insensitive and trimmed. For a list property (`type: [draft, idea]`), the note matches if **any** entry equals the value.
+- A link matches the note it points to: `property:project=Apollo` matches `project: "[[Apollo]]"` and `project: "[[Projects/Apollo|the mission]]"` (QuickAdd 2.35.0 or later).
 - The value supports [format syntax](/docs/FormatSyntax/): `property:status={{VALUE}}` asks when the capture runs.
 
 Combine with the shared file filters using `|`, the same syntax as
@@ -166,12 +167,14 @@ Combine with the shared file filters using `|`, the same syntax as
 - `property:type=draft|folder:Notes` - only drafts inside `Notes/`.
 - `property:type=draft|exclude-folder:Archive` - drafts not in `Archive/`.
 - `property:type=draft|exclude-tag:done` - drafts not tagged `#done`.
+- `property:type=draft|property:project=Apollo` - drafts of one project.
+- `property:type=draft|exclude-property:archived=true` - drafts that aren't archived.
 
 Good to know:
 
 - Matches **YAML frontmatter** only, not inline Dataview `field:: value` fields.
 - The field name matches case-insensitively (`property:type` matches a `Type:` field), and value matching is always case-insensitive.
-- Only the `folder:` / `tag:` / `exclude-folder:` / `exclude-tag:` / `exclude-file:` pipe filters are applied here.
+- Only the `folder:` / `tag:` / `property:` / `exclude-folder:` / `exclude-tag:` / `exclude-file:` / `exclude-property:` pipe filters are applied here.
 - Because `|` starts a filter, a property value cannot itself contain `|`.
 - Typing a new note name (with **Create file if it doesn't exist**) creates the note, but does not automatically give it the property.
 

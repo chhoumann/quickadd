@@ -10,6 +10,7 @@ import {
 	parseMultiValueFormat,
 	type MultiValueFormat,
 } from "./multiValueFormat";
+import { parsePropertyClause, type PropertyClause } from "./propertyFilter";
 
 /**
  * Every filter key the `{{FIELD:...}}` grammar recognises, in warning order.
@@ -24,6 +25,8 @@ export const FIELD_FILTER_KEYS = [
 	"exclude-folder",
 	"exclude-tag",
 	"exclude-file",
+	"property",
+	"exclude-property",
 	"default",
 	"default-from",
 	"default-empty",
@@ -128,6 +131,10 @@ export interface FieldFilter {
 	excludeFolders?: string[];
 	excludeTags?: string[];
 	excludeFiles?: string[];
+	/** `|property:` clauses. A note must match every one. */
+	properties?: PropertyClause[];
+	/** `|exclude-property:` clauses. A note that matches any one is left out. */
+	excludeProperties?: PropertyClause[];
 }
 
 /** What the shared `|key:value` grammar reads out of a token's pipe segments. */
@@ -286,6 +293,20 @@ export function parseFilterSegments(
 				filters.excludeFiles ??= [];
 				filters.excludeFiles.push(filterValue);
 				break;
+			case "property":
+			case "exclude-property": {
+				const clause = parsePropertyClause(filterValue);
+				// `|property:` and `|property:=draft` name no field to look at.
+				if (!clause.field) {
+					options.onSkipped?.({ kind: "valueless", key: filterType });
+					break;
+				}
+				const clauses = filterType === "property"
+					? (filters.properties ??= [])
+					: (filters.excludeProperties ??= []);
+				clauses.push(clause);
+				break;
+			}
 		}
 	}
 

@@ -1,47 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { App, TFile } from "obsidian";
 import {
-	frontmatterValueMatches,
 	getMarkdownFilesInFolder,
 	getMarkdownFilesMatchingFilter,
 	getMarkdownFilesWithProperty,
 	getMarkdownFilesWithTag,
 } from "./vaultQueries";
-
-describe("frontmatterValueMatches", () => {
-	it("matches scalar strings case-insensitively and trimmed", () => {
-		expect(frontmatterValueMatches("draft", "draft")).toBe(true);
-		expect(frontmatterValueMatches("Draft", "draft")).toBe(true);
-		expect(frontmatterValueMatches("  draft  ", "draft")).toBe(true);
-		expect(frontmatterValueMatches("draft", "note")).toBe(false);
-	});
-
-	it("coerces numbers and booleans (including 0 and false)", () => {
-		expect(frontmatterValueMatches(1, "1")).toBe(true);
-		expect(frontmatterValueMatches(0, "0")).toBe(true);
-		expect(frontmatterValueMatches(true, "true")).toBe(true);
-		expect(frontmatterValueMatches(false, "false")).toBe(true);
-		expect(frontmatterValueMatches(0, "")).toBe(false);
-	});
-
-	it("matches any element of an array", () => {
-		expect(frontmatterValueMatches(["draft", "idea"], "idea")).toBe(true);
-		expect(frontmatterValueMatches(["draft", "idea"], "DRAFT")).toBe(true);
-		expect(frontmatterValueMatches([1, 2, 3], "2")).toBe(true);
-		expect(frontmatterValueMatches(["draft", "idea"], "log")).toBe(false);
-	});
-
-	it("never matches null/undefined (avoids the String(null) === 'null' trap)", () => {
-		expect(frontmatterValueMatches(null, "draft")).toBe(false);
-		expect(frontmatterValueMatches(undefined, "draft")).toBe(false);
-		expect(frontmatterValueMatches(null, "null")).toBe(false);
-	});
-
-	it("never equality-matches a nested object", () => {
-		expect(frontmatterValueMatches({ a: 1 }, "[object Object]")).toBe(false);
-		expect(frontmatterValueMatches([{ a: 1 }], "[object Object]")).toBe(false);
-	});
-});
 
 type FakeFile = { path: string; basename: string };
 

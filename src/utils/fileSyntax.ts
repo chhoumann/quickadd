@@ -7,6 +7,7 @@ import {
 } from "./pipeSyntax";
 import type { MultiValueFormat } from "./multiValueFormat";
 import { normalizeVaultPathSeparators } from "./pathUtils";
+import { describePropertyClause } from "./propertyFilter";
 import type { WarnSink } from "./warnSink";
 
 // Namespaces FILE variable values in the variables map, separate from plain
@@ -116,6 +117,10 @@ function buildFileScopeSignature(
 		parts.push(`xtag=${encodeSignatureList(filter.excludeTags)}`);
 	if (filter.excludeFiles?.length)
 		parts.push(`xfile=${encodeSignatureList(filter.excludeFiles)}`);
+	if (filter.properties?.length)
+		parts.push(`prop=${encodeSignatureList(filter.properties.map(describePropertyClause))}`);
+	if (filter.excludeProperties?.length)
+		parts.push(`xprop=${encodeSignatureList(filter.excludeProperties.map(describePropertyClause))}`);
 	return parts.join("|");
 }
 
@@ -226,6 +231,8 @@ export function parseFileToken(
 		excludeFolders: fieldParsed.filters.excludeFolders,
 		excludeTags: fieldParsed.filters.excludeTags,
 		excludeFiles: fieldParsed.filters.excludeFiles,
+		properties: fieldParsed.filters.properties,
+		excludeProperties: fieldParsed.filters.excludeProperties,
 	};
 
 	// Sharing (`|name:`) is scoped to the picker's SCOPE (folder + filters): a pick
