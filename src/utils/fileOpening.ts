@@ -1,17 +1,11 @@
-import type { App, WorkspaceLeaf, WorkspaceParent } from "obsidian";
-import { FileView, normalizePath, TFile, View } from "obsidian";
-import type {
-	OpenLocation as FileOpenLocation,
-	OpenFileOptions as FileOpenOptions,
-	FileViewMode2 as FileViewModeNew,
-} from "../types/fileOpening";
+import type { App, TFile, WorkspaceLeaf } from "obsidian";
+import { FileView, View } from "obsidian";
+import type { OpenFileOptions, OpenLocation } from "../types/fileOpening";
+import { normalizeVaultPathSeparators } from "./pathUtils";
+import { DEFAULT_FILE_OPENING } from "./fileOpeningDefaults";
+import { isTFileLike } from "./isTFileLike";
 
-// Re-export types for convenience
-export type OpenLocation = FileOpenLocation;
-export type FileViewMode2 = FileViewModeNew;
-export type OpenFileOptions = FileOpenOptions;
-
-export type OpenFileRuntimeOptions = FileOpenOptions & {
+export type OpenFileRuntimeOptions = OpenFileOptions & {
 	/**
 	 * Transient origin leaf captured before Obsidian creates a new tab.
 	 * This is intentionally not persisted in choice settings.
@@ -26,11 +20,6 @@ type PinnedLeafViewState = {
 
 type PinnedLeaf = WorkspaceLeaf & {
 	pinned?: boolean;
-};
-
-type WorkspaceWithOriginLeaf = App["workspace"] & {
-	rootSplit?: WorkspaceParent;
-	getMostRecentLeaf?: (root?: WorkspaceParent) => WorkspaceLeaf | null;
 };
 
 function isLeafPinnedForNavigation(
@@ -50,15 +39,13 @@ function isLeafPinnedForNavigation(
 	);
 }
 
+/**
+ * The main-area leaf the user last worked in, in the main window or a pop-out.
+ * Obsidian opens a new tab next to this same leaf, so pinned-tab routing looks
+ * at the tab a run started from.
+ */
 export function getOpenFileOriginLeaf(app: App): WorkspaceLeaf | null {
-	const workspace = app.workspace as WorkspaceWithOriginLeaf;
-	const rootLeaf = workspace.rootSplit
-		? workspace.getMostRecentLeaf?.(workspace.rootSplit)
-		: null;
-
-	// `getMostRecentLeaf()` already returns the active main-area leaf, superseding
-	// the deprecated `workspace.activeLeaf` that used to be the final fallback.
-	return rootLeaf ?? workspace.getMostRecentLeaf?.() ?? null;
+	return app.workspace.getMostRecentLeaf();
 }
 
 /**
@@ -69,10 +56,13 @@ function getFocusedLeaf(app: App): WorkspaceLeaf | null {
 	return app.workspace.getActiveViewOfType(View)?.leaf ?? null;
 }
 
-function getRootLeaves(app: App): WorkspaceLeaf[] {
+/** Every leaf outside the sidebars: the main window's and each pop-out window's. */
+function getMainAreaLeaves(app: App): WorkspaceLeaf[] {
+	const { leftSplit, rightSplit } = app.workspace;
 	const leaves: WorkspaceLeaf[] = [];
-	app.workspace.iterateRootLeaves((leaf: WorkspaceLeaf) => {
-		if (!leaves.includes(leaf)) leaves.push(leaf);
+	app.workspace.iterateAllLeaves((leaf: WorkspaceLeaf) => {
+		const root = leaf.getRoot();
+		if (root !== leftSplit && root !== rightSplit) leaves.push(leaf);
 	});
 	return leaves;
 }
@@ -81,51 +71,38 @@ function getLeafParentId(leaf: WorkspaceLeaf): unknown {
 	return (leaf.parent as { id?: unknown } | undefined)?.id ?? leaf.parent ?? null;
 }
 
+/** An unpinned leaf in another tab group of the origin's own window. */
 function findUnpinnedNavigableSibling(
-	rootLeaves: WorkspaceLeaf[],
+	app: App,
 	originLeaf: WorkspaceLeaf,
 ): WorkspaceLeaf | null {
+	const originWindow = originLeaf.getContainer();
+	const windowLeaves = getMainAreaLeaves(app).filter(
+		(leaf) => leaf.getContainer() === originWindow,
+	);
 	const originParentId = getLeafParentId(originLeaf);
-	const candidates = rootLeaves.filter((leaf) => {
+	const candidates = windowLeaves.filter((leaf) => {
 		if (leaf === originLeaf || isLeafPinnedForNavigation(leaf)) return false;
 		return originParentId === null || getLeafParentId(leaf) !== originParentId;
 	});
 	if (candidates.length === 0) return null;
 
-	const originIndex = rootLeaves.indexOf(originLeaf);
+	const originIndex = windowLeaves.indexOf(originLeaf);
 	const orderedLeaves =
 		originIndex === -1
-			? rootLeaves
+			? windowLeaves
 			: [
-					...rootLeaves.slice(originIndex + 1),
-					...rootLeaves.slice(0, originIndex),
+					...windowLeaves.slice(originIndex + 1),
+					...windowLeaves.slice(0, originIndex),
 				];
 
 	return orderedLeaves.find((leaf) => candidates.includes(leaf)) ?? candidates[0];
 }
 
-function isTFileLike(file: unknown): file is TFile {
-	if (file instanceof TFile) return true;
-	// Duck-type cross-realm TFile instances (where `instanceof` fails across JS
-	// realms) by their shape, but REQUIRE a string `extension`. A TFolder also
-	// carries a string `path`, so a `path`-only check accepts folders and lets
-	// `getAbstractFileByPath("some/folder")` reach `leaf.openFile(folder)` instead
-	// of the intended "File not found". A TFolder has no `extension`, so this
-	// rejects it while still tolerating genuine cross-realm files.
-	return (
-		typeof file === "object" &&
-		file !== null &&
-		"path" in file &&
-		typeof file.path === "string" &&
-		"extension" in file &&
-		typeof file.extension === "string"
-	);
-}
-
 function resolveLeafForOpenFileLocation(
 	app: App,
-	location: FileOpenLocation,
-	direction: FileOpenOptions["direction"],
+	location: OpenLocation,
+	direction: OpenFileOptions["direction"],
 	originLeaf: WorkspaceLeaf | null,
 ): WorkspaceLeaf | null {
 	if (
@@ -133,11 +110,10 @@ function resolveLeafForOpenFileLocation(
 		(location === "tab" || location === "reuse") &&
 		isLeafPinnedForNavigation(originLeaf)
 	) {
-		const siblingLeaf = findUnpinnedNavigableSibling(
-			getRootLeaves(app),
-			originLeaf,
+		return (
+			findUnpinnedNavigableSibling(app, originLeaf) ??
+			app.workspace.getLeaf("tab")
 		);
-		return siblingLeaf ?? app.workspace.getLeaf("tab");
 	}
 
 	switch (location) {
@@ -158,40 +134,17 @@ function resolveLeafForOpenFileLocation(
 	}
 }
 
-/**
- * Open a file (by TFile or vault path) with precise control over location and mode.
- *
- * @example
- * // Open in a new tab
- * await openFile(app, "daily/2024-01-01.md", { location: "tab" });
- *
- * @example
- * // Split vertically in source mode
- * await openFile(app, file, {
- *   location: "split",
- *   direction: "vertical",
- *   mode: "source"
- * });
- *
- * @example
- * // Open in sidebar without focus
- * await openFile(app, file, {
- *   location: "right-sidebar",
- *   focus: false
- * });
- *
- * @returns The leaf it opened into.
- */
+/** Opens a file (by TFile or vault path) at a location and mode, and returns the leaf it opened into. */
 export async function openFile(
 	app: App,
 	fileOrPath: TFile | string,
 	options: OpenFileRuntimeOptions = {}
 ): Promise<WorkspaceLeaf> {
 	const {
-		location = "tab",
-		direction = "vertical",
+		location = DEFAULT_FILE_OPENING.location,
+		direction = DEFAULT_FILE_OPENING.direction,
 		mode,
-		focus = true,
+		focus = DEFAULT_FILE_OPENING.focus,
 		eState,
 		originLeaf,
 	} = options;
@@ -220,14 +173,12 @@ export async function openFile(
 		app.workspace.setActiveLeaf(activeLeaf, { focus: false });
 	}
 
-	// Open the file
 	if (focus) {
 		await leaf.openFile(file);
 	} else {
 		await leaf.openFile(file, { active: false });
 	}
 
-	// Optionally adjust view mode (Reading / Live Preview / Source)
 	if (mode && mode !== "default" && !(typeof mode === "object" && mode.mode === "default")) {
 		const vs = leaf.getViewState();
 		const next: Record<string, unknown> = { ...(vs.state ?? {}) };
@@ -242,12 +193,11 @@ export async function openFile(
 			next.mode = "source";
 			next.source = false; // Live Preview = source:false
 		} else if (typeof mode === "object" && mode.mode === "source") {
-			// advanced override
 			next.mode = "source";
 			next.source = mode.source;
 		}
 
-		// Fix eState usage - merge into state rather than passing as second param
+		// eState is merged into the view state.
 		await leaf.setViewState({
 			...vs,
 			...(!focus && { active: false }),
@@ -262,17 +212,13 @@ export async function openFile(
 	return leaf;
 }
 
-export function normalizeVaultFilePath(path: string): string {
-	const normalized = normalizePath(path).replace(/\/{2,}/g, "/");
-	return normalized.replace(/^\/+/, "");
-}
-
 export function areSameVaultFilePath(a: string, b: string): boolean {
-	return normalizeVaultFilePath(a) === normalizeVaultFilePath(b);
+	return normalizeVaultPathSeparators(a) === normalizeVaultPathSeparators(b);
 }
 
 /**
- * Finds an already-open leaf that is displaying `file` and optionally focuses it.
+ * Finds a leaf already displaying `file`, in any window, and optionally focuses
+ * it. Prefers the focused leaf, then one in the focused window.
  * Returns the leaf if found, otherwise `null`.
  */
 export function openExistingFileTab(
@@ -280,29 +226,22 @@ export function openExistingFileTab(
 	file: TFile,
 	focus = true,
 ): WorkspaceLeaf | null {
-	let leaf: WorkspaceLeaf | undefined = undefined;
 	const focusedLeaf = getFocusedLeaf(app);
-
-	app.workspace.iterateRootLeaves((m_leaf: WorkspaceLeaf) => {
-		if (leaf && leaf === focusedLeaf) return;
-		const view = m_leaf.view;
-		if (view instanceof FileView) {
-			if (view.file) {
-				if (
-					view.file === file ||
-					areSameVaultFilePath(file.path, view.file.path)
-				) {
-					leaf = m_leaf;
-					return;
-				}
-			}
-		}
+	const focusedWindow = focusedLeaf?.getContainer();
+	const matches = getMainAreaLeaves(app).filter(({ view }) => {
+		if (!(view instanceof FileView) || !view.file) return false;
+		return (
+			view.file === file || areSameVaultFilePath(file.path, view.file.path)
+		);
 	});
-	if (leaf !== undefined) {
-		if (focus) {
-			app.workspace.setActiveLeaf(leaf, { focus: true });
-		}
-		return leaf;
+	const leaf =
+		matches.find((match) => match === focusedLeaf) ??
+		matches.filter((match) => match.getContainer() === focusedWindow).at(-1) ??
+		matches.at(-1);
+	if (!leaf) return null;
+
+	if (focus) {
+		app.workspace.setActiveLeaf(leaf, { focus: true });
 	}
-	return null;
+	return leaf;
 }

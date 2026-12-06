@@ -1,6 +1,5 @@
-// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { TFile, type App } from "obsidian";
+import { Notice, TFile, type App } from "obsidian";
 import type QuickAdd from "../main";
 import type * as Obsidian from "obsidian";
 import { CaptureChoice } from "../types/choices/CaptureChoice";
@@ -8,6 +7,9 @@ import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
 import { UserCancelError } from "../errors/UserCancelError";
 import { CaptureChoiceEngine } from "./CaptureChoiceEngine";
 import { readCaptureFrontmatter, serializeCaptureFrontmatter } from "./captureProperty";
+import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
+import { openFile } from "../utils/fileOpening";
+import { overwriteTemplaterOnce, templaterParseTemplate } from "../utils/templaterIntegration";
 
 const mocks = vi.hoisted(() => ({
 	value: vi.fn<() => Promise<unknown>>(),
@@ -45,6 +47,7 @@ vi.mock("./SingleTemplateEngine", () => ({
 		setDestinationPath() {}
 		setPromptRunContext() {}
 		setLinkToCurrentFileBehavior() {}
+		setKeepUserTextProtected() {}
 		getAndClearTemplatePropertyVars() { return new Map(); }
 		run() { return mocks.template(); }
 	},
@@ -56,8 +59,10 @@ vi.mock("../utils/fileOpening", () => ({
 	openExistingFileTab: () => null,
 	openFile: vi.fn(),
 }));
-vi.mock("../utils/templaterIntegration", () => ({
+vi.mock("../utils/templaterIntegration", async (importOriginal) => ({
+	...(await importOriginal<object>()),
 	overwriteTemplaterOnce: vi.fn(),
+	templaterParseTemplate: vi.fn(async (_app: unknown, content: string) => content),
 	isTemplaterTriggerOnCreateEnabled: () => mocks.templaterEnabled,
 	createNoteAfterTemplaterTrigger: async (_app: unknown, _path: string, create: () => Promise<unknown>) => {
 		const file = await create();
@@ -99,7 +104,7 @@ function fixture(content?: string) {
 		read: () => stored,
 		overwrite: (content: string) => { stored = content; },
 		race: (content: string) => { beforeCallback = () => { stored = content; }; },
-		run: () => new CaptureChoiceEngine(app as unknown as App, plugin, choice, executor).run(),
+		run: () => new CaptureChoiceEngine(app as unknown as App, plugin, testFormatterRuntime(), choice, executor).run(),
 	};
 }
 
@@ -336,5 +341,129 @@ describe("Capture property writes", () => {
 		await test.run();
 		expect(readCaptureFrontmatter(test.read() ?? "")).toEqual({ status: "done" });
 		expect(mocks.picker).not.toHaveBeenCalled();
+	});
+
+	it("runs Templater once for a property capture on a newly created template note without executing it in the initial write", async () => {
+		const test = fixture();
+		test.choice.createFileIfItDoesntExist = { enabled: true, createWithTemplate: true, template: "Template.md" };
+		mocks.value.mockResolvedValue("<% tp.file.title %>");
+		vi.mocked(templaterParseTemplate).mockResolvedValueOnce("Inbox");
+		vi.mocked(overwriteTemplaterOnce).mockImplementationOnce(async () => {
+			expect(test.read()).not.toContain("<% tp.file.title %>");
+			return false;
+		});
+
+		await test.run();
+
+		expect(overwriteTemplaterOnce).toHaveBeenCalledTimes(1);
+		expect(templaterParseTemplate).toHaveBeenCalledExactlyOnceWith(
+			expect.anything(),
+			"<% tp.file.title %>",
+			test.file,
+			expect.anything(),
+		);
+		expect(readCaptureFrontmatter(test.read() ?? "")).toEqual({ status: "Inbox" });
+	});
+
+	it("does not write a user-entered Templater tag into a template note before overwriteTemplaterOnce runs", async () => {
+		const test = fixture();
+		test.choice.createFileIfItDoesntExist = { enabled: true, createWithTemplate: true, template: "Template.md" };
+		mocks.value.mockResolvedValue("<\uFDD0% tp.file.title %\uFDD0>");
+		vi.mocked(overwriteTemplaterOnce).mockImplementationOnce(async () => {
+			expect(test.read()).not.toContain("tp.file.title");
+			return false;
+		});
+
+		await test.run();
+
+		expect(templaterParseTemplate).not.toHaveBeenCalled();
+		expect(readCaptureFrontmatter(test.read() ?? "")).toEqual({ status: "<% tp.file.title %>" });
+	});
+
+	it("writes safe literal property values before creation-template Templater runs", async () => {
+		const test = fixture();
+		test.choice.createFileIfItDoesntExist = { enabled: true, createWithTemplate: true, template: "Template.md" };
+		mocks.template.mockResolvedValue("---\nstatus: draft\n---\n<% tp.frontmatter.status %>\n");
+		mocks.value.mockResolvedValue("ready");
+		let frontmatterSeenByTemplate: Record<string, unknown> | undefined;
+		vi.mocked(overwriteTemplaterOnce).mockImplementationOnce(async () => {
+			frontmatterSeenByTemplate = readCaptureFrontmatter(test.read() ?? "");
+			return false;
+		});
+
+		await test.run();
+
+		expect(frontmatterSeenByTemplate).toEqual({ status: "ready" });
+		expect(readCaptureFrontmatter(test.read() ?? "")).toEqual({ status: "ready" });
+	});
+
+	it("rejects a missing property before creating a plain note even when the value has Templater tags", async () => {
+		const test = fixture();
+		test.choice.createFileIfItDoesntExist.enabled = true;
+		test.choice.propertyCapture!.createIfMissing = false;
+		mocks.value.mockResolvedValue("<% tp.file.title %>");
+
+		await test.run();
+
+		expect(test.create).not.toHaveBeenCalled();
+		expect(test.createFolder).not.toHaveBeenCalled();
+		expect(templaterParseTemplate).not.toHaveBeenCalled();
+		expect(test.executor.recordExecutionResult).toHaveBeenCalledExactlyOnceWith({
+			status: "error",
+			reason: expect.stringContaining("Property 'status' is missing"),
+		});
+	});
+
+	it("defers missing-property validation when createWithTemplate can supply the property", async () => {
+		const test = fixture();
+		test.choice.createFileIfItDoesntExist = { enabled: true, createWithTemplate: true, template: "Template.md" };
+		test.choice.propertyCapture!.createIfMissing = false;
+		mocks.template.mockResolvedValue("<% tp.file.title %>\nBody\n");
+		mocks.value.mockResolvedValue("<% tp.file.title %>");
+		vi.mocked(overwriteTemplaterOnce).mockImplementationOnce(async () => {
+			test.overwrite("---\nstatus: initial\n---\nBody\n");
+			return false;
+		});
+		vi.mocked(templaterParseTemplate).mockResolvedValueOnce("Inbox");
+
+		await test.run();
+
+		expect(test.create).toHaveBeenCalledTimes(1);
+		expect(readCaptureFrontmatter(test.read() ?? "")).toEqual({ status: "Inbox" });
+	});
+
+	it("does not report a property capture when addToList Templater output is empty on a new note", async () => {
+		const notices = (Notice as unknown as { instances: Array<{ message: string }> }).instances;
+		notices.length = 0;
+		const test = fixture();
+		test.choice.createFileIfItDoesntExist.enabled = true;
+		test.choice.openFile = true;
+		test.choice.propertyCapture!.action = "addToList";
+		mocks.value.mockResolvedValue("<%* /* empty */ %>");
+		vi.mocked(templaterParseTemplate).mockResolvedValueOnce("");
+		const plugin = { settings: { useSelectionAsCaptureValue: false, showCaptureNotification: true } } as QuickAdd;
+		const app = {
+			vault: {
+				adapter: { exists: async (path: string) => path === "" || test.read() !== undefined },
+				getAbstractFileByPath: (path: string) => path === test.file.path && test.read() !== undefined ? test.file : null,
+				read: async () => test.read() ?? "",
+				create: test.create,
+				createFolder: test.createFolder,
+			},
+			workspace: { getActiveFile: () => test.file, getActiveViewOfType: () => null, getLeavesOfType: () => [] },
+			fileManager: { processFrontMatter: test.processFrontMatter },
+		};
+
+		await new CaptureChoiceEngine(app as unknown as App, plugin, testFormatterRuntime(), test.choice, test.executor).run();
+
+		expect(test.create).toHaveBeenCalledTimes(1);
+		expect(test.processFrontMatter).not.toHaveBeenCalled();
+		expect(openFile).not.toHaveBeenCalled();
+		expect(notices.map((n) => n.message)).toEqual(["Created 'Inbox' — nothing to capture (no content)"]);
+		expect(test.executor.recordExecutionResult).toHaveBeenCalledWith({
+			status: "success",
+			file: test.file,
+			effect: "created",
+		});
 	});
 });

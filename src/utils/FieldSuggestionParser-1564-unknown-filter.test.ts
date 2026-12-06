@@ -3,6 +3,7 @@ import {
 	describeUnknownFieldFilter,
 	FIELD_FILTER_KEYS,
 	FieldSuggestionParser,
+	parseFilterSegments,
 } from "./FieldSuggestionParser";
 import { suggestSimilarKeys } from "./suggestSimilarKeys";
 
@@ -87,7 +88,7 @@ describe("describeUnknownFieldFilter", () => {
 	it("keeps the full vocabulary when nothing is close", () => {
 		const message = describeUnknownFieldFilter("sortby", "status|sortby:x");
 		expect(message).toBe(
-			'Unknown FIELD filter "sortby" in {{FIELD:status|sortby:x}} was ignored. Supported filters: folder, tag, inline, inline-code-blocks, exclude-folder, exclude-tag, exclude-file, default, default-from, default-empty, default-always, case-sensitive, multi, format, label.',
+			'Unknown FIELD filter "sortby" in {{FIELD:status|sortby:x}} was ignored. Supported filters: folder, tag, inline, inline-code-blocks, exclude-folder, exclude-tag, exclude-file, default, default-from, default-empty, default-always, case-sensitive, multi, format, label, name.',
 		);
 	});
 
@@ -105,10 +106,9 @@ describe("describeUnknownFieldFilter", () => {
 });
 
 describe("FieldSuggestionParser warns through the new message", () => {
-	function parse(input: string, warnUnknown = true) {
+	function parse(input: string) {
 		const warnings: string[] = [];
 		const result = FieldSuggestionParser.parse(input, {
-			warnUnknown,
 			warn: (message) => warnings.push(message),
 		});
 		return { result, warnings };
@@ -170,7 +170,12 @@ describe("FieldSuggestionParser warns through the new message", () => {
 	});
 
 	it("stays silent for the grammars that legitimately carry foreign keys", () => {
-		expect(parse("status|__capture_scope:x|label:y", false).warnings).toEqual([]);
+		const warnings: string[] = [];
+		parseFilterSegments(["type:pdf", "link", "label:y"], {
+			token: "{{FILE:People|type:pdf|link|label:y}}",
+			warn: (message) => warnings.push(message),
+		});
+		expect(warnings).toEqual([]);
 	});
 
 	it("still parses every recognised filter after the membership gate", () => {

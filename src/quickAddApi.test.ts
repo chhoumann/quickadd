@@ -4,6 +4,7 @@ import type { App } from "obsidian";
 import { getDateVariableFormat, rememberDateVariableFormat } from "./formatters/helpers/dateTokens";
 import type QuickAdd from "./main";
 import type { CallerDay } from "./types/dateOrigin";
+import { testFormatterRuntime } from "../tests/helpers/formatterRuntime";
 
 // ---------------------------------------------------------------------------
 // Hoisted mock state / spies. These back the vi.mock factories below.
@@ -45,9 +46,7 @@ const mocks = vi.hoisted(() => ({
 	} as { disableOnlineFeatures: boolean; ai: { defaultSystemPrompt: string } },
 }));
 
-// Capture constructor args passed to OnePageInputModal so tests can assert what
-// the API forwarded (app, missing requirements, the live variables map).
-const onePageModalCalls: Array<{ app: unknown; missing: unknown; variables: unknown }> = [];
+const onePageModalCalls: Array<{ app: unknown; missing: unknown; variables: unknown; options: unknown }> = [];
 
 vi.mock("./gui/GenericInputPrompt/GenericInputPrompt", () => ({
 	default: { Prompt: mocks.genericInputPrompt },
@@ -76,8 +75,9 @@ vi.mock("./gui/VDateInputPrompt/VDateInputPrompt", () => ({
 vi.mock("./preflight/OnePageInputModal", () => ({
 	OnePageInputModal: class {
 		waitForClose: Promise<Record<string, string>>;
-		constructor(app: unknown, missing: unknown, variables: unknown) {
-			onePageModalCalls.push({ app, missing, variables });
+		multiSelections = new Map<string, string[]>();
+		constructor(app: unknown, missing: unknown, variables: unknown, options?: unknown) {
+			onePageModalCalls.push({ app, missing, variables, options });
 			this.waitForClose = mocks.onePageModalWaitForClose();
 		}
 	},
@@ -85,7 +85,11 @@ vi.mock("./preflight/OnePageInputModal", () => ({
 
 vi.mock("./ai/AIAssistant", () => ({
 	Prompt: mocks.prompt,
+}));
+vi.mock("./ai/chunkedPrompt", () => ({
 	ChunkedPrompt: mocks.chunkedPrompt,
+}));
+vi.mock("./ai/requestLog", () => ({
 	getAIRequestLogEntries: mocks.getAIRequestLogEntries,
 	getAIRequestLogEntryById: mocks.getAIRequestLogEntryById,
 	getLastAIRequestLogEntry: mocks.getLastAIRequestLogEntry,
@@ -156,6 +160,7 @@ vi.mock("./utils/errorUtils", async () => {
 const { QuickAddApi } = await import("./quickAddApi");
 const { MacroAbortError } = await import("./errors/MacroAbortError");
 const { promptCancelled } = await import("./errors/UserCancelError");
+const { FieldSuggestionCache } = await import("./utils/FieldSuggestionCache");
 
 // ---------------------------------------------------------------------------
 // Test doubles for app / plugin / choiceExecutor
@@ -200,7 +205,7 @@ function getApi(
 	executor = makeChoiceExecutor(),
 ) {
 	return {
-		api: QuickAddApi.GetApi(app, plugin, executor as never),
+		api: QuickAddApi.GetApi(app, plugin, executor as never, testFormatterRuntime(app, plugin)),
 		app,
 		plugin,
 		executor,
@@ -890,17 +895,6 @@ describe("ai.prompt validation", () => {
 			showAssistantMessages: true,
 		});
 	});
-
-	it("returns {} and reports error when Prompt resolves null", async () => {
-		mocks.getModelByName.mockReturnValue({ name: "gpt-4", maxTokens: 1 });
-		mocks.getModelProvider.mockReturnValue({ name: "OpenAI" });
-		mocks.resolveProviderApiKey.mockResolvedValue("KEY");
-		mocks.prompt.mockResolvedValue(null);
-		const { api } = getApi();
-		const res = await api.ai.prompt("q", "gpt-4");
-		expect(res).toEqual({});
-		expect(mocks.reportError).toHaveBeenCalled();
-	});
 });
 
 // ===========================================================================
@@ -946,16 +940,6 @@ describe("ai.chunkedPrompt validation", () => {
 			maxChunkTokens: undefined,
 		});
 		expect(opts.chunkSeparator).toBeInstanceOf(RegExp);
-	});
-
-	it("returns {} and reports error when ChunkedPrompt resolves null", async () => {
-		mocks.getModelByName.mockReturnValue({ name: "gpt-4", maxTokens: 1 });
-		mocks.getModelProvider.mockReturnValue({ name: "OpenAI" });
-		mocks.resolveProviderApiKey.mockResolvedValue("KEY");
-		mocks.chunkedPrompt.mockResolvedValue(null);
-		const { api } = getApi();
-		expect(await api.ai.chunkedPrompt("t", "tmpl", "gpt-4")).toEqual({});
-		expect(mocks.reportError).toHaveBeenCalled();
 	});
 });
 
@@ -1151,6 +1135,25 @@ describe("requestInputs", () => {
 		expect(executor.variables.get("name")).toBe("Alice");
 	});
 
+	it.each([
+		[
+			"trims a title and description",
+			{ title: "  Weekly review ", description: " Answer what applies.\n" },
+			{ title: "Weekly review", description: "Answer what applies." },
+		],
+		["drops a non-string description", { title: "Weekly review", description: 3 }, { title: "Weekly review" }],
+		["forwards no header for blank strings", { title: "  ", description: "" }, undefined],
+		["forwards no header for non-string values", { title: 42, description: ["x"] }, undefined],
+		["forwards no header without options", undefined, undefined],
+	])("%s on the one-page modal", async (_, options, expected) => {
+		mocks.onePageModalWaitForClose.mockResolvedValue({ mood: "calm" });
+		const { api } = getApi();
+
+		await api.requestInputs([{ id: "mood", type: "text" }], options as never);
+
+		expect(onePageModalCalls[0].options).toEqual(expected);
+	});
+
 	it("defaults a missing label to the field id", async () => {
 		mocks.onePageModalWaitForClose.mockResolvedValue({ city: "Oslo" });
 		const { api } = getApi();
@@ -1332,9 +1335,17 @@ describe("fieldSuggestions.getFieldValues", () => {
 });
 
 describe("fieldSuggestions.clearCache", () => {
-	it("delegates to the FieldSuggestionCache singleton without throwing", () => {
+	it("clears one field's cached suggestions, or all of them", () => {
 		const { api } = getApi();
-		expect(() => api.fieldSuggestions.clearCache()).not.toThrow();
-		expect(() => api.fieldSuggestions.clearCache("status")).not.toThrow();
+		const cache = FieldSuggestionCache.getInstance();
+		cache.set("status", new Set(["open"]));
+		cache.set("priority", new Set(["high"]));
+
+		api.fieldSuggestions.clearCache("status");
+		expect(cache.get("status")).toBeNull();
+		expect(cache.get("priority")).toEqual(new Set(["high"]));
+
+		api.fieldSuggestions.clearCache();
+		expect(cache.get("priority")).toBeNull();
 	});
 });

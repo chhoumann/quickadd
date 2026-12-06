@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Notice, prepareFuzzySearch, TFile, TFolder, View, type App, type SearchMatches } from "obsidian";
+import { MarkdownView, Notice, prepareFuzzySearch, TFile, TFolder, View, type App, type SearchMatches } from "obsidian";
 import InputSuggester from "src/gui/InputSuggester/inputSuggester";
 import { CaptureChoiceEngine } from "./CaptureChoiceEngine";
 import type ICaptureChoice from "../types/choices/ICaptureChoice";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import { getMarkdownFilesInFolder, getMarkdownFilesMatchingFilter, getMarkdownFilesWithProperty, isFolder } from "../utils/vaultQueries";
 import { insertOnNewLineBelow, insertFileLinkToCurrentNote, setMarkdownCursorAtOffset } from "../utils/editorInsertion";
-import { jumpToNextTemplaterCursorIfPossible, overwriteTemplaterOnce } from "../utils/templaterIntegration";
+import { jumpToNextTemplaterCursorIfPossible, overwriteTemplaterOnce, templaterParseTemplate } from "../utils/templaterIntegration";
 import { openFile } from "../utils/fileOpening";
 import { QA_INTERNAL_CAPTURE_TARGET_FILE_PATH } from "../constants";
 import { ChoiceAbortError } from "../errors/ChoiceAbortError";
@@ -16,6 +16,9 @@ import { MacroAbortError } from "../errors/MacroAbortError";
 import { InputPromptDraftHandler } from "../utils/InputPromptDraftHandler";
 import { InputPromptDraftStore } from "../utils/InputPromptDraftStore";
 import { log } from "../logger/logManager";
+import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
+import type * as VaultFiles from "./vaultFiles";
+import type * as TemplaterIntegration from "../utils/templaterIntegration";
 
 const {
 	setUseSelectionAsCaptureValueMock,
@@ -32,6 +35,17 @@ const {
 	promptHydratedValues: [] as string[],
 	createdClipboardAttachmentPaths: [] as string[],
 }));
+
+// The vault write is replaced per test; every other test creates through the real one.
+const { createFileWithInputMock, realVaultFiles } = vi.hoisted(() => ({
+	createFileWithInputMock: vi.fn(),
+	realVaultFiles: {} as { createFileWithInput?: (...args: unknown[]) => unknown },
+}));
+vi.mock("./vaultFiles", async (importOriginal) => {
+	const actual = await importOriginal<typeof VaultFiles>();
+	realVaultFiles.createFileWithInput = actual.createFileWithInput as never;
+	return { ...actual, createFileWithInput: createFileWithInputMock };
+});
 
 vi.mock("../formatters/captureChoiceFormatter", () => ({
 	CaptureChoiceFormatter: class {
@@ -111,13 +125,21 @@ vi.mock("../utils/vaultQueries", () => ({
 	getMarkdownFilesWithTag: vi.fn(() => []),
 	isFolder: vi.fn(() => false),
 }));
-vi.mock("../utils/templaterIntegration", () => ({
-	isTemplaterTriggerOnCreateEnabled: vi.fn(() => false),
-	jumpToNextTemplaterCursorIfPossible: vi.fn(),
-	overwriteTemplaterOnce: vi.fn(),
-	templaterParseTemplate: vi.fn(async (_app, content) => content),
-	createNoteAfterTemplaterTrigger: vi.fn(async (_app: unknown, _path: string, create: () => Promise<unknown>) => create()),
+const { realTemplaterIntegration } = vi.hoisted(() => ({
+	realTemplaterIntegration: {} as { templaterParseTemplate?: typeof templaterParseTemplate },
 }));
+vi.mock("../utils/templaterIntegration", async (importOriginal) => {
+	const actual = await importOriginal<typeof TemplaterIntegration>();
+	realTemplaterIntegration.templaterParseTemplate = actual.templaterParseTemplate;
+	return {
+		...actual,
+		isTemplaterTriggerOnCreateEnabled: vi.fn(() => false),
+		jumpToNextTemplaterCursorIfPossible: vi.fn(),
+		overwriteTemplaterOnce: vi.fn(),
+		templaterParseTemplate: vi.fn(async (_app, content) => content),
+		createNoteAfterTemplaterTrigger: vi.fn(async (_app: unknown, _path: string, create: () => Promise<unknown>) => create()),
+	};
+});
 vi.mock("../utils/fileOpening", () => ({
 	openExistingFileTab: vi.fn(() => null),
 	openFile: vi.fn(),
@@ -135,6 +157,9 @@ vi.mock("src/gui/InputSuggester/inputSuggester", () => ({
 vi.mock("./SingleTemplateEngine", () => ({
 	SingleTemplateEngine: class {
 		setLinkToCurrentFileBehavior() {}
+		setDestinationPath() {}
+		setPromptRunContext() {}
+		setKeepUserTextProtected() {}
 		async run() {
 			return await singleTemplateRunMock();
 		}
@@ -240,7 +265,8 @@ function createCaptureEngine({
 	app = createApp(), choice = createChoice(), executor = createExecutor(), selection = false,
 }: { app?: App; choice?: ICaptureChoice; executor?: IChoiceExecutor; selection?: boolean } = {}) {
 	return new CaptureChoiceEngine(app,
-		{ settings: { useSelectionAsCaptureValue: selection } } as any, choice, executor);
+		{ settings: { useSelectionAsCaptureValue: selection } } as any,
+		testFormatterRuntime(), choice, executor);
 }
 
 describe("CaptureChoiceEngine selection-as-value resolution", () => {
@@ -262,6 +288,8 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 		vi.mocked(jumpToNextTemplaterCursorIfPossible).mockReset();
 		vi.mocked(jumpToNextTemplaterCursorIfPossible).mockResolvedValue(false);
 		vi.mocked(setMarkdownCursorAtOffset).mockClear();
+		createFileWithInputMock.mockReset();
+		createFileWithInputMock.mockImplementation((...args: unknown[]) => realVaultFiles.createFileWithInput?.(...args));
 	});
 
 	it("uses global setting when no override is set", async () => {
@@ -300,7 +328,7 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 		(engine as any).getFormattedPathToCaptureTo = vi
 			.fn()
 			.mockResolvedValue("Test.md");
-		(engine as any).fileExists = vi.fn().mockResolvedValue(true);
+		engine.app.vault.adapter.exists = vi.fn(async () => true);
 		(engine as any).onFileExists = vi.fn().mockResolvedValue({
 			file,
 			newFileContent: "content",
@@ -334,7 +362,7 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 		(engine as any).getFormattedPathToCaptureTo = vi
 			.fn()
 			.mockResolvedValue("Test.md");
-		(engine as any).fileExists = vi.fn().mockResolvedValue(true);
+		engine.app.vault.adapter.exists = vi.fn(async () => true);
 		(engine as any).onFileExists = vi.fn().mockResolvedValue({
 			file,
 			newFileContent: "Line A\nCAPTURE\nLine B",
@@ -370,7 +398,7 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 		(engine as any).getFormattedPathToCaptureTo = vi
 			.fn()
 			.mockResolvedValue("Test.md");
-		(engine as any).fileExists = vi.fn().mockResolvedValue(true);
+		engine.app.vault.adapter.exists = vi.fn(async () => true);
 		(engine as any).onFileExists = vi.fn().mockResolvedValue({
 			file,
 			newFileContent: "CAPTURE",
@@ -407,9 +435,9 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 				});
 				const engine = createCaptureEngine({ app, choice, executor });
 				const insertLink = vi.fn(async () => {});
+				engine.app.vault.adapter.exists = vi.fn(async () => true);
 				Object.assign(engine, {
 					getFormattedPathToCaptureTo: vi.fn(async () => file.path),
-					fileExists: vi.fn(async () => true),
 					onFileExists: vi.fn(async () => ({
 						file, newFileContent: "AB", captureContent: "AB", priorContent: "",
 						cursor: { kind: "offset", source: "marker", value: 1 },
@@ -437,7 +465,7 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 		(engine as any).getFormattedPathToCaptureTo = vi
 			.fn()
 			.mockResolvedValue("Test.md");
-		(engine as any).fileExists = vi.fn().mockResolvedValue(true);
+		engine.app.vault.adapter.exists = vi.fn(async () => true);
 		(engine as any).onFileExists = vi.fn().mockResolvedValue({
 			file,
 			newFileContent: "CAPTURE",
@@ -449,6 +477,159 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 		await engine.run();
 
 		expect(setMarkdownCursorAtOffset).not.toHaveBeenCalled();
+	});
+
+	it("runs Templater cursor jump on an active-file capture even when openFile is false", async () => {
+		const app = createApp();
+		const file = { path: "Test.md", basename: "Test", extension: "md" } as any;
+		app.workspace.getActiveViewOfType = vi.fn(() => ({ file, editor: { getSelection: () => "" } }) as any);
+		const choice = createChoice({
+			openFile: false,
+			captureToActiveFile: true,
+			activeFileWritePosition: "bottom",
+		});
+		const engine = createCaptureEngine({ app, choice, selection: true });
+		(engine as any).getFormattedPathToCaptureTo = vi.fn().mockResolvedValue("Test.md");
+		engine.app.vault.adapter.exists = vi.fn(async () => true);
+		(engine as any).onFileExists = vi.fn().mockResolvedValue({
+			file,
+			newFileContent: "A<% tp.file.cursor() %>B",
+			priorContent: "",
+			captureContent: "A<% tp.file.cursor() %>B",
+			cursor: { kind: "offset", source: "defaultEnd", value: "A<% tp.file.cursor() %>B".length },
+		});
+
+		await engine.run();
+
+		expect(jumpToNextTemplaterCursorIfPossible).toHaveBeenCalledExactlyOnceWith(app, file);
+		expect(setMarkdownCursorAtOffset).not.toHaveBeenCalled();
+	});
+
+	it("skips Templater cursor jump when openFile is false and capture wrote nothing", async () => {
+		const app = createApp();
+		const file = { path: "Test.md", basename: "Test", extension: "md" } as any;
+		app.workspace.getActiveViewOfType = vi.fn(() => ({ file, editor: { getSelection: () => "" } }) as any);
+		const choice = createChoice({
+			openFile: false,
+			captureToActiveFile: true,
+			activeFileWritePosition: "bottom",
+		});
+		const engine = createCaptureEngine({ app, choice, selection: true });
+		(engine as any).getFormattedPathToCaptureTo = vi.fn().mockResolvedValue("Test.md");
+		engine.app.vault.adapter.exists = vi.fn(async () => true);
+		(engine as any).onFileExists = vi.fn().mockResolvedValue({
+			file,
+			newFileContent: "Existing",
+			priorContent: "Existing",
+			captureContent: "",
+			cursor: { kind: "none" },
+		});
+
+		await engine.run();
+
+		expect(jumpToNextTemplaterCursorIfPossible).not.toHaveBeenCalled();
+	});
+
+	it("suppresses Templater completion hooks when flushing the editor fails after capture", async () => {
+		const app = createApp() as any;
+		const file = { path: "Test.md", basename: "Test", extension: "md" } as any;
+		const view = Object.assign(Object.create(MarkdownView.prototype) as MarkdownView, {
+			file,
+			editor: { getSelection: () => "" },
+			getMode: () => "source",
+			save: vi.fn().mockRejectedValue(new Error("save timed out")),
+		});
+		const trigger = vi.fn();
+		const teardown = vi.fn(async () => {});
+		app.workspace.getActiveViewOfType = vi.fn(() => view);
+		app.workspace.getActiveFile = vi.fn(() => file);
+		app.workspace.trigger = trigger;
+		app.plugins = {
+			plugins: {
+				"templater-obsidian": {
+					templater: {
+						files_with_pending_templates: new Set<string>(),
+						functions_generator: { teardown },
+						parse_template: async () => "parsed",
+					},
+				},
+			},
+		};
+		vi.mocked(templaterParseTemplate).mockImplementationOnce((...args) =>
+			realTemplaterIntegration.templaterParseTemplate!(...args),
+		);
+		const choice = createChoice({
+			openFile: false,
+			captureToActiveFile: true,
+			activeFileWritePosition: "cursor",
+		});
+		const engine = createCaptureEngine({ app, choice, selection: true });
+		(engine as any).getFormattedPathToCaptureTo = vi.fn().mockResolvedValue("Test.md");
+		engine.app.vault.adapter.exists = vi.fn(async () => true);
+		(engine as any).onFileExists = vi.fn().mockResolvedValue({
+			file,
+			newFileContent: "<% 'parsed' %>",
+			priorContent: "",
+			captureContent: "<% 'parsed' %>",
+			cursor: { kind: "none" },
+		});
+
+		await engine.run();
+
+		expect(view.save).toHaveBeenCalledTimes(1);
+		expect(trigger).not.toHaveBeenCalled();
+		expect(teardown).toHaveBeenCalledTimes(1);
+	});
+
+	it("flushes a committed editor capture before triggering hooks even when a post-commit step throws", async () => {
+		const events: string[] = [];
+		const app = createApp() as any;
+		const file = { path: "Test.md", basename: "Test", extension: "md" } as any;
+		const view = Object.assign(Object.create(MarkdownView.prototype) as MarkdownView, {
+			file,
+			editor: { getSelection: () => "" },
+			getMode: () => "source",
+			save: vi.fn(async () => { events.push("save"); }),
+		});
+		const trigger = vi.fn(() => { events.push("trigger"); });
+		const teardown = vi.fn(async () => { events.push("teardown"); });
+		app.workspace.getActiveViewOfType = vi.fn(() => view);
+		app.workspace.getActiveFile = vi.fn(() => file);
+		app.workspace.trigger = trigger;
+		app.plugins = {
+			plugins: {
+				"templater-obsidian": {
+					templater: {
+						files_with_pending_templates: new Set<string>(),
+						functions_generator: { teardown },
+						parse_template: async () => "parsed",
+					},
+				},
+			},
+		};
+		vi.mocked(templaterParseTemplate).mockImplementationOnce((...args) =>
+			realTemplaterIntegration.templaterParseTemplate!(...args),
+		);
+		const choice = createChoice({
+			openFile: false,
+			captureToActiveFile: true,
+			activeFileWritePosition: "cursor",
+		});
+		const engine = createCaptureEngine({ app, choice, selection: true });
+		(engine as any).getFormattedPathToCaptureTo = vi.fn().mockResolvedValue("Test.md");
+		engine.app.vault.adapter.exists = vi.fn(async () => true);
+		(engine as any).onFileExists = vi.fn().mockResolvedValue({
+			file,
+			newFileContent: "<% 'parsed' %>",
+			priorContent: "",
+			captureContent: "<% 'parsed' %>",
+			cursor: { kind: "none" },
+		});
+		(engine as any).insertCaptureLink = vi.fn().mockRejectedValue(new Error("append link failed"));
+
+		await engine.run();
+
+		expect(events).toEqual(["save", "trigger", "teardown"]);
 	});
 
 	async function captureWithWholeFileTemplater(content: string, templater: (disk: string) => string) {
@@ -471,7 +652,7 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 		(engine as any).getFormattedPathToCaptureTo = vi
 			.fn()
 			.mockResolvedValue("Test.md");
-		(engine as any).fileExists = vi.fn().mockResolvedValue(true);
+		engine.app.vault.adapter.exists = vi.fn(async () => true);
 		(engine as any).onFileExists = vi.fn().mockResolvedValue({
 			file,
 			newFileContent: content,
@@ -515,7 +696,7 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 		(engine as any).getFormattedPathToCaptureTo = vi
 			.fn()
 			.mockResolvedValue("Test.md");
-		(engine as any).fileExists = vi.fn().mockResolvedValue(true);
+		engine.app.vault.adapter.exists = vi.fn(async () => true);
 		(engine as any).onFileExists = vi.fn().mockResolvedValue({
 			file,
 			newFileContent: "content",
@@ -743,7 +924,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 	});
 
 	// Security: a drive/absolute 'Capture to' must be rejected at path assembly,
-	// BEFORE run()'s `fileExists(filePath)` existence probe — otherwise on Windows
+	// BEFORE run()'s existence probe of the target path — otherwise on Windows
 	// the probe would stat an out-of-vault path. normalizeGeneratedFilePath passes
 	// drive paths through to the boundary check, so this exercises that guard.
 	it("refuses a drive/absolute capture target before the existence probe", async () => {
@@ -1106,7 +1287,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 				},
 			}), app: app });
 
-		(engine as any).createFileWithInput = vi.fn(async (path: string) => ({
+		createFileWithInputMock.mockImplementation(async (_app: App, path: string) => ({
 			path,
 			basename: path.split("/").pop()?.replace(/\.(base|canvas)$/i, "") ?? "",
 			extension: path.endsWith(".base") ? "base" : "canvas",
@@ -1136,6 +1317,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 					showCaptureNotification: true,
 				},
 			} as any,
+			testFormatterRuntime(),
 			createChoice({
 				captureTo: "Bad:Title.md",
 				createFileIfItDoesntExist: {
@@ -1151,7 +1333,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 			createExecutor(),
 		);
 
-		(engine as any).createFileWithInput = vi.fn(async () => {
+		createFileWithInputMock.mockImplementation(async () => {
 			throw new Error("File name cannot contain ':'");
 		});
 
@@ -1185,6 +1367,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 					showCaptureNotification: true,
 				},
 			} as any,
+			testFormatterRuntime(),
 			createChoice({
 				captureToActiveFile: true,
 				newLineCapture: { enabled: true, direction: "below" },
@@ -1216,6 +1399,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 					showCaptureNotification: true,
 				},
 			} as any,
+			testFormatterRuntime(),
 			createChoice({
 				captureTo: "Bad: Title.md",
 				createFileIfItDoesntExist: {
@@ -1228,12 +1412,10 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 			createExecutor(),
 		);
 
-		const createFileWithInput = vi.fn();
-		(engine as any).createFileWithInput = createFileWithInput;
 
 		await engine.run();
 
-		expect(createFileWithInput).not.toHaveBeenCalled();
+		expect(createFileWithInputMock).not.toHaveBeenCalled();
 		// And the capture's own {{VALUE}} prompt never opened: the whole point of
 		// #1591 is that the user does not answer a prompt chain for a note that
 		// cannot be created.
@@ -1256,6 +1438,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 					showCaptureNotification: true,
 				},
 			} as any,
+			testFormatterRuntime(),
 			createChoice({
 				captureTo: "Bad: Title.md",
 				createFileIfItDoesntExist: {
@@ -1275,13 +1458,11 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 			}),
 			createExecutor(),
 		);
-		const createFileWithInput = vi.fn();
-		(engine as any).createFileWithInput = createFileWithInput;
 
 		await engine.run();
 
 		expect(suggestSpy).not.toHaveBeenCalled();
-		expect(createFileWithInput).not.toHaveBeenCalled();
+		expect(createFileWithInputMock).not.toHaveBeenCalled();
 	});
 
 	it("still appends to an EXISTING file whose name carries a colon (#1591)", async () => {
@@ -1297,6 +1478,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 					showCaptureNotification: true,
 				},
 			} as any,
+			testFormatterRuntime(),
 			createChoice({
 				captureTo: "Bad: Title.md",
 				createFileIfItDoesntExist: {
@@ -1307,7 +1489,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 			}),
 			createExecutor(),
 		);
-		(engine as any).fileExists = vi.fn(async () => true);
+		engine.app.vault.adapter.exists = vi.fn(async () => true);
 		const onFileExists = vi.fn(async () => ({
 			file: { path: "Bad: Title.md", basename: "Bad: Title" },
 			newFileContent: "",
@@ -1338,6 +1520,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 					showCaptureNotification: true,
 				},
 			} as any,
+			testFormatterRuntime(),
 			createChoice({
 				// A LEGAL target: an impossible one is now refused before the
 				// prompt is ever opened (#1591), which is a different behaviour
@@ -1357,7 +1540,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 			createExecutor(),
 		);
 
-		(engine as any).createFileWithInput = vi.fn(async () => {
+		createFileWithInputMock.mockImplementation(async () => {
 			throw new Error("Disk is on fire");
 		});
 
@@ -1393,6 +1576,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 					showCaptureNotification: true,
 				},
 			} as any,
+			testFormatterRuntime(),
 			createChoice({
 				captureTo: "Recovered.md",
 				createFileIfItDoesntExist: {
@@ -1407,8 +1591,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 			}),
 			createExecutor(),
 		);
-		(successfulEngine as any).createFileWithInput = vi.fn(
-			async (path: string) => ({
+		createFileWithInputMock.mockImplementation(async (_app: App, path: string) => ({
 				path,
 				basename: "Recovered",
 				extension: "md",
@@ -1432,6 +1615,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 					showCaptureNotification: true,
 				},
 			} as any,
+			testFormatterRuntime(),
 			createChoice({
 				captureTo: "Issue\n221",
 				createFileIfItDoesntExist: {
@@ -1446,16 +1630,16 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 			}),
 			createExecutor(),
 		);
-		const createFileWithInput = vi.fn().mockResolvedValue({
+		createFileWithInputMock.mockResolvedValue({
 			path: "Issue 221.md",
 			basename: "Issue 221",
 			extension: "md",
 		});
-		(engine as any).createFileWithInput = createFileWithInput;
 
 		await engine.run();
 
-		expect(createFileWithInput).toHaveBeenCalledWith(
+		expect(createFileWithInputMock).toHaveBeenCalledWith(
+			expect.anything(),
 			"Issue 221.md",
 			"",
 			expect.objectContaining({ suppressTemplaterOnCreate: false }),
@@ -1481,6 +1665,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 					showCaptureNotification: true,
 				},
 			} as any,
+			testFormatterRuntime(),
 			createChoice({
 				captureTo: "New.md",
 				createFileIfItDoesntExist: {
@@ -1543,7 +1728,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 			captureContent: "capture",
 			cursor: { kind: "none" },
 		}));
-		(engine as any).fileExists = fileExistsMock;
+		engine.app.vault.adapter.exists = fileExistsMock;
 		(engine as any).onFileExists = onFileExistsMock;
 
 		await engine.run();
@@ -1598,7 +1783,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 				activeFileWritePosition: "top",
 			}), app: app });
 
-		(engine as any).fileExists = vi.fn(async () => true);
+		engine.app.vault.adapter.exists = vi.fn(async () => true);
 		(engine as any).onFileExists = vi.fn(async () => ({
 			file: linkedFile,
 			newFileContent: "updated",
@@ -1666,6 +1851,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 					showCaptureNotification: false,
 				},
 			} as any,
+			testFormatterRuntime(),
 			createChoice({
 				appendLink,
 				captureToActiveFile: true,
@@ -1674,7 +1860,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 			executor,
 		);
 
-		(engine as any).fileExists = vi.fn(async () => true);
+		engine.app.vault.adapter.exists = vi.fn(async () => true);
 		(engine as any).onFileExists = vi.fn(async () => ({
 			file: linkedFile,
 			newFileContent: "updated",
@@ -1805,6 +1991,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 					showCaptureNotification: true,
 				},
 			} as any,
+			testFormatterRuntime(),
 			createChoice({
 				appendLink: true,
 				captureToActiveFile: true,
@@ -1864,7 +2051,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 			}),
 		);
 
-		(engine as any).fileExists = fileExistsMock;
+		engine.app.vault.adapter.exists = fileExistsMock;
 		(engine as any).onCreateFileIfItDoesntExist =
 			onCreateFileIfItDoesntExistMock;
 
@@ -1907,7 +2094,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 
 		const fileExistsMock = vi.fn();
 		const onFileExistsMock = vi.fn();
-		(engine as any).fileExists = fileExistsMock;
+		engine.app.vault.adapter.exists = fileExistsMock;
 		(engine as any).onFileExists = onFileExistsMock;
 
 		await engine.run();

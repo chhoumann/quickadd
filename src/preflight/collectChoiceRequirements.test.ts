@@ -27,6 +27,7 @@ import {
 	listDeferredMacroSteps,
 } from "./collectChoiceRequirements";
 import { captureTargetKeyFor, readPreselectedCaptureTarget } from "./captureTargetKey";
+import { applyFolderMode } from "src/utils/folderMode";
 
 const {
 	getMarkdownFilesInFolderMock,
@@ -357,6 +358,22 @@ describe("collectChoiceRequirements - template include scanning", () => {
 
 		expect(requirements.map((requirement) => requirement.id)).toEqual(["client", "fname", "body"]);
 	});
+
+	it.each(["active-file", "obsidian-default", "prompt"] as const)(
+		"does not require a token in configured folders the %s mode never reads",
+		async (mode) => {
+			templateBodies.set("Templates/Source.md", "Body");
+			const templateChoice = createTemplateChoice("Templates/Source.md");
+			templateChoice.folder = applyFolderMode(
+				{ ...templateChoice.folder, folders: ["Archive/{{VALUE:IgnoredFolder}}"] },
+				mode,
+			);
+
+			const requirements = await collect(templateChoice, createChoiceExecutor());
+
+			expect(requirements.map((requirement) => requirement.id)).not.toContain("IgnoredFolder");
+		},
+	);
 
 	it("collects requirements from TEMPLATE includes in Template file names", async () => {
 		templateBodies.set("Templates/Source.md", "Body");
@@ -714,6 +731,63 @@ describe("collectChoiceRequirements - macro script metadata", () => {
 			sliderConfig: { min: 0, max: 100, step: 5 },
 			source: "script",
 		});
+	});
+
+	it("forwards a script suggester's labels, multi-select config and array default", async () => {
+		getUserScriptMock.mockResolvedValue({
+			quickadd: {
+				inputs: [
+					{
+						id: "tags",
+						type: "suggester",
+						options: ["a, b", "c"],
+						displayOptions: (value: string, index: number) => `${index + 1}: ${value}`,
+						defaultValue: ["a, b", "Typed, custom"],
+						suggesterConfig: { multiSelect: true, allowCustomInput: false, returnArray: true, separator: " | " },
+					},
+					{ id: "priority", type: "dropdown", options: ["hi", "lo"], displayOptions: ["High"] },
+				],
+			},
+		});
+
+		const requirements = await collect(createMacroChoice(scriptCommand), choiceExecutor);
+
+		expectCollectedFields(requirements, {
+			id: "tags",
+			options: ["a, b", "c"],
+			displayOptions: ["1: a, b", "2: c"],
+			defaultValues: ["a, b", "Typed, custom"],
+			suggesterConfig: {
+				multiSelect: true,
+				allowCustomInput: false,
+				caseSensitive: undefined,
+				returnArray: true,
+				separator: " | ",
+			},
+		}, {
+			id: "priority",
+			displayOptions: ["High", "lo"],
+		});
+	});
+
+	it("leaves a script input with non-string options to its runtime prompt without running displayOptions", async () => {
+		const displayOptions = vi.fn((option: { name: string }) => {
+			if (typeof option === "string") throw new Error("expected object option");
+			return option.name;
+		});
+		getUserScriptMock.mockResolvedValue({
+			quickadd: {
+				inputs: [
+					{ id: "person", type: "suggester", options: ["Ada", { name: "Grace" }], displayOptions },
+					{ id: "title", type: "text" },
+				],
+			},
+		});
+
+		const requirements = await collect(createMacroChoice(scriptCommand), choiceExecutor);
+
+		expectCollectedFields(requirements, { id: "person", runtimeOnly: true }, { id: "title" });
+		expect(displayOptions).not.toHaveBeenCalled();
 	});
 
 	it("downgrades script-declared sliders with invalid config to number", async () => {
@@ -1446,18 +1520,14 @@ describe("collectChoiceRequirements - macro form roster", () => {
 
 	function pluginWithChoices(
 		choices: Record<string, IChoice> = {},
-	): { settings: Record<string, unknown>; getChoiceById: (id: string) => IChoice } {
+	): { settings: Record<string, unknown>; findChoiceById: (id: string) => IChoice | null } {
 		return {
 			settings: {
 				inputPrompt: "single-line",
 				globalVariables: {},
 				useSelectionAsCaptureValue: true,
 			},
-			getChoiceById: (id: string) => {
-				const found = choices[id];
-				if (!found) throw new Error(`Choice ${id} not found`);
-				return found;
-			},
+			findChoiceById: (id: string) => choices[id] ?? null,
 		};
 	}
 
@@ -2030,7 +2100,7 @@ describe("collectChoiceRequirements - macro form roster", () => {
 		},
 	);
 
-	it("collects a Choice command Capture when getChoiceById resolves it", async () => {
+	it("collects a Choice command Capture when findChoiceById resolves it", async () => {
 		const capture = {
 			...createCaptureChoice("Projects"),
 			id: "cap-ref",

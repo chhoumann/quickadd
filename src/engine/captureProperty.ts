@@ -17,29 +17,6 @@ export function formatContainsPropertyToken(format: string): boolean {
 	return PROPERTY_REGEX.test(format);
 }
 
-/**
- * String form of a property's current value for `{{PROPERTY}}` expansion.
- * Lists become one item per line (so captureListItems round-trips). Items that
- * already contain a line break abort — inventing extra items would be wrong.
- */
-export function stringifyPropertyTokenValue(value: unknown): string {
-	if (value === undefined || value === null) return "";
-	if (Array.isArray(value)) {
-		if (!value.every((item): item is string => typeof item === "string")) {
-			throw new Error("{{PROPERTY}} only expands lists of text.");
-		}
-		if (value.some((item) => /[\r\n]/.test(item))) {
-			throw new Error(
-				"{{PROPERTY}} cannot expand a list item that contains a line break. Return a rewritten array from an inline script instead.",
-			);
-		}
-		return value.join("\n");
-	}
-	if (typeof value === "string" || typeof value === "boolean") return String(value);
-	if (typeof value === "number" && Number.isFinite(value)) return String(value);
-	throw new Error("{{PROPERTY}} only expands text, finite numbers, checkboxes, and lists of text.");
-}
-
 /** Variable keys seeded for property Captures. Reserved while that Capture runs. */
 const PROPERTY_CAPTURE_SEED_KEYS = [
 	"propertyKey",
@@ -77,7 +54,7 @@ export function restorePropertyCaptureSeeds(
 
 /**
  * Seeds format/script variables with a frozen snapshot of the destination
- * property before `formatPropertyValue` runs (#1748 Slice 1).
+ * property before `formatPropertyValue` runs.
  *
  * Throws when a seed key already holds a concrete value (for example from
  * `{{VALUE:list}}`), so the snapshot cannot silently replace a user answer.
@@ -97,20 +74,11 @@ export function seedPropertyCaptureVariables(
 	}
 	let propertyValue: CapturePropertyValue | undefined;
 	if (existing !== undefined && existing !== null) {
-		propertyValue = propertyValueFromExisting(existing, key);
+		propertyValue = propertyValueOf(existing, key);
 	}
 	variables.set("propertyKey", key);
 	variables.set("propertyValue", propertyValue);
 	variables.set("list", Array.isArray(propertyValue) ? [...propertyValue] : []);
-}
-
-function propertyValueFromExisting(value: unknown, key: string): CapturePropertyValue {
-	if (typeof value === "string" || typeof value === "boolean") return value;
-	if (typeof value === "number" && Number.isFinite(value)) return value;
-	if (Array.isArray(value) && value.every((item): item is string => typeof item === "string")) {
-		return [...value];
-	}
-	throw new Error(`Property '${key}' supports text, finite numbers, checkboxes, and lists of text only.`);
 }
 
 export function resolveCapturePropertyKey(frontmatter: Record<string, unknown>, requested: string): string {
@@ -135,7 +103,7 @@ export function isEmptyCaptureListValue(value: unknown): boolean {
 	return Array.isArray(value) && value.length === 0;
 }
 
-function propertyValue(value: unknown, key: string): CapturePropertyValue {
+function propertyValueOf(value: unknown, key: string): CapturePropertyValue {
 	if (typeof value === "string" || typeof value === "boolean") return value;
 	if (typeof value === "number" && Number.isFinite(value)) return value;
 	if (Array.isArray(value) && value.every((item): item is string => typeof item === "string")) return [...value];
@@ -203,6 +171,38 @@ function dedupeAndSort(items: readonly string[], sort: PropertyListSort): string
 	return unique.sort((a, b) => direction * naturalOrder.compare(a, b));
 }
 
+/**
+ * Validates value-independent target constraints (property existence, existing
+ * value shape, and list/scalar compatibility) before writing or creating a note.
+ */
+export function validatePropertyTarget(args: {
+	frontmatter: Record<string, unknown>;
+	key: string;
+	config: Pick<PropertyCapture, "action" | "createIfMissing">;
+	registeredType: string | null;
+}): { key: string; current: CapturePropertyValue | null; type: PropertyType | null } {
+	const { frontmatter, config } = args;
+	const key = resolveCapturePropertyKey(frontmatter, args.key);
+	const exists = Object.prototype.hasOwnProperty.call(frontmatter, key);
+	if (!exists && !config.createIfMissing) {
+		throw new Error(`Property '${key}' is missing. Enable 'Create property if missing' to add it.`);
+	}
+	const existing = exists ? frontmatter[key] : undefined;
+	const current = existing == null ? null : propertyValueOf(existing, key);
+	const type = propertyType(args.registeredType, key) ?? (current === null ? null : inferType(current));
+	if (config.action === "addToList") {
+		if (current !== null && !Array.isArray(current)) {
+			throw new Error(`Property '${key}' is ${inferType(current)}. 'Add to list' requires a list.`);
+		}
+		if (type !== null && type !== "list") {
+			throw new Error(`Property '${key}' is ${type}. 'Add to list' requires a list.`);
+		}
+	} else if (type === "list" && current !== null && !Array.isArray(current)) {
+		throw new Error(`Property '${key}' contains ${inferType(current)}. Set a list only after correcting the existing property to a list.`);
+	}
+	return { key, current, type };
+}
+
 export function planPropertyUpdate(args: {
 	frontmatter: Record<string, unknown>;
 	key: string;
@@ -216,33 +216,18 @@ export function planPropertyUpdate(args: {
 	 */
 	compose?: boolean;
 }): CapturePropertyValue {
-	const { frontmatter, config } = args;
-	const key = resolveCapturePropertyKey(frontmatter, args.key);
-	const exists = Object.prototype.hasOwnProperty.call(frontmatter, key);
-	if (!exists && !config.createIfMissing) {
-		throw new Error(`Property '${key}' is missing. Enable 'Create property if missing' to add it.`);
-	}
-	const existing = exists ? frontmatter[key] : undefined;
-	const captured = propertyValue(args.value, key);
-	const current = existing == null ? null : propertyValue(existing, key);
-	const type = propertyType(args.registeredType, key) ?? (current === null ? null : inferType(current));
+	const { config } = args;
+	const { key, current, type } = validatePropertyTarget(args);
+	const captured = propertyValueOf(args.value, key);
 	const lines = typeof captured === "string" ? captureListItems(captured) : null;
 	if (config.action === "addToList") {
-		if (current !== null && !Array.isArray(current)) {
-			throw new Error(`Property '${key}' is ${inferType(current)}. 'Add to list' requires a list.`);
-		}
-		if (type !== null && type !== "list") {
-			throw new Error(`Property '${key}' is ${type}. 'Add to list' requires a list.`);
-		}
+		const existingItems = Array.isArray(current) ? current : [];
 		const items = lines ?? captured;
 		if (!Array.isArray(items)) throw new Error(`Property '${key}' requires text or a list of text to add.`);
-		if (items.length === 0) return current ?? [];
+		if (items.length === 0) return existingItems;
 		// Token present ⇒ the composed list replaces the existing one (first occurrence wins).
 		if (args.compose) return dedupeAndSort(items, config.sort);
-		return dedupeAndSort([...(current ?? []), ...items], config.sort);
-	}
-	if (type === "list" && current !== null && !Array.isArray(current)) {
-		throw new Error(`Property '${key}' contains ${inferType(current)}. Set a list only after correcting the existing property to a list.`);
+		return dedupeAndSort([...existingItems, ...items], config.sort);
 	}
 	// Several lines into a typeless key usually mean a list, and line count is not
 	// a type signal, so guessing text here is both likely wrong and expensive: it

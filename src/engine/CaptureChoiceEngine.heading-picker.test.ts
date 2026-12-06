@@ -7,6 +7,7 @@ import type ICaptureChoice from "../types/choices/ICaptureChoice";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import { UserCancelError } from "../errors/UserCancelError";
 import { ChoiceAbortError } from "../errors/ChoiceAbortError";
+import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
 
 // Capture the override the engine pushes into the formatter for the "Under heading…" path.
 const { setInsertAfterTargetOverrideMock } = vi.hoisted(() => ({
@@ -42,7 +43,8 @@ vi.mock("../utils/vaultQueries", () => ({
 	getMarkdownFilesWithTag: vi.fn(() => []),
 	isFolder: vi.fn(() => false),
 }));
-vi.mock("../utils/templaterIntegration", () => ({
+vi.mock("../utils/templaterIntegration", async (importOriginal) => ({
+	...(await importOriginal<object>()),
 	isTemplaterTriggerOnCreateEnabled: vi.fn(() => false),
 	jumpToNextTemplaterCursorIfPossible: vi.fn(),
 	overwriteTemplaterOnce: vi.fn(),
@@ -59,6 +61,9 @@ vi.mock("../main", () => ({ default: class QuickAddMock {} }));
 vi.mock("./SingleTemplateEngine", () => ({
 	SingleTemplateEngine: class {
 		setLinkToCurrentFileBehavior() {}
+		setDestinationPath() {}
+		setPromptRunContext() {}
+		setKeepUserTextProtected() {}
 		async run() {
 			return "";
 		}
@@ -133,6 +138,7 @@ const buildEngine = (choice: ICaptureChoice, app = createApp()) =>
 	new CaptureChoiceEngine(
 		app,
 		{ settings: { useSelectionAsCaptureValue: false } } as any,
+		testFormatterRuntime(),
 		choice,
 		createExecutor(),
 	);
@@ -280,6 +286,7 @@ describe("CaptureChoiceEngine 'Under heading…' runtime picker (#738)", () => {
 		const engine = new CaptureChoiceEngine(
 			createApp(),
 			{ settings: { useSelectionAsCaptureValue: false } } as any,
+			testFormatterRuntime(),
 			createChoice(),
 			executor,
 		);

@@ -1,4 +1,4 @@
-import { OnePageFieldRenderer, type FieldControl } from "./OnePageFieldRenderer";
+import { OnePageFieldRenderer, SKIP_EMPTY_LABEL, type FieldControl } from "./OnePageFieldRenderer";
 import {
 	ButtonComponent,
 	Modal,
@@ -27,6 +27,7 @@ import { NoteDiscoveryInputSuggest } from "src/gui/suggesters/NoteDiscoveryInput
 import { createTemplateNoteSelection, type TemplateNoteSelection } from "src/utils/templateNoteDiscovery";
 import { acceptsDiscoverySelection, resolveDiscoveryFieldRequirement, type DiscoveryFormConfig, type DiscoveryNoteField } from "./discoveryFormPlan";
 import { existingNoteActionVerb } from "src/template/fileExistsPolicy";
+import { DEFAULT_ONE_PAGE_FORM_TITLE, type OnePageFormHeader } from "./formHeader";
 
 type OnePageFreeTextField = {
 	id: string;
@@ -66,10 +67,15 @@ type PreviewComputer = (
 	values: Record<string, unknown>,
 ) => Promise<PreviewRow[]> | PreviewRow[];
 
+export interface OnePageInputModalOptions extends OnePageFormHeader {
+	computePreview?: PreviewComputer;
+	discoveryForm?: DiscoveryFormConfig;
+}
+
 
 function controlDefinition(requirement: FieldRequirement): string {
 	return JSON.stringify(Object.entries(requirement)
-		.filter(([key, value]) => value !== undefined && !["id", "group", "optional", "pathContext", "runtimeOnly"].includes(key))
+		.filter(([key, value]) => value !== undefined && !["id", "group", "optional", "pathContext", "runtimeOnly", "renderOption"].includes(key))
 		.sort(([a], [b]) => a.localeCompare(b)));
 }
 
@@ -77,15 +83,7 @@ export class OnePageInputModal extends Modal {
 	private readonly requirements: FieldRequirement[];
 	private readonly initialValues: Map<string, string>;
 	private readonly result = new Map<string, string>();
-	// Unambiguous ordered selections per multi-select field, recorded per-pick from
-	// the suggester (see SuggesterInputSuggest.onSelect). The ", "-joined input
-	// text alone can't distinguish picking "a" then "b" from picking a single
-	// option named "a, b"; consumers prefer this array when it still matches the
-	// final text (pure click flow), falling back to text parsing after manual edits.
 	public readonly multiSelections = new Map<string, string[]>();
-	// FILE selections stay structured and path-backed even though the public
-	// requestInputs result remains string-based. runOnePagePreflight consumes this
-	// map before the formatter renders name/link/path output.
 	public readonly fileSelections = new Map<string, string[]>();
 	public readonly discoverySelections = new Map<string, TemplateNoteSelection>();
 	private readonly discoverySuggesters: NoteDiscoveryInputSuggest[] = [];
@@ -100,6 +98,9 @@ export class OnePageInputModal extends Modal {
 	// Date fields whose current (non-blank) text failed to parse.
 	private readonly dateParseErrors = new Set<string>();
 	private readonly computePreview?: PreviewComputer;
+	private readonly discoveryForm?: DiscoveryFormConfig;
+	private readonly formTitle: string;
+	private readonly formDescription?: string;
 	private previewContainerEl: HTMLElement | null = null;
 	/** Monotonic guard so a slow preview pass cannot commit over a newer one. */
 	private previewToken = 0;
@@ -119,14 +120,16 @@ export class OnePageInputModal extends Modal {
 		app: App,
 		requirements: FieldRequirement[],
 		initial?: Map<string, unknown>,
-		computePreview?: PreviewComputer,
-		private readonly discoveryForm?: DiscoveryFormConfig,
+		options?: OnePageInputModalOptions,
 	) {
 		super(app);
+		this.computePreview = options?.computePreview;
+		this.discoveryForm = options?.discoveryForm;
+		this.formTitle = options?.title?.trim() || DEFAULT_ONE_PAGE_FORM_TITLE;
+		this.formDescription = options?.description?.trim() || undefined;
 		this.requirements = requirements.map((requirement) => ({ ...requirement }));
 		this.updateFieldMetadata();
 		this.initialValues = new Map<string, string>();
-		this.computePreview = computePreview;
 		initial?.forEach((v, k) => {
 			if (typeof v === "string") this.initialValues.set(k, v);
 		});
@@ -138,7 +141,7 @@ export class OnePageInputModal extends Modal {
 		);
 		this.peek = new InputPromptPeek({
 			app,
-			title: "Provide inputs",
+			title: this.formTitle,
 			containerEl: this.containerEl,
 			scope: this.scope,
 			getField: () => this.insertTarget()?.el,
@@ -176,14 +179,13 @@ export class OnePageInputModal extends Modal {
 		if (this.discoveryForm) this.containerEl.addClass("qa-discovery-form");
 		this.contentEl.empty();
 
-		const title = this.contentEl.createEl("h2", { text: "Provide inputs" });
-		title.addClass("qa-onepage-title");
+		this.contentEl.createEl("h2", { text: this.formTitle, cls: "qa-onepage-title" });
+		if (this.formDescription) {
+			this.contentEl.createEl("p", { text: this.formDescription, cls: "qa-onepage-description" });
+		}
 
-		// Optional live preview area. Created (empty and collapsed) before the
-		// fields so it keeps its place between the title and the first input; the
-		// standing "Preview" heading is gone, because each row now carries its own
-		// label and a heading reading "Preview" would re-assert the promise
-		// "Won't be created:" exists to withdraw (#1590/#1594).
+		// Created empty before the fields, so it sits between the title and the
+		// first input. No "Preview" heading: each row carries its own label.
 		if (this.computePreview) {
 			this.previewContainerEl = this.contentEl.createDiv();
 			this.previewContainerEl.addClass("qa-onepage-preview", "qa-hidden");
@@ -204,13 +206,12 @@ export class OnePageInputModal extends Modal {
 		}
 		this.updateFieldVisibility(false);
 
-		// AFTER the fields: `this.result` is populated inside renderField, so the
-		// first pass used to run against an empty map and flash a stand-in
-		// ("Example Title") over prefilled answers for 150ms.
+		// After the fields: renderField populates `this.result`, so an earlier
+		// pass would flash stand-ins over prefilled answers.
 		if (this.computePreview) void this.updatePreviews();
 
 		// A sibling of the fields rather than their last row, so Submit stays in
-		// view however long the form is (#1910).
+		// view however long the form is.
 		this.modalEl.addClass("qa-has-modal-footer");
 		const buttonBar = this.modalEl.createDiv({
 			cls: "qa-prompt-actions qa-modal-footer",
@@ -236,17 +237,18 @@ export class OnePageInputModal extends Modal {
 	}
 
 	// Obsidian focuses the modal's first focusable element after onOpen. When the
-	// first field is a file picker holding a provided note, that is the note's
-	// remove button: typing goes nowhere and Enter drops the note. Start at the
-	// first field without a picked note instead, usually the capture text. An
+	// first field is a picker holding a provided pick, that is the pick's
+	// remove button: typing goes nowhere and Enter drops the pick. Start at the
+	// first field without a pick instead, usually the capture text. An
 	// empty picker is that field itself.
 	open() {
 		super.open();
-		if (!this.modalEl.ownerDocument.activeElement?.matches(".qa-onepage-file-picker__remove")) return;
+		if (!this.modalEl.ownerDocument.activeElement?.matches(".qa-onepage-file-picker__remove, .qa-onepage-multi-suggester__remove")) return;
 		const controls = Array.from(this.contentEl.querySelectorAll<HTMLElement>("input, textarea, select"))
 			.filter((control) => !control.closest("[hidden]") && !control.matches(":disabled"));
 		const unpicked = controls.find((control) =>
-			!control.closest(".qa-onepage-file-picker")?.querySelector(".qa-onepage-file-picker__chip"));
+			!control.closest(".qa-onepage-file-picker, .qa-onepage-multi-suggester")
+				?.querySelector(".qa-onepage-file-picker__chip, .qa-onepage-multi-suggester__chip"));
 		(unpicked ?? controls[0])?.focus();
 	}
 
@@ -388,7 +390,7 @@ export class OnePageInputModal extends Modal {
 				if (req.optional && !skip) {
 					select.createEl("option", {
 						value: "",
-						text: "Skip (leave empty)",
+						text: SKIP_EMPTY_LABEL,
 						prepend: true,
 					});
 				} else if (!req.optional && skip) {
@@ -491,12 +493,9 @@ export class OnePageInputModal extends Modal {
 	}
 
 	/**
-	 * Free-text fields accept clipboard-image paste UNLESS any scanned
-	 * occurrence of the variable was path context (file name, folder, capture
-	 * target, location target, template path) - an embed link would corrupt a
-	 * path (issue #1484). The destination is unresolved at preflight time, so
-	 * the saver runs with "" (vault-root placement and links that resolve
-	 * from anywhere).
+	 * Free-text fields accept clipboard-image paste unless any occurrence of the
+	 * variable was path context, where an embed link would corrupt the path. The
+	 * destination is unresolved at preflight, so the saver runs with "".
 	 */
 	private enableImagePaste(
 		req: FieldRequirement,
@@ -555,6 +554,9 @@ export class OnePageInputModal extends Modal {
 				return;
 			}
 		}
+		const activeControls = Array.from(this.fieldControls.values()).filter((control) =>
+			this.requirements.includes(control.requirement) && this.isFieldVisible(control.requirement.id));
+		for (const control of activeControls) control.commitDraft?.();
 		// A required single-file picker starts empty, so Submit waits for a pick.
 		// Multi-file pickers may stay empty, as the run's multi-select allows.
 		const needsPick = (req: FieldRequirement) =>
@@ -570,6 +572,13 @@ export class OnePageInputModal extends Modal {
 		if (unpicked) {
 			new Notice(`QuickAdd: Choose a file for "${unpicked.label}".`);
 			this.focusField(unpicked.id);
+			return;
+		}
+		for (const control of activeControls) {
+			const problem = control.validate?.();
+			if (!problem) continue;
+			new Notice(problem);
+			this.focusField(control.requirement.id);
 			return;
 		}
 		// A pasted image may still be saving in one of the fields; defer so
@@ -602,15 +611,6 @@ export class OnePageInputModal extends Modal {
 			return;
 		}
 
-		// Reconcile the per-pick multi-select arrays against the final text: if the
-		// user manually edited the field after picking (so the recorded picks no
-		// longer reproduce the text), drop the array and let the consumer fall back
-		// to text parsing. Otherwise the unambiguous picked order is authoritative.
-		for (const [id, picks] of this.multiSelections) {
-			const text = (this.result.get(id) ?? "").replace(/,\s*$/, "").trim();
-			if (picks.join(", ") !== text) this.multiSelections.delete(id);
-		}
-
 		Object.assign(out, this.collectAnswers());
 		this.settled = true;
 		this.close();
@@ -630,17 +630,9 @@ export class OnePageInputModal extends Modal {
 	}
 
 	/**
-	 * The answers as the consumer will actually receive them.
-	 *
-	 * Shared by `submit()` and the live preview so the preview cannot render a
-	 * value the submit path is about to withhold (#1590). The one rule that
-	 * differs from a plain copy of `this.result`: an empty DATE field is only an
-	 * answer when the token said `|optional`. A required blank date, or any date
-	 * whose text failed to parse, is OMITTED so it stays unresolved and the
-	 * sequential date prompt - with its picker and aliases - still fires.
-	 *
-	 * Deriving that in the preflight instead would only get half of it: the
-	 * parse-error set lives here, on the modal.
+	 * The answers as the consumer will receive them, shared with the live preview
+	 * so it never renders a withheld value. A required blank date, or one whose
+	 * text failed to parse, is omitted so the sequential date prompt still fires.
 	 */
 	private collectAnswers(): Record<string, string> {
 		const requirementsById = new Map(
@@ -655,12 +647,8 @@ export class OnePageInputModal extends Modal {
 				if (!requirement.optional || hasParseError) return;
 			}
 
-			// Store the field value verbatim. A textarea value used to be
-			// backslash-doubled here; nothing downstream un-doubled it (the formatter
-			// substitutes a {{VALUE}} verbatim and never linebreak-processes it), so
-			// the doubling corrupted paths/regex/code — and compounded with the
-			// |type:text YAML quoter, which escapes backslashes again. Keep it literal,
-			// matching the wide and single-line prompts.
+			// Stored verbatim: the formatter substitutes {{VALUE}} as-is, so
+			// escaping here would corrupt paths and code.
 			out[k] = v;
 		});
 		return out;
@@ -676,6 +664,9 @@ export class OnePageInputModal extends Modal {
 			out[id] = requirementsById.get(id)?.suggesterConfig?.multiSelect
 				? [...picks]
 				: (picks[0] ?? "");
+		}
+		for (const [id, picks] of this.multiSelections) {
+			if (this.isFieldVisible(id)) out[id] = [...picks];
 		}
 		return out;
 	}
@@ -712,10 +703,8 @@ export class OnePageInputModal extends Modal {
 		// Debouncing orders starts, not completions. Commit only the latest pass.
 		const token = ++this.previewToken;
 		try {
-			// The same answers submit() will hand over, so the row never previews a
-			// value the run is about to re-ask for: an untouched required
-			// {{VDATE:}} is withheld here too, and the preview falls back to its
-			// example date instead of rendering an empty one (#1590).
+			// The same answers submit() hands over, so an untouched required
+			// {{VDATE:}} previews its example date rather than an empty one.
 			const rows = await this.computePreview(this.collectPreviewAnswers());
 			if (token !== this.previewToken || !this.previewContainerEl) return;
 

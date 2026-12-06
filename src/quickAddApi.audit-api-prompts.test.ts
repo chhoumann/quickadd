@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { App } from "obsidian";
 import type QuickAdd from "./main";
 import type { MacroAbortError } from "./errors/MacroAbortError";
+import { testFormatterRuntime } from "../tests/helpers/formatterRuntime";
 
 // ---------------------------------------------------------------------------
 // Minimal hoisted mocks. We keep the AI/format/settings subsystems stubbed out
@@ -40,9 +41,9 @@ vi.mock("./gui/VDateInputPrompt/VDateInputPrompt", () => ({
 vi.mock("./preflight/OnePageInputModal", () => ({
 	OnePageInputModal: class {},
 }));
-vi.mock("./ai/AIAssistant", () => ({
-	Prompt: vi.fn(),
-	ChunkedPrompt: vi.fn(),
+vi.mock("./ai/AIAssistant", () => ({ Prompt: vi.fn() }));
+vi.mock("./ai/chunkedPrompt", () => ({ ChunkedPrompt: vi.fn() }));
+vi.mock("./ai/requestLog", () => ({
 	getAIRequestLogEntries: vi.fn(),
 	getAIRequestLogEntryById: vi.fn(),
 	getLastAIRequestLogEntry: vi.fn(),
@@ -114,7 +115,7 @@ function getApi(
 	executor = makeChoiceExecutor(),
 ) {
 	return {
-		api: QuickAddApi.GetApi(app, plugin, executor as never),
+		api: QuickAddApi.GetApi(app, plugin, executor as never, testFormatterRuntime(app, plugin)),
 		app,
 		plugin,
 		executor,
@@ -236,6 +237,22 @@ describe("script prompts in a non-interactive run", () => {
 		await expect(open(api)).rejects.toMatchObject({
 			name: "MacroAbortError",
 			message: expect.stringContaining("this run is non-interactive"),
+		});
+	});
+
+	it.each([
+		["the custom form title", { title: " Weekly review " }, 'an input form "Weekly review"'],
+		["the field labels without a title", { title: " " }, 'an input form "Question, Mood"'],
+	])("requestInputs' abort names %s", async (_, options, named) => {
+		const executor = { ...makeChoiceExecutor(), interactive: false };
+		const { api } = getApi(makeApp(), makePlugin(), executor);
+
+		await expect(api.requestInputs([
+			{ id: "q", label: "Question", type: "text" },
+			{ id: "mood", label: "Mood", type: "text" },
+		], options)).rejects.toMatchObject({
+			name: "MacroAbortError",
+			message: expect.stringContaining(`A script opened ${named}, but this run is non-interactive.`),
 		});
 	});
 

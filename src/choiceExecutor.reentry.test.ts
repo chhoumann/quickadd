@@ -48,6 +48,7 @@ const app = { workspace: { getActiveFile: () => null } } as never;
 const plugin = {
 	app,
 	settings: { get choices() { return choices; } },
+	findChoiceById: (id: string) => choices.find((c) => c.id === id) ?? null,
 	getChoiceById: (id: string) => {
 		const choice = choices.find((c) => c.id === id);
 		if (!choice) throw new Error(`Choice ${id} not found`);
@@ -236,7 +237,7 @@ describe("ChoiceExecutor re-entry guard", () => {
 		choices = [a];
 		const logError = vi.spyOn(log, "logError").mockImplementation(() => {});
 
-		await new StartupMacroEngine(app, plugin, choices, new ChoiceExecutor(app, plugin)).run();
+		await new StartupMacroEngine(choices, new ChoiceExecutor(app, plugin)).run();
 
 		expect(ran).toEqual(["a"]);
 		expect(logError).toHaveBeenCalledTimes(1);

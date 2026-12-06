@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { jumpToNextTemplaterCursorIfPossible } from "../utils/templaterIntegration";
 import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +13,7 @@ const {
 	targetPathMock,
 	yesNoPromptMock,
 	suggestMock,
+	preflightMock,
 } =
 	vi.hoisted(() => ({
 		engineApplyMock: vi.fn(),
@@ -29,7 +29,12 @@ const {
 		targetPathMock: vi.fn<() => Promise<string | null>>(async () => null),
 		yesNoPromptMock: vi.fn(async () => true),
 		suggestMock: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
+		preflightMock: vi.fn<(...args: unknown[]) => Promise<boolean>>(async () => false),
 	}));
+
+vi.mock("../preflight/runOnePagePreflight", () => ({
+	runOnePagePreflight: (...args: unknown[]) => preflightMock(...args),
+}));
 
 vi.mock("../gui/GenericSuggester/genericSuggester", () => ({
 	default: { Suggest: (...args: unknown[]) => suggestMock(...args) },
@@ -48,7 +53,7 @@ vi.mock("./TemplateInsertEngine", async (importOriginal) => {
 		templatePath: string;
 		constructor(...args: unknown[]) {
 			engineConstructorMock(...args);
-			this.templatePath = args[3] as string;
+			this.templatePath = args[4] as string;
 		}
 		async getResolvedTemplatePath() {
 			return resolvedPathMock(this.templatePath);
@@ -72,7 +77,6 @@ vi.mock("./TemplateInsertEngine", async (importOriginal) => {
 
 vi.mock("../utils/templaterIntegration", () => ({
 	jumpToNextTemplaterCursorIfPossible: vi.fn(),
-	getTemplater: vi.fn(() => ({})),
 	templaterParseTemplate: vi.fn(
 		async (_app: unknown, content: string) => content,
 	),
@@ -84,6 +88,8 @@ import type QuickAdd from "../main";
 import type IChoice from "../types/choices/IChoice";
 import type ITemplateChoice from "../types/choices/ITemplateChoice";
 import type IMultiChoice from "../types/choices/IMultiChoice";
+import { ChoiceExecutor } from "../choiceExecutor";
+import { settingsStore } from "../settingsStore";
 import {
 	applyTemplateToNote,
 	buildTemplatePickerItems,
@@ -91,6 +97,7 @@ import {
 	isNoteEffectivelyEmpty,
 	templatePickerItemLabel,
 } from "./applyTemplateToActiveNote";
+import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
 
 function makeTemplateChoice(
 	name: string,
@@ -300,20 +307,20 @@ describe("applyTemplateToNote (non-interactive)", () => {
 
 	it("uses the empty-note fast path (replace) for empty notes", async () => {
 		const file = makeFile();
-		const result = await applyTemplateToNote(makeApp("", file), plugin, {
+		const result = await applyTemplateToNote(makeApp("", file), plugin, testFormatterRuntime(), {
 			templatePath: "templates/tpl.md",
 			choiceExecutor: makeExecutor(),
 		});
 
 		expect(result).toBe(file);
 		expect(engineConstructorMock).toHaveBeenCalledTimes(1);
-		expect(engineConstructorMock.mock.calls[0][4]).toBe("replace");
+		expect(engineConstructorMock.mock.calls[0][5]).toBe("replace");
 	});
 
 	it("does not jump again or apply QuickAdd placement after native overwrite handled the cursor", async () => {
 		const file = makeFile();
 		nativeCursorHandledMock.mockReturnValueOnce(true);
-		expect(await applyTemplateToNote(makeApp("", file), plugin, {
+		expect(await applyTemplateToNote(makeApp("", file), plugin, testFormatterRuntime(), {
 			templatePath: "templates/tpl.md", choiceExecutor: makeExecutor(),
 		})).toBe(file);
 		expect(jumpToNextTemplaterCursorIfPossible).not.toHaveBeenCalled();
@@ -323,7 +330,7 @@ describe("applyTemplateToNote (non-interactive)", () => {
 	it.each([false, true])("gives Templater cursor priority when handled is %s", async handled => {
 		const file = makeFile();
 		vi.mocked(jumpToNextTemplaterCursorIfPossible).mockResolvedValueOnce(handled);
-		await applyTemplateToNote(makeApp("CONTENT", file), plugin, {
+		await applyTemplateToNote(makeApp("CONTENT", file), plugin, testFormatterRuntime(), {
 			templatePath: "templates/tpl.md",
 			choiceExecutor: makeExecutor(),
 		});
@@ -334,23 +341,23 @@ describe("applyTemplateToNote (non-interactive)", () => {
 
 	it("defaults to bottom for non-empty notes", async () => {
 		const file = makeFile();
-		await applyTemplateToNote(makeApp("CONTENT", file), plugin, {
+		await applyTemplateToNote(makeApp("CONTENT", file), plugin, testFormatterRuntime(), {
 			templatePath: "templates/tpl.md",
 			choiceExecutor: makeExecutor(),
 		});
 
-		expect(engineConstructorMock.mock.calls[0][4]).toBe("bottom");
+		expect(engineConstructorMock.mock.calls[0][5]).toBe("bottom");
 	});
 
 	it("respects an explicit mode even for empty notes", async () => {
 		const file = makeFile();
-		await applyTemplateToNote(makeApp("", file), plugin, {
+		await applyTemplateToNote(makeApp("", file), plugin, testFormatterRuntime(), {
 			templatePath: "templates/tpl.md",
 			mode: "top",
 			choiceExecutor: makeExecutor(),
 		});
 
-		expect(engineConstructorMock.mock.calls[0][4]).toBe("top");
+		expect(engineConstructorMock.mock.calls[0][5]).toBe("top");
 	});
 
 	// issue #1546: prompts raised while applying a template say which choice is
@@ -358,7 +365,7 @@ describe("applyTemplateToNote (non-interactive)", () => {
 	// scope so one source's cancelled draft cannot pre-fill another's.
 	it("hands the engine a run context naming the target note", async () => {
 		const file = makeFile();
-		await applyTemplateToNote(makeApp("CONTENT", file), plugin, {
+		await applyTemplateToNote(makeApp("CONTENT", file), plugin, testFormatterRuntime(), {
 			templatePath: "templates/tpl.md",
 			choiceExecutor: makeExecutor(),
 		});
@@ -373,13 +380,16 @@ describe("applyTemplateToNote (non-interactive)", () => {
 
 	it("runs the template inside the caller's choice chain", async () => {
 		const chain = [{ id: "A", name: "A", type: "Macro" }];
-		await applyTemplateToNote(makeApp("CONTENT", makeFile()), plugin, {
+		await applyTemplateToNote(makeApp("CONTENT", makeFile()), plugin, testFormatterRuntime(), {
 			templatePath: "templates/tpl.md",
-			choiceExecutor: makeExecutor(),
+			choiceExecutor: new ChoiceExecutor(makeApp("CONTENT", makeFile()), plugin),
 			chain: chain as never,
 		});
 
-		expect(chainMock).toHaveBeenCalledWith(chain);
+		expect(chainMock).toHaveBeenCalledWith([
+			chain[0],
+			expect.objectContaining({ id: "template-insert#templates/tpl.md" }),
+		]);
 	});
 
 	it("keeps the draft scope stable across applications of the same template", async () => {
@@ -391,7 +401,7 @@ describe("applyTemplateToNote (non-interactive)", () => {
 			"templates/tpl.md",
 			"templates/other.md",
 		]) {
-			await applyTemplateToNote(makeApp("CONTENT", file), plugin, {
+			await applyTemplateToNote(makeApp("CONTENT", file), plugin, testFormatterRuntime(), {
 				templatePath,
 				choiceExecutor: makeExecutor(),
 			});
@@ -410,7 +420,7 @@ describe("applyTemplateToNote (non-interactive)", () => {
 	it("pre-fills {{VALUE}} with the note's basename", async () => {
 		const file = makeFile();
 		const executor = makeExecutor();
-		await applyTemplateToNote(makeApp("CONTENT", file), plugin, {
+		await applyTemplateToNote(makeApp("CONTENT", file), plugin, testFormatterRuntime(), {
 			templatePath: "templates/tpl.md",
 			choiceExecutor: executor,
 		});
@@ -423,7 +433,7 @@ describe("applyTemplateToNote (non-interactive)", () => {
 		const executor = makeExecutor();
 		executor.variables.set("value", "Custom");
 
-		await applyTemplateToNote(makeApp("CONTENT", file), plugin, {
+		await applyTemplateToNote(makeApp("CONTENT", file), plugin, testFormatterRuntime(), {
 			templatePath: "templates/tpl.md",
 			choiceExecutor: executor,
 		});
@@ -431,56 +441,75 @@ describe("applyTemplateToNote (non-interactive)", () => {
 		expect(executor.variables.get("value")).toBe("Custom");
 	});
 
-	it("seeds the trigger context with the target note, then restores it (issue #1429)", async () => {
+	it("makes the target note the run's trigger note, then clears it (issue #1429)", async () => {
+		// The file menu applies a template to a note that is not the active one.
 		const file = makeFile();
-		const executor = makeExecutor();
+		const app = makeApp("CONTENT", null);
+		const executor = new ChoiceExecutor(app, plugin);
 		let contextDuringApply: unknown;
 		engineApplyMock.mockImplementationOnce(async () => {
-			contextDuringApply = (
-				executor as unknown as { triggerContext?: unknown }
-			).triggerContext;
+			contextDuringApply = executor.triggerContext;
 			return file;
 		});
 
-		await applyTemplateToNote(makeApp("CONTENT", file), plugin, {
+		await applyTemplateToNote(app, plugin, testFormatterRuntime(app, plugin), {
+			file,
 			templatePath: "templates/tpl.md",
 			choiceExecutor: executor,
 		});
 
 		// During apply, default-from:active resolves against the target note...
 		expect(contextDuringApply).toEqual({ activeFile: file });
-		// ...and the executor is restored afterward so a reused executor (a script
-		// applying templates to several notes) never leaks the stale note.
-		expect(
-			(executor as unknown as { triggerContext?: unknown }).triggerContext,
-		).toBeUndefined();
+		// ...and it is gone afterward, so a reused executor (a script applying
+		// templates to several notes) never leaks the stale note.
+		expect(executor.triggerContext).toBeNull();
 	});
 
 	it("does not clobber a caller-supplied trigger context", async () => {
 		const file = makeFile();
-		const callerContext = { activeFile: makeFile() };
-		const executor = makeExecutor();
-		const ctx = () =>
-			(executor as unknown as { triggerContext?: unknown }).triggerContext;
-		(executor as unknown as { triggerContext?: unknown }).triggerContext =
-			callerContext;
+		const named = makeFile();
+		const app = makeApp("CONTENT", file);
+		const executor = new ChoiceExecutor(app, plugin);
+		executor.setCurrentFile(named);
 		let contextDuringApply: unknown;
 		engineApplyMock.mockImplementationOnce(async () => {
-			contextDuringApply = ctx();
+			contextDuringApply = executor.triggerContext;
 			return file;
 		});
 
-		await applyTemplateToNote(makeApp("CONTENT", file), plugin, {
+		await applyTemplateToNote(app, plugin, testFormatterRuntime(app, plugin), {
 			templatePath: "templates/tpl.md",
 			choiceExecutor: executor,
 		});
 
-		expect(contextDuringApply).toBe(callerContext);
-		expect(ctx()).toBe(callerContext);
+		expect(contextDuringApply).toEqual({ activeFile: named, named: true });
+	});
+
+	it("asks for the template's inputs in the one-page form before applying it (#2287)", async () => {
+		settingsStore.setState({ onePageInputEnabled: true });
+		const app = makeApp("CONTENT", makeFile());
+		try {
+			await applyTemplateToNote(app, plugin, testFormatterRuntime(app, plugin), {
+				templatePath: "templates/tpl.md",
+				choiceExecutor: new ChoiceExecutor(app, plugin),
+			});
+		} finally {
+			settingsStore.setState({ onePageInputEnabled: false });
+		}
+
+		expect(preflightMock).toHaveBeenCalledTimes(1);
+		expect(preflightMock.mock.calls[0][3]).toMatchObject({
+			type: "Template",
+			templatePath: "templates/tpl.md",
+			fileNameFormat: { enabled: false },
+		});
+		expect(preflightMock.mock.invocationCallOrder[0]).toBeLessThan(
+			engineApplyMock.mock.invocationCallOrder[0],
+		);
 	});
 
 	it("returns null without an active markdown note", async () => {
-		const result = await applyTemplateToNote(makeApp("", null), plugin, {
+		const result = await applyTemplateToNote(makeApp("", null), plugin, testFormatterRuntime(), {
 			templatePath: "templates/tpl.md",
 			choiceExecutor: makeExecutor(),
 		});
@@ -493,7 +522,7 @@ describe("applyTemplateToNote (non-interactive)", () => {
 		const file = makeFile();
 		file.extension = "canvas";
 
-		const result = await applyTemplateToNote(makeApp("", file), plugin, {
+		const result = await applyTemplateToNote(makeApp("", file), plugin, testFormatterRuntime(), {
 			templatePath: "templates/tpl.md",
 			choiceExecutor: makeExecutor(),
 		});
@@ -509,7 +538,7 @@ describe("applyTemplateToNote (non-interactive)", () => {
 			"templates/board.canvas",
 			"templates/db.base",
 		]) {
-			const result = await applyTemplateToNote(makeApp("", file), plugin, {
+			const result = await applyTemplateToNote(makeApp("", file), plugin, testFormatterRuntime(), {
 				templatePath,
 				choiceExecutor: makeExecutor(),
 			});
@@ -526,7 +555,7 @@ describe("applyTemplateToNote (non-interactive)", () => {
 		// to a .canvas template, which must not be applied to a markdown note.
 		resolvedPathMock.mockReturnValueOnce("templates/Board.canvas");
 
-		const result = await applyTemplateToNote(makeApp("CONTENT", file), plugin, {
+		const result = await applyTemplateToNote(makeApp("CONTENT", file), plugin, testFormatterRuntime(), {
 			templatePath: "templates/{{value:kind}}",
 			choiceExecutor: makeExecutor(),
 		});
@@ -541,7 +570,7 @@ describe("applyTemplateToNote (non-interactive)", () => {
 		engineApplyMock.mockResolvedValue(null);
 		const file = makeFile();
 
-		const result = await applyTemplateToNote(makeApp("", file), plugin, {
+		const result = await applyTemplateToNote(makeApp("", file), plugin, testFormatterRuntime(), {
 			templatePath: "templates/tpl.md",
 			choiceExecutor: makeExecutor(),
 		});
@@ -612,7 +641,7 @@ describe("the move offer refuses an impossible target (#1591)", () => {
 		const file = makeFile();
 		const { app, createFolder, renameFile } = makeApp(file);
 
-		await applyTemplateToNote(app, plugin, {
+		await applyTemplateToNote(app, plugin, testFormatterRuntime(app, plugin), {
 			file,
 			choiceExecutor: executor(),
 		});
@@ -633,12 +662,69 @@ describe("the move offer refuses an impossible target (#1591)", () => {
 		const file = makeFile();
 		const { app, renameFile } = makeApp(file);
 
-		await applyTemplateToNote(app, plugin, {
+		await applyTemplateToNote(app, plugin, testFormatterRuntime(app, plugin), {
 			file,
 			choiceExecutor: executor(),
 		});
 
 		expect(yesNoPromptMock).toHaveBeenCalled();
 		expect(renameFile).toHaveBeenCalled();
+	});
+});
+
+
+describe("the one-page form for a picked Template choice (#2287)", () => {
+	const file = new TFile();
+	file.path = "notes/My note.md";
+	file.basename = "My note";
+	file.extension = "md";
+	const app = {
+		workspace: { getActiveFile: () => file, getActiveViewOfType: () => null, getLeavesOfType: () => [] },
+		// Empty, so the insert mode picker is skipped.
+		vault: { read: async () => "" },
+	} as unknown as App;
+
+	async function formChoiceFor(folder: Partial<ITemplateChoice["folder"]>) {
+		const choice = makeTemplateChoice("Client", "templates/tpl.md");
+		choice.onePageInput = "always";
+		choice.discoverExistingNotesBeforeCreate = true;
+		choice.fileNameFormat = { enabled: true, format: "{{VALUE:client}}" };
+		choice.folder = { ...choice.folder, enabled: true, folders: ["Clients/{{VALUE:area}}"], ...folder };
+		const plugin = {
+			settings: { choices: [choice] },
+			getTemplateFiles: () => [],
+		} as unknown as QuickAdd;
+		vi.clearAllMocks();
+		engineApplyMock.mockImplementation(async () => file);
+		suggestMock.mockImplementation(async (_app, _labels, values) => (values as unknown[])[0]);
+
+		await applyTemplateToNote(app, plugin, testFormatterRuntime(app, plugin), { file, choiceExecutor: new ChoiceExecutor(app, plugin) });
+
+		expect(preflightMock).toHaveBeenCalledTimes(1);
+		return preflightMock.mock.calls[0][3] as ITemplateChoice;
+	}
+
+	it("asks for the folder and file name the move offer formats", async () => {
+		const asked = await formChoiceFor({});
+
+		expect(asked.id).toBe("id-Client");
+		expect(asked.folder.folders).toEqual(["Clients/{{VALUE:area}}"]);
+		expect(asked.fileNameFormat).toEqual({ enabled: true, format: "{{VALUE:client}}" });
+		// Applying to a note never searches for one.
+		expect(asked.discoverExistingNotesBeforeCreate).toBe(false);
+	});
+
+	it("asks for the file name only when the note stays in its folder", async () => {
+		const asked = await formChoiceFor({ createInSameFolderAsActiveFile: true });
+
+		expect(asked.folder.folders).toEqual([]);
+		expect(asked.fileNameFormat.enabled).toBe(true);
+	});
+
+	it("asks for neither when the folder takes a picker, so no move is offered", async () => {
+		const asked = await formChoiceFor({ chooseWhenCreatingNote: true });
+
+		expect(asked.folder.folders).toEqual([]);
+		expect(asked.fileNameFormat.enabled).toBe(false);
 	});
 });
