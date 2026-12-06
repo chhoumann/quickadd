@@ -1169,8 +1169,10 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 /* The command editor in a settings group card (the Macro and branch pages):
    the Add a step bar sits inside the card's padding, like the rows. */
 .setting-group .quickAddCommandEditor > .quickCommandContainer {
-	padding: 0 var(--setting-items-padding-x);
-	margin-bottom: var(--setting-items-padding-y);
+	/* Padding, not a margin: the card has no padding of its own, so a bottom
+	   margin collapses through it and the bar ends flush with the card's edge. */
+	padding: 0 var(--setting-items-padding-x) var(--setting-items-padding-y);
+	margin-bottom: 0;
 }
 
 /* With no steps the list is hidden, and its padding with it. */
@@ -1661,17 +1663,22 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 .quickAddCommandListItem {
 	display: flex;
 	flex: 1 1 auto;
-	align-items: center;
+	/* A step's number sits on its name's baseline, whether or not the row has
+	   a second line. */
+	align-items: baseline;
 	justify-content: space-between;
 	/* The same rhythm as a choice row, so a two-line step does not crowd its neighbours. */
 	min-height: 32px;
-	padding: 3px 0;
+	/* Baseline-aligned items start at the row's top: this much around a
+	   step's text centers it on the row's buttons, on one line or two. */
+	padding: 6px 0;
 }
 
 /* Action buttons + drag handle group on a macro command row (#1250). */
 .quickAddCommandControls {
 	display: flex;
 	align-items: center;
+	align-self: center;
 	gap: 4px;
 }
 
@@ -1691,7 +1698,6 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 	counter-increment: qa-step;
 	content: counter(qa-step) ".";
 	flex: 0 0 auto;
-	align-self: flex-start;
 	min-width: 1.75em;
 	color: var(--text-muted);
 	font-variant-numeric: tabular-nums;

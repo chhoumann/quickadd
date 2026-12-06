@@ -187,6 +187,7 @@ export async function quickCommandBarOverflow(obsidian: ObsidianClient): Promise
 				rect.top < box.top + padY - 0.5 ? label + ": top" : null,
 				rect.left < box.left + padX - 0.5 ? label + ": left" : null,
 				rect.right > box.right - padX + 0.5 ? label + ": right" : null,
+				rect.bottom > box.bottom - padY + 0.5 ? label + ": bottom" : null,
 			].filter(Boolean);
 		});
 	})()`);

@@ -34,8 +34,10 @@ it("keeps the names of the ordered placement rows on one line", async () => {
 			return true;
 		})()`);
 
-		// Lines the name's text occupies, counted from its line boxes.
+		// Lines the name's text occupies, counted from its line boxes. The rows
+		// are behind Line options, which starts closed.
 		const nameLines = () => obsidian.dev.evalJson<Record<string, number>>(`(() => {
+			document.querySelector('.captureChoiceBuilder button[aria-label="Line options"][aria-expanded="false"]')?.click();
 			const lines = {};
 			for (const row of document.querySelectorAll(".captureChoiceBuilder .setting-item")) {
 				const name = row.querySelector(".setting-item-name");

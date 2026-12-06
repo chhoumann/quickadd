@@ -141,7 +141,7 @@ function validateCaptureTo(value: string) {
 
 <SettingItem
 	name="Capture to active note"
-	desc="Capture into whichever note is open when the choice runs, instead of a fixed target."
+	desc="Capture into the note that is open when the choice runs."
 >
 	{#snippet control()}
 		<Toggle
@@ -154,7 +154,7 @@ function validateCaptureTo(value: string) {
 {#if !choice.captureToActiveFile}
 	<LabeledField
 		name="Where"
-		desc={"Vault-relative path to a note or folder, a #tag, or property:field=value. Supports format syntax like {{DATE}}; end with '/' to capture into a folder."}
+		desc="A note or folder path, a #tag, or property:field=value. End with / for a folder."
 	>
 		{#snippet control()}
 			{#if (choice.captureTo ?? "").trim() !== DAILY_NOTE_TARGET}

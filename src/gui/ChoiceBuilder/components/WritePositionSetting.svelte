@@ -133,12 +133,7 @@ const showCanvasNotice = $derived.by(() => {
 });
 </script>
 
-<SettingItem
-	name="Position"
-	desc={isActiveFile
-		? "Where to place the capture in the current note."
-		: "Where to place the capture in the target note."}
->
+<SettingItem name="Position">
 	{#snippet control()}
 		<Dropdown value={current} {options} onchange={onWritePositionChange} />
 	{/snippet}
