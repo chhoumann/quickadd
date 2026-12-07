@@ -22,6 +22,7 @@ import type { SettingsProvider } from "src/types/pluginContext";
 import { NLDParser } from "src/parsers/NLDParser";
 import {
 	parseValueToken,
+	resolveExistingVariableKey,
 	splitQuotedCommaList,
 	unwrapQuotedValue,
 } from "src/utils/valueSyntax";
@@ -129,6 +130,7 @@ export class RequirementCollector extends Formatter {
 			// {{VALUE:<name>}} reuse of a VDATE answer keeps the field a date.
 			this.scanDateTokens(expanded);
 			this.scanVariableTokens(expanded);
+			await this.scanNamedFieldTokens(expanded);
 			this.scanFileTokens(expanded);
 			// Anonymous VALUE/NAME and MVALUE resolve once per collector, so a
 			// path string scanned after a content string must still mark them.
@@ -569,17 +571,43 @@ export class RequirementCollector extends Formatter {
 					requirement.defaultValue = effectiveDefault;
 				}
 			}
+			// Replacing a VALUE's text field keeps its path context and default. The
+			// FIELD's own `|default:` wins unless `|default-empty:` limits it to an empty vault.
+			const fieldDefault = parsed.filters.defaultEmpty ? undefined : parsed.filters.defaultValue;
+			const replacedDefault = existing && (fieldDefault ?? existing.defaultValue);
+			if (requirement.defaultValue === undefined && replacedDefault !== undefined) {
+				requirement.defaultValue = replacedDefault;
+			}
+			if (existing?.pathContext) requirement.pathContext = true;
+			this.markScanContext(requirement);
 			this.requirements.set(key, requirement);
 		}
 		return "";
 	}
 
+	/**
+	 * A named FIELD is the picker for its variable, so it upgrades the text field
+	 * a `{{VALUE:<name>}}` in an earlier string (the folder, the file name)
+	 * recorded. Formatting alone would skip it: that scan stored a placeholder
+	 * answer for the variable.
+	 */
+	private async scanNamedFieldTokens(input: string): Promise<void> {
+		const supplied = this.choiceExecutor?.variables ?? new Map<string, unknown>();
+		for (const match of input.matchAll(new RegExp(FIELD_VAR_REGEX_WITH_FILTERS.source, "gi"))) {
+			const specifier = `${match[1]}${match[2] ?? ""}`;
+			const name = FieldSuggestionParser.parse(specifier).name;
+			if (name && !resolveExistingVariableKey(supplied, name)) {
+				await this.suggestForField(specifier);
+			}
+		}
+	}
+
 	/** A FIELD's answer is under the run variable its `|name:` names, or else its own FIELD: key. */
 	private fieldRequirementId(fieldSpecifier: string): string {
-		return (
-			FieldSuggestionParser.parse(fieldSpecifier).name ??
-			`${FIELD_VARIABLE_PREFIX}${fieldSpecifier}`
-		);
+		const name = FieldSuggestionParser.parse(fieldSpecifier).name;
+		if (!name) return `${FIELD_VARIABLE_PREFIX}${fieldSpecifier}`;
+		// Names match case-insensitively, so `|name:Work` is the field `{{VALUE:work}}` recorded.
+		return uniqueKeyIgnoringCase(this.requirements.keys(), name) ?? name;
 	}
 
 	/**

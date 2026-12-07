@@ -336,8 +336,11 @@ export abstract class Formatter extends ValueFormatter {
 						input,
 						match.index,
 						match.index + match[0].length,
-						// A named FIELD reads as {{VALUE:<name>}} writes it, so a date stays formatted.
-						String((parsed.name ? this.getValueTokenText(fieldVariableKey) : rawValue) ?? ""),
+						this.pickTextAfter(
+							output,
+							// A named FIELD reads as {{VALUE:<name>}} writes it, so a date stays formatted.
+							String((parsed.name ? this.getValueTokenText(fieldVariableKey) : rawValue) ?? ""),
+						),
 					);
 				}
 

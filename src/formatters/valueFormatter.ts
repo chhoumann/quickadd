@@ -2,6 +2,7 @@
 import type { App } from "obsidian";
 import { NAME_VALUE_REGEX, VARIABLE_REGEX } from "../constants";
 import {
+	namesVaultPath,
 	valueAnswersWholeScope,
 	type PromptRunContext,
 	type PromptScopeKind,
@@ -25,7 +26,8 @@ import {
 	writesPicksAsItems,
 	type MultiValueFormat,
 } from "../utils/multiValueFormat";
-import { toWikiLink } from "../utils/linkWrap";
+import { linkedNoteName, toWikiLink } from "../utils/linkWrap";
+import { isPropertyTarget } from "../utils/propertyTarget";
 import {
 	type ParsedValueToken,
 	parseAnonymousValueOptions,
@@ -222,6 +224,20 @@ export abstract class ValueFormatter {
 			return value;
 		}
 		return transformCase(value, style);
+	}
+
+	/**
+	 * A pick that is a link is written as the note's name where the text after
+	 * `before` is a vault path: `[[Dune]]` in `Fiction/{{VALUE:work}}` or
+	 * `{{FILE:Fiction/{{VALUE:work}}}}` is `Dune`. A token's options and the
+	 * value of a `property:` capture target match values, so they keep the link.
+	 */
+	protected pickTextAfter(before: string, text: string): string {
+		const open = before.lastIndexOf("{{");
+		const isPath = open > before.lastIndexOf("}}")
+			? /^\{\{[A-Za-z]+:[^|]*$/.test(before.slice(open))
+			: namesVaultPath(this.promptScope) && !(isPropertyTarget(before) && !before.includes("|"));
+		return isPath ? linkedNoteName(text) : text;
 	}
 
 	protected abstract promptForValue(header?: string): Promise<string> | string;
@@ -661,11 +677,14 @@ export abstract class ValueFormatter {
 			if (structuredReplacement !== undefined) {
 				replacement = structuredReplacement;
 			} else {
-				const stringVal = String(
-					this.applyValueTextOptions(
-						this.getValueTokenText(effectiveKey),
-						parsed,
-					) ?? "",
+				const stringVal = this.pickTextAfter(
+					output.slice(0, match.index),
+					String(
+						this.applyValueTextOptions(
+							this.getValueTokenText(effectiveKey),
+							parsed,
+						) ?? "",
+					),
 				);
 				// |type:text quotes a sole-value front-matter position so Obsidian
 				// cannot retype it ("0042" -> 42, "true" -> boolean, "#todo" -> a comment).
