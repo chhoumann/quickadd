@@ -1,15 +1,14 @@
 import { stripCursorMarkers } from "../utils/capturePlacement";
 import { PreviewFormatter } from "./previewFormatter";
-import { unescapePipesInTokens } from "../utils/pipeEscapes";
 import { findInlineScriptSpans, hasUnterminatedInlineScriptFence } from "../utils/inlineScriptSpans";
 import { describePreviewFailure } from "./previewDiagnostics";
 import type { App } from "obsidian";
 import { TFile, TFolder } from "obsidian";
-import { TITLE_REGEX } from "../constants";
 import type { IDateParser } from "../parsers/IDateParser";
 import { NLDParser } from "../parsers/NLDParser";
 import type { RunClocks } from "../types/dateOrigin";
 import { getSuggestionPreview, fileNameSafeStandIn } from "./helpers/previewHelpers";
+import { protectUserText } from "./helpers/userText";
 import {
 	describeIllegalFilePathChars,
 	findIllegalFilePathChars,
@@ -39,6 +38,11 @@ function textOutsideScriptSpans(text: string): string {
 	return output + text.slice(index);
 }
 
+/**
+ * The run's `formatFileName` with stand-ins where the run would prompt or run
+ * code. It holds no pass order of its own: which tokens a file name resolves,
+ * and in what order, is `Formatter.formatFileName`, which the run calls too.
+ */
 export class FileNameDisplayFormatter extends PreviewFormatter {
 	protected readonly showsTokenHints = false;
 
@@ -64,16 +68,12 @@ export class FileNameDisplayFormatter extends PreviewFormatter {
 		this.beginPreviewPass();
 
 		try {
-			output = stripCursorMarkers(await this.formatInternal(input, { included: false }));
+			output = await this.formatFileName(input);
 		} catch (error) {
 			const described = describePreviewFailure(error);
 			if (described) this.diagnostics.add("error", described);
 			return stripCursorMarkers(input);
 		}
-
-		// Before the normalizer, as at run time: the title-cycle check fires on the
-		// formatted string before any name is normalized.
-		this.reportCircularTitle(input, output);
 
 		// Every generated name goes through this normalizer at run time, so the
 		// preview must too. Non-throwing: incomplete input on each keystroke becomes
@@ -88,14 +88,20 @@ export class FileNameDisplayFormatter extends PreviewFormatter {
 		return normalized.path;
 	}
 
-	/** A title cycle is a formatting error, not a path error that capture-target previews may discard. */
-	private reportCircularTitle(input: string, output: string): void {
-		if (!TITLE_REGEX.test(input) && !TITLE_REGEX.test(output)) {
-			return;
-		}
+	/**
+	 * A title cycle is a formatting error, not a path error that capture-target
+	 * previews may discard. Reported rather than thrown, so the row still shows
+	 * the rest of the name.
+	 */
+	protected override rejectCircularTitle(): void {
 		this.reportProblem(
 			"A file name cannot contain {{title}}, because the title is derived from the file name itself - so this choice would fail at run time.",
 		);
+	}
+
+	/** Answers are data to the run, so a token typed into one stays as typed here too. */
+	protected override userText(text: string): string {
+		return protectUserText(text);
 	}
 
 	/** Validate the finished name so illegal characters introduced by expansion are included. */
@@ -144,45 +150,6 @@ export class FileNameDisplayFormatter extends PreviewFormatter {
 		return vault.getAbstractFileByPath(trimmed) instanceof TFolder;
 	}
 
-	/** Included template bodies use content token semantics. Their title is resolved separately without invented examples. */
-	private async formatInternal(
-		input: string,
-		{ included }: { included: boolean },
-	): Promise<string> {
-		let output = input;
-
-		// {{TEMPLATE:}} first, as at run time, so a body is never spliced in for a
-		// token that a global snippet or value produced.
-		output = await this.replaceTemplateOutsideScripts(output);
-		output = await this.replaceGlobalVarInString(output);
-		output = unescapePipesInTokens(output);
-		output = await this.replaceMacrosInString(output);
-		output = this.replaceDateInString(output);
-		output = this.replaceTimeInString(output);
-		output = await this.replaceValueInString(output);
-		output = await this.replaceSelectedInString(output);
-		output = await this.replaceClipboardInString(output);
-		output = await this.replaceDateVariableInString(output);
-		output = await this.replaceVariableInString(output);
-		output = await this.replaceFieldVarInString(output);
-		output = await this.replaceFileInString(output);
-		// Where the run has it: after {{FILE:}}, before {{RANDOM:}}. formatFileName
-		// really prompts here.
-		output = await this.replaceMathValueInString(output);
-		// Note-derived tokens in one pass, so no token re-scans another's output.
-		// Preview resolvers never return null, so the missing-active-file throw
-		// cannot fire.
-		output = this.replaceCurrentFileTokensInString(
-			output,
-			included
-				? { links: true, fileName: true, folder: true, activeFolder: "content" }
-				: { fileName: true, folder: true, activeFolder: "path" },
-		);
-		output = this.replaceRandomInString(output);
-
-		return output;
-	}
-
 	/**
 	 * A prompt header, variable name or macro name is not part of the name at
 	 * run time, so a stand-in built from one that could not be part of a file
@@ -203,22 +170,17 @@ export class FileNameDisplayFormatter extends PreviewFormatter {
 		return suggestedValues[0] ?? getSuggestionPreview(suggestedValues);
 	}
 
+	/** An included body is note content, as in the run, which renders it through a content formatter. */
 	protected async formatIncludedTemplate(body: string, templatePath: string): Promise<string> {
-		const resolved = this.resolveTitleInIncludedBody(
-			await this.formatInternal(body, { included: true }),
-		);
+		const resolved = this.replaceContentFileTokens(await this.formatTokens(body));
 		this.warnIfJoinedIntoOneLine(templatePath, resolved);
 		return resolved;
 	}
 
-	/** Included bodies use the stored title or empty string, matching runtime without inventing an example title. */
-	private resolveTitleInIncludedBody(body: string): string {
-		if (!TITLE_REGEX.test(body)) return body;
+	/** The run has no title while it names the note, and the preview invents none. */
+	protected override getTitle(): string {
 		const title = this.variables.get("title");
-		// A function replacer, not a string: a title containing "$&" would
-		// otherwise be spliced through String.replace's substitution syntax.
-		const resolved = typeof title === "string" ? title : "";
-		return body.replace(new RegExp(TITLE_REGEX.source, "gi"), () => resolved);
+		return typeof title === "string" ? title : "";
 	}
 
 	/** Warn when a multi-line include becomes a single-line name; trailing newlines alone are harmless. */

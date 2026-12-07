@@ -61,6 +61,11 @@ export abstract class PreviewFormatter extends Formatter {
 	/** Formats an included template's body the way this preview formats its own text. */
 	protected abstract formatIncludedTemplate(body: string, templatePath: string): Promise<string>;
 
+	/** The shared pipeline's include pass. A preview runs no scripts, so their source is still in the text. */
+	protected override async expandTemplateIncludes(input: string): Promise<string> {
+		return this.replaceTemplateOutsideScripts(input);
+	}
+
 	/** Skip script fences during inclusion: runtime consumes scripts first, while previews must remain inert. */
 	protected async replaceTemplateOutsideScripts(input: string): Promise<string> {
 		const spans = findInlineScriptSpans(input);
