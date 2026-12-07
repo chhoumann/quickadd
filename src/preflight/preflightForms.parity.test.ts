@@ -177,10 +177,10 @@ describe("what the two one-page forms ask for", () => {
 			    "note (tpl) picks __qa.note.note: area -> area when __qa.note.note; shared -> shared when __qa.note.note or existing; body -> body when __qa.note.note or existing",
 			    "first (cap-a): __qa.dateOrigin -> __qa.dateOrigin; __qa.captureTargetFilePath.cap-a -> __qa.captureTargetFilePath.cap-a; __qa.value.first -> value; shared -> shared",
 			    "second (cap-b): __qa.value.second -> value; body -> body",
-			    "script (script): __qa.dateOrigin -> __qa.dateOrigin; fromScript -> fromScript; shared -> shared",
+			    "script (script): fromScript -> fromScript; shared -> shared",
 			  ],
 			  "usages": [
-			    "__qa.dateOrigin: always, always, always",
+			    "__qa.dateOrigin: always, always",
 			    "area: __qa.note.note",
 			    "shared: __qa.note.note+existing, always, always",
 			    "body: __qa.note.note+existing, always",

@@ -3,7 +3,6 @@ import type { IChoiceExecutor } from "src/IChoiceExecutor";
 import type { PreflightPlugin } from "./collectChoiceRequirements";
 import type IChoice from "src/types/choices/IChoice";
 import { isCaptureChoice, isMacroChoice, isTemplateChoice } from "src/types/choices/choiceGuards";
-import type IMacroChoice from "src/types/choices/IMacroChoice";
 import type ITemplateChoice from "src/types/choices/ITemplateChoice";
 import { RESERVED_VARIABLE_PREFIX, VALUE_SYNTAX } from "src/constants";
 import type { TemplateNoteSelection } from "src/utils/templateNoteDiscovery";
@@ -12,8 +11,7 @@ import { getExistingNoteAction } from "src/template/fileExistsPolicy";
 import { commandListOf, isCommandLike } from "src/utils/macroUtils";
 import { currentSelection } from "src/utils/currentFile";
 import { classifyStep } from "./macroCommandRole";
-import { buildFormRoster, type FormRosterEntry } from "./macroFormRoster";
-import { collectChoiceRequirements, getUnresolvedRequirements } from "./collectChoiceRequirements";
+import { collectRunRequirements, getUnresolvedRequirements, stepFields } from "./collectChoiceRequirements";
 import type { FieldGroup, FieldRequirement } from "./RequirementCollector";
 import { mergeRepeatedRequirement } from "./fieldRequirements";
 import { isDiscoveryMacro, markDiscoveryMacro, setPreparedChoiceInputs } from "./preparedChoiceInputs";
@@ -99,84 +97,72 @@ function needsDiscovery(choice: IChoice, executor: IChoiceExecutor): choice is I
 	);
 }
 
+/**
+ * Lays the run's requirements out one step at a time, around the note each
+ * discovery Template picks. It decides nothing about what a step needs: that
+ * is `collectRunRequirements`, which the flat form reads too.
+ */
 export async function buildDiscoveryFormPlan(
 	app: App,
 	plugin: PreflightPlugin,
 	executor: IChoiceExecutor,
 	choice: IChoice,
 ): Promise<DiscoveryFormPlan | null> {
-	const resolveChoice = (id: string) => plugin.findChoiceById(id);
-	let entries: FormRosterEntry[];
 	if (isMacroChoice(choice)) {
 		for (const command of commandListOf(choice.macro?.commands)) {
 			if (!isCommandLike(command)) continue;
-			const role = classifyStep(command, resolveChoice);
+			const role = classifyStep(command, (id) => plugin.findChoiceById(id));
 			if (role.collect.kind === "scanChoice" && needsDiscovery(role.collect.choice, executor)) {
 				markDiscoveryMacro(executor, choice.id);
 			}
 		}
 		if (!isDiscoveryMacro(executor, choice.id)) return null;
-		entries = buildFormRoster(resolveChoice, choice, executor.variables.get("value")).members;
-	} else if (needsDiscovery(choice, executor)) {
-		entries = [{ kind: "choice", choice, occurrenceId: choice.id, group: { id: choice.id, label: choice.name } }];
-	} else {
+	} else if (!needsDiscovery(choice, executor)) {
 		return null;
 	}
+
+	const run = await collectRunRequirements(app, plugin, executor, choice, {
+		preloadedUserScripts: executor.preloadedUserScripts,
+	});
+	if (!run) return null;
 
 	const requirements = new Map<string, FieldRequirement>();
 	const consumers = new Map<string, Array<DiscoveryInputCondition | null>>();
 	const config: DiscoveryFormConfig = { notes: [], visibleForNotes: new Map(), fieldUsages: new Map() };
 	const steps: DiscoveryFormStep[] = [];
-	if (isMacroChoice(choice)) {
-		const macroWithoutCommands: IMacroChoice = { ...choice, macro: { ...choice.macro, commands: [] } };
-		const macroRequirements = getUnresolvedRequirements(await collectChoiceRequirements(
-			app, plugin, executor, macroWithoutCommands,
-		), executor.variables);
-		if (macroRequirements.length > 0) {
-			const bindings: DiscoveryFormStep["bindings"] = new Map();
-			for (const requirement of macroRequirements) {
-				requirements.set(requirement.id, requirement);
-				bindings.set(requirement.id, { variable: requirement.id, condition: null });
-				consumers.set(requirement.id, [null]);
-				config.fieldUsages.set(requirement.id, [{ kind: "always", metadata: fieldMetadata(requirement) }]);
-			}
-			steps.push({ occurrenceId: choice.id, choiceId: choice.id, noteId: null, bindings });
-		}
-	}
-	// A Template run on its own is its only entry, and the caller's day is its to answer.
-	const entriesAreSteps = isMacroChoice(choice);
-	for (const entry of entries) {
-		const group = { ...entry.group, id: entry.occurrenceId };
-		const child = entry.kind === "choice" ? entry.choice : null;
+	// A Template run on its own is its only step, and the caller's day is its to answer.
+	const stepsAreNested = isMacroChoice(choice);
+	for (const asker of [run.self, ...run.steps]) {
+		const collected = getUnresolvedRequirements(stepFields(asker), executor.variables);
+		// A macro with nothing of its own to ask prepares nothing, so the form
+		// for the steps after a discovery boundary still opens.
+		if (asker === run.self && stepsAreNested && collected.length === 0) continue;
+
+		const group = asker.group ? { ...asker.group, id: asker.occurrenceId } : undefined;
+		const child = asker.choice;
 		const discovery = child !== null && needsDiscovery(child, executor) ? child : null;
-		const noteId = discovery ? `${RESERVED_VARIABLE_PREFIX}note.${entry.occurrenceId}` : null;
+		const noteId = discovery ? `${RESERVED_VARIABLE_PREFIX}note.${asker.occurrenceId}` : null;
 		const step: DiscoveryFormStep = {
-			occurrenceId: entry.occurrenceId,
-			choiceId: child?.id ?? entry.occurrenceId,
+			occurrenceId: asker.occurrenceId,
+			choiceId: child?.id ?? asker.occurrenceId,
 			noteId,
 			bindings: new Map(),
 		};
 		steps.push(step);
-		if (discovery && noteId) {
+		if (discovery && noteId && group) {
 			config.notes.push({ id: noteId, choice: discovery, group });
 			requirements.set(noteId, { id: noteId, label: "Note", type: "text", pathContext: true, group });
 		}
-		const collectable = child ?? (isMacroChoice(choice) && entry.kind === "script"
-			? { ...choice, macro: { ...choice.macro, commands: [entry.command] } }
-			: null);
-		if (!collectable) continue;
-		const collected = getUnresolvedRequirements(await collectChoiceRequirements(
-			app, plugin, executor, collectable,
-			{ preloadedUserScripts: executor.preloadedUserScripts, step: entriesAreSteps },
-		), executor.variables);
 		const existingNoteInputs = new Map<string, FieldRequirement>();
 		if (discovery && getExistingNoteAction(discovery.existingNoteAction) !== "open") {
+			// Applied to a note that exists, the Template formats neither a folder nor a file name.
 			const existingTarget: ITemplateChoice = {
 				...discovery,
 				fileNameFormat: { enabled: false, format: "" },
 				folder: { ...discovery.folder, enabled: false },
 			};
-			for (const requirement of await collectChoiceRequirements(app, plugin, executor, existingTarget, { step: entriesAreSteps })) {
+			const existing = await collectRunRequirements(app, plugin, executor, existingTarget, { step: stepsAreNested });
+			for (const requirement of existing ? stepFields(existing.self) : []) {
 				existingNoteInputs.set(requirement.id, requirement);
 			}
 		}
@@ -185,13 +171,14 @@ export async function buildDiscoveryFormPlan(
 			: "";
 		for (const requirement of collected) {
 			if (discovery && requirement.id === "value") continue;
-			const id = requirement.id === "value" ? `${RESERVED_VARIABLE_PREFIX}value.${entry.occurrenceId}` : requirement.id;
+			const id = requirement.id === "value" ? `${RESERVED_VARIABLE_PREFIX}value.${asker.occurrenceId}` : requirement.id;
 			const condition = noteId ? { noteId, includeExisting: existingNoteInputs.has(requirement.id) } : null;
 			step.bindings.set(id, { variable: requirement.id, condition });
 			const usages = config.fieldUsages.get(id) ?? [];
 			const existingNoteRequirement = existingNoteInputs.get(requirement.id);
 			const field: FieldRequirement = {
-				...requirement, id, group,
+				...requirement, id,
+				...(group ? { group } : {}),
 				...(requirement.id === "value" && captureSelection.trim()
 					? { defaultValue: captureSelection } : {}),
 			};
