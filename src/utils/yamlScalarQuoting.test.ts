@@ -47,6 +47,16 @@ describe("shouldQuoteTextScalar", () => {
 		expect(check(`---\ntags:\n  - ${TOKEN}\n---\nbody`)).toBe(true);
 	});
 
+	it("does NOT quote a token inside a scalar the author quotes, after text that looks like a key", () => {
+		expect(check(`---\nsummary: "By: ${TOKEN}"\n---`)).toBe(false);
+		expect(check(`---\nsummary: 'By: ${TOKEN}'\n---`)).toBe(false);
+		expect(check(`---\nlist:\n  - "By: ${TOKEN}"\n---`)).toBe(false);
+	});
+
+	it("still quotes the sole value of a quoted key", () => {
+		expect(check(`---\n"my key": ${TOKEN}\n---`)).toBe(true);
+	});
+
 	it("does NOT quote when the token is only part of the value", () => {
 		expect(check(`---\nid: prefix-${TOKEN}\n---`)).toBe(false);
 		expect(check(`---\nid: ${TOKEN} suffix\n---`)).toBe(false);

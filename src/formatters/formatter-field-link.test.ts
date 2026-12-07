@@ -67,6 +67,13 @@ describe("{{FIELD:...|link}}", () => {
 		);
 	});
 
+	it("adds no quotes inside a scalar the template quotes, after text that looks like a key", async () => {
+		const note = await format("[[Ted Chiang]]", '---\nsummary: "By: {{FIELD:author|link}}"\n---\n');
+
+		expect(note).toBe('---\nsummary: "By: [[Ted Chiang]]"\n---\n');
+		expect(frontMatter(note)).toEqual({ summary: "By: [[Ted Chiang]]" });
+	});
+
 	it("writes a bare link outside front matter and beside other text", async () => {
 		expect(await format("[[Ted Chiang]]", "By {{FIELD:author|link}}.")).toBe("By [[Ted Chiang]].");
 		expect(await format("[[Ted Chiang]]", "---\nsummary: By {{FIELD:author|link}}\n---\n")).toBe(

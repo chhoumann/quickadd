@@ -107,5 +107,11 @@ export function shouldQuoteTextScalar(
 		findYamlFrontMatterRange(input),
 	);
 	if (!ctx.isInYaml || ctx.isQuoted) return false;
+	// An unclosed quote before the token means it sits inside a scalar the author
+	// already quotes, as in `summary: "By: {{TOKEN}}"`, where the inner `By: `
+	// only looks like a key.
+	const before = input.slice(ctx.lineStart, matchStart);
+	const opensQuote = (quote: string) => (before.split(quote).length - 1) % 2 === 1;
+	if (opensQuote('"') || opensQuote("'")) return false;
 	return ctx.isKeyValuePosition || ctx.isListItemPosition;
 }
