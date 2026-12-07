@@ -6,8 +6,21 @@ import { toWikiLink } from "./linkWrap";
 export type FieldOutput = "link" | "text";
 
 const WIKILINK = /^!?\[\[([^\]|]+)(?:\|([^\]]*))?\]\]$/;
-// The destination runs to the value's last `)`: a path may hold parentheses.
 const MARKDOWN_LINK = /^!?\[([^\]]*)\]\((.+)\)$/;
+
+/**
+ * Whether the text between a Markdown link's `(` and the value's last `)` is one
+ * destination. A path may hold parentheses when they balance. A `)` that closes
+ * early means text follows the link: `[A](a.md) (archived)`, `[A](a.md) and [B](b.md)`.
+ */
+function isOneDestination(destination: string): boolean {
+	let depth = 0;
+	for (const char of destination) {
+		if (char === "(") depth++;
+		else if (char === ")" && --depth < 0) return false;
+	}
+	return depth === 0;
+}
 
 /** A value that is one whole link: where it points, and the text it shows when it has its own. */
 function parseLink(value: string): { path: string; text?: string } | null {
@@ -15,8 +28,7 @@ function parseLink(value: string): { path: string; text?: string } | null {
 	if (wiki) return { path: wiki[1].trim(), text: wiki[2]?.trim() || undefined };
 
 	const markdown = MARKDOWN_LINK.exec(value.trim());
-	// `[A](a) and [B](b)` is two links, not one whose destination spans both.
-	if (!markdown || markdown[2].includes("](")) return null;
+	if (!markdown || !isOneDestination(markdown[2])) return null;
 	let path = markdown[2].trim().replace(/^<(.*)>$/, "$1");
 	try {
 		path = decodeURI(path);

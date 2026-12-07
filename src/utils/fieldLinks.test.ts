@@ -66,7 +66,15 @@ describe("linkText (|text)", () => {
 		expect(linkText(link)).toBe(text);
 	});
 
-	it.each(["Ted Chiang", "see [[Ted Chiang]] and [[Ted]]", "[A](a.md) and [B](b.md)", "[[#Early life]]", "[draft]", ""])(
+	it.each([
+		"Ted Chiang",
+		"see [[Ted Chiang]] and [[Ted]]",
+		"[A](a.md) and [B](b.md)",
+		"[Draft](Draft.md) (archived)",
+		"[[#Early life]]",
+		"[draft]",
+		"",
+	])(
 		"leaves %j, which is not one whole link to a note, as it is",
 		(value) => {
 			expect(linkText(value)).toBe(value);
