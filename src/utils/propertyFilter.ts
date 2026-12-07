@@ -34,8 +34,8 @@ export function describePropertyClause({ field, value }: PropertyClause): string
  */
 function linkTarget(text: string): string | null {
 	let target: string | undefined;
-	// One link, not two side by side: the first `]]` is the one that ends the text.
-	if (text.startsWith("[[") && text.endsWith("]]") && text.indexOf("]]") === text.length - 2) {
+	// One link, not two side by side: no `]]` closes before the one that ends the text.
+	if (text.startsWith("[[") && text.endsWith("]]") && !text.slice(0, -1).includes("]]")) {
 		target = text.slice(2, -2).split("|")[0];
 	} else if (text.startsWith("[") && text.endsWith(")")) {
 		const open = text.indexOf("](");

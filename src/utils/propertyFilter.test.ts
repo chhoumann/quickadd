@@ -80,6 +80,7 @@ describe("frontmatterValueMatches with links", () => {
 	it("takes two links side by side as text, not as the first link", () => {
 		expect(frontmatterValueMatches("[[Dune|novel]] [[Emma]]", "Dune")).toBe(false);
 		expect(frontmatterValueMatches("[[Dune]][[Emma]]", "Dune")).toBe(false);
+		expect(frontmatterValueMatches("[[Dune]]]", "Dune")).toBe(false);
 	});
 
 	it("leaves a Markdown link's title out of its path", () => {
