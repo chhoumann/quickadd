@@ -45,14 +45,27 @@ function setup(pendingWrite: Promise<void> | null = Promise.resolve()) {
 	const plugin = {
 		app,
 		registerEvent: vi.fn(),
-		registerDomEvent: (el: EventTarget, type: string, callback: (event: Event) => void) => {
-			el.addEventListener(type, callback);
-			listeners.push(() => el.removeEventListener(type, callback));
+		registerDomEvent: (
+			el: EventTarget,
+			type: string,
+			callback: (event: Event) => void,
+			options?: AddEventListenerOptions,
+		) => {
+			el.addEventListener(type, callback, options);
+			listeners.push(() => el.removeEventListener(type, callback, options));
 		},
+		register: (cleanup: () => void) => listeners.push(cleanup),
 	} as unknown as Plugin;
 	const flush = vi.fn(() => pendingWrite);
 	registerSaveOnExit(plugin, flush);
-	return { app, saved, flush, quit: (tasks: Parameters<typeof quit>[0]) => quit(tasks) };
+	return { app, saved, flush, macro, branch, quit: (tasks: Parameters<typeof quit>[0]) => quit(tasks) };
+}
+
+/** An edit in a field of an open page, as the field reports it. */
+function edit(type = "input") {
+	const field = document.body.appendChild(document.createElement("input"));
+	field.dispatchEvent(new Event(type, { bubbles: true }));
+	field.remove();
 }
 
 function goToBackground(state: DocumentVisibilityState) {
@@ -64,6 +77,7 @@ describe("registerSaveOnExit", () => {
 	afterEach(() => {
 		delete (document as { visibilityState?: unknown }).visibilityState;
 		while (listeners.length) listeners.pop()?.();
+		vi.useRealTimers();
 	});
 
 	it("leaves open builder pages on quit, top first, and has Obsidian wait for the write", async () => {
@@ -141,5 +155,66 @@ describe("registerSaveOnExit", () => {
 		expect(app.setting.pageStack).toHaveLength(3);
 		expect(flush).toHaveBeenCalledTimes(1);
 		field.remove();
+	});
+
+	// Android: the app switcher tells the page nothing, and a swiped-away app is
+	// killed before a write started then lands (#2143).
+	it("writes an open builder page's edit shortly after the last one, without leaving the page", () => {
+		vi.useFakeTimers();
+		const { app, saved, flush, macro, branch } = setup();
+		macro.display();
+		branch.display();
+
+		branch.title = "Else";
+		edit();
+		vi.advanceTimersByTime(299);
+		edit();
+		vi.advanceTimersByTime(299);
+		expect(saved).toEqual([]);
+
+		vi.advanceTimersByTime(1);
+		expect(saved).toEqual(["Else"]);
+		expect(flush).toHaveBeenCalledTimes(1);
+		expect(app.setting.pageStack).toHaveLength(3);
+	});
+
+	it("writes nothing after an interaction that edited nothing", () => {
+		vi.useFakeTimers();
+		const { saved, flush, macro, branch } = setup();
+		macro.display();
+		branch.display();
+
+		edit("click");
+		vi.advanceTimersByTime(300);
+
+		expect(saved).toEqual([]);
+		expect(flush).not.toHaveBeenCalled();
+	});
+
+	it("writes an edit once, however many interactions follow it", () => {
+		vi.useFakeTimers();
+		const { saved, flush, macro, branch } = setup();
+		macro.display();
+		branch.display();
+
+		macro.title = "Evening";
+		edit("change");
+		vi.advanceTimersByTime(300);
+		expect(saved).toEqual(["Evening"]);
+
+		edit("keyup");
+		vi.advanceTimersByTime(300);
+		expect(saved).toEqual(["Evening"]);
+		expect(flush).toHaveBeenCalledTimes(1);
+	});
+
+	it("starts no timer for typing elsewhere in the app", () => {
+		vi.useFakeTimers();
+		const { app } = setup();
+		app.setting.pageStack = [{ page: new OtherPage() }];
+
+		edit();
+
+		expect(vi.getTimerCount()).toBe(0);
 	});
 });
