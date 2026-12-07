@@ -67,6 +67,11 @@ import {
 	ChoiceOutcomeRecorder,
 	failureReason,
 } from "./choiceOutcomeRecorder";
+import {
+	executeCaptureCommitLifecycle,
+	type CaptureCommitOutcome,
+	type PreparedCapture,
+} from "./captureLifecycle";
 import type { ChoiceEffect } from "../types/ChoiceOutcome";
 import { routePrompt } from "../interactive/routePrompt";
 import { promptEngineChoice } from "../interactive/engineChoice";
@@ -406,7 +411,7 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 	 * matter is collected, and aborts on a missing note that is not to be created.
 	 */
 	private async prepareNoteWrite(filePath: string, fileAlreadyExists: boolean): Promise<void> {
-		// Canvas text cards pick their heading in handleCanvasTextCapture.
+		// Canvas text cards pick their heading in prepareCanvasTextCapture.
 		if (
 			this.isInsertAfterHeadingMode() &&
 			!CANVAS_FILE_EXTENSION_REGEX.test(filePath)
@@ -465,66 +470,63 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 			}
 			const action = propertyCapture ? "bottom" : getCaptureAction(this.choice);
 			const target = await this.resolveWriteTarget(action, !!propertyCapture);
+			let prepared: PreparedCapture;
 			if (target.kind === "canvasText") {
-				await this.handleCanvasTextCapture(
-					target.canvas,
+				prepared = await this.prepareCanvasTextCapture(target.canvas, action);
+			} else {
+				const { filePath, isCanvasTriggered } = target;
+				const fileAlreadyExists = await this.app.vault.adapter.exists(filePath);
+
+				// Refuse an impossible name before the heading picker asks about a note
+				// that cannot be created. An existing file with a colon (legal outside
+				// Obsidian on macOS/Linux) keeps working.
+				if (!fileAlreadyExists && this.choice?.createFileIfItDoesntExist?.enabled) {
+					assertCreatableFilePath(filePath);
+				}
+				if (propertyCapture) {
+					await this.captureToProperty({
+						filePath, fileAlreadyExists, config: propertyCapture, linkOptions,
+						isCanvasTriggered,
+						onCommit: () => { contentCommitted = true; },
+					});
+					return;
+				}
+
+				prepared = await this.prepareNoteCapture({
+					filePath,
+					fileAlreadyExists,
 					action,
 					linkOptions,
-					() => {
-						contentCommitted = true;
-					},
-				);
-				return;
-			}
-			const { filePath, isCanvasTriggered } = target;
-
-			const content = this.getCaptureContent();
-
-			const fileAlreadyExists = await this.app.vault.adapter.exists(filePath);
-
-			// Refuse an impossible name before the heading picker asks about a note
-			// that cannot be created. An existing file with a colon (legal outside
-			// Obsidian on macOS/Linux) keeps working.
-			if (!fileAlreadyExists && this.choice?.createFileIfItDoesntExist?.enabled) {
-				assertCreatableFilePath(filePath);
-			}
-			if (propertyCapture) {
-				await this.captureToProperty({
-					filePath, fileAlreadyExists, config: propertyCapture, linkOptions,
 					isCanvasTriggered,
-					onCommit: () => { contentCommitted = true; },
 				});
-				return;
 			}
 
-			await this.prepareNoteWrite(filePath, fileAlreadyExists);
-
-			const write = fileAlreadyExists
-				? await this.onFileExists(filePath, content, isEditorAction(action))
-				: await this.onCreateFileIfItDoesntExist(filePath, content, linkOptions);
-			if (write === null) {
-				if (this.plugin.settings.showCaptureNotification) {
-					new Notice("Nothing to capture (no content)", DEFAULT_NOTICE_DURATION);
-				}
-				this.outcome.success(undefined, "unchanged");
-				return;
-			}
-			if (write.markerOnly) {
-				contentCommitted = !fileAlreadyExists;
-				if (this.plugin.settings.showCaptureNotification) {
-					this.showNothingToCaptureNotice(write.file, { wasNewFile: !fileAlreadyExists });
-				}
-				this.outcome.success(write.file, fileAlreadyExists ? "unchanged" : "created");
-				return;
-			}
-			this.captureResolvedOrderedHeading();
-			const committed = await this.commitCapture(write, {
-				action, fileAlreadyExists,
+			await executeCaptureCommitLifecycle(prepared, {
 				onCommit: () => { contentCommitted = true; },
-			});
-			if (!committed) return;
-			await this.finishCapture(write.file, {
-				...committed, action, wasNewFile: !fileAlreadyExists, linkOptions, isCanvasTriggered,
+				onBeforeCommit: () => this.captureResolvedOrderedHeading(),
+				onEmptyNoOp: () => {
+					if (this.plugin.settings.showCaptureNotification) {
+						new Notice("Nothing to capture (no content)", DEFAULT_NOTICE_DURATION);
+					}
+					this.outcome.success(undefined, "unchanged");
+				},
+				onMarkerOnlyNoOp: (file, wasNewFile) => {
+					if (this.plugin.settings.showCaptureNotification) {
+						this.showNothingToCaptureNotice(file, { wasNewFile });
+					}
+					this.outcome.success(file, wasNewFile ? "created" : "unchanged");
+				},
+				onCommitFailure: async (reason) => {
+					await this.cleanupCreatedClipboardAttachments();
+					this.outcome.fail(reason);
+				},
+				onFinish: (file, committed, meta) => this.finishCapture(file, {
+					...committed,
+					action,
+					wasNewFile: meta.wasNewFile,
+					linkOptions,
+					isCanvasTriggered: meta.isCanvasTriggered,
+				}),
 			});
 		} catch (err) {
 			if (!contentCommitted) {
@@ -647,16 +649,44 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 		if (hasPostCommitError) throw postCommitError;
 	}
 
-	private async commitCapture(write: CaptureWriteResult, options: {
+	private async prepareNoteCapture(args: {
+		filePath: string;
+		fileAlreadyExists: boolean;
+		action: CaptureAction;
+		linkOptions: NormalizedAppendLinkOptions;
+		isCanvasTriggered: boolean;
+	}): Promise<PreparedCapture> {
+		const { filePath, fileAlreadyExists, action, linkOptions, isCanvasTriggered } = args;
+		const content = this.getCaptureContent();
+		await this.prepareNoteWrite(filePath, fileAlreadyExists);
+
+		const write = fileAlreadyExists
+			? await this.onFileExists(filePath, content, isEditorAction(action))
+			: await this.onCreateFileIfItDoesntExist(filePath, content, linkOptions);
+		if (write === null) {
+			return { kind: "empty" };
+		}
+		if (write.markerOnly) {
+			return { kind: "markerOnly", file: write.file, wasNewFile: !fileAlreadyExists };
+		}
+		return {
+			kind: "ready",
+			file: write.file,
+			wasNewFile: !fileAlreadyExists,
+			isCanvasTriggered,
+			commit: (markCommitted) => this.commitNoteCapture(write, {
+				action,
+				fileAlreadyExists,
+				onCommit: markCommitted,
+			}),
+		};
+	}
+
+	private async commitNoteCapture(write: CaptureWriteResult, options: {
 		action: CaptureAction;
 		fileAlreadyExists: boolean;
 		onCommit: () => void;
-	}): Promise<{
-		effect: ChoiceEffect;
-		captureIsNoOp: boolean;
-		cursor: EditorCursorPlacement | null;
-		marked: boolean;
-	} | null> {
+	}): Promise<CaptureCommitOutcome> {
 		const { file, captureContent, newFileContent, priorContent, cursor: placement } = write;
 		let captureIsNoOp = isCaptureContentEmpty(captureContent);
 		const { action } = options;
@@ -666,11 +696,7 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 				: await templaterParseTemplate(this.app, captureContent, file, this.formatter);
 			const payload = restoreUserTextInCapture(prepareCapture(parsed));
 			if (payload.cursor.kind === "none" && hasCursorMarker(parsed)) {
-				if (this.plugin.settings.showCaptureNotification) {
-					this.showNothingToCaptureNotice(file, { wasNewFile: !options.fileAlreadyExists });
-				}
-				this.outcome.success(file, "unchanged");
-				return null;
+				return { kind: "markerOnly" };
 			}
 			captureIsNoOp = isCaptureContentEmpty(payload.content);
 			const marked = payload.cursor.kind === "offset" && payload.cursor.source === "marker";
@@ -681,13 +707,20 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 				const inserted = marked ? (cursor = insertCaptureInEditor(payload, this.app, file, action)) !== null
 					: insert(payload.content, this.app, file);
 				if (!inserted) {
-					await this.cleanupCreatedClipboardAttachments();
-					this.outcome.fail(`Capture "${this.choice.name}": no active Markdown editor to insert into.`);
-					return null;
+					return {
+						kind: "failed",
+						reason: `Capture "${this.choice.name}": no active Markdown editor to insert into.`,
+					};
 				}
 			}
 			options.onCommit();
-			return { effect: captureIsNoOp ? "unchanged" : "changed", captureIsNoOp, cursor, marked };
+			return {
+				kind: "committed",
+				effect: captureIsNoOp ? "unchanged" : "changed",
+				captureIsNoOp,
+				cursor,
+				marked,
+			};
 		}
 
 		const { content: written, merged } = await writeNote(this.app, file, priorContent, newFileContent);
@@ -707,7 +740,13 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 			: newFileContent !== priorContent || rewritten ? "changed" : "unchanged";
 		const cursor = !merged && !rewritten && placement.kind === "offset"
 			? { offsets: [placement.value], content: newFileContent } : null;
-		return { effect, captureIsNoOp, cursor, marked: placement.kind === "offset" && placement.source === "marker" };
+		return {
+			kind: "committed",
+			effect,
+			captureIsNoOp,
+			cursor,
+			marked: placement.kind === "offset" && placement.source === "marker",
+		};
 	}
 
 	private async captureToProperty(args: {
@@ -914,12 +953,10 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 		}
 	}
 
-	private async handleCanvasTextCapture(
+	private async prepareCanvasTextCapture(
 		target: CanvasTextCaptureTarget,
 		action: CaptureAction,
-		linkOptions: NormalizedAppendLinkOptions,
-		markContentCommitted: () => void,
-	): Promise<void> {
+	): Promise<PreparedCapture> {
 		if (isEditorAction(action)) {
 			throw new ChoiceAbortError(
 				"Canvas text cards support top, bottom, insert-after, and insert-before positions only.",
@@ -953,28 +990,32 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 		);
 
 		if (markerOnly) {
-			if (this.plugin.settings.showCaptureNotification) {
-				this.showNothingToCaptureNotice(file, { wasNewFile: false });
-			}
-			this.outcome.success(file, "unchanged");
-			return;
+			return { kind: "markerOnly", file, wasNewFile: false };
 		}
-		this.captureResolvedOrderedHeading();
 
-		// A blank capture leaves the card text unchanged.
-		const captureIsNoOp = nextText === existingText;
-
-		// Checked before the write: re-serialising the .canvas JSON can change its
-		// bytes even when the card text is identical.
-		if (!captureIsNoOp) {
-			await setCanvasTextCaptureContent(this.app, target, nextText);
-		}
-		markContentCommitted();
-
-		await this.finishCapture(file, {
-			effect: captureIsNoOp ? "unchanged" : "changed", captureIsNoOp, cursor: null, marked: false,
-			action, wasNewFile: false, linkOptions, isCanvasTriggered: true,
-		});
+		return {
+			kind: "ready",
+			file,
+			wasNewFile: false,
+			isCanvasTriggered: true,
+			commit: async (markCommitted) => {
+				// A blank capture leaves the card text unchanged. Checked before the
+				// write because re-serialising the .canvas JSON can change its bytes
+				// even when the card text is identical.
+				const captureIsNoOp = nextText === existingText;
+				if (!captureIsNoOp) {
+					await setCanvasTextCaptureContent(this.app, target, nextText);
+				}
+				markCommitted();
+				return {
+					kind: "committed",
+					effect: captureIsNoOp ? "unchanged" : "changed",
+					captureIsNoOp,
+					cursor: null,
+					marked: false,
+				};
+			},
+		};
 	}
 
 	private async resolveConfiguredCanvasTarget(
