@@ -223,6 +223,9 @@ describe("#2301 reuse a named pick", () => {
 		expect(f.fileFolders).toEqual(["Writing/Dune"]);
 		expect(f.fileLabels).toEqual(["[[Dune]]"]);
 		expect(target).toBe("property:work=[[Dune]]");
+		expect(await f.formatFileName("property:work={{VALUE:work}}|folder:Fiction/{{VALUE:work}}", "captureTarget")).toBe(
+			"property:work=[[Dune]]|folder:Fiction/Dune",
+		);
 	});
 
 	it("keeps text that is not a single link as written in a path", async () => {
@@ -286,6 +289,16 @@ describe("#2301 one-page form with a placeholder that depends on a pick", () => 
 
 		expect(collector.requirements.get("work")).toEqual(
 			expect.objectContaining({ type: "field-suggest", defaultValue: "Emma" }),
+		);
+	});
+
+	it("keeps the folder's path context and skips a |default-empty: FIELD default when it upgrades the field", async () => {
+		const collector = new RequirementCollector(app, plugin);
+		await collector.scanString("Fiction/{{VALUE:work|default:Dune}}", true, "folder");
+		await collector.scanString("{{FIELD:fiction-work|name:work|default:Emma|default-empty:true}}", false, "noteBody");
+
+		expect(collector.requirements.get("work")).toEqual(
+			expect.objectContaining({ type: "field-suggest", defaultValue: "Dune", pathContext: true }),
 		);
 	});
 });

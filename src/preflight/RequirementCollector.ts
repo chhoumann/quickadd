@@ -571,11 +571,15 @@ export class RequirementCollector extends Formatter {
 					requirement.defaultValue = effectiveDefault;
 				}
 			}
-			// Replacing a VALUE's text field, the FIELD's own `|default:` wins, then the VALUE's.
-			const replacedDefault = existing && (parsed.filters.defaultValue ?? existing.defaultValue);
+			// Replacing a VALUE's text field keeps its path context and default. The
+			// FIELD's own `|default:` wins unless `|default-empty:` limits it to an empty vault.
+			const fieldDefault = parsed.filters.defaultEmpty ? undefined : parsed.filters.defaultValue;
+			const replacedDefault = existing && (fieldDefault ?? existing.defaultValue);
 			if (requirement.defaultValue === undefined && replacedDefault !== undefined) {
 				requirement.defaultValue = replacedDefault;
 			}
+			if (existing?.pathContext) requirement.pathContext = true;
+			this.markScanContext(requirement);
 			this.requirements.set(key, requirement);
 		}
 		return "";

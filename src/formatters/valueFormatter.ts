@@ -229,14 +229,14 @@ export abstract class ValueFormatter {
 	/**
 	 * A pick that is a link is written as the note's name where the text after
 	 * `before` is a vault path: `[[Dune]]` in `Fiction/{{VALUE:work}}` or
-	 * `{{FILE:Fiction/{{VALUE:work}}}}` is `Dune`. A token's options and a
-	 * `property:` capture target match values, so they keep the link.
+	 * `{{FILE:Fiction/{{VALUE:work}}}}` is `Dune`. A token's options and the
+	 * value of a `property:` capture target match values, so they keep the link.
 	 */
 	protected pickTextAfter(before: string, text: string): string {
 		const open = before.lastIndexOf("{{");
 		const isPath = open > before.lastIndexOf("}}")
 			? /^\{\{[A-Za-z]+:[^|]*$/.test(before.slice(open))
-			: namesVaultPath(this.promptScope) && !isPropertyTarget(before);
+			: namesVaultPath(this.promptScope) && !(isPropertyTarget(before) && !before.includes("|"));
 		return isPath ? linkedNoteName(text) : text;
 	}
 
