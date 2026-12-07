@@ -6,6 +6,7 @@ import {
 } from "./pipeSyntax";
 import { suggestSimilarKeys } from "./suggestSimilarKeys";
 import { RESERVED_VALUE_NAMES } from "./valueSyntax";
+import type { FieldOutput } from "./fieldLinks";
 import {
 	parseMultiValueFormat,
 	type MultiValueFormat,
@@ -34,6 +35,9 @@ export const FIELD_FILTER_KEYS = [
 	"label",
 	"name",
 ] as const;
+
+/** The bare flags that choose how a FIELD writes its answer. FILE spells its own `|link` the same way. */
+const FIELD_OUTPUT_FLAGS: readonly FieldOutput[] = ["link", "text"];
 
 /**
  * Wrong keys whose nearest neighbour is a worse answer than a sentence.
@@ -88,7 +92,7 @@ export function describeUnknownFieldFilter(
 		return `Unknown FIELD filter "${key}" - did you mean ${quoteList(suggestions)}? Ignored in ${token}.`;
 	}
 
-	return `Unknown FIELD filter "${key}" in ${token} was ignored. Supported filters: ${FIELD_FILTER_KEYS.join(", ")}.`;
+	return `Unknown FIELD filter "${key}" in ${token} was ignored. Supported filters: ${[...FIELD_FILTER_KEYS, ...FIELD_OUTPUT_FLAGS].join(", ")}.`;
 }
 
 /**
@@ -325,8 +329,16 @@ export class FieldSuggestionParser {
 	static parse(
 		input: string,
 		options?: { warn?: WarnSink },
-	): ParsedFilterSegments & { fieldName: string } {
-		const [fieldName, ...segments] = splitPipeParts(input).map((p) => p.trim());
+	): ParsedFilterSegments & { fieldName: string; output?: FieldOutput } {
+		const [fieldName, ...parts] = splitPipeParts(input).map((p) => p.trim());
+		// The output flags are FIELD's own, so they are read here and the shared
+		// grammar never sees them. The last one written wins, as for FILE's modes.
+		let output: FieldOutput | undefined;
+		const segments = parts.filter((part) => {
+			const flag = FIELD_OUTPUT_FLAGS.find((name) => name === part.toLowerCase());
+			if (flag) output = flag;
+			return !flag;
+		});
 		const warn = options?.warn;
 		return {
 			fieldName,
@@ -335,6 +347,7 @@ export class FieldSuggestionParser {
 				warn,
 				onSkipped: warn && ((skipped) => warn(describeSkippedSegment(skipped, input))),
 			}),
+			...(output ? { output } : {}),
 		};
 	}
 }
