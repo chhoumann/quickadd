@@ -195,6 +195,25 @@ describe("the file-name preview reports an error whenever the run aborts", () =>
 	});
 });
 
+describe("the file-name preview leaves a script's source to the run", () => {
+	// The run executes every script before {{PROPERTY}} is read, so a token in
+	// its source never reaches that pass. The preview runs no script, and must
+	// not judge the source as if it were the name.
+	it("does not report a {{PROPERTY}} written inside a script's source", async () => {
+		const format = 'a\n```js quickadd\nreturn "{{PROPERTY}}".length;\n```\nb';
+		const { text, errors } = await previewName({ format });
+		expect(errors).toEqual([]);
+		expect(text).toContain('"{{PROPERTY}}"');
+	});
+
+	it("still reports one written outside the script", async () => {
+		const format = '{{PROPERTY}}\n```js quickadd\nreturn 1;\n```';
+		expect((await previewName({ format })).errors).toEqual([
+			"{{PROPERTY}} can only be used in a property Capture format.",
+		]);
+	});
+});
+
 describe("the file-name preview has no rules of its own", () => {
 	const SRC = join(__dirname, "..");
 	const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

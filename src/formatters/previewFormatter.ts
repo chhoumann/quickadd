@@ -66,6 +66,22 @@ export abstract class PreviewFormatter extends Formatter {
 		return this.replaceTemplateOutsideScripts(input);
 	}
 
+	/**
+	 * The run reads `{{PROPERTY}}` after it has run every script, so a token in a
+	 * script's source never reaches that pass. Here the source is still in the
+	 * text and must not be judged as if it were the result.
+	 */
+	protected override replacePropertyInString(input: string): string {
+		let output = "";
+		let index = 0;
+		for (const span of findInlineScriptSpans(input)) {
+			output += super.replacePropertyInString(input.slice(index, span.start));
+			output += input.slice(span.start, span.end);
+			index = span.end;
+		}
+		return output + super.replacePropertyInString(input.slice(index));
+	}
+
 	/** Skip script fences during inclusion: runtime consumes scripts first, while previews must remain inert. */
 	protected async replaceTemplateOutsideScripts(input: string): Promise<string> {
 		const spans = findInlineScriptSpans(input);
