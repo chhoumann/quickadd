@@ -1,6 +1,8 @@
 import { DEFAULT_SETTINGS, type QuickAddSettings } from "../settings";
 import { settingsStore } from "../settingsStore";
 import { log } from "../logger/logManager";
+import { retireLeaveUnchangedKeepMode } from "../migrations/helpers/normalizeTemplateFileExistsBehavior";
+import { isTemplateChoice } from "../types/choices/choiceGuards";
 import { walkChoicesInSettings } from "../utils/choiceTraversal";
 import { clearEmptyFormatFlag, dedupeChoicesById } from "../utils/choiceUtils";
 import { deepClone } from "../utils/deepClone";
@@ -55,7 +57,10 @@ export function normalizeLoadedSettings(loadedData: unknown): QuickAddSettings {
 
 	// Runs every load, not as a one-time migration: QuickAdd 2.29 still saves
 	// this shape, so a downgrade and a later upgrade can bring it back.
-	walkChoicesInSettings(settings, clearEmptyFormatFlag);
+	walkChoicesInSettings(settings, (choice) => {
+		clearEmptyFormatFlag(choice);
+		if (isTemplateChoice(choice)) retireLeaveUnchangedKeepMode(choice);
+	});
 
 	return settings;
 }
