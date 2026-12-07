@@ -1,5 +1,7 @@
 import { createCaptureChoice, createPreflightPlugin, createTemplateChoice } from "../../tests/helpers/preflight/choices";
 import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { App } from "obsidian";
 import type { IChoiceExecutor } from "src/IChoiceExecutor";
@@ -13,7 +15,7 @@ import type { IUserScript } from "src/types/macros/IUserScript";
 import type { INestedChoiceCommand } from "src/types/macros/QuickCommands/INestedChoiceCommand";
 import { QA_INTERNAL_CAPTURE_TARGET_FILE_PATH, QA_INTERNAL_DATE_ORIGIN } from "src/constants";
 import { collectChoiceRequirements, getUnresolvedRequirements } from "./collectChoiceRequirements";
-import { buildDiscoveryFormPlan } from "./discoveryFormPlan";
+import { buildDiscoveryFormPlan, resolveDiscoveryFieldRequirement } from "./discoveryFormPlan";
 import type { FieldRequirement } from "./fieldRequirements";
 import { captureTargetKeyFor, isCaptureTargetKey, readPreselectedCaptureTarget } from "./captureTargetKey";
 
@@ -298,5 +300,69 @@ describe("what the two one-page forms ask for", () => {
 		const flat = await collectChoiceRequirements(app, plugin, executor(alias), choice);
 		expect(getUnresolvedRequirements(flat, new Map(Object.entries(alias)))
 			.map((field) => field.id).filter(isCaptureTargetKey)).toEqual(targets);
+	});
+	it("gives a text field two steps share the wider text area in either form", async () => {
+		const choice = macro(
+			nested(note(), "note"),
+			nested(capture("cap-a", "Inbox.md", "{{VALUE:detail}}"), "first"),
+			nested(capture("cap-b", "Inbox.md", "{{VALUE:detail|type:multiline}}"), "second"),
+		);
+
+		const plan = await buildDiscoveryFormPlan(app, plugin, executor(), choice);
+		const usages = plan?.config.fieldUsages.get("detail");
+		if (!usages) throw new Error("Expected the shared field");
+		// What the modal renders: the field as the picked notes leave it.
+		expect(resolveDiscoveryFieldRequirement(usages, new Map())?.type).toBe("textarea");
+
+		const flat = await collectChoiceRequirements(app, plugin, executor(), choice);
+		expect(flat.find((field) => field.id === "detail")?.type).toBe("textarea");
+	});
+
+	const bothForms = async (choice: IChoice) => {
+		const plan = await buildDiscoveryFormPlan(app, plugin, executor(), choice);
+		const flat = await describeFlatForm(choice);
+		return {
+			bound: [...new Set(plan?.steps.flatMap((step) =>
+				[...step.bindings.values()].map((binding) => binding.variable)))].sort(),
+			flat: flat.map((line) => line.split(" | ")[0]).sort(),
+		};
+	};
+
+	it("binds, step by step, exactly the inputs the flat form asks for", async () => {
+		const { bound, flat } = await bothForms(everyStepKind());
+		expect(bound).toEqual(flat);
+	});
+
+	it("leaves out only the title of a Template run on its own, which the note picker answers", async () => {
+		const { bound, flat } = await bothForms(note({
+			folder: { ...note().folder, enabled: true, folders: ["Notes/{{VALUE:area}}"] },
+		}));
+		expect(flat).toContain("value");
+		expect(bound).toEqual(flat.filter((id) => id !== "value"));
+	});
+});
+
+describe("one place decides what a run needs", () => {
+	const SRC = join(__dirname, "..");
+	const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+		const path = join(dir, entry.name);
+		if (entry.isDirectory()) return sources(path);
+		return /\.ts$/.test(entry.name) && !/\.test\.ts$/.test(entry.name) ? [path] : [];
+	});
+	const callers = (call: string) => sources(SRC)
+		.filter((path) => readFileSync(path, "utf8").includes(call))
+		.map((path) => relative(SRC, path).split(sep).join("/"));
+
+	// A second scanner or a second walk over a macro's steps is a second answer
+	// to "what does this run need?", and the two forms would drift apart again.
+	it("scans format strings for inputs in collectRunRequirements' module only", () => {
+		expect(callers("new RequirementCollector(")).toEqual(["preflight/collectChoiceRequirements.ts"]);
+	});
+
+	it("walks a macro's steps for inputs in collectRunRequirements' module only", () => {
+		expect(callers("buildFormRoster(")).toEqual([
+			"preflight/collectChoiceRequirements.ts",
+			"preflight/macroFormRoster.ts",
+		]);
 	});
 });

@@ -51,12 +51,17 @@ export function resolveDiscoveryFieldRequirement(
 		return selection?.kind === "existing" && usage.existing ? [usage.existing] : [];
 	});
 	if (active.length === 0) return null;
-	return {
-		...active[0],
-		optional: active.length > 0 && active.every((metadata) => metadata.optional),
-		pathContext: active.some((metadata) => metadata.pathContext),
-		runtimeOnly: active.some((metadata) => metadata.runtimeOnly),
+	// The flat form's rule for a field several steps share, over the steps the
+	// picked notes leave asking for it.
+	const [first, ...rest] = active;
+	const resolved: FieldRequirement = {
+		...first,
+		optional: Boolean(first.optional),
+		pathContext: Boolean(first.pathContext),
+		runtimeOnly: Boolean(first.runtimeOnly),
 	};
+	for (const metadata of rest) mergeRepeatedRequirement(resolved, metadata);
+	return resolved;
 }
 
 function fieldMetadata(requirement: FieldRequirement): DiscoveryFieldMetadata {
