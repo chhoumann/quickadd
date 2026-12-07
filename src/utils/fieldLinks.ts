@@ -141,7 +141,8 @@ export function findLinkOption(
 
 /**
  * The link an answer writes: its option's note, linked as Obsidian's link
- * settings say, or else a wikilink to the typed name. No note is created.
+ * settings say, or else a wikilink to the typed name. An answer typed as a
+ * whole link is written as typed, alias and heading included. No note is created.
  */
 export function pickedLink(
 	app: App,
@@ -149,7 +150,9 @@ export function pickedLink(
 	answer: string,
 	sourcePath: string,
 ): string {
-	const target = findLinkOption(app, options, answer)?.target;
+	const option = options.find(({ key }) => key === answer);
+	if (!option && parseLink(answer)) return answer.trim();
+	const target = (option ?? findLinkOption(app, options, answer))?.target;
 	if (target === undefined) return asLink(answer);
 	return typeof target === "string"
 		? target

@@ -337,11 +337,12 @@ export abstract class Formatter extends ValueFormatter {
 						multiFormat: parsed.multiFormat ?? "auto",
 						}) ?? rawValue.join(",");
 				} else {
-					// A named FIELD reads as {{VALUE:<name>}} writes it, so a date stays
-					// formatted. A link or its text is never a date.
+					// A named FIELD reads as {{VALUE:<name>}} writes it, so a date stays formatted.
+					const answer = String((parsed.name ? this.getValueTokenText(fieldVariableKey) : stored) ?? "");
+					// In a vault path a link is written as its note's name, with or without a flag.
 					const text = this.pickTextAfter(
 						output,
-						String((parsed.name && !parsed.output ? this.getValueTokenText(fieldVariableKey) : rawValue) ?? ""),
+						parsed.output ? String(applyFieldOutput(answer, parsed.output)) : answer,
 					);
 					// `key: [[Note]]` is a nested YAML list, so a link that is a
 					// property's whole value is quoted for the author.

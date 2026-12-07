@@ -5,6 +5,7 @@ import { StubFormatter } from "../../tests/helpers/formatters/stubFormatter";
 /** A formatter whose FIELD prompts answer with `answer`, as the picker or a typed value would. */
 class FieldFormatter extends StubFormatter {
 	public asked: string[] = [];
+	declare public variables: Map<string, unknown>;
 
 	constructor(private readonly answer: string | string[]) {
 		super();
@@ -129,6 +130,16 @@ describe("{{FIELD:...|text}}", () => {
 
 	it("leaves a value that is not a link as it is", async () => {
 		expect(await format("Octavia Butler", "{{FIELD:author|text}}")).toBe("Octavia Butler");
+	});
+
+	it("writes a shared date as the date it shows, not as its stored form", async () => {
+		const formatter = new FieldFormatter("unused");
+		formatter.variables.set("due", "@date:2026-12-07T00:00:00.000Z");
+
+		const plain = await formatter.run("{{FIELD:due|name:due}}");
+
+		expect(plain).not.toContain("@date:");
+		expect(await formatter.run("{{FIELD:due|text|name:due}}")).toBe(plain);
 	});
 
 	it("does not quote the text in front matter", async () => {

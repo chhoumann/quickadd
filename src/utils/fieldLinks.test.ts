@@ -193,14 +193,15 @@ describe("pickedLink", () => {
 		expect(link("nobody yet")).toBe("[[Nobody Yet|N.]]");
 	});
 
-	it("links the note a typed name, alias, path or link points at", () => {
+	it("links the note a typed name, alias or path points at", () => {
 		expect(link("ted chiang")).toBe("[[Ted Chiang]]");
 		expect(link("UKL")).toBe("[[Ursula K. Le Guin]]");
 		expect(link("People/Ted")).toBe("[[Ted]]");
-		expect(link("[[People/Ted Chiang|Chiang]]")).toBe("[[Ted Chiang]]");
 	});
 
-	it("keeps the heading of a typed link to a heading", () => {
+	it("writes an answer typed as a whole link as typed, alias and heading included", () => {
+		expect(link("[[People/Ted Chiang|Chiang]]")).toBe("[[People/Ted Chiang|Chiang]]");
+		expect(link(" [[Ted Chiang#Early life]] ")).toBe("[[Ted Chiang#Early life]]");
 		expect(link("Ted Chiang#Early life")).toBe("[[Ted Chiang#Early life]]");
 	});
 

@@ -965,7 +965,7 @@ author: "[[Ted Chiang]]"
 - Links to the same note are one row, however they are written: `[[Ted Chiang]]`, `[[People/Ted Chiang|Chiang]]`, `[Chiang](People/Ted%20Chiang.md)`, and a plain `Ted Chiang`.
 - Notes the property already links to rank ahead of an equally good match on another note. A note with exactly the name you typed comes first.
 - A name no note has gets a **Link to [[...]]** row. It writes the link and does not create the note. Links to notes that do not exist yet are dimmed in the list.
-- The answer is always written as a link, following your link settings, as [`{{FILE:...|link}}`](#file) does. Don't type or add the brackets yourself.
+- The answer is always written as a link. A note you pick is linked following your link settings, as [`{{FILE:...|link}}`](#file) does. A name no note has is written as a wikilink. Don't type or add the brackets yourself.
 - When the placeholder is a property's whole value, QuickAdd adds the quotes that YAML needs. In a note's body it writes the bare link.
 - A link holds characters that file names cannot. In the **file name** field, use [`|text`](#field-text).
 

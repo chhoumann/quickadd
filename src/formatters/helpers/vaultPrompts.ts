@@ -226,7 +226,10 @@ async function suggestFieldLinks(
 			...multiOptions,
 			allowCustomValue: true,
 			aliases,
-			customValueSuggestions: options.filter(({ existing }) => !existing).map(({ label }) => label),
+			// An alias is suggested as a name of its own: the field's list has no second line.
+			customValueSuggestions: options
+				.filter(({ existing }) => !existing)
+				.flatMap(({ label, aliases }) => [label, ...aliases]),
 		});
 		picker.containerEl.addClass("qa-link-picker");
 		return links(await picker.waitForClose);

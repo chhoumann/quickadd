@@ -26,10 +26,10 @@ async function runTemplate(name: string, content: string) {
 	await seedVaultFile(obsidian, sandbox, "Books/Stories.md", `---\nauthor: "[[${people}/Ted Chiang|Chiang, T.]]"\ncategories:\n  - "[[Books]]"\n---\n`);
 	await seedVaultFile(obsidian, sandbox, "Books/Arrival.md", `---\nauthor: "[TC](${encodeURI(`${people}/Ted Chiang.md`)})"\n---\n`);
 	await seedVaultFile(obsidian, sandbox, "Books/Ghost.md", '---\nauthor: "[[Nobody Yet]]"\n---\n');
-	// Obsidian resolves links from its metadata cache, which trails the vault.
+	// Obsidian reads properties and aliases from its metadata cache, which trails the vault.
 	await expect.poll(() => obsidian.dev.evalJson<number>(
-		`app.vault.getMarkdownFiles().filter((file) => file.path.startsWith(${jsLiteral(sandbox.path("Books/"))}) && app.metadataCache.getFileCache(file)?.frontmatter).length`,
-	), POLL_OPTS).toBe(4);
+		`${jsLiteral([sandbox.path("Books/"), people])}.flatMap((folder) => app.vault.getMarkdownFiles().filter((file) => file.path.startsWith(folder) && app.metadataCache.getFileCache(file)?.frontmatter)).length`,
+	), POLL_OPTS).toBe(5);
 
 	const template = new TemplateChoice(name);
 	template.command = true;

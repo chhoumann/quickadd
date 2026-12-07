@@ -122,7 +122,7 @@ describe("{{FIELD:...|multi|link}} prompt", () => {
 	});
 
 	it("writes a note that was ticked and also typed by name once", async () => {
-		const { answer } = ask("categories|multi|link", ["Books.md", "Books", "[[books]]", "sci-fi"]);
+		const { answer } = ask("categories|multi|link", ["Books.md", "Books", "books", "sci-fi"]);
 
 		await expect(answer).resolves.toEqual(["[[Books]]", "[[Sci-Fi]]"]);
 	});
