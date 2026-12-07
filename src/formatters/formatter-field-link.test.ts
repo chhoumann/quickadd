@@ -74,6 +74,12 @@ describe("{{FIELD:...|link}}", () => {
 		expect(frontMatter(note)).toEqual({ summary: "By: [[Ted Chiang]]" });
 	});
 
+	it("quotes the whole value of a key with an apostrophe", async () => {
+		const note = await format("[[Ted Chiang]]", "---\nauthor's book: {{FIELD:author|link}}\n---\n");
+
+		expect(frontMatter(note)).toEqual({ "author's book": "[[Ted Chiang]]" });
+	});
+
 	it("writes a bare link outside front matter and beside other text", async () => {
 		expect(await format("[[Ted Chiang]]", "By {{FIELD:author|link}}.")).toBe("By [[Ted Chiang]].");
 		expect(await format("[[Ted Chiang]]", "---\nsummary: By {{FIELD:author|link}}\n---\n")).toBe(

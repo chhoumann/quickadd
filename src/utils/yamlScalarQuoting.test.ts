@@ -53,8 +53,15 @@ describe("shouldQuoteTextScalar", () => {
 		expect(check(`---\nlist:\n  - "By: ${TOKEN}"\n---`)).toBe(false);
 	});
 
-	it("still quotes the sole value of a quoted key", () => {
+	it("still quotes the sole value of a key that holds quotes or an apostrophe", () => {
 		expect(check(`---\n"my key": ${TOKEN}\n---`)).toBe(true);
+		expect(check(`---\n"it's": ${TOKEN}\n---`)).toBe(true);
+		expect(check(`---\nauthor's book: ${TOKEN}\n---`)).toBe(true);
+		expect(check(`---\nbooks:\n  - author's pick: ${TOKEN}\n---`)).toBe(true);
+	});
+
+	it("does NOT quote inside a quoted scalar that follows a key with an apostrophe", () => {
+		expect(check(`---\nauthor's book: "By: ${TOKEN}"\n---`)).toBe(false);
 	});
 
 	it("does NOT quote when the token is only part of the value", () => {
