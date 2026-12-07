@@ -1,4 +1,5 @@
-import { MarkdownView, normalizePath, type App, type EventRef, type TFile } from "obsidian";
+import { normalizePath, type App, type EventRef, type TFile } from "obsidian";
+import { getActiveMarkdownView } from "./activeMarkdownEditor";
 import { log } from "../logger/logManager";
 import { reportError } from "./errorUtils";
 import { waitFor } from "./waitFor";
@@ -57,7 +58,7 @@ function getActiveEditorSnapshot(
 	file: TFile,
 ): EditorSnapshot {
 	try {
-		const view = app.workspace.getActiveViewOfType(MarkdownView);
+		const view = getActiveMarkdownView(app);
 		if (!view || view.file?.path !== file.path) {
 			return { cursor: null, value: null };
 		}

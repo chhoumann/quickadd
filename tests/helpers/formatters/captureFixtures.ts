@@ -5,6 +5,7 @@ export const createMockApp = (): App =>
 	({
 		workspace: {
 			getActiveFile: vi.fn().mockReturnValue(null),
+			getMostRecentLeaf: () => null,
 			getActiveViewOfType: vi.fn().mockReturnValue(null),
 		},
 		metadataCache: { getFileCache: vi.fn().mockReturnValue(null) },

@@ -11,7 +11,7 @@ export function createPropertyPipeline(frontmatter: Record<string, unknown> = {}
 	});
 	const app = {
 		fileManager: { processFrontMatter },
-		workspace: { getActiveViewOfType: () => null, getLeavesOfType: () => [] },
+		workspace: { getMostRecentLeaf: () => null, getActiveViewOfType: () => null, getLeavesOfType: () => [] },
 	} as unknown as App;
 
 	function collect(input: string, values: Record<string, unknown>, heuristicEnabled = true) {

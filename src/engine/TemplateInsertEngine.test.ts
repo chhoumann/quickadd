@@ -207,6 +207,7 @@ function makeHarness(options: {
 			}),
 		},
 		workspace: {
+			getMostRecentLeaf: () => null,
 			getActiveViewOfType: () => view.file ? view : null,
 			getLeavesOfType: () => view.file ? [{ view }] : [],
 		},
@@ -952,6 +953,7 @@ describe("TemplateInsertEngine Templater flush before completion hooks", () => {
 				read: async () => "EXISTING",
 			},
 			workspace: {
+				getMostRecentLeaf: () => null,
 				getActiveViewOfType: () => view,
 				getLeavesOfType: () => [{ view }],
 				trigger,
@@ -1015,6 +1017,7 @@ describe("TemplateInsertEngine Templater flush before completion hooks", () => {
 				read: async () => "NEW",
 			},
 			workspace: {
+				getMostRecentLeaf: () => null,
 				getActiveViewOfType: () => view,
 				getLeavesOfType: () => [{ view }],
 				trigger,
@@ -1088,6 +1091,7 @@ describe("TemplateInsertEngine Templater flush before completion hooks", () => {
 				getTypeInfo: () => ({ expected: { type: "text" } }),
 			},
 			workspace: {
+				getMostRecentLeaf: () => null,
 				getActiveViewOfType: () => view,
 				getLeavesOfType: () => [{ view }],
 				trigger,
@@ -1145,6 +1149,7 @@ describe("TemplateInsertEngine Templater flush before completion hooks", () => {
 				read: async () => "unsaved typing",
 			},
 			workspace: {
+				getMostRecentLeaf: () => null,
 				getActiveViewOfType: () => view,
 				getLeavesOfType: () => [{ view }],
 				trigger,

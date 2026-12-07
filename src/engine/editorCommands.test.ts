@@ -23,6 +23,7 @@ interface MockEditor {
 const createAppWithEditor = (editor: Partial<MockEditor>): App =>
 	({
 		workspace: {
+			getMostRecentLeaf: () => null,
 			getActiveViewOfType: vi.fn().mockReturnValue({
 				editor: {
 					getCursor: () => ({ line: 0, ch: 0 }),
@@ -38,6 +39,7 @@ const createAppWithEditor = (editor: Partial<MockEditor>): App =>
 const createAppWithoutMarkdownView = (): App =>
 	({
 		workspace: {
+			getMostRecentLeaf: () => null,
 			getActiveViewOfType: vi.fn().mockReturnValue(null),
 		},
 	}) as unknown as App;
@@ -46,6 +48,7 @@ const createAppWithoutMarkdownView = (): App =>
 const createAppWithEditorlessView = (): App =>
 	({
 		workspace: {
+			getMostRecentLeaf: () => null,
 			getActiveViewOfType: vi.fn().mockReturnValue({ editor: null }),
 		},
 	}) as unknown as App;

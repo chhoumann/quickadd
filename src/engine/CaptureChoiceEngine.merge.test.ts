@@ -165,6 +165,7 @@ const createEngine = ({
 		},
 		workspace: {
 			getActiveFile: vi.fn(() => null),
+			getMostRecentLeaf: () => null,
 			getActiveViewOfType: vi.fn(() => null),
 			getLeavesOfType: vi.fn(() => []),
 		},

@@ -204,6 +204,7 @@ function makeApp(state: FakeAppState) {
 	return {
 		workspace: {
 			getActiveFile: () => state.activeFile,
+			getMostRecentLeaf: () => null,
 			getActiveViewOfType: () =>
 				state.selection === null
 					? undefined
@@ -994,6 +995,7 @@ describe("CompleteFormatter - selection handling", () => {
 		const app = {
 			workspace: {
 				getActiveFile: () => null,
+				getMostRecentLeaf: () => null,
 				getActiveViewOfType: () => ({ editor: null }),
 			},
 			fileManager: { generateMarkdownLink: () => "" },
@@ -1885,6 +1887,7 @@ function makeSectionApp(opts: {
 	return {
 		workspace: {
 			getActiveFile: () => activeFile,
+			getMostRecentLeaf: () => null,
 			getActiveViewOfType: () => opts.view,
 		},
 		fileManager: {
