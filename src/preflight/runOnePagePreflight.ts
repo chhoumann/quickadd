@@ -1,6 +1,6 @@
 import type { App } from "obsidian";
 import type { IChoiceExecutor } from "src/IChoiceExecutor";
-import { FileNameDisplayFormatter } from "src/formatters/fileNameDisplayFormatter";
+import { previewFileName } from "src/formatters/fileNameDisplayFormatter";
 import type { PreflightPlugin } from "./collectChoiceRequirements";
 import type IChoice from "src/types/choices/IChoice";
 import type ITemplateChoice from "src/types/choices/ITemplateChoice";
@@ -159,24 +159,14 @@ export async function runOnePagePreflight(
 			values: Record<string, unknown>,
 		): Promise<PreviewRow[]> => {
 			try {
-				// FileNameDisplayFormatter, since this previews a file name: the
-				// content formatter expands `\n` and resolves link tokens that
-				// formatFileName leaves literal. {{TEMPLATE:}} resolves as at run
-				// time; inline scripts and macros stay literal.
-				const formatter = new FileNameDisplayFormatter(app, plugin);
-				formatter.setRunClocks(
-					previewRunClocks(choice, choiceExecutor, values),
-				);
+				// The file-name preview, since this previews a file name: the content
+				// formatter expands `\n` and resolves link tokens that formatFileName
+				// leaves literal. {{TEMPLATE:}} resolves as at run time; inline scripts
+				// and macros stay literal.
 				const out: PreviewRow[] = [];
 				if (choice.type === "Template") {
 					const tmpl = choice as ITemplateChoice;
 					if (tmpl.fileNameFormat?.enabled) {
-						// Without a target folder `Notes/{{FOLDER}}/x` would preview
-						// `Notes//x`; use the builder's neutral placeholder until the run
-						// decides the folder.
-						formatter.setTargetFolderPath(
-							likelyTargetFolderPath(tmpl.folder) ?? "Folder/Name",
-						);
 						const linklistKeys = new Set(
 							modalRequirements
 								.filter((req) => req.multiEmit === "linklist")
@@ -188,14 +178,20 @@ export async function runOnePagePreflight(
 								? v.map((item) => toWikiLink(String(item)))
 								: v;
 						}
-						formatter.seedAnswers(seededValues);
-						out.push({
-							label: "File name",
-							text: await formatter.format(tmpl.fileNameFormat.format),
-							// The user's real answers are seeded above, so this shows the
-							// exact name about to fail.
-							diagnostics: formatter.diagnostics.list(),
-						});
+						// The user's real answers are seeded, so this shows the exact name
+						// about to fail.
+						const { text, diagnostics } = await previewFileName(
+							app, plugin, tmpl.fileNameFormat.format,
+							{
+								// Without a target folder `Notes/{{FOLDER}}/x` would preview
+								// `Notes//x`; undefined shows the builder's placeholder until
+								// the run decides the folder.
+								targetFolderPath: likelyTargetFolderPath(tmpl.folder),
+								answers: seededValues,
+								clocks: previewRunClocks(choice, choiceExecutor, values),
+							},
+						);
+						out.push({ label: "File name", text, diagnostics });
 					}
 				}
 				return out;

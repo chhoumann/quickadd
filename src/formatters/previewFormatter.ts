@@ -11,7 +11,7 @@ import { getValueVariableBaseName } from "../utils/valueSyntax";
 import { findInlineScriptSpans } from "../utils/inlineScriptSpans";
 import { getTemplateFile } from "../utils/templateFolderUtils";
 import { parseVDateOptionsForPreview } from "../utils/vdateSyntax";
-import { DATE_VARIABLE_REGEX, RANDOM_REGEX } from "../constants";
+import { DATE_VARIABLE_REGEX } from "../constants";
 import { describePreviewFailure } from "./previewDiagnostics";
 
 /**
@@ -60,6 +60,32 @@ export abstract class PreviewFormatter extends Formatter {
 
 	/** Formats an included template's body the way this preview formats its own text. */
 	protected abstract formatIncludedTemplate(body: string, templatePath: string): Promise<string>;
+
+	/** The shared pipeline's include pass. A preview runs no scripts, so their source is still in the text. */
+	protected override async expandTemplateIncludes(input: string): Promise<string> {
+		return this.replaceTemplateOutsideScripts(input);
+	}
+
+	/**
+	 * Applies a pass to the text outside inline scripts. The run has run every
+	 * script by the time it reaches `{{RANDOM}}` and `{{PROPERTY}}`, so a token in
+	 * a script's source never reaches those passes. Here the source is still in
+	 * the text and must not be judged as if it were the result.
+	 */
+	private outsideScripts(input: string, pass: (text: string) => string): string {
+		let output = "";
+		let index = 0;
+		for (const span of findInlineScriptSpans(input)) {
+			output += pass(input.slice(index, span.start));
+			output += input.slice(span.start, span.end);
+			index = span.end;
+		}
+		return output + pass(input.slice(index));
+	}
+
+	protected override replacePropertyInString(input: string): string {
+		return this.outsideScripts(input, (text) => super.replacePropertyInString(text));
+	}
 
 	/** Skip script fences during inclusion: runtime consumes scripts first, while previews must remain inert. */
 	protected async replaceTemplateOutsideScripts(input: string): Promise<string> {
@@ -152,15 +178,14 @@ export abstract class PreviewFormatter extends Formatter {
 	}
 
 	/** {{RANDOM:n}} as a stable example, so the preview does not change on every keystroke. */
-	protected replaceRandomInString(input: string): string {
-		return input.replace(new RegExp(RANDOM_REGEX.source, "gi"), (match, length: string) => {
-			const len = parseInt(length);
-			if (len <= 0 || len > 100) return match;
+	protected override randomString(length: number): string {
+		const example = "ABC123".slice(0, Math.min(length, 6));
+		if (length <= 6) return example;
+		return this.showsTokenHints ? `${example}... (${length} chars)` : `${example}...`;
+	}
 
-			const example = "ABC123".slice(0, Math.min(len, 6));
-			if (len <= 6) return example;
-			return this.showsTokenHints ? `${example}... (${len} chars)` : `${example}...`;
-		});
+	protected override replaceRandomInString(input: string): string {
+		return this.outsideScripts(input, (text) => super.replaceRandomInString(text));
 	}
 
 	protected warn(message: string): void {

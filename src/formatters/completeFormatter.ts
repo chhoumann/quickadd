@@ -28,7 +28,6 @@ import {
 	describeValuePrompt,
 	isPathScope,
 	scopeShowsDestination,
-	type PromptScopeKind,
 } from "./promptScope";
 import {
 	buildSectionSubpath,
@@ -93,83 +92,23 @@ export class CompleteFormatter extends Formatter {
 	}
 
 	protected async format(input: string): Promise<string> {
-		return this.formatScalarTokens(await this.expandCodeAndIncludes(input));
+		return this.formatTokens(input);
 	}
 
-	/** The stage that runs code: inline scripts, macros, included templates, and global snippets. */
-	protected async expandCodeAndIncludes(input: string): Promise<string> {
-		// {{MACRO:}} is read in this stage, so its options must be decoded first.
-		let output = unescapePipesInTokens(input);
-
-		output = await this.replaceInlineJavascriptInString(output);
-		output = await this.replaceMacrosInString(output);
+	protected override async expandTemplateIncludes(input: string): Promise<string> {
 		const outerIncludingText = this.includingText;
 		// Globals expand after the includes render, but a VDATE inside one still counts.
-		this.includingText = await this.replaceGlobalVarInString(output);
+		this.includingText = await this.replaceGlobalVarInString(input);
 		try {
-			output = await this.replaceTemplateInString(output);
+			return await super.expandTemplateIncludes(input);
 		} finally {
 			this.includingText = outerIncludingText;
 		}
-		// Expand global variables early so injected snippets can be further formatted
-		return this.replaceGlobalVarInString(output);
 	}
 
-	protected async formatScalarTokens(input: string): Promise<string> {
-		let output = input;
-		output = this.replaceDateInString(output);
-		output = this.replaceTimeInString(output);
-		output = await this.replaceValueInString(output);
-		output = await this.replaceSelectedInString(output);
-		output = await this.replaceClipboardInString(output);
-		output = await this.replaceDateVariableInString(output);
-		output = await this.replaceVariableInString(output);
-		output = await this.replaceFieldVarInString(output);
-		output = await this.replaceFileInString(output);
-		output = await this.replaceMathValueInString(output);
-		output = this.replaceRandomInString(output);
-		// PROPERTY last so seeded property text is never re-scanned as format
-		// tokens. Scripts, macros and globals above can still inject the token.
-		if (!this.defersPropertyExpansion()) {
-			output = this.replacePropertyInString(output);
-		}
-
+	protected override keepsCursorMarkers(): boolean {
 		return this.promptScope === "captureText" ||
-			(this.promptScope === "noteBody" && this.preserveTemplateCursorMarkers)
-			? output : stripCursorMarkers(output);
-	}
-
-	/**
-	 * Formats a file path. `scope` says what the path is, so a `{{VALUE}}` inside
-	 * it can name itself at prompt time.
-	 */
-	async formatFileName(
-		input: string,
-		scope: PromptScopeKind = "generic",
-	): Promise<string> {
-		// {{title}} in a file name would recurse.
-		if (TITLE_REGEX.test(input)) {
-			throw new Error(
-				"{{title}} cannot be used in file names as it would create a circular dependency. The title is derived from the filename itself.",
-			);
-		}
-
-		let output = await this.withPromptScope(scope, input, () =>
-			this.format(input),
-		);
-		// Expanded values can introduce {{title}}, so repeat the circular-title check after formatting.
-		if (TITLE_REGEX.test(output)) {
-			throw new Error(
-				"{{title}} cannot be used in file names as it would create a circular dependency. The title is derived from the filename itself.",
-			);
-		}
-		// Resolve contextual tokens in one pass; missing active-folder paths must abort rather than retarget writes.
-		output = this.replaceCurrentFileTokensInString(output, {
-			fileName: true,
-			folder: true,
-			activeFolder: "path",
-		});
-		return restoreUserText(output);
+			(this.promptScope === "noteBody" && this.preserveTemplateCursorMarkers);
 	}
 
 	/**
@@ -213,7 +152,7 @@ export class CompleteFormatter extends Formatter {
 		}
 	}
 
-	private defersPropertyExpansion(): boolean {
+	protected override defersPropertyExpansion(): boolean {
 		return this.includer?.defersPropertyExpansion() ?? this.skipPropertyExpansion;
 	}
 
@@ -286,14 +225,7 @@ export class CompleteFormatter extends Formatter {
 			this.contentValuePromptsAcceptImagePaste = previousImagePaste;
 			this.preserveTemplateCursorMarkers = previousCursorMarkers;
 		}
-		// A single contextual pass preserves token-looking replacement text. Content may strip optional missing tokens.
-		output = this.replaceCurrentFileTokensInString(output, {
-			links: true,
-			fileName: true,
-			folder: true,
-			activeFolder: "content",
-			title: true,
-		});
+		output = this.replaceContentFileTokens(output);
 
 		// An included template's text is restored by the formatter that includes it.
 		return this.keepUserTextProtected || this.includer ? output : restoreUserText(output);
@@ -799,7 +731,7 @@ export class CompleteFormatter extends Formatter {
 		return this.plugin.settings.enableTemplatePropertyTypes;
 	}
 
-	protected async replaceInlineJavascriptInString(input: string) {
+	protected override async replaceInlineJavascriptInString(input: string) {
 		let output: string = input;
 		let fence = findNextInlineScript(output);
 
