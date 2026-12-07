@@ -302,3 +302,42 @@ describe("#2301 one-page form with a placeholder that depends on a pick", () => 
 		);
 	});
 });
+
+// #2295 meets #2301: a FIELD's `|link` and `|text` decide what is written, and
+// a link that lands in a vault path is still written as its note's name.
+describe("a |link or |text FIELD in a vault path", () => {
+	it("writes a |link pick as the note name in the folder and as a quoted link in front matter", async () => {
+		const f = new PickingFormatter();
+		f.fieldPicks.set("work|link|name:work", "[[Dune]]");
+
+		const folder = await f.formatFolderPath("Writing/Fiction/{{FIELD:work|link|name:work}}/Fragments");
+		const fileName = await f.formatFileName("{{VALUE:work}} - scene", "noteTitle");
+		const body = await f.formatFileContent(
+			"---\nwork: {{FIELD:work|link|name:work}}\n---\n# {{FIELD:work|text|name:work}}\n",
+		);
+
+		expect(folder).toBe("Writing/Fiction/Dune/Fragments");
+		expect(fileName).toBe("Dune - scene");
+		expect(body).toBe('---\nwork: "[[Dune]]"\n---\n# Dune\n');
+		expect(f.asked).toEqual(["FIELD:work|link|name:work"]);
+	});
+
+	it("links a plain answer under |link, and still names the note in a file name", async () => {
+		const f = new PickingFormatter();
+		f.fieldPicks.set("work|link", "Dune");
+
+		expect(await f.formatFileName("{{FIELD:work|link}} - scene", "noteTitle")).toBe("Dune - scene");
+		expect(await f.formatFileContent("About {{FIELD:work|link}}\n")).toBe("About [[Dune]]\n");
+	});
+
+	it("writes the text a link shows under |text, in a path as in a body", async () => {
+		const f = new PickingFormatter();
+		f.fieldPicks.set("work|text", "[[Fiction/Dune|The saga]]");
+		f.fieldPicks.set("work", "[[Fiction/Dune|The saga]]");
+
+		expect(await f.formatFolderPath("Writing/{{FIELD:work|text}}")).toBe("Writing/The saga");
+		expect(await f.formatFileContent("# {{FIELD:work|text}}\n")).toBe("# The saga\n");
+		// Without a flag, a path names the note the link points at.
+		expect(await f.formatFolderPath("Writing/{{FIELD:work}}")).toBe("Writing/Dune");
+	});
+});

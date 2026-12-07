@@ -967,7 +967,7 @@ author: "[[Ted Chiang]]"
 - A name no note has gets a **Link to [[...]]** row. It writes the link and does not create the note. Links to notes that do not exist yet are dimmed in the list.
 - The answer is always written as a link. A note you pick is linked following your link settings, as [`{{FILE:...|link}}`](#file) does. A name no note has is written as a wikilink. Don't type or add the brackets yourself.
 - When the placeholder is a property's whole value, QuickAdd adds the quotes that YAML needs. In a note's body it writes the bare link.
-- A link holds characters that file names cannot. In the **file name** field, use [`|text`](#field-text).
+- In a file name or a folder, a wikilink is written as its note's name, so `{{FIELD:author|link}}` there gives `Ted Chiang`. See [Reuse a pick in a path](/docs/VariablesDataFlow/#reuse-in-paths). For the text a link shows instead, such as its alias, use [`|text`](#field-text).
 
 Combine it with `|multi` for a list property of links. The checklist holds the
 property's existing values, and the **Add a custom value** field suggests your
