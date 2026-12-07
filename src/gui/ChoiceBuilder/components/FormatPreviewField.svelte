@@ -2,7 +2,7 @@
 import type { App } from "obsidian";
 import type { FormatterPluginContext } from "../../../types/pluginContext";
 import { FormatDisplayFormatter } from "../../../formatters/formatDisplayFormatter";
-import { previewFileName, type FileNamePreview } from "../../../formatters/fileNameDisplayFormatter";
+import { previewFileName, TARGET_FOLDER_PLACEHOLDER, type FileNamePreview } from "../../../formatters/fileNameDisplayFormatter";
 import type { PreviewDiagnostic } from "../../../formatters/previewDiagnostics";
 
 /**
@@ -99,7 +99,7 @@ $effect(() => {
 				? null
 				: targetFolderPath?.trim()
 					? targetFolderPath
-					: "Folder/Name",
+					: TARGET_FOLDER_PLACEHOLDER,
 		);
 		return formatter.format(current).then((text) => ({
 			text,

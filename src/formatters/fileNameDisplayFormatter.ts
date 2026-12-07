@@ -45,7 +45,7 @@ export interface FileNamePreview {
 }
 
 /** Shown for `{{FOLDER}}` until the run decides the folder. */
-const TARGET_FOLDER_PLACEHOLDER = "Folder/Name";
+export const TARGET_FOLDER_PLACEHOLDER = "Folder/Name";
 
 /**
  * Previews a file name for a host: the builder's field, or the one-page form.
