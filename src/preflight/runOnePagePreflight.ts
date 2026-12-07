@@ -142,10 +142,10 @@ export async function runOnePagePreflight(
 		if (requirements.length === 0) return false;
 
 		// Only prompt for unresolved inputs (variables missing or null). Empty string is intentional.
-		const unresolved = getUnresolvedRequirements(
-			requirements,
-			choiceExecutor.variables,
-		);
+		// The discovery plan already holds only those, judged across the whole run.
+		const unresolved = discoveryPlan
+			? requirements
+			: getUnresolvedRequirements(requirements, choiceExecutor.variables);
 
 		if (unresolved.length === 0) return false; // Everything prefilled, skip modal
 

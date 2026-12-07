@@ -333,6 +333,21 @@ describe("what the two one-page forms ask for", () => {
 		expect(bound).toEqual(flat);
 	});
 
+	it("asks for a step's own day in the discovery form only, which prepares each step apart", async () => {
+		const choice = macro(
+			nested(note(), "note"),
+			nested(capture("cap-a", "Inbox.md", "{{VALUE}}", { dateOrigin: { kind: "ask" } }), "first"),
+		);
+
+		const plan = await buildDiscoveryFormPlan(app, plugin, executor(), choice);
+		expect(plan?.steps.map((step) => [step.occurrenceId, step.bindings.has(QA_INTERNAL_DATE_ORIGIN)]))
+			.toEqual([["note", false], ["first", true]]);
+
+		// The flat form leaves that day to the step, which asks when it runs.
+		const flat = await collectChoiceRequirements(app, plugin, executor(), choice);
+		expect(flat.map((field) => field.id)).not.toContain(QA_INTERNAL_DATE_ORIGIN);
+	});
+
 	it("leaves out only the title of a Template run on its own, which the note picker answers", async () => {
 		const { bound, flat } = await bothForms(note({
 			folder: { ...note().folder, enabled: true, folders: ["Notes/{{VALUE:area}}"] },

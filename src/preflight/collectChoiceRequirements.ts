@@ -49,6 +49,7 @@ import {
 import { isPathScope, type PromptScopeKind } from "src/formatters/promptScope";
 import {
 	captureTargetKeyFor,
+	countScopedCaptureTargetKeys,
 	isCaptureTargetKey,
 	isScopedCaptureTargetKey,
 	resolveCaptureTargetVariableKey,
@@ -653,9 +654,13 @@ export function getUnresolvedRequirements(
 	requirements: FieldRequirement[],
 	variables: Map<string, unknown>,
 ): FieldRequirement[] {
-	const scopedCaptureTargetCount = requirements.filter((requirement) =>
-		isScopedCaptureTargetKey(requirement.id),
-	).length;
+	// The run counts the targets stamped in its variables
+	// (readPreselectedCaptureTarget), so a list that holds only some of them,
+	// such as one already filtered, must not make the alias look valid again.
+	const scopedCaptureTargetCount = Math.max(
+		requirements.filter((requirement) => isScopedCaptureTargetKey(requirement.id)).length,
+		countScopedCaptureTargetKeys(variables),
+	);
 
 	return requirements.filter((requirement) => {
 		if (isCaptureTargetKey(requirement.id)) {
