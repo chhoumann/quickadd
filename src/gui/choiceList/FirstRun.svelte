@@ -105,12 +105,13 @@
 	.qaJobCards {
 		display: flex;
 		flex-direction: column;
-		gap: 0.5rem;
 		width: 100%;
 		max-width: 30rem;
 	}
 
-	/* A card, not a button: reset Obsidian's button chrome. */
+	/* A row of a list, not a button: reset Obsidian's button chrome. The
+	   settings card around the list is the only box; rows part with a
+	   hairline, as Obsidian's own setting rows do. */
 	.qaJobCard {
 		display: grid;
 		grid-template-columns: auto 1fr auto;
@@ -118,29 +119,32 @@
 		gap: 0.75rem;
 		width: 100%;
 		height: auto;
-		padding: 0.625rem 0.75rem;
+		position: relative;
+		padding: 0.625rem 0.5rem;
 		text-align: start;
 		white-space: normal;
-		background: var(--background-primary);
-		border: 1px solid var(--background-modifier-border);
-		border-radius: var(--radius-m);
+		background: transparent;
+		border: none;
+		border-radius: var(--radius-s);
 		box-shadow: none;
 		cursor: var(--cursor);
 	}
 
-	/* Touch screens keep :hover on the last card tapped. */
+	.qaJobCard + .qaJobCard::before {
+		content: "";
+		position: absolute;
+		inset: 0 0 auto;
+		height: 1px;
+		background: var(--background-modifier-border);
+	}
+
+	/* Touch screens keep :hover on the last row tapped. */
 	@media (hover: hover) {
 		.qaJobCard:hover {
 			background: var(--background-modifier-hover);
 		}
 	}
 
-	.qaJobCard.is-selected {
-		border-color: var(--interactive-accent);
-		box-shadow: 0 0 0 1px var(--interactive-accent);
-	}
-
-	/* After is-selected: the keyboard's ring shows on a picked card too. */
 	.qaJobCard:focus-visible {
 		box-shadow: 0 0 0 3px var(--background-modifier-border-focus);
 	}

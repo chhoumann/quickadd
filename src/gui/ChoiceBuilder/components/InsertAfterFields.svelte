@@ -21,6 +21,8 @@ import Dropdown from "../../components/Dropdown.svelte";
 import ValidatedInput from "./ValidatedInput.svelte";
 import LabeledField from "./LabeledField.svelte";
 import FormatPreviewField from "./FormatPreviewField.svelte";
+import ObsidianIcon from "../../components/ObsidianIcon.svelte";
+import { describeLineOptions } from "../lineOptions";
 
 /** Reactive port of captureChoiceBuilder.addInsertAfterFields. */
 let {
@@ -111,6 +113,10 @@ const unparseableOptions = [
 // auto-rewrites `by`/`dateFormat` from the `after` text, so opening or editing an
 // existing choice can't silently clobber its saved sort config.
 let userPickedBy = $state(!!insertAfter.orderBy);
+
+// The options below the line's text stay behind one row, which says what they
+// are set to. Closed when the section opens, whatever is set.
+let lineOptionsOpen = $state(false);
 
 // Ordered placement is selected (regardless of whether "Create line if not found"
 // is currently on). Used to gate the mutually-exclusive Inline toggle so the
@@ -242,7 +248,7 @@ function onPromptHeadingToggle(value: boolean) {
 
 <SettingItem
 	name="Choose heading when capturing"
-	desc="Instead of typing a target line now, show a dropdown of the target note's headings when you run this capture and insert under the one you pick."
+	desc="Pick the heading each time the capture runs."
 >
 	{#snippet control()}
 		<Toggle
@@ -252,16 +258,10 @@ function onPromptHeadingToggle(value: boolean) {
 	{/snippet}
 </SettingItem>
 
-{#if insertAfter.promptHeading}
-	<div class="setting-item-description">
-		You'll pick a heading from the target note when you run this capture, and the
-		text is inserted under it. Use the toggles below to control placement within that
-		section.
-	</div>
-{:else}
+{#if !insertAfter.promptHeading}
 	<LabeledField
 		name="Insert after"
-		desc="Insert capture after specified text. Accepts format syntax. Tip: use a heading (starts with #) to target a section. Blank line handling is configurable below."
+		desc="The text of the line. A heading (starts with #) targets its section."
 	>
 		{#snippet children(id)}
 			<ValidatedInput
@@ -276,23 +276,55 @@ function onPromptHeadingToggle(value: boolean) {
 		{/snippet}
 	</LabeledField>
 
+	<!-- Shown with the options closed too: it says why the capture cannot run. -->
+	{#if inlineTargetHasLinebreak}
+		<div class="setting-item-description">
+			Inline insertion needs a single-line target. The line break (\n) can't be
+			matched on the same line - remove it, or turn off "Inline insertion".
+		</div>
+	{/if}
+{/if}
+
+<!-- The whole row toggles, for a pointer; the button is the control for a
+     keyboard and a screen reader (as MoreSettings). -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div
+	class="setting-item mod-navigable qaLineOptionsRow"
+	class:is-open={lineOptionsOpen}
+	tabindex="-1"
+	onclick={(event) => {
+		if (!(event.target as HTMLElement).closest("button")) lineOptionsOpen = !lineOptionsOpen;
+	}}
+>
+	<div class="setting-item-info">
+		<div class="setting-item-name">Line options</div>
+		<div class="setting-item-description">{describeLineOptions(insertAfter)}</div>
+	</div>
+	<div class="setting-item-control">
+		<button
+			type="button"
+			class="clickable-icon qaLineOptionsChevron"
+			aria-label="Line options"
+			aria-expanded={lineOptionsOpen}
+			onclick={() => (lineOptionsOpen = !lineOptionsOpen)}
+		>
+			<ObsidianIcon iconId="chevron-right" />
+		</button>
+	</div>
+</div>
+
+{#if lineOptionsOpen}
+{#if !insertAfter.promptHeading}
 	<SettingItem
 		name="Inline insertion"
 		desc={orderedSelected
 			? "Inline insertion can't be combined with ordered placement."
-			: "Insert captured content on the same line, immediately after the matched text (no newline added)."}
+			: "Insert on the same line, right after the matched text."}
 	>
 		{#snippet control()}
 			<Toggle bind:checked={insertAfter.inline} disabled={orderedSelected} />
 		{/snippet}
 	</SettingItem>
-
-	{#if inlineTargetHasLinebreak}
-		<div class="setting-item-description">
-			Inline insertion needs a single-line target. The line break (\n) can't be
-			matched on the same line — remove it, or turn off "Inline insertion".
-		</div>
-	{/if}
 {/if}
 
 {#if insertAfter.inline}
@@ -352,10 +384,7 @@ function onPromptHeadingToggle(value: boolean) {
 	</SettingItem>
 {/if}
 
-<SettingItem
-	name="Create line if not found"
-	desc="Creates the 'insert after' line if it is not found."
->
+<SettingItem name="Create line if not found">
 	{#snippet control()}
 		<Toggle bind:checked={insertAfter.createIfNotFound} />
 		<Dropdown
@@ -447,11 +476,24 @@ function onPromptHeadingToggle(value: boolean) {
 			oldest-first appends it below.
 		</div>
 	{/if}
-
-	{#if showInsertionFallbackWarning}
-		<div class="setting-item-description">
-			This heading uses a date token QuickAdd can't auto-read for sorting. Pick
-			"Date" and enter the format, or sections stay in insertion order.
-		</div>
-	{/if}
 {/if}
+{/if}
+
+<!-- Shown with the options closed too: the sections would not sort as asked. -->
+{#if showInsertionFallbackWarning}
+	<div class="setting-item-description">
+		This heading uses a date token QuickAdd can't auto-read for sorting. Open
+		Line options, pick "Date" and enter the format, or sections stay in
+		insertion order.
+	</div>
+{/if}
+
+<style>
+	.qaLineOptionsChevron :global(.quickadd-icon) {
+		transition: transform 100ms ease-in-out;
+	}
+
+	.is-open .qaLineOptionsChevron :global(.quickadd-icon) {
+		transform: rotate(90deg);
+	}
+</style>

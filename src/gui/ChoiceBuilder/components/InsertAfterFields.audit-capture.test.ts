@@ -42,7 +42,10 @@ function considerSubsectionsToggle(container: HTMLElement): HTMLElement {
 	return toggle as HTMLElement;
 }
 
+/** Let the section render, then open Line options, where the toggle lives. */
 async function settle() {
+	await tick();
+	document.querySelector<HTMLElement>('button[aria-label="Line options"]')?.click();
 	await tick();
 	await tick();
 }

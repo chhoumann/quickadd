@@ -116,7 +116,7 @@ function onTemplaterAfterCaptureChange(value: boolean) {
 
 	<LabeledField
 		name="What"
-		desc={"Leave empty to capture {{VALUE}} on its own - what you type at the prompt, or the current selection."}
+		desc="Leave empty to capture what you type, or the selection."
 	>
 		{#snippet control()}
 			{#if !choice.propertyCapture}

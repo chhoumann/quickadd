@@ -1,9 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { migrateChoice } from "../../src/v3/migrate";
 import type { Action, ActionNode, Step } from "../../src/v3/model";
-import { describeStepLine, render, summarize } from "../../src/v3/summary";
+import { describeStepLine, describeStepsLine, render, summarize } from "../../src/v3/summary";
+import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
 import { FIXTURE } from "./fixture";
 import { packageChoices } from "./packages";
+
+/** The steps a fresh choice of this type migrates to. */
+function migratedSteps(_type: "Capture"): Step[] {
+	const { node } = migrateChoice(Object.assign(new CaptureChoice("Inbox"), { captureTo: "Inbox.md" }));
+	if (node.kind !== "action") throw new Error("expected an action");
+	return node.steps;
+}
+
+describe("a step row's line", () => {
+	const inbox = migratedSteps("Capture");
+
+	it("says what an action run in place does, without repeating its name", () => {
+		const row: Step = { type: "inlineAction", id: "i", node: { kind: "action", id: "n", name: "Log it", steps: inbox, show: { command: false } } };
+		expect(describeStepsLine([row])).toBe(describeStepsLine(inbox));
+		expect(describeStepsLine([row])).not.toContain("Log it");
+	});
+
+	it("names an action that has no steps yet, with nothing in brackets", () => {
+		const row: Step = { type: "inlineAction", id: "i", node: { kind: "action", id: "n", name: "Empty", steps: [], show: { command: false } } };
+		expect(describeStepsLine([row])).toBe("Runs 'Empty'");
+	});
+});
 
 describe("summary line", () => {
 	it("renders placeholders as short names", () => {
@@ -21,6 +44,30 @@ describe("summary line", () => {
 		const script = (path: string): Step => ({ type: "runScript", id: "s", path, settings: {} });
 		expect(summarize(action([script("Scripts/clip.js::run")]))).toBe("Runs clip.js::run");
 		expect(summarize(action([script("")]))).toBe("Runs a script");
+	});
+
+	const wait = (id: string, time = 100): Step => ({ type: "wait", id, time });
+	const inline = (name: string, steps: Step[]): Step =>
+		({ type: "inlineAction", id: `i-${name}`, node: { ...action(steps), id: `n-${name}`, name } });
+	const add: Step = migratedSteps("Capture")[0];
+
+	it("names up to four steps in full", () => {
+		expect(summarize(action([wait("a"), wait("b", 200), wait("c", 300), wait("d", 400)])))
+			.toBe("Waits 100 ms, waits 200 ms, waits 300 ms, waits 400 ms");
+	});
+
+	it("names the first three steps of a longer sequence and counts the rest", () => {
+		const steps = [wait("a"), wait("b", 200), wait("c", 300), wait("d", 400), wait("e", 500)];
+		expect(summarize(action(steps))).toBe("Waits 100 ms, waits 200 ms, waits 300 ms and 2 more steps");
+		expect(summarize(action([...steps, wait("f", 600)]))).toBe("Waits 100 ms, waits 200 ms, waits 300 ms and 3 more steps");
+	});
+
+	it("says what an action run in place does when it is the only step", () => {
+		expect(summarize(action([inline("Log it", [add])]))).toBe("Runs 'Log it' (adds a line at the top of Inbox)");
+	});
+
+	it("names an action run in place by its name alone among other steps", () => {
+		expect(summarize(action([inline("Log it", [add]), wait("w")]))).toBe("Runs 'Log it', waits 100 ms");
 	});
 
 	it("says what one step does as a line of its own", () => {
