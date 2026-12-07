@@ -112,7 +112,7 @@ field if you have not focused one.
 
 - `{{FIELD:...}}` inputs suggest the values the property already has in your notes' frontmatter (plus inline `key:: value` fields with `|inline:true`).
 - The field is named after the property, or after its [`|label:`](/docs/FormatSyntax/#field-label) when it has one.
-- `{{FIELD:...|multi}}` is not shown inline in the form yet. QuickAdd collects the rest of the form first, then opens the regular multi-select for that field.
+- `{{FIELD:...|multi}}` and [`{{FIELD:...|link}}`](/docs/FormatSyntax/#field-link) are not shown inline in the form yet. QuickAdd collects the rest of the form first, then opens the regular picker for that field.
 
 ### How FILE inputs behave {#file-ux}
 
