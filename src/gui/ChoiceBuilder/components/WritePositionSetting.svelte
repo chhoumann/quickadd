@@ -3,13 +3,16 @@ import type { App } from "obsidian";
 import { FileView } from "obsidian";
 import type { ChoiceBuilderPlugin } from "../../../types/pluginContext";
 import type ICaptureChoice from "../../../types/choices/ICaptureChoice";
-import { isCanvasTargetPath } from "../canvasNodes";
 import SettingItem from "../../components/SettingItem.svelte";
 import Dropdown from "../../components/Dropdown.svelte";
 import InsertAfterFields from "./InsertAfterFields.svelte";
 import InsertBeforeFields from "./InsertBeforeFields.svelte";
 import PropertyCaptureFields from "./PropertyCaptureFields.svelte";
-import { getWritePosition } from "../../../utils/captureAction";
+import {
+	isCursorWritePosition,
+	resolveCaptureWritePosition,
+	toWritePosition,
+} from "../../../utils/captureAction";
 
 /**
  * Write-position dropdown. Changing it zeroes every mutually exclusive position
@@ -27,7 +30,8 @@ let {
 
 const isActiveFile = $derived(!!choice.captureToActiveFile);
 
-const current = $derived(getWritePosition(choice));
+const position = $derived(resolveCaptureWritePosition(choice));
+const current = $derived(toWritePosition(position));
 
 const options = $derived([
 	{ value: "top", label: isActiveFile ? "At cursor" : "Top of file" },
@@ -106,25 +110,10 @@ function onWritePositionChange(value: string) {
 	choice.insertAfter.enabled = true;
 }
 
-const showCanvasNotice = $derived.by(() => {
-	if (choice.propertyCapture) return false;
-	const obviousCanvasTarget =
-		typeof choice.captureTo === "string" && isCanvasTargetPath(choice.captureTo);
-	const hasActiveCanvasView =
-		app.workspace.getActiveViewOfType(FileView)?.getViewType() === "canvas";
-	const usesCursorMode =
-		isActiveFile &&
-		!choice.insertAfter.enabled &&
-		!choice.insertBefore?.enabled &&
-		!choice.newLineCapture?.enabled &&
-		(choice.activeFileWritePosition ?? "cursor") === "cursor" &&
-		!choice.prepend;
-	const usesUnsupportedCanvasMode =
-		choice.newLineCapture?.enabled || usesCursorMode;
-	if (!usesUnsupportedCanvasMode) return false;
-	if (isActiveFile ? !hasActiveCanvasView : !obviousCanvasTarget) return false;
-	return true;
-});
+const showCanvasNotice = $derived(
+	isCursorWritePosition(position) &&
+		app.workspace.getActiveViewOfType(FileView)?.getViewType() === "canvas",
+);
 </script>
 
 <SettingItem
@@ -138,15 +127,15 @@ const showCanvasNotice = $derived.by(() => {
 	{/snippet}
 </SettingItem>
 
-{#if choice.propertyCapture}
+{#if position.kind === "property" && choice.propertyCapture}
 	<PropertyCaptureFields bind:config={choice.propertyCapture} {app} {plugin} />
 {/if}
 
-{#if !choice.propertyCapture && choice.insertAfter.enabled}
+{#if position.kind === "insertAfter"}
 	<InsertAfterFields bind:insertAfter={choice.insertAfter} {app} {plugin} />
 {/if}
 
-{#if !choice.propertyCapture && choice.insertBefore?.enabled}
+{#if position.kind === "insertBefore" && choice.insertBefore}
 	<InsertBeforeFields bind:insertBefore={choice.insertBefore} {app} {plugin} />
 {/if}
 

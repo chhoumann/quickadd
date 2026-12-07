@@ -60,7 +60,7 @@ import {
 	type DeferredStep,
 } from "./macroFormRoster";
 import { defaultDateVariableFormat } from "../utils/dateTokenCodec";
-import { usesSelectionAsCaptureValue } from "src/utils/captureAction";
+import { resolveCaptureWritePosition, usesSelectionAsCaptureValue } from "src/utils/captureAction";
 
 interface CollectChoiceRequirementsOptions {
 	seedCaptureSelectionAsValue?: boolean;
@@ -294,20 +294,21 @@ async function collectForCaptureChoice(
 		if (requirement) requirement.runtimeOnly = true;
 	}
 
-	if (!choice.propertyCapture && choice.insertAfter?.enabled && !choice.insertAfter.promptHeading) {
+	const writePosition = resolveCaptureWritePosition(choice);
+	if (writePosition.kind === "insertAfter" && !writePosition.insertAfter.promptHeading) {
 		await scanContentWithTemplateIncludes(
 			app,
 			collector,
-			choice.insertAfter.after,
+			writePosition.insertAfter.after,
 			"lineTarget",
 		);
 	}
 
-	if (!choice.propertyCapture && choice.insertBefore?.enabled) {
+	if (writePosition.kind === "insertBefore") {
 		await scanContentWithTemplateIncludes(
 			app,
 			collector,
-			choice.insertBefore.before,
+			writePosition.insertBefore.before,
 			"lineTarget",
 		);
 	}

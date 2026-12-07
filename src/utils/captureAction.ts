@@ -1,35 +1,17 @@
 import type ICaptureChoice from "../types/choices/ICaptureChoice";
+import type { PropertyCapture } from "../types/choices/ICaptureChoice";
 
-export type CaptureAction = "top" | "bottom" | "insertAfter" | "insertBefore" | "currentLine" | "newLineAbove" | "newLineBelow" | "activeFileTop";
+export type CaptureAction =
+	| "top"
+	| "bottom"
+	| "insertAfter"
+	| "insertBefore"
+	| "currentLine"
+	| "newLineAbove"
+	| "newLineBelow"
+	| "activeFileTop";
 
-/**
- * Where a Capture writes. This is the one precedence every caller follows: the
- * engine (editor insertion, notices, canvas checks), the formatter's placement,
- * and the builder's Write position dropdown. It also decides flag combinations
- * the builder never produces (a hand-edited or imported choice):
- *
- * - On the active file without a line target, the cursor-side settings win: a
- *   new-line capture, then the active-file position, then legacy `prepend`
- *   (which always meant the bottom).
- * - Everywhere else a bottom write beats a line target, and insert-after beats
- *   insert-before.
- */
-export function getCaptureAction(choice: ICaptureChoice): CaptureAction {
-	const lineTarget = !!choice.insertAfter?.enabled || !!choice.insertBefore?.enabled;
-	if (choice.captureToActiveFile && !lineTarget) {
-		if (choice.newLineCapture?.enabled)
-			return choice.newLineCapture.direction === "above" ? "newLineAbove" : "newLineBelow";
-		if (choice.activeFileWritePosition === "top") return "activeFileTop";
-		if (choice.activeFileWritePosition === "bottom" || choice.prepend) return "bottom";
-		return "currentLine";
-	}
-	if (choice.prepend || (choice.captureToActiveFile && choice.activeFileWritePosition === "bottom")) return "bottom";
-	if (choice.insertAfter?.enabled) return "insertAfter";
-	if (choice.insertBefore?.enabled) return "insertBefore";
-	return "top";
-}
-
-type WritePosition =
+export type WritePosition =
 	| "property"
 	| "after"
 	| "before"
@@ -39,30 +21,161 @@ type WritePosition =
 	| "bottom"
 	| "top";
 
-const WRITE_POSITION: Record<CaptureAction, WritePosition> = {
-	top: "top",
-	bottom: "bottom",
-	insertAfter: "after",
-	insertBefore: "before",
-	currentLine: "top",
-	newLineAbove: "newLineAbove",
-	newLineBelow: "newLineBelow",
-	activeFileTop: "activeTop",
-};
+export type CliWritePosition =
+	| "property"
+	| "after"
+	| "before"
+	| "newLineAbove"
+	| "newLineBelow"
+	| "cursor"
+	| "bottom"
+	| "top";
 
 /**
- * Where a Capture writes, for the choice builder's Write position dropdown and
- * `quickadd:list`. `top` means the top of the target file, or the cursor when
- * capturing to the active file.
+ * Resolved write-position decision for a non-property Capture choice.
  */
-export function getWritePosition(choice: ICaptureChoice): WritePosition {
-	if (choice.propertyCapture) return "property";
-	return WRITE_POSITION[getCaptureAction(choice)];
+export type CaptureTextWritePosition =
+	| { kind: "top"; activeFile: boolean }
+	| { kind: "bottom" }
+	| { kind: "currentLine" }
+	| { kind: "newLine"; direction: "above" | "below" }
+	| { kind: "insertAfter"; insertAfter: ICaptureChoice["insertAfter"] }
+	| { kind: "insertBefore"; insertBefore: NonNullable<ICaptureChoice["insertBefore"]> };
+
+/**
+ * Single authoritative write-position decision for a Capture choice.
+ *
+ * Every consumer — `CaptureChoiceFormatter` (runtime placement),
+ * `CaptureChoiceEngine` (dispatch, notices, canvas guards, heading picker),
+ * `WritePositionSetting.svelte` (builder dropdown, subfields, canvas notice),
+ * and CLI inspection (`quickadd:list` / `currentNoteUse`) — derives its
+ * behavior from this resolver so flag precedence can never drift.
+ */
+export type CaptureWritePosition =
+	| { kind: "property"; propertyCapture: PropertyCapture }
+	| CaptureTextWritePosition;
+
+/**
+ * Resolves where a non-property Capture writes:
+ *
+ * - On the active file without a line target, the cursor-side settings win: a
+ *   new-line capture, then the active-file position, then legacy `prepend`
+ *   (which always meant the bottom).
+ * - Everywhere else a bottom write beats a line target, and insert-after beats
+ *   insert-before.
+ */
+export function resolveCaptureTextWritePosition(choice: ICaptureChoice): CaptureTextWritePosition {
+	const insertAfter = choice.insertAfter;
+	const insertBefore = choice.insertBefore;
+	const lineTarget = !!insertAfter?.enabled || !!insertBefore?.enabled;
+	if (choice.captureToActiveFile && !lineTarget) {
+		if (choice.newLineCapture?.enabled) {
+			return {
+				kind: "newLine",
+				direction: choice.newLineCapture.direction === "above" ? "above" : "below",
+			};
+		}
+		if (choice.activeFileWritePosition === "top") {
+			return { kind: "top", activeFile: true };
+		}
+		if (choice.activeFileWritePosition === "bottom" || choice.prepend) {
+			return { kind: "bottom" };
+		}
+		return { kind: "currentLine" };
+	}
+	if (choice.prepend || (choice.captureToActiveFile && choice.activeFileWritePosition === "bottom")) {
+		return { kind: "bottom" };
+	}
+	if (insertAfter?.enabled) {
+		return { kind: "insertAfter", insertAfter };
+	}
+	if (insertBefore?.enabled) {
+		return { kind: "insertBefore", insertBefore };
+	}
+	return { kind: "top", activeFile: false };
 }
 
-/** Actions that write through the current note's editor at its cursor. */
-export function isEditorAction(action: CaptureAction): boolean {
-	return action === "currentLine" || action === "newLineAbove" || action === "newLineBelow";
+/**
+ * Resolves the authoritative write position of a Capture choice, including
+ * property capture precedence and hand-edited or imported flag combinations.
+ */
+export function resolveCaptureWritePosition(choice: ICaptureChoice): CaptureWritePosition {
+	if (choice.propertyCapture) {
+		return { kind: "property", propertyCapture: choice.propertyCapture };
+	}
+	return resolveCaptureTextWritePosition(choice);
+}
+
+/** Maps a resolved text write position to its `CaptureAction` tag. */
+export function toCaptureAction(position: CaptureTextWritePosition): CaptureAction {
+	switch (position.kind) {
+		case "top":
+			return position.activeFile ? "activeFileTop" : "top";
+		case "bottom":
+			return "bottom";
+		case "currentLine":
+			return "currentLine";
+		case "newLine":
+			return position.direction === "above" ? "newLineAbove" : "newLineBelow";
+		case "insertAfter":
+			return "insertAfter";
+		case "insertBefore":
+			return "insertBefore";
+	}
+}
+
+/**
+ * Maps a resolved write position to the choice builder's Write position
+ * dropdown value. `top` means the top of the target file, or the cursor when
+ * capturing to the active file.
+ */
+export function toWritePosition(position: CaptureWritePosition): WritePosition {
+	switch (position.kind) {
+		case "property":
+			return "property";
+		case "top":
+			return position.activeFile ? "activeTop" : "top";
+		case "bottom":
+			return "bottom";
+		case "currentLine":
+			return "top";
+		case "newLine":
+			return position.direction === "above" ? "newLineAbove" : "newLineBelow";
+		case "insertAfter":
+			return "after";
+		case "insertBefore":
+			return "before";
+	}
+}
+
+/**
+ * Maps a resolved write position to the CLI `quickadd:list` position label,
+ * keeping `cursor` distinct from `top` without re-reading choice flags.
+ */
+export function toCliWritePosition(position: CaptureWritePosition): CliWritePosition {
+	switch (position.kind) {
+		case "property":
+			return "property";
+		case "top":
+			return "top";
+		case "bottom":
+			return "bottom";
+		case "currentLine":
+			return "cursor";
+		case "newLine":
+			return position.direction === "above" ? "newLineAbove" : "newLineBelow";
+		case "insertAfter":
+			return "after";
+		case "insertBefore":
+			return "before";
+	}
+}
+
+/** Whether a resolved write position writes through the current note's editor at its cursor. */
+export function isCursorWritePosition(
+	position: CaptureWritePosition,
+): position is Extract<CaptureTextWritePosition, { kind: "currentLine" | "newLine" }> {
+	return position.kind === "currentLine" || position.kind === "newLine";
 }
 
 /**

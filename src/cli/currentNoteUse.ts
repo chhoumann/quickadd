@@ -5,6 +5,7 @@ import type ICaptureChoice from "../types/choices/ICaptureChoice";
 import type ITemplateChoice from "../types/choices/ITemplateChoice";
 import { SELECTED_REGEX } from "../constants";
 import { CURRENT_FOLDER_TOKEN_REGEX, CURRENT_NOTE_TOKEN_REGEX } from "../formatters/helpers/currentFileTokens";
+import { resolveCaptureWritePosition } from "../utils/captureAction";
 import { deriveFolderMode } from "../utils/folderMode";
 import { normalizeAppendLinkOptions } from "../types/linkPlacement";
 import { getTemplateFile } from "../utils/templateFolderUtils";
@@ -92,13 +93,13 @@ async function readTemplates(app: App, paths: Formatted[]): Promise<Formatted[]>
 function formattedSettings(choice: IChoice): Formatted[] {
 	if (choice.type === "Capture") {
 		const capture = choice as ICaptureChoice;
-		const property = capture.propertyCapture?.property;
+		const resolved = resolveCaptureWritePosition(capture);
 		return [
 			[captureFormat(capture), "content"],
 			[capture.captureToActiveFile ? "" : capture.captureTo ?? "", "path"],
-			[capture.insertAfter?.enabled && !capture.insertAfter.promptHeading ? capture.insertAfter.after : "", "line"],
-			[capture.insertBefore?.enabled ? capture.insertBefore.before : "", "line"],
-			[property?.kind === "named" ? property.format : "", "property"],
+			[resolved.kind === "insertAfter" && !resolved.insertAfter.promptHeading ? resolved.insertAfter.after : "", "line"],
+			[resolved.kind === "insertBefore" ? resolved.insertBefore.before : "", "line"],
+			[resolved.kind === "property" && resolved.propertyCapture.property?.kind === "named" ? resolved.propertyCapture.property.format : "", "property"],
 		];
 	}
 	if (choice.type === "Template") {

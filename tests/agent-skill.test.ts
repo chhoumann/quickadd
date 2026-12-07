@@ -8,7 +8,7 @@ import type QuickAdd from "../src/main";
 import type ICaptureChoice from "../src/types/choices/ICaptureChoice";
 import { registerQuickAddCliHandlers } from "../src/cli/registerQuickAddCliHandlers";
 import { applyPackageImport, parseQuickAddPackage } from "../src/services/packageImportService";
-import { getWritePosition } from "../src/utils/captureAction";
+import { resolveCaptureWritePosition } from "../src/utils/captureAction";
 
 // skills/quickadd/SKILL.md is what agents follow. It is prose next to code that
 // changes, so check the parts an agent copies verbatim.
@@ -48,6 +48,6 @@ describe("the QuickAdd agent skill", () => {
 			newLineCapture: { enabled: false },
 		});
 		// The example is introduced as a log you append to.
-		expect(getWritePosition(capture)).toBe("bottom");
+		expect(resolveCaptureWritePosition(capture).kind).toBe("bottom");
 	});
 });

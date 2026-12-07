@@ -5,7 +5,7 @@ import type IChoice from "../types/choices/IChoice";
 import type IMacroChoice from "../types/choices/IMacroChoice";
 import type ICaptureChoice from "../types/choices/ICaptureChoice";
 import type ITemplateChoice from "../types/choices/ITemplateChoice";
-import { getWritePosition } from "../utils/captureAction";
+import { resolveCaptureWritePosition, toCliWritePosition } from "../utils/captureAction";
 import { deriveFolderMode } from "../utils/folderMode";
 import { flattenChoicesWithPath } from "../utils/choiceUtils";
 import { collectChoiceRequirements, getUnresolvedRequirements, listDeferredMacroSteps } from "../preflight/collectChoiceRequirements";
@@ -36,20 +36,22 @@ const SUPPORTED_LIST_TYPES = new Set(["template", "capture", "macro", "multi"]);
 function describeWrites(choice: IChoice): CliChoiceSummary["writes"] {
 	if (choice.type === "Capture") {
 		const capture = choice as ICaptureChoice;
-		const position = getWritePosition(capture);
+		const resolved = resolveCaptureWritePosition(capture);
 		const writes: Record<string, string | boolean> = {
 			target: capture.captureToActiveFile ? "<active file>" : capture.captureTo,
-			position: position === "activeTop" ? "top" : position === "top" && capture.captureToActiveFile ? "cursor" : position,
+			position: toCliWritePosition(resolved),
 		};
-		if (position === "after") writes.line = capture.insertAfter.promptHeading ? "<ask>" : capture.insertAfter.after;
-		if (position === "before") writes.line = capture.insertBefore?.before ?? "";
-		if (capture.propertyCapture) {
-			const property = capture.propertyCapture.property;
+		if (resolved.kind === "insertAfter") {
+			writes.line = resolved.insertAfter.promptHeading ? "<ask>" : resolved.insertAfter.after;
+		} else if (resolved.kind === "insertBefore") {
+			writes.line = resolved.insertBefore.before ?? "";
+		} else if (resolved.kind === "property") {
+			const property = resolved.propertyCapture.property;
 			writes.property = property.kind === "named" ? property.format : "<ask>";
 		}
 		writes.format = capture.format?.enabled ? capture.format.format : "{{VALUE}}";
 		// Task and One entry per line don't apply to a property capture.
-		if (!capture.propertyCapture) {
+		if (resolved.kind !== "property") {
 			if (capture.task) writes.task = true;
 			if (capture.eachLine) writes.eachLine = true;
 		}

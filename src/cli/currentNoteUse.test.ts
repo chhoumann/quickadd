@@ -125,6 +125,17 @@ describe("currentNoteUse", () => {
 		}))).toBe("none");
 	});
 
+	it("ignores dormant line targets overridden by higher-precedence write positions", () => {
+		expect(use(capture((c) => {
+			c.prepend = true;
+			c.insertAfter = { ...c.insertAfter, enabled: true, after: "## {{FILENAMECURRENT}}" };
+		}))).toBe("none");
+		expect(use(capture((c) => {
+			c.propertyCapture = { property: { kind: "named", format: "status" }, action: "set", createIfMissing: true, sort: "none" };
+			c.insertBefore = { enabled: true, before: "{{LINKCURRENT}}", createIfNotFound: false, createIfNotFoundLocation: "top" };
+		}))).toBe("none");
+	});
+
 	it("treats {{SELECTED}} as optional", () => {
 		expect(use(capture((c) => { c.format = { enabled: true, format: "{{SELECTED}}" }; }))).toBe("optional");
 		expect(use(template(), "> {{selected}}")).toBe("optional");
