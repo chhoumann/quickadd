@@ -193,6 +193,14 @@ describe("#2301 reuse a named pick", () => {
 		);
 	});
 
+	it("keeps the link after literal text with an unclosed {{", async () => {
+		const executor = createChoiceExecutor();
+		executor.variables.set("work", "[[Dune]]");
+		const f = new PickingFormatter(executor);
+
+		expect(await f.formatFileContent("a {{ b: {{VALUE:work}}")).toBe("a {{ b: [[Dune]]");
+	});
+
 	it("keeps text that is not a single link as written in a path", async () => {
 		const executor = createChoiceExecutor();
 		executor.variables.set("plain", "Dune");
@@ -235,5 +243,15 @@ describe("#2301 one-page form with a placeholder that depends on a pick", () => 
 			'work: "{{FIELD:work|name:work}}"\ncharacters: {{FILE:Writing/Fiction/{{VALUE:work}}/Characters|link}}\n',
 		);
 		expect(run.asked).toEqual(["FILE:Writing/Fiction/Dune/Characters"]);
+	});
+
+	it("upgrades the folder's field when the FIELD's name differs only in case, keeping its default", async () => {
+		const collector = new RequirementCollector(app, plugin);
+		await collector.scanString("Fiction/{{VALUE:work|default:Dune}}", true, "folder");
+		await collector.scanString("{{FIELD:fiction-work|name:Work}}", false, "noteBody");
+
+		expect([...collector.requirements.values()]).toEqual([
+			expect.objectContaining({ id: "work", type: "field-suggest", defaultValue: "Dune" }),
+		]);
 	});
 });

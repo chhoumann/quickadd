@@ -232,7 +232,8 @@ export abstract class ValueFormatter {
 	 */
 	protected pickTextAt(input: string, index: number, text: string): string {
 		const before = input.slice(0, index);
-		const insideToken = before.lastIndexOf("{{") > before.lastIndexOf("}}");
+		const open = before.lastIndexOf("{{");
+		const insideToken = open > before.lastIndexOf("}}") && /^\{\{[A-Za-z]+:/.test(before.slice(open));
 		return insideToken || namesVaultPath(this.promptScope) ? linkedNoteName(text) : text;
 	}
 

@@ -571,6 +571,10 @@ export class RequirementCollector extends Formatter {
 					requirement.defaultValue = effectiveDefault;
 				}
 			}
+			// Keep the `|default:` of the VALUE this picker replaces.
+			if (requirement.defaultValue === undefined && existing?.defaultValue !== undefined) {
+				requirement.defaultValue = existing.defaultValue;
+			}
 			this.requirements.set(key, requirement);
 		}
 		return "";
@@ -595,10 +599,10 @@ export class RequirementCollector extends Formatter {
 
 	/** A FIELD's answer is under the run variable its `|name:` names, or else its own FIELD: key. */
 	private fieldRequirementId(fieldSpecifier: string): string {
-		return (
-			FieldSuggestionParser.parse(fieldSpecifier).name ??
-			`${FIELD_VARIABLE_PREFIX}${fieldSpecifier}`
-		);
+		const name = FieldSuggestionParser.parse(fieldSpecifier).name;
+		if (!name) return `${FIELD_VARIABLE_PREFIX}${fieldSpecifier}`;
+		// Names match case-insensitively, so `|name:Work` is the field `{{VALUE:work}}` recorded.
+		return uniqueKeyIgnoringCase(this.requirements.keys(), name) ?? name;
 	}
 
 	/**
