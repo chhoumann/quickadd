@@ -63,6 +63,44 @@ reuse the name on its own:
 See [`{{VALUE:<options>|name:<name>}}`](/docs/FormatSyntax/#value-name) for
 option lists, display labels, first-definition behavior, and reserved names.
 
+### Reuse a pick in a path {#reuse-in-paths}
+
+A named pick can decide where the note goes and what a later picker offers.
+Pick the work once from the `work` values your notes already have, then file
+the note under it and offer only that work's characters:
+
+```markdown title="Folder"
+Writing/Fiction/{{VALUE:work}}/Fragments
+```
+
+```markdown title="Template"
+---
+work: "{{FIELD:work|name:work}}"
+characters: {{FILE:Writing/Fiction/{{VALUE:work}}/Characters|multi|link}}
+---
+```
+
+When the pick is a link, like `[[Dune]]`, QuickAdd writes the linked note's
+name, `Dune`, wherever the text becomes part of a vault path: the file name,
+the folder, a Capture's target, a template path, or a Macro's **Open file**
+path. A placeholder inside another placeholder gets the name too, so the FILE
+picker above lists `Writing/Fiction/Dune/Characters`. Everywhere else, such as
+the `work` property, the pick stays a link. A link with display text or a
+heading, like `[[Fiction/Dune|The saga]]`, names `Dune` as well. Text that is
+not a single link is written as it is.
+
+A placeholder that depends on a pick asks after it. In the
+[one-page input form](/docs/Advanced/onePageInputs/), the form asks for `work`,
+and QuickAdd opens the dependent FILE picker after you submit. In the
+one-prompt-at-a-time flow, the folder is resolved before the template, so put
+the definition, `{{FIELD:work|name:work}}`, in the folder and reuse
+`{{VALUE:work}}` in the template.
+
+To reuse a [FILE](/docs/FormatSyntax/#file) pick, repeat the same
+`{{FILE:...|name:<id>}}` placeholder. Each copy writes the one pick in its own
+mode: the default writes the note's name, which suits a path, and `|link`
+writes a link.
+
 :::note
 Leading and trailing spaces around the name are trimmed, so `{{VALUE: project }}`
 reads the same variable as `{{VALUE:project}}`. Prefer the no-space form anyway

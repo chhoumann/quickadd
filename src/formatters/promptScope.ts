@@ -176,6 +176,19 @@ export function isPathScope(scope: PromptScopeKind): boolean {
 	);
 }
 
+/** Scopes whose text becomes a vault path, where a link's brackets would break it. */
+const VAULT_PATH_SCOPES: ReadonlySet<PromptScopeKind> = new Set([
+	"noteTitle",
+	"captureTarget",
+	"folder",
+	"templatePath",
+	"filePath",
+]);
+
+export function namesVaultPath(scope: PromptScopeKind): boolean {
+	return VAULT_PATH_SCOPES.has(scope);
+}
+
 /**
  * Whether the context line may name a destination for this scope. A prompt
  * inside a template SOURCE path chooses which template file to READ, so the
