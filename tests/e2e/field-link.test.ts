@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type IChoice from "../../src/types/choices/IChoice";
 import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
-import { POLL_OPTS, clickWhenStill, closeOpenPrompts, expectNoPrompt, pressKey, typeInto, waitForElement } from "./uiHelpers";
+import { POLL_OPTS, clickWhenStill, closeOpenPrompts, expectNoPrompt, jsLiteral, pressKey, typeInto, waitForElement } from "./uiHelpers";
 
 // #2295: `{{FIELD:...|link}}` picks a note and writes a link, and `|text`
 // writes a link as the text it shows.
@@ -28,7 +28,7 @@ async function runTemplate(name: string, content: string) {
 	await seedVaultFile(obsidian, sandbox, "Books/Ghost.md", '---\nauthor: "[[Nobody Yet]]"\n---\n');
 	// Obsidian resolves links from its metadata cache, which trails the vault.
 	await expect.poll(() => obsidian.dev.evalJson<number>(
-		`app.vault.getMarkdownFiles().filter((file) => file.path.startsWith(${JSON.stringify(sandbox.path("Books/"))}) && app.metadataCache.getFileCache(file)?.frontmatter).length`,
+		`app.vault.getMarkdownFiles().filter((file) => file.path.startsWith(${jsLiteral(sandbox.path("Books/"))}) && app.metadataCache.getFileCache(file)?.frontmatter).length`,
 	), POLL_OPTS).toBe(4);
 
 	const template = new TemplateChoice(name);
@@ -61,7 +61,7 @@ function pickerRows(): Promise<Row[]> {
 		probe.style.color = "var(--link-color)";
 		const linkColor = getComputedStyle(probe).color;
 		probe.remove();
-		return Array.from(document.querySelectorAll(${JSON.stringify(`${PICKER} .suggestion-item`)}), (row) => ({
+		return Array.from(document.querySelectorAll(${jsLiteral(`${PICKER} .suggestion-item`)}), (row) => ({
 			title: (row.querySelector(".suggestion-title") ?? row).textContent,
 			note: row.querySelector(".suggestion-note")?.textContent ?? "",
 			linkColored: getComputedStyle(row.querySelector(".suggestion-title") ?? row).color === linkColor,
@@ -128,7 +128,7 @@ describe("FIELD |link", () => {
 		await waitForElement(obsidian, `${modal} .qa-searchable-multi-select__option`);
 
 		expect(await obsidian.dev.evalJson<string[]>(
-			`Array.from(document.querySelectorAll(${JSON.stringify(`${modal} .qa-searchable-multi-select__option-label`)}), (label) => label.textContent)`,
+			`Array.from(document.querySelectorAll(${jsLiteral(`${modal} .qa-searchable-multi-select__option-label`)}), (label) => label.textContent)`,
 		)).toEqual(["Books", "Sci-Fi"]);
 		await clickWhenStill(obsidian, `${modal} .qa-searchable-multi-select__option input`);
 
@@ -139,11 +139,11 @@ describe("FIELD |link", () => {
 		), POLL_OPTS).toBe("Ted Chiang");
 		await pressKey(obsidian, "Enter");
 		await expect.poll(() => obsidian.dev.evalJson<string>(
-			`document.querySelector(${JSON.stringify(`${modal} .qa-multi-custom-input`)}).value`,
+			`document.querySelector(${jsLiteral(`${modal} .qa-multi-custom-input`)}).value`,
 		), POLL_OPTS).toBe("Ted Chiang");
 		await pressKey(obsidian, "Enter");
 		await expect.poll(() => obsidian.dev.evalJson<number>(
-			`document.querySelectorAll(${JSON.stringify(`${modal} .qa-searchable-multi-select__option`)}).length`,
+			`document.querySelectorAll(${jsLiteral(`${modal} .qa-searchable-multi-select__option`)}).length`,
 		), POLL_OPTS).toBe(3);
 		await clickWhenStill(obsidian, `${modal} .qa-multi-actions button.mod-cta`);
 

@@ -121,6 +121,12 @@ describe("{{FIELD:...|multi|link}} prompt", () => {
 		expect(options).toMatchObject({ allowCustomInput: true });
 	});
 
+	it("writes a note that was ticked and also typed by name once", async () => {
+		const { answer } = ask("categories|multi|link", ["Books.md", "Books", "[[books]]", "sci-fi"]);
+
+		await expect(answer).resolves.toEqual(["[[Books]]", "[[Sci-Fi]]"]);
+	});
+
 	it("pre-ticks the active note's values with |default-from:active", async () => {
 		const { answer, shown } = ask("categories|multi|link|default-from:active", [], "Books/Exhalation.md");
 		await answer;
@@ -134,6 +140,13 @@ describe("{{FIELD:...|text}} prompt", () => {
 		const { answer, shown } = ask("author|text", "TC");
 
 		await expect(answer).resolves.toBe("TC");
+		expect(shown()[0]).toEqual(["Chiang, T.", "Nobody Yet", "TC", "Ted Chiang"]);
+	});
+
+	it("names a default that is a link by its text", async () => {
+		const { answer, shown } = ask("author|text|default:[[Ted Chiang]]", "Ted Chiang");
+		await answer;
+
 		expect(shown()[0]).toEqual(["Chiang, T.", "Nobody Yet", "TC", "Ted Chiang"]);
 	});
 

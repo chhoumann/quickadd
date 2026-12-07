@@ -57,6 +57,8 @@ describe("linkText (|text)", () => {
 		["[[Ted Chiang#Early life]]", "Ted Chiang"],
 		["[TC](People/Ted%20Chiang.md)", "TC"],
 		["[](People/Ted%20Chiang.md)", "Ted Chiang"],
+		["[Dune](Books/Dune%20(novel).md)", "Dune"],
+		["[](<Books/Dune (novel).md>)", "Dune (novel)"],
 		["[Docs](https://example.com/guide)", "Docs"],
 		["![[cover.png]]", "cover.png"],
 		["  [[Ted Chiang]]  ", "Ted Chiang"],
@@ -64,7 +66,7 @@ describe("linkText (|text)", () => {
 		expect(linkText(link)).toBe(text);
 	});
 
-	it.each(["Ted Chiang", "see [[Ted Chiang]] and [[Ted]]", "[[#Early life]]", "[draft]", ""])(
+	it.each(["Ted Chiang", "see [[Ted Chiang]] and [[Ted]]", "[A](a.md) and [B](b.md)", "[[#Early life]]", "[draft]", ""])(
 		"leaves %j, which is not one whole link to a note, as it is",
 		(value) => {
 			expect(linkText(value)).toBe(value);
@@ -78,7 +80,7 @@ describe("asLink (|link)", () => {
 		expect(asLink("  Ted Chiang ")).toBe("[[Ted Chiang]]");
 	});
 
-	it.each(["[[Ted Chiang]]", "[[People/Ted Chiang|Chiang]]", "[TC](People/Ted%20Chiang.md)"])(
+	it.each(["[[Ted Chiang]]", "[[People/Ted Chiang|Chiang]]", "[TC](People/Ted%20Chiang.md)", "[Dune](Books/Dune%20(novel).md)"])(
 		"keeps %s, which is a link already",
 		(link) => {
 			expect(asLink(link)).toBe(link);

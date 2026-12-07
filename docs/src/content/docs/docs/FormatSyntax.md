@@ -1006,7 +1006,10 @@ link, QuickAdd writes the text the link shows:
 | `Ted Chiang` | `Ted Chiang` |
 
 The picker lists the values as that text too. To pick once and write both the
-link and its text, share the pick with [`|name:`](#field-name):
+link and its text, share the pick with [`|name:`](#field-name). Put the
+`|link` placeholder where it is asked first: the placeholder that asks decides
+what the variable holds, and a link can be written as text, but text cannot
+name the note behind an alias.
 
 ```markdown title="You write"
 ---

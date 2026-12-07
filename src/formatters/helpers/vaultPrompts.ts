@@ -86,7 +86,8 @@ export async function suggestForField({ app, executor, getSourcePath }: VaultPro
 		let placeholder =
 			multiSelect && !label ? `Select values for ${fieldName}` : title;
 		if (hasDefaultValue && effectiveDefault) {
-			placeholder = `${placeholder} (default: ${output === "link" ? linkText(effectiveDefault) : effectiveDefault})`;
+			// A default that is a link is named by its text, as the list names it.
+			placeholder = `${placeholder} (default: ${output ? linkText(effectiveDefault) : effectiveDefault})`;
 		}
 
 		if (output === "link") {
@@ -201,6 +202,8 @@ async function suggestFieldLinks(
 	const options = linkOptions(app, [...prompt.values, ...prompt.preselected], prompt.lead);
 	const provider = executor?.promptProvider;
 	const link = (answer: string) => answer && pickedLink(app, options, answer, getSourcePath() ?? "");
+	// A note ticked in the list and also typed by name is one link.
+	const links = (answers: string[]) => [...new Set(answers.map(link))];
 	const columns = (listed: readonly LinkOption[]) => ({
 		keys: listed.map(({ key }) => key),
 		labels: listed.map(({ label }) => label),
@@ -217,7 +220,7 @@ async function suggestFieldLinks(
 			...(preselected.length > 0 ? { preselected } : {}),
 		};
 		if (provider) {
-			return (await provider.suggesterMulti(labels, keys, { ...multiOptions, allowCustomInput: true })).map(link);
+			return links(await provider.suggesterMulti(labels, keys, { ...multiOptions, allowCustomInput: true }));
 		}
 		const picker = new MultiSuggester(app, labels, keys, {
 			...multiOptions,
@@ -226,7 +229,7 @@ async function suggestFieldLinks(
 			customValueSuggestions: options.filter(({ existing }) => !existing).map(({ label }) => label),
 		});
 		picker.containerEl.addClass("qa-link-picker");
-		return (await picker.waitForClose).map(link);
+		return links(await picker.waitForClose);
 	}
 
 	const { keys, labels, aliases } = columns(options);

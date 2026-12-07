@@ -42,6 +42,12 @@ describe("collectFieldValuesProcessed", () => {
 			"TC",
 			"Ted Chiang",
 		]);
+		// A default that is a link is the same choice as its text, not a second row.
+		expect(await collectFieldValuesProcessed(app, "author", { defaultValue: "[[Ted Chiang]]" }, linkText)).toEqual([
+			"Octavia Butler",
+			"TC",
+			"Ted Chiang",
+		]);
 		// The mapping is the caller's, so it never changes what another caller reads.
 		expect(await collectFieldValuesProcessed(app, "author", {})).toHaveLength(4);
 	});
