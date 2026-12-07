@@ -15,6 +15,7 @@ import { QA_INTERNAL_CAPTURE_TARGET_FILE_PATH, QA_INTERNAL_DATE_ORIGIN } from "s
 import { collectChoiceRequirements, getUnresolvedRequirements } from "./collectChoiceRequirements";
 import { buildDiscoveryFormPlan } from "./discoveryFormPlan";
 import type { FieldRequirement } from "./fieldRequirements";
+import { captureTargetKeyFor, isCaptureTargetKey, readPreselectedCaptureTarget } from "./captureTargetKey";
 
 const { isFolderMock, loadUserScriptMock } = vi.hoisted(() => ({
 	isFolderMock: vi.fn((_app: unknown, _path: string) => false),
@@ -278,30 +279,24 @@ describe("what the two one-page forms ask for", () => {
 		`);
 	});
 
-	it("pins two folder Captures under a discovery macro when the one-target alias is set", async () => {
+	it("asks for both capture targets in either form when the one-target alias is set", async () => {
 		const choice = macro(
 			nested(note(), "note"),
 			nested(capture("cap-a", "Projects", "{{VALUE}}"), "first"),
 			nested(capture("cap-b", "Inbox", "{{VALUE}}"), "second"),
 		);
+		const targets = [captureTargetKeyFor("cap-a"), captureTargetKeyFor("cap-b")];
 		const alias = { [QA_INTERNAL_CAPTURE_TARGET_FILE_PATH]: "Projects/Shared.md" };
-		expect((await describeDiscoveryForm(choice, alias))?.fields).toMatchInlineSnapshot(`
-			[
-			  "__qa.note.note | text | group=note | path",
-			  "shared | text | group=note",
-			  "body | text | group=note | optional",
-			  "__qa.value.first | text | group=first",
-			  "__qa.value.second | text | group=second",
-			]
-		`);
-		expect(await describeFlatForm(choice, alias)).toMatchInlineSnapshot(`
-			[
-			  "value | text | group=tpl | runtimeOnly",
-			  "shared | text | group=tpl",
-			  "body | text | group=tpl | optional",
-			  "__qa.captureTargetFilePath.cap-a | dropdown | group=cap-a",
-			  "__qa.captureTargetFilePath.cap-b | dropdown | group=cap-b",
-			]
-		`);
+
+		const run = executor(alias);
+		const plan = await buildDiscoveryFormPlan(app, plugin, run, choice);
+		expect(plan?.requirements.map((field) => field.id).filter(isCaptureTargetKey)).toEqual(targets);
+		// Neither Capture may take the alias, or both would write to one note.
+		expect(readPreselectedCaptureTarget(run.variables, "cap-a")).toBeUndefined();
+		expect(readPreselectedCaptureTarget(run.variables, "cap-b")).toBeUndefined();
+
+		const flat = await collectChoiceRequirements(app, plugin, executor(alias), choice);
+		expect(getUnresolvedRequirements(flat, new Map(Object.entries(alias)))
+			.map((field) => field.id).filter(isCaptureTargetKey)).toEqual(targets);
 	});
 });

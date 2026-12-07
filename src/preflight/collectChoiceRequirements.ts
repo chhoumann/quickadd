@@ -453,15 +453,21 @@ async function collectUserScriptRequirements(
 	return requirements;
 }
 
+/**
+ * With two capture targets in one run, the unscoped key no longer names either,
+ * so each scoped key is stamped for `readPreselectedCaptureTarget` to count.
+ */
 function registerSiblingCaptureTargets(
 	variables: Map<string, unknown>,
-	merged: Map<string, FieldRequirement>,
+	steps: readonly StepRequirements[],
 ): void {
-	const scopedIds: string[] = [];
-	for (const requirement of merged.values()) {
-		if (isScopedCaptureTargetKey(requirement.id)) scopedIds.push(requirement.id);
+	const scopedIds = new Set<string>();
+	for (const step of steps) {
+		for (const requirement of step.requirements) {
+			if (isScopedCaptureTargetKey(requirement.id)) scopedIds.add(requirement.id);
+		}
 	}
-	if (scopedIds.length < 2) return;
+	if (scopedIds.size < 2) return;
 
 	for (const id of scopedIds) {
 		if (!variables.has(id)) variables.set(id, null);
@@ -563,6 +569,7 @@ export async function collectRunRequirements(
 					),
 				});
 		}
+		registerSiblingCaptureTargets(choiceExecutor.variables, steps);
 		return {
 			self: { occurrenceId: choice.id, choice: null, day, requirements: [] },
 			steps,
@@ -613,9 +620,25 @@ export async function collectChoiceRequirements(
 			merged.set(requirement.id, { ...requirement, group: step.group });
 		}
 	}
-	registerSiblingCaptureTargets(choiceExecutor.variables, merged);
-
 	return withDay(run.self.day, [...merged.values()]);
+}
+
+/**
+ * The ids in `run` that `variables` leave unanswered. Judged across the whole
+ * run: the one-target alias answers a capture target only when it is the only
+ * one, however the form groups the steps.
+ */
+export function unresolvedRequirementIds(
+	run: RunRequirements,
+	variables: Map<string, unknown>,
+): Set<string> {
+	const fields = new Map<string, FieldRequirement>();
+	for (const step of [run.self, ...run.steps]) {
+		for (const field of stepFields(step)) fields.set(field.id, field);
+	}
+	return new Set(
+		getUnresolvedRequirements([...fields.values()], variables).map((field) => field.id),
+	);
 }
 
 export function listDeferredMacroSteps(

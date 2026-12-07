@@ -11,7 +11,7 @@ import { getExistingNoteAction } from "src/template/fileExistsPolicy";
 import { commandListOf, isCommandLike } from "src/utils/macroUtils";
 import { currentSelection } from "src/utils/currentFile";
 import { classifyStep } from "./macroCommandRole";
-import { collectRunRequirements, getUnresolvedRequirements, stepFields } from "./collectChoiceRequirements";
+import { collectRunRequirements, stepFields, unresolvedRequirementIds } from "./collectChoiceRequirements";
 import type { FieldGroup, FieldRequirement } from "./RequirementCollector";
 import { mergeRepeatedRequirement } from "./fieldRequirements";
 import { isDiscoveryMacro, markDiscoveryMacro, setPreparedChoiceInputs } from "./preparedChoiceInputs";
@@ -132,8 +132,9 @@ export async function buildDiscoveryFormPlan(
 	const steps: DiscoveryFormStep[] = [];
 	// A Template run on its own is its only step, and the caller's day is its to answer.
 	const stepsAreNested = isMacroChoice(choice);
+	const unresolved = unresolvedRequirementIds(run, executor.variables);
 	for (const asker of [run.self, ...run.steps]) {
-		const collected = getUnresolvedRequirements(stepFields(asker), executor.variables);
+		const collected = stepFields(asker).filter((field) => unresolved.has(field.id));
 		// A macro with nothing of its own to ask prepares nothing, so the form
 		// for the steps after a discovery boundary still opens.
 		if (asker === run.self && stepsAreNested && collected.length === 0) continue;
