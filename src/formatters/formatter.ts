@@ -693,17 +693,22 @@ export abstract class Formatter extends ValueFormatter {
 				throw new Error(`Random string length must be between 1 and 100. Got: ${length}`);
 			}
 
-			const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-			let randomString = '';
-
-			for (let i = 0; i < length; i++) {
-				randomString += chars.charAt(Math.floor(Math.random() * chars.length));
-			}
-
-			output = output.replace(match[0], randomString);
+			output = output.replace(match[0], this.randomString(length));
 		}
 
 		return output;
+	}
+
+	/** The text one `{{RANDOM:n}}` becomes, for a length already checked. */
+	protected randomString(length: number): string {
+		const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+		let randomString = '';
+
+		for (let i = 0; i < length; i++) {
+			randomString += chars.charAt(Math.floor(Math.random() * chars.length));
+		}
+
+		return randomString;
 	}
 
 	/**

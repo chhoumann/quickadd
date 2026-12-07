@@ -178,7 +178,8 @@ export class FileNameDisplayFormatter extends PreviewFormatter {
 		// Runs outside format()'s try/catch, and a preview must never throw out of
 		// a keystroke.
 		if (typeof vault?.getAbstractFileByPath !== "function") return false;
-		const trimmed = name.trim();
+		// The run looks a name up without its leading slash (normalizeMarkdownFilePath).
+		const trimmed = name.trim().replace(/^\/+/, "");
 		if (!trimmed) return false;
 
 		if (trimmed.endsWith("/")) {
@@ -190,9 +191,10 @@ export class FileNameDisplayFormatter extends PreviewFormatter {
 		if (vault.getAbstractFileByPath(trimmed) instanceof TFile) return true;
 		const withExtension = vault.getAbstractFileByPath(`${trimmed}.md`);
 		if (withExtension instanceof TFile) return true;
-		// `captureTargetResolution` rule: a bare name that is an existing folder
-		// with no real note beside it is a folder SCOPE, and the capture picks a
-		// file inside it - nothing asks Obsidian to accept this string as a name.
+		// As classifyCaptureTargetScope and resolveCaptureTarget read it: a bare
+		// name that is an existing folder with no real note beside it is a folder
+		// SCOPE, and the capture picks a file inside it - nothing asks Obsidian to
+		// accept this string as a name.
 		return vault.getAbstractFileByPath(trimmed) instanceof TFolder;
 	}
 

@@ -195,6 +195,31 @@ describe("the file-name preview reports an error whenever the run aborts", () =>
 	});
 });
 
+describe("a {{RANDOM}} length the run refuses", () => {
+	const REFUSED = "Random string length must be between 1 and 100. Got: 0";
+
+	it("is reported in the preview with the run's own message, not as a stray colon", async () => {
+		const format = "id-{{RANDOM:0}}";
+		expect(await runName({ format })).toEqual({ aborts: REFUSED });
+		expect(await previewName({ format })).toEqual({ text: format, errors: [REFUSED] });
+	});
+
+	it("is not judged inside a script's source, which the run has consumed by then", async () => {
+		const format = 'a\n```js quickadd\nreturn "{{RANDOM:0}}".length;\n```\nb';
+		expect((await previewName({ format })).errors).toEqual([]);
+	});
+});
+
+describe("a name that starts with a slash", () => {
+	// The run strips it (normalizeMarkdownFilePath), so "/a:b" is the note
+	// "a:b.md", and a note that is already there is never created.
+	it("is looked up without the slash before its colon is reported", async () => {
+		const existing = { templates: { "a:b.md": "" } };
+		expect((await previewName({ format: "/a:b", ...existing })).errors).toEqual([]);
+		expect((await previewName({ format: "/a:c", ...existing })).errors).not.toEqual([]);
+	});
+});
+
 describe("the file-name preview leaves a script's source to the run", () => {
 	// The run executes every script before {{PROPERTY}} is read, so a token in
 	// its source never reaches that pass. The preview runs no script, and must
