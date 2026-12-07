@@ -3,6 +3,7 @@ import { Modal, Notice, Setting } from "obsidian";
 import { normalizeDisplayItem } from "../suggesters/utils";
 import { promptCancelled } from "../../errors/UserCancelError";
 import { itemWithAlias } from "../../utils/fileSyntax";
+import { GenericTextSuggester } from "../suggesters/genericTextSuggester";
 import SearchableMultiSelect, {
 	type SearchableMultiSelectItem,
 } from "../SearchableMultiSelect/searchableMultiSelect";
@@ -22,7 +23,14 @@ interface MultiSuggesterOptions {
 	preselected?: string[];
 	/** Other names each item can be found by, by index (a note's aliases). */
 	aliases?: string[][];
+	/** Names the custom-value field suggests while typing, e.g. notes to link to. */
+	customValueSuggestions?: string[];
 }
+
+// The suggestion list is rebuilt on every keystroke, one DOM row per name, and
+// the names can be every note in the vault. The cap is the one the checklist
+// above it and the one-page form's suggesters use.
+const CUSTOM_VALUE_SUGGESTION_LIMIT = 200;
 
 /**
  * A modal multi-select for `{{VALUE:a,b,c|multi}}`. Each option is a toggle;
@@ -44,6 +52,7 @@ export default class MultiSuggester extends Modal {
 	private readonly selected = new Set<string>();
 	private readonly customValues: string[] = [];
 	private picker: SearchableMultiSelect<string>;
+	private customValueSuggest?: GenericTextSuggester;
 	// The in-progress custom-value text. Held on the instance (not a render-scoped
 	// local) so submit() can fold an un-"Add"ed draft into the result instead of
 	// silently dropping it.
@@ -119,6 +128,7 @@ export default class MultiSuggester extends Modal {
 		);
 		this.titleEl.setText(this.opts.placeholder ?? "Select one or more");
 		const { contentEl } = this;
+		this.customValueSuggest?.destroy();
 		contentEl.empty();
 
 		const list = contentEl.createDiv({ cls: "qa-multi-list" });
@@ -141,6 +151,14 @@ export default class MultiSuggester extends Modal {
 						.setValue(this.draft)
 						.onChange((v) => (this.draft = v));
 					text.inputEl.addClass("qa-multi-custom-input");
+					if (this.opts.customValueSuggestions) {
+						this.customValueSuggest = new GenericTextSuggester(
+							this.app,
+							text.inputEl,
+							this.opts.customValueSuggestions,
+							CUSTOM_VALUE_SUGGESTION_LIMIT,
+						);
+					}
 					// Enter is the natural "commit this value" gesture; without it the
 					// typed value is only added by the explicit "Add" button and is
 					// otherwise silently lost.
@@ -258,6 +276,7 @@ export default class MultiSuggester extends Modal {
 
 	onClose() {
 		super.onClose();
+		this.customValueSuggest?.destroy();
 		if (this.didSubmit) {
 			this.resolvePromise(this.skipped ? [] : this.collectResult());
 		} else {

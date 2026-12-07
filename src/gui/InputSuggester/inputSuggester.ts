@@ -26,6 +26,13 @@ type Options = {
 	 * that is placed first so Enter performs the labeled action.
 	 */
 	customValueLabel: (value: string) => string;
+	/** The labeled custom row's icon. Defaults to "file-plus", for a row that creates a file. */
+	customValueIcon: string;
+	/**
+	 * Has the last word on the rows listed for `query`: it reorders or drops
+	 * them. The typed value's own row is among them, scored -Infinity.
+	 */
+	rank: (query: string, suggestions: FuzzyMatch<string>[]) => FuzzyMatch<string>[];
 	/**
 	 * Suppresses the custom row when the typed value already maps to a selectable
 	 * target the caller recognises (e.g. an existing file reached by basename).
@@ -51,6 +58,8 @@ export default class InputSuggester extends SuggesterModal<string> {
 	);
 	private allowCustomValue = true;
 	private customValueLabel?: (value: string) => string;
+	private customValueIcon: string;
+	private rank?: Options["rank"];
 	private valueExists?: (value: string) => boolean;
 
 	public static Suggest(
@@ -80,6 +89,8 @@ export default class InputSuggester extends SuggesterModal<string> {
 
 		this.allowCustomValue = options.allowCustomValue ?? true;
 		this.customValueLabel = options.customValueLabel;
+		this.customValueIcon = options.customValueIcon ?? "file-plus";
+		this.rank = options.rank;
 		this.valueExists = options.valueExists;
 
 		if (options.placeholder) this.setPlaceholder(options.placeholder);
@@ -110,8 +121,12 @@ export default class InputSuggester extends SuggesterModal<string> {
 	}
 
 	getSuggestions(query: string): FuzzyMatch<string>[] {
-		const suggestions = super.getSuggestions(query);
+		const suggestions = this.withCustomValue(super.getSuggestions(query));
+		return this.rank ? this.rank(query, suggestions) : suggestions;
+	}
 
+	/** Adds the typed value as a row of its own, unless it is already offered. */
+	private withCustomValue(suggestions: FuzzyMatch<string>[]): FuzzyMatch<string>[] {
 		if (!this.allowCustomValue) return suggestions;
 
 		const customValue = normalizeDisplayItem(this.inputEl.value);
@@ -180,7 +195,7 @@ export default class InputSuggester extends SuggesterModal<string> {
 				text: this.customValueLabel?.(value) ?? value,
 			});
 			const aux = el.createDiv({ cls: "suggestion-aux" });
-			setIcon(aux.createSpan({ cls: "suggestion-flair" }), "file-plus");
+			setIcon(aux.createSpan({ cls: "suggestion-flair" }), this.customValueIcon);
 		} catch (error) {
 			this.warnCustomValueFailure(error);
 			el.empty();

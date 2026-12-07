@@ -6,6 +6,7 @@ import {
 import {
 	collectFieldValuesProcessed,
 } from "src/utils/FieldValueCollector";
+import { linkText } from "src/utils/fieldLinks";
 import { rankMatches } from "./rankMatches";
 import { TextInputSuggest } from "./suggest";
 import { dispatchCompletion, renderHighlightRanges } from "./utils";
@@ -15,6 +16,8 @@ const MAX_RESULTS = 200;
 export class FieldValueInputSuggest extends TextInputSuggest<string> {
 	private readonly fieldName: string;
 	private readonly filters: FieldFilter;
+	// `|text` suggests each link as the text it is written as.
+	private readonly mapValue?: (value: string) => string;
 	// Match ranges of the last suggestions, for highlighting.
 	private matchesByItem = new Map<string, SearchMatches>();
 	private lookupSequence = 0;
@@ -31,6 +34,7 @@ export class FieldValueInputSuggest extends TextInputSuggest<string> {
 		const parsed = FieldSuggestionParser.parse(fieldInput);
 		this.fieldName = parsed.fieldName;
 		this.filters = parsed.filters;
+		this.mapValue = parsed.output === "text" ? linkText : undefined;
 		inputEl.addEventListener("blur", this.dropValues);
 	}
 
@@ -45,6 +49,7 @@ export class FieldValueInputSuggest extends TextInputSuggest<string> {
 			this.app,
 			this.fieldName,
 			this.filters,
+			this.mapValue,
 		);
 		const values = await this.values;
 

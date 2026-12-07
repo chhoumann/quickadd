@@ -211,3 +211,45 @@ it("falls back to fuzzy rendering when a custom-value label throws", () => {
 	expect(row.textContent).toBe("new value");
 	expect(customRendererCalls).toBe(0);
 });
+
+describe("InputSuggester rank", () => {
+	it("lets the caller order and drop the rows, the typed value's own row included", () => {
+		const queries: string[] = [];
+		const prompt = new InputSuggester(new App(), ["Alpha", "Alphabet"], ["a", "b"], {
+			customValueLabel: (value) => `Link to [[${value}]]`,
+			rank: (query, suggestions) => {
+				queries.push(query);
+				return suggestions.filter(({ item }) => item !== "a").reverse();
+			},
+		});
+		prompt.inputEl.value = "alpha";
+
+		expect(prompt.getSuggestions("alpha").map(({ item }) => item)).toEqual(["b", "alpha"]);
+		expect(queries).toEqual(["alpha"]);
+	});
+
+	it("lists the rows in the suggester's own order without it", () => {
+		const prompt = new InputSuggester(new App(), ["Alpha", "Alphabet"], ["a", "b"]);
+		prompt.inputEl.value = "alpha";
+
+		expect(prompt.getSuggestions("alpha").map(({ item }) => item)).toEqual(["a", "b", "alpha"]);
+	});
+});
+
+describe("InputSuggester custom row icon", () => {
+	function customRowIcon(options: ConstructorParameters<typeof InputSuggester>[3]) {
+		const prompt = new InputSuggester(new App(), [], [], {
+			customValueLabel: (value) => `Use ${value}`,
+			...options,
+		});
+		prompt.inputEl.value = "new value";
+		const row = document.createElement("div");
+		prompt.renderSuggestion(prompt.getSuggestions("new value")[0], row);
+		return row.querySelector("svg")?.getAttribute("data-icon");
+	}
+
+	it("marks the row as creating a file unless told otherwise", () => {
+		expect(customRowIcon({})).toBe("file-plus");
+		expect(customRowIcon({ customValueIcon: "link" })).toBe("link");
+	});
+});

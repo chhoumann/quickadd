@@ -20,13 +20,14 @@ const MIN_PROMPT_ROOM_BELOW_PX = 150;
 
 /**
  * Where the room below the input ends in a prompt: a gap above its action bar
- * (`.qa-prompt-actions`: Submit, Cancel, Peek) when the bar is below the input.
+ * (`.qa-prompt-actions`: Submit, Cancel, Peek, or the multi-select's
+ * `.qa-multi-actions`) when the bar is below the input.
  * QuickAdd prompts end in that bar (pinned to the bottom of the one-page
  * form), and the list is layered above the modal, so a list that reaches the
  * bar takes the click aimed at Submit.
  */
 function actionBarLimit(inputEl: HTMLElement, input: DOMRect): number {
-	const actions = inputEl.closest(".modal")?.querySelector(".qa-prompt-actions")?.getBoundingClientRect();
+	const actions = inputEl.closest(".modal")?.querySelector(".qa-prompt-actions, .qa-multi-actions")?.getBoundingClientRect();
 	return actions && actions.height > 0 && actions.top >= input.bottom
 		? actions.top - LIST_GAP_PX
 		: Infinity;
