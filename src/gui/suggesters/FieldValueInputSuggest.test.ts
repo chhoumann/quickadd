@@ -44,6 +44,26 @@ describe("FieldValueInputSuggest", () => {
 		input.remove();
 	});
 
+	it("reads a |text field's links as the text they show", async () => {
+		mocks.collectFieldValuesProcessed.mockResolvedValue([]);
+		const input = document.createElement("input");
+		const app = {
+			dom: { appContainerEl: document.body },
+			keymap: { pushScope: vi.fn(), popScope: vi.fn() },
+		} as unknown as App;
+		const read = async (field: string) => {
+			mocks.collectFieldValuesProcessed.mockClear();
+			const suggest = new FieldValueInputSuggest(app, input, field);
+			await suggest.getSuggestions("");
+			suggest.destroy();
+			const mapValue = mocks.collectFieldValuesProcessed.mock.calls[0][3] as ((value: string) => string) | undefined;
+			return mapValue ? mapValue("[[People/Ted Chiang|Chiang]]") : "[[People/Ted Chiang|Chiang]]";
+		};
+
+		expect(await read("author|text")).toBe("Chiang");
+		expect(await read("author")).toBe("[[People/Ted Chiang|Chiang]]");
+	});
+
 	it("keeps the highlight ranges of the newest query when an older lookup resolves last", async () => {
 		let resolveOld!: (values: string[]) => void;
 		mocks.collectFieldValuesProcessed

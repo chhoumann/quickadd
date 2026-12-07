@@ -28,22 +28,29 @@ export function generateFieldCacheKey(filters: FieldFilter): string {
 	return parts.join("|");
 }
 
+/** `mapValue` rewrites each value, and the `|default:`, before the values are deduplicated and sorted. */
 export async function collectFieldValuesProcessed(
 	app: App,
 	fieldName: string,
 	filters: FieldFilter,
+	mapValue?: (value: string) => string,
 ): Promise<string[]> {
-	return (await collectFieldValuesProcessedDetailed(app, fieldName, filters)).values;
+	return (await collectFieldValuesProcessedDetailed(app, fieldName, filters, mapValue)).values;
 }
 
 export async function collectFieldValuesProcessedDetailed(
 	app: App,
 	fieldName: string,
 	filters: FieldFilter,
+	mapValue?: (value: string) => string,
 ): Promise<{ values: string[]; hasDefaultValue: boolean }> {
-	const rawValues = await collectFieldValuesCached(app, fieldName, filters);
-
-	const processed = FieldValueProcessor.processValues(rawValues, filters);
+	const collected = await collectFieldValuesCached(app, fieldName, filters);
+	const processed = mapValue
+		? FieldValueProcessor.processValues(new Set([...collected].map(mapValue)), {
+				...filters,
+				...(filters.defaultValue ? { defaultValue: mapValue(filters.defaultValue) } : {}),
+			})
+		: FieldValueProcessor.processValues(collected, filters);
 	return {
 		values: processed.values,
 		hasDefaultValue: processed.hasDefaultValue,

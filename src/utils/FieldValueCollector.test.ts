@@ -4,6 +4,7 @@ import type { CachedMetadata, TFile } from "obsidian";
 import { FieldSuggestionCache } from "./FieldSuggestionCache";
 import { collectFieldValuesProcessed, generateFieldCacheKey } from "./FieldValueCollector";
 import { FieldSuggestionParser } from "./FieldSuggestionParser";
+import { linkText } from "./fieldLinks";
 
 /** An app whose vault holds `files`, each with the frontmatter `frontmatterOf` returns. */
 function vaultWith<F extends { path: string }>(
@@ -28,6 +29,27 @@ describe("collectFieldValuesProcessed", () => {
 		}));
 
 		expect(await collectFieldValuesProcessed(app, "type", {})).toEqual(["Task"]);
+	});
+
+	it("rewrites each value before deduplicating and sorting", async () => {
+		const authors = ["[[Ted Chiang]]", "[[People/Ted Chiang]]", "Octavia Butler", "[TC](People/Ted%20Chiang.md)"];
+		const app = vaultWith(authors.map((_, index) => ({ path: `Books/${index}.md` })), (file) => ({
+			author: authors[Number(file.path.replace(/\D/g, ""))],
+		}));
+
+		expect(await collectFieldValuesProcessed(app, "author", {}, linkText)).toEqual([
+			"Octavia Butler",
+			"TC",
+			"Ted Chiang",
+		]);
+		// A default that is a link is the same choice as its text, not a second row.
+		expect(await collectFieldValuesProcessed(app, "author", { defaultValue: "[[Ted Chiang]]" }, linkText)).toEqual([
+			"Octavia Butler",
+			"TC",
+			"Ted Chiang",
+		]);
+		// The mapping is the caller's, so it never changes what another caller reads.
+		expect(await collectFieldValuesProcessed(app, "author", {})).toHaveLength(4);
 	});
 
 	it("includes tags from the vault tag index (#671)", async () => {

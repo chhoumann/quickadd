@@ -351,6 +351,18 @@ Body`);
       );
     });
 
+    it("marks a |link FIELD as runtime-only, so its link picker opens after the form", async () => {
+      const rc = new RequirementCollector(makeApp(), makePlugin());
+      await rc.scanString("author: {{FIELD:author|link}}\nplain: {{FIELD:author|text}}");
+
+      expect(rc.requirements.get("FIELD:author|link")).toMatchObject({
+        label: "author",
+        type: "field-suggest",
+        runtimeOnly: true,
+      });
+      expect(rc.requirements.get("FIELD:author|text")?.runtimeOnly).toBeFalsy();
+    });
+
     it("marks FIELD multi-select requirements as runtime-only", async () => {
       const app = makeApp();
       const plugin = makePlugin();

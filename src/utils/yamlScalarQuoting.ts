@@ -107,5 +107,25 @@ export function shouldQuoteTextScalar(
 		findYamlFrontMatterRange(input),
 	);
 	if (!ctx.isInYaml || ctx.isQuoted) return false;
+	if (endsInsideQuotedScalar(input.slice(ctx.lineStart, matchStart))) return false;
 	return ctx.isKeyValuePosition || ctx.isListItemPosition;
+}
+
+/**
+ * Whether the line so far leaves a quoted scalar open, as in
+ * `summary: "By: {{TOKEN}}"`, where the inner `By: ` only looks like a key.
+ * A plain key is skipped, so the apostrophe in `author's book:` opens nothing.
+ */
+function endsInsideQuotedScalar(lineBeforeToken: string): boolean {
+	const line = lineBeforeToken.replace(/^\s*(?:-\s+)*/, "");
+	const value = /^["']/.test(line) ? line : line.slice(line.search(/:\s/) + 1);
+	let open = "";
+	for (const char of value) {
+		if (open) {
+			if (char === open) open = "";
+		} else if (char === '"' || char === "'") {
+			open = char;
+		}
+	}
+	return open !== "";
 }

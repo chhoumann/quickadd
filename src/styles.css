@@ -1900,6 +1900,17 @@ body:has(> .modal-container:not(.quickAddModal)) .quickAddModal .qa-peek-button 
 	flex: 0 0 auto;
 }
 
+/* A {{FIELD:...|link}} picker's options are written as links, so they read as links. */
+.qa-link-picker .suggestion-item,
+.qa-link-picker .qa-searchable-multi-select__option-label {
+	color: var(--link-color);
+}
+
+.qa-link-picker .suggestion-item.is-unresolved {
+	color: var(--link-unresolved-color);
+	opacity: var(--link-unresolved-opacity);
+}
+
 /* Priority indicators - subtle left border */
 .qa-suggest-exact::before {
   content: '';

@@ -942,6 +942,89 @@ one-page inputs first, then opens the regular multi-select for the FIELD
 value.
 :::
 
+#### Pick a note and write a link: `|link` {#field-link}
+
+_Requires QuickAdd 2.35.0 or later._
+
+`{{FIELD:author|link}}` is for properties whose values are links, such as
+`author: "[[Ted Chiang]]"`. The picker lists the notes the property already
+links to, by name. Start typing and it also finds every other note in your
+vault, by name or alias, so a typo cannot quietly link to a note that does not
+exist.
+
+```markdown title="You write"
+---
+author: {{FIELD:author|link}}
+---
+```
+
+```yaml title="You get (after picking Ted Chiang)"
+author: "[[Ted Chiang]]"
+```
+
+- Links to the same note are one row, however they are written: `[[Ted Chiang]]`, `[[People/Ted Chiang|Chiang]]`, `[Chiang](People/Ted%20Chiang.md)`, and a plain `Ted Chiang`.
+- Notes the property already links to rank ahead of an equally good match on another note. A note with exactly the name you typed comes first.
+- A name no note has gets a **Link to [[...]]** row. It writes the link and does not create the note. Links to notes that do not exist yet are dimmed in the list.
+- The answer is always written as a link. A note you pick is linked following your link settings, as [`{{FILE:...|link}}`](#file) does. A name no note has is written as a wikilink. Don't type or add the brackets yourself.
+- When the placeholder is a property's whole value, QuickAdd adds the quotes that YAML needs. In a note's body it writes the bare link.
+- In a file name or a folder, a wikilink is written as its note's name, so `{{FIELD:author|link}}` there gives `Ted Chiang`. See [Reuse a pick in a path](/docs/VariablesDataFlow/#reuse-in-paths). For the text a link shows instead, such as its alias, use [`|text`](#field-text).
+
+Combine it with `|multi` for a list property of links. The checklist holds the
+property's existing values, and the **Add a custom value** field suggests your
+other notes:
+
+```markdown title="You write"
+---
+categories: {{FIELD:categories|multi|link}}
+---
+```
+
+```yaml title="You get (after picking Books and Sci-Fi)"
+categories:
+  - "[[Books]]"
+  - "[[Sci-Fi]]"
+```
+
+Filters and defaults work as usual. Filters decide which notes the existing
+values are read from, and you can link to any note in the vault. In the
+[one-page input form](/docs/Advanced/onePageInputs/), a `|link` FIELD opens its
+picker after the form, as a `|multi` FIELD does.
+
+#### Write a link as plain text: `|text` {#field-text}
+
+_Requires QuickAdd 2.35.0 or later._
+
+`{{FIELD:author|text}}` is the reverse of `|link`. When the value you pick is a
+link, QuickAdd writes the text the link shows:
+
+| The property holds | `{{FIELD:author\|text}}` writes |
+| --- | --- |
+| `[[Ted Chiang]]` | `Ted Chiang` |
+| `[[People/Ted Chiang]]` | `Ted Chiang` |
+| `[[People/Ted Chiang\|Chiang]]` | `Chiang` |
+| `[Chiang](People/Ted%20Chiang.md)` | `Chiang` |
+| `Ted Chiang` | `Ted Chiang` |
+
+The picker lists the values as that text too. To pick once and write both the
+link and its text, share the pick with [`|name:`](#field-name). Put the
+`|link` placeholder where it is asked first: the placeholder that asks decides
+what the variable holds, and a link can be written as text, but text cannot
+name the note behind an alias.
+
+```markdown title="You write"
+---
+author: {{FIELD:author|link|name:author}}
+---
+# Notes on {{FIELD:author|text|name:author}}
+```
+
+```markdown title="You get (after picking Ted Chiang)"
+---
+author: "[[Ted Chiang]]"
+---
+# Notes on Ted Chiang
+```
+
 #### Label the prompt: `|label:` {#field-label}
 
 _Requires QuickAdd 2.28.0 or later._

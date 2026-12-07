@@ -276,6 +276,33 @@ describe("FieldSuggestionParser", () => {
 			expect(FieldSuggestionParser.parse(input)).toEqual(expected);
 		});
 
+		it.each([
+			["writes a link with |link", "author|link", { fieldName: "author", filters: {}, output: "link" }],
+			["writes a link's text with |text", "author|text", { fieldName: "author", filters: {}, output: "text" }],
+			["reads the flag in any case", "author|LINK", { fieldName: "author", filters: {}, output: "link" }],
+			[
+				"reads the flag anywhere among the filters",
+				"categories|multi|link|folder:Books|label:Shelves",
+				{ fieldName: "categories", filters: { folder: "Books", folders: ["Books"] }, multiSelect: true, label: "Shelves", output: "link" },
+			],
+			["lets the last output flag win, as FILE's modes do", "author|link|text", { fieldName: "author", filters: {}, output: "text" }],
+			["keeps a property that is itself called link or text", "link|text", { fieldName: "link", filters: {}, output: "text" }],
+		])("%s", (_name, input, expected) => {
+			const warnings: string[] = [];
+
+			expect(FieldSuggestionParser.parse(input, { warn: (message) => warnings.push(message) })).toEqual(expected);
+			expect(warnings).toEqual([]);
+		});
+
+		it("names the output flags when a flag is misspelled", () => {
+			const warnings: string[] = [];
+			const result = FieldSuggestionParser.parse("author|lnik", { warn: (message) => warnings.push(message) });
+
+			expect(result.output).toBeUndefined();
+			expect(warnings).toHaveLength(1);
+			expect(warnings[0]).toMatch(/Unknown FIELD filter "lnik".*link, text\.$/);
+		});
+
 		it("parses an explicit multi-select format", () => {
 			const result=FieldSuggestionParser.parse(
 				"topics|multi|format:markdown",

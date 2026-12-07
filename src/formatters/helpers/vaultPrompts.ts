@@ -8,6 +8,8 @@ import { FieldSuggestionParser } from "../../utils/FieldSuggestionParser";
 import { collectFieldValuesProcessedDetailed } from "../../utils/FieldValueCollector";
 import { FieldValueProcessor } from "../../utils/FieldValueProcessor";
 import { resolveActiveNoteFieldDefault } from "../../utils/activeNoteFieldDefault";
+import { asLink, findLinkOption, isLinkOptionName, linkOptions, linkText, pickedLink, rankLinkMatches, type LinkOption } from "../../utils/fieldLinks";
+import { renderHighlightRanges } from "../../gui/suggesters/utils";
 import { buildFileDisplayInfos, FILE_CUSTOM_PREFIX, FILE_PICK_PREFIX, itemWithAlias, type ParsedFileToken } from "../../utils/fileSyntax";
 import { log } from "../../logger/logManager";
 import { getFileTokenFiles } from "../../utils/vaultQueries";
@@ -29,13 +31,15 @@ export async function suggestForField({ app, executor, getSourcePath }: VaultPro
 		// here: the field replacer in formatter.ts already parses the same token
 		// with its warn sink before calling this, so warning again would emit a
 		// duplicate notice per malformed FIELD token.
-		const { fieldName, filters, multiSelect, label } =
+		const { fieldName, filters, multiSelect, label, output } =
 			FieldSuggestionParser.parse(fieldInput);
+		// `|text` lists and writes each link as the text it shows.
+		const asText = output === "text" ? linkText : undefined;
 
 		// Resolve the active-note default before collection but apply it after, so
 		// it never enters the collection cache key. `null` means no usable active
 		// value (no Markdown active file, or a missing, empty or object property).
-		const activeDefault =
+		const activeValue =
 			filters.defaultFrom === "active"
 				? resolveActiveNoteFieldDefault(
 						app,
@@ -43,9 +47,12 @@ export async function suggestForField({ app, executor, getSourcePath }: VaultPro
 						fieldName,
 					)
 				: null;
+		const activeDefault = !asText || activeValue === null
+			? activeValue
+			: Array.isArray(activeValue) ? activeValue.map(asText) : asText(activeValue);
 
 		const { values: collectedValues, hasDefaultValue: literalHasDefault } =
-			await collectFieldValuesProcessedDetailed(app, fieldName, filters);
+			await collectFieldValuesProcessedDetailed(app, fieldName, filters, asText);
 
 		let values = collectedValues;
 		let hasDefaultValue = literalHasDefault;
@@ -79,7 +86,19 @@ export async function suggestForField({ app, executor, getSourcePath }: VaultPro
 		let placeholder =
 			multiSelect && !label ? `Select values for ${fieldName}` : title;
 		if (hasDefaultValue && effectiveDefault) {
-			placeholder = `${placeholder} (default: ${effectiveDefault})`;
+			// A default that is a link is named by its text, as the list names it.
+			placeholder = `${placeholder} (default: ${output ? linkText(effectiveDefault) : effectiveDefault})`;
+		}
+
+		if (output === "link") {
+			return await suggestFieldLinks({ app, executor, getSourcePath }, {
+				values,
+				lead: hasDefaultValue ? values[0] : undefined,
+				placeholder,
+				// Pre-check the active note's value(s), as the plain picker below does.
+				preselected: multiSelect && activeDefault !== null ? [activeDefault].flat() : [],
+				multiSelect: multiSelect ?? false,
+			});
 		}
 
 		if (multiSelect) {
@@ -168,6 +187,77 @@ export async function suggestForField({ app, executor, getSourcePath }: VaultPro
 			placeholder,
 		});
 	});
+}
+
+/**
+ * The `{{FIELD:...|link}}` picker. It opens on the property's existing values,
+ * shown by note name, and a typed name also finds every other note in the
+ * vault. The answer is the link to write: `[[Name]]` for a name no note has.
+ */
+async function suggestFieldLinks(
+	{ app, executor, getSourcePath }: VaultPromptContext,
+	prompt: { values: string[]; lead?: string; placeholder: string; preselected: string[]; multiSelect: boolean },
+): Promise<string | string[]> {
+	// The active note's values are options even when a filter leaves the note out.
+	const options = linkOptions(app, [...prompt.values, ...prompt.preselected], prompt.lead);
+	const provider = executor?.promptProvider;
+	const link = (answer: string) => answer && pickedLink(app, options, answer, getSourcePath() ?? "");
+	// A note ticked in the list and also typed by name is one link.
+	const links = (answers: string[]) => [...new Set(answers.map(link))];
+	const columns = (listed: readonly LinkOption[]) => ({
+		keys: listed.map(({ key }) => key),
+		labels: listed.map(({ label }) => label),
+		aliases: listed.map(({ aliases }) => [...aliases]),
+	});
+
+	if (prompt.multiSelect) {
+		// The checklist is the property's values. Other notes are suggested in
+		// the custom-value field, so a vault of notes is not a wall of checkboxes.
+		const { keys, labels, aliases } = columns(options.filter(({ existing }) => existing));
+		const preselected = prompt.preselected.map((value) => findLinkOption(app, options, value)?.key ?? value);
+		const multiOptions = {
+			placeholder: prompt.placeholder,
+			...(preselected.length > 0 ? { preselected } : {}),
+		};
+		if (provider) {
+			return links(await provider.suggesterMulti(labels, keys, { ...multiOptions, allowCustomInput: true }));
+		}
+		const picker = new MultiSuggester(app, labels, keys, {
+			...multiOptions,
+			allowCustomValue: true,
+			aliases,
+			// An alias is suggested as a name of its own: the field's list has no second line.
+			customValueSuggestions: options
+				.filter(({ existing }) => !existing)
+				.flatMap(({ label, aliases }) => [label, ...aliases]),
+		});
+		picker.containerEl.addClass("qa-link-picker");
+		return links(await picker.waitForClose);
+	}
+
+	const { keys, labels, aliases } = columns(options);
+	if (provider) {
+		// A remote client filters the list itself, so it gets every note, the
+		// property's values first.
+		return link(String(await provider.suggester(labels, keys, prompt.placeholder, true)));
+	}
+	const byKey = new Map(options.map((option) => [option.key, option]));
+	const picker = new InputSuggester(app, labels, keys, {
+		placeholder: prompt.placeholder,
+		emptyStateText: "Type a note's name to link to it",
+		aliases,
+		rank: (query, suggestions) => rankLinkMatches(query, suggestions, byKey),
+		renderItem: (key, el, matches) => {
+			const option = byKey.get(key);
+			renderHighlightRanges(el, option?.label ?? key, matches);
+			el.toggleClass("is-unresolved", typeof option?.target === "string");
+		},
+		valueExists: (typed) => options.some((option) => isLinkOptionName(option, typed)),
+		customValueLabel: (typed) => `Link to ${asLink(typed)}`,
+		customValueIcon: "link",
+	});
+	picker.modalEl.addClass("qa-link-picker");
+	return link(await picker.promise);
 }
 
 export async function suggestForFile({ app, executor, getSourcePath }: VaultPromptContext, parsed: ParsedFileToken): Promise<string | string[]> {

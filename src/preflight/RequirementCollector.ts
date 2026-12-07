@@ -550,7 +550,8 @@ export class RequirementCollector extends Formatter {
 				label: parsed.label ?? (parsed.fieldName || variableName),
 				type: "field-suggest",
 				source: "collected",
-				runtimeOnly: parsed.multiSelect,
+				// A multi-select and a link picker are their own prompts, opened after the form.
+				runtimeOnly: parsed.multiSelect || parsed.output === "link",
 				fieldSpecifier: variableName,
 			};
 			// Single-select |default-from:active prefills the form with the active

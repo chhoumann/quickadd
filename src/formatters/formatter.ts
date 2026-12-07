@@ -19,8 +19,9 @@ import { renderStoredFileValue } from "./helpers/fileTokenRendering";
 import { getPeriodicNoteSettings, PERIODIC_NOTE_REGEX, type Period, periodicNoteLink, periodicNotePath } from "../utils/periodicNotes";
 import type { RunClocks } from "../types/dateOrigin";
 import type { IDateParser } from "../parsers/IDateParser";
-import { escapeValueInsideQuotedYamlScalar } from "../utils/yamlScalarQuoting";
+import { escapeValueInsideQuotedYamlScalar, quoteYamlDouble, shouldQuoteTextScalar } from "../utils/yamlScalarQuoting";
 import { FieldSuggestionParser } from "../utils/FieldSuggestionParser";
+import { applyFieldOutput } from "../utils/fieldLinks";
 import { parseMacroToken } from "../utils/macroSyntax";
 import { resolveExistingVariableKey } from "../utils/valueSyntax";
 import { stringifyPropertyTokenValue } from "../utils/propertyCaptureFormat";
@@ -312,11 +313,15 @@ export abstract class Formatter extends ValueFormatter {
 				// The FIELD key, not the bare specifier: the specifier would cross-read
 				// the {{VALUE}} namespace. A FIELD shares its answer only through its
 				// own `|name:`.
-				const rawValue = this.hasConcreteVariable(fieldVariableKey)
+				const stored = this.hasConcreteVariable(fieldVariableKey)
 					? this.variables.get(fieldVariableKey)
 					: this.getVariableValue(fieldVariableKey);
+				// Applied when writing, so an answer from a script, the CLI or the
+				// one-page form is written the same way as a pick.
+				const rawValue = parsed.output ? applyFieldOutput(stored, parsed.output) : stored;
+				const matchEnd = match.index + match[0].length;
 				if (!parsed.multiFormat || parsed.multiFormat === "auto") {
-					this.retainSingleTokenValue(input, match.index, match.index + match[0].length, rawValue);
+					this.retainSingleTokenValue(input, match.index, matchEnd, rawValue);
 				}
 				let replacement: string;
 
@@ -325,23 +330,25 @@ export abstract class Formatter extends ValueFormatter {
 						this.renderCollectedOrArrayValue({
 						input,
 						matchStart: match.index,
-						matchEnd: match.index + match[0].length,
+						matchEnd,
 						rawValue,
 						fallbackKey: parsed.fieldName,
 						heuristicEnabled: false,
 						multiFormat: parsed.multiFormat ?? "auto",
 						}) ?? rawValue.join(",");
 				} else {
-					replacement = escapeValueInsideQuotedYamlScalar(
-						input,
-						match.index,
-						match.index + match[0].length,
-						this.pickTextAfter(
-							output,
-							// A named FIELD reads as {{VALUE:<name>}} writes it, so a date stays formatted.
-							String((parsed.name ? this.getValueTokenText(fieldVariableKey) : rawValue) ?? ""),
-						),
+					// A named FIELD reads as {{VALUE:<name>}} writes it, so a date stays formatted.
+					const answer = String((parsed.name ? this.getValueTokenText(fieldVariableKey) : stored) ?? "");
+					// In a vault path a link is written as its note's name, with or without a flag.
+					const text = this.pickTextAfter(
+						output,
+						parsed.output ? String(applyFieldOutput(answer, parsed.output)) : answer,
 					);
+					// `key: [[Note]]` is a nested YAML list, so a link that is a
+					// property's whole value is quoted for the author.
+					replacement = parsed.output === "link" && text && shouldQuoteTextScalar(input, match.index, matchEnd)
+						? quoteYamlDouble(text)
+						: escapeValueInsideQuotedYamlScalar(input, match.index, matchEnd, text);
 				}
 
 				output += this.userText(replacement);
