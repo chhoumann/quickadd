@@ -571,9 +571,10 @@ export class RequirementCollector extends Formatter {
 					requirement.defaultValue = effectiveDefault;
 				}
 			}
-			// Keep the `|default:` of the VALUE this picker replaces.
-			if (requirement.defaultValue === undefined && existing?.defaultValue !== undefined) {
-				requirement.defaultValue = existing.defaultValue;
+			// Replacing a VALUE's text field, the FIELD's own `|default:` wins, then the VALUE's.
+			const replacedDefault = existing && (parsed.filters.defaultValue ?? existing.defaultValue);
+			if (requirement.defaultValue === undefined && replacedDefault !== undefined) {
+				requirement.defaultValue = replacedDefault;
 			}
 			this.requirements.set(key, requirement);
 		}

@@ -83,9 +83,10 @@ characters: {{FILE:Writing/Fiction/{{VALUE:work}}/Characters|multi|link}}
 When the pick is a link, like `[[Dune]]`, QuickAdd writes the linked note's
 name, `Dune`, wherever the text becomes part of a vault path: the file name,
 the folder, a Capture's target, a template path, or a Macro's **Open file**
-path. A placeholder inside another placeholder gets the name too, so the FILE
-picker above lists `Writing/Fiction/Dune/Characters`. Everywhere else, such as
-the `work` property, the pick stays a link. A link with display text or a
+path. A placeholder in another placeholder's folder gets the name too, so the
+FILE picker above lists `Writing/Fiction/Dune/Characters`. Everywhere else, such
+as the `work` property, a placeholder's options, or a `property:work=` Capture
+target, the pick stays a link. A link with display text or a
 heading, like `[[Fiction/Dune|The saga]]`, names `Dune` as well. Text that is
 not a single link is written as it is.
 

@@ -61,6 +61,7 @@ class PickingFormatter extends CompleteFormatter {
 	filePick = "Writing/Fiction/Dune/Characters/Paul.md";
 	asked: string[] = [];
 	fileFolders: string[] = [];
+	fileLabels: (string | undefined)[] = [];
 
 	constructor(executor = createChoiceExecutor()) {
 		super(app, plugin, executor);
@@ -74,6 +75,7 @@ class PickingFormatter extends CompleteFormatter {
 	protected async suggestForFile(parsed: ParsedFileToken): Promise<string> {
 		this.asked.push(`FILE:${parsed.folderPath}`);
 		this.fileFolders.push(parsed.folderPath);
+		this.fileLabels.push(parsed.label);
 		return `${FILE_PICK_PREFIX}${this.filePick}`;
 	}
 
@@ -201,6 +203,28 @@ describe("#2301 reuse a named pick", () => {
 		expect(await f.formatFileContent("a {{ b: {{VALUE:work}}")).toBe("a {{ b: [[Dune]]");
 	});
 
+	it("names the note for each FIELD in one FILE folder", async () => {
+		const f = new PickingFormatter();
+		f.fieldPicks.set("work|name:work", "[[Dune]]");
+
+		await f.formatFileContent("{{FILE:Writing/{{FIELD:work|name:work}}/{{FIELD:work|name:work}}/Characters}}");
+
+		expect(f.fileFolders).toEqual(["Writing/Dune/Dune/Characters"]);
+	});
+
+	it("keeps the link in another token's options and in a property capture target", async () => {
+		const executor = createChoiceExecutor();
+		executor.variables.set("work", "[[Dune]]");
+		const f = new PickingFormatter(executor);
+
+		await f.formatFileContent("{{FILE:Writing/{{VALUE:work}}|label:{{VALUE:work}}}}");
+		const target = await f.formatFileName("property:work={{VALUE:work}}", "captureTarget");
+
+		expect(f.fileFolders).toEqual(["Writing/Dune"]);
+		expect(f.fileLabels).toEqual(["[[Dune]]"]);
+		expect(target).toBe("property:work=[[Dune]]");
+	});
+
 	it("keeps text that is not a single link as written in a path", async () => {
 		const executor = createChoiceExecutor();
 		executor.variables.set("plain", "Dune");
@@ -253,5 +277,15 @@ describe("#2301 one-page form with a placeholder that depends on a pick", () => 
 		expect([...collector.requirements.values()]).toEqual([
 			expect.objectContaining({ id: "work", type: "field-suggest", defaultValue: "Dune" }),
 		]);
+	});
+
+	it("prefills the FIELD's own default over the folder VALUE's when it upgrades the field", async () => {
+		const collector = new RequirementCollector(app, plugin);
+		await collector.scanString("Fiction/{{VALUE:work|default:Dune}}", true, "folder");
+		await collector.scanString("{{FIELD:fiction-work|name:work|default:Emma}}", false, "noteBody");
+
+		expect(collector.requirements.get("work")).toEqual(
+			expect.objectContaining({ type: "field-suggest", defaultValue: "Emma" }),
+		);
 	});
 });
