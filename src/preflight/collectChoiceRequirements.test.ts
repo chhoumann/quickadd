@@ -2168,4 +2168,47 @@ describe("property capture requirements", () => {
 		expect(requirements.find((requirement) => requirement.id === "amount")?.type).toBe("number");
 		expect(requirements.every((requirement) => requirement.pathContext)).toBe(true);
 	});
+
+	it("ignores dormant line-target tokens overridden by higher-precedence write positions", async () => {
+		const stubApp = {
+			vault: { getAbstractFileByPath: () => null },
+			workspace: { getActiveViewOfType: () => null },
+		} as unknown as App;
+		const collect = (choice: ICaptureChoice) =>
+			collectChoiceRequirements(stubApp, createPreflightPlugin(false), createChoiceExecutor(), choice);
+
+		// Active file + bottom beats insertAfter.
+		const activeBottom = createCaptureChoice("Inbox.md");
+		activeBottom.captureToActiveFile = true;
+		activeBottom.activeFileWritePosition = "bottom";
+		activeBottom.format = { enabled: true, format: "{{VALUE:body}}" };
+		activeBottom.insertAfter.enabled = true;
+		activeBottom.insertAfter.after = "## {{VALUE:section}}";
+		expect((await collect(activeBottom)).map((r) => r.id)).toEqual(["body"]);
+
+		// Legacy prepend beats insertBefore.
+		const prependBefore = createCaptureChoice("Inbox.md");
+		prependBefore.prepend = true;
+		prependBefore.format = { enabled: true, format: "{{VALUE:body}}" };
+		prependBefore.insertBefore = {
+			enabled: true,
+			before: "## {{VALUE:section}}",
+			createIfNotFound: false,
+			createIfNotFoundLocation: "top",
+		};
+		expect((await collect(prependBefore)).map((r) => r.id)).toEqual(["body"]);
+
+		// insertAfter beats insertBefore.
+		const bothLines = createCaptureChoice("Inbox.md");
+		bothLines.format = { enabled: true, format: "{{VALUE:body}}" };
+		bothLines.insertAfter.enabled = true;
+		bothLines.insertAfter.after = "## {{VALUE:afterSection}}";
+		bothLines.insertBefore = {
+			enabled: true,
+			before: "## {{VALUE:beforeSection}}",
+			createIfNotFound: false,
+			createIfNotFoundLocation: "top",
+		};
+		expect((await collect(bothLines)).map((r) => r.id)).toEqual(["body", "afterSection"]);
+	});
 });

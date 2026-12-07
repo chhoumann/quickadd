@@ -84,4 +84,16 @@ describe("Capture write position", () => {
 		expect(written).toBe("# Inbox\n## Log\n- old\n- new\n## Later\n");
 		expect(notice).toBe("Captured to 'Inbox' under '## Log'");
 	});
+
+	it("skips the heading picker and writes to bottom when prepend overrides insertAfter.promptHeading", async () => {
+		const { written, notice } = await capture((choice) => {
+			choice.prepend = true;
+			choice.insertAfter.enabled = true;
+			choice.insertAfter.promptHeading = true;
+			choice.insertAfter.after = "";
+		});
+
+		expect(written).toBe("# Inbox\n## Log\n- old\n## Later\n- new\n");
+		expect(notice).toBe("Captured to bottom of 'Inbox'");
+	});
 });

@@ -8,6 +8,12 @@ vi.mock("../utils/templaterIntegration", async () => (await import("../../tests/
 
 import { CaptureChoiceFormatter } from "./captureChoiceFormatter";
 import { CaptureChoice } from "../types/choices/CaptureChoice";
+import {
+	isCursorWritePosition,
+	resolveCaptureWritePosition,
+	toCliWritePosition,
+	toWritePosition,
+} from "../utils/captureAction";
 
 const createChoice = (overrides: Partial<ICaptureChoice> = {}): ICaptureChoice => ({
 	id: "test",
@@ -1012,5 +1018,96 @@ describe("marked capture placement", () => {
 		const formatter = new CaptureChoiceFormatter(createMockApp(), { settings: { globalVariables: {}, enableTemplatePropertyTypes: false } } as any);
 		const result = await formatter.formatContentWithFile("{{CURSOR}}", new CaptureChoice("Empty"), "Keep {{CURSOR}} literally", createFile());
 		expect(result).toEqual({ content: "Keep {{CURSOR}} literally", captureContent: "", cursor: { kind: "none" }, markerOnly: true });
+	});
+});
+
+describe("write-position resolver vs runtime insertion parity", () => {
+	const NOTE = "# Inbox\n## Log\n- old\n## Later\n";
+	const EXPECTED_OUTPUT = {
+		top: "CAPTURE\n# Inbox\n## Log\n- old\n## Later\n",
+		bottom: "# Inbox\n## Log\n- old\n## Later\nCAPTURE\n",
+		insertAfter: "# Inbox\n## Log\nCAPTURE\n- old\n## Later\n",
+		insertBefore: "# Inbox\n## Log\n- old\nCAPTURE\n## Later\n",
+	} as const;
+
+	it("places captures in exact agreement with resolveCaptureWritePosition and display projections across every non-cursor flag combination", async () => {
+		const activePositions: Array<ICaptureChoice["activeFileWritePosition"]> = [
+			undefined,
+			"cursor",
+			"top",
+			"bottom",
+		];
+		const newLineModes: Array<ICaptureChoice["newLineCapture"]> = [
+			{ enabled: false, direction: "below" },
+			{ enabled: true, direction: "above" },
+			{ enabled: true, direction: "below" },
+		];
+
+		let verified = 0;
+		for (const captureToActiveFile of [false, true]) {
+			for (const activeFileWritePosition of activePositions) {
+				for (const prepend of [false, true]) {
+					for (const insertAfterEnabled of [false, true]) {
+						for (const insertBeforeEnabled of [false, true]) {
+							for (const newLineCapture of newLineModes) {
+								const choice = createChoice({
+									captureToActiveFile,
+									activeFileWritePosition,
+									prepend,
+									insertAfter: {
+										...createChoice().insertAfter,
+										enabled: insertAfterEnabled,
+										after: "## Log",
+									},
+									insertBefore: {
+										enabled: insertBeforeEnabled,
+										before: "## Later",
+										createIfNotFound: false,
+										createIfNotFoundLocation: "top",
+									},
+									newLineCapture,
+								});
+
+								const resolved = resolveCaptureWritePosition(choice);
+								if (resolved.kind === "property" || isCursorWritePosition(resolved)) {
+									continue;
+								}
+
+								const formatter = new CaptureChoiceFormatter(
+									createMockApp(),
+									createCaptureFormatterPlugin(),
+								);
+								const { content } = await formatter.formatContentWithFile(
+									"CAPTURE\n",
+									choice,
+									NOTE,
+									createFile(),
+								);
+
+								expect(content).toBe(EXPECTED_OUTPUT[resolved.kind]);
+
+								const cliPosition = toCliWritePosition(resolved);
+								const builderPosition = toWritePosition(resolved);
+								if (resolved.kind === "insertAfter") {
+									expect(cliPosition).toBe("after");
+									expect(builderPosition).toBe("after");
+								} else if (resolved.kind === "insertBefore") {
+									expect(cliPosition).toBe("before");
+									expect(builderPosition).toBe("before");
+								} else if (resolved.kind === "bottom") {
+									expect(cliPosition).toBe("bottom");
+									expect(builderPosition).toBe("bottom");
+								} else {
+									expect(cliPosition).toBe("top");
+									expect(builderPosition).toBe(resolved.activeFile ? "activeTop" : "top");
+								}
+								verified++;
+							}
+						}
+					}
+				}
+			}
+		}
+		expect(verified).toBeGreaterThan(100);
 	});
 });

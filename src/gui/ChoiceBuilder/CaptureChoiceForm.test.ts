@@ -479,4 +479,42 @@ describe("CaptureChoiceForm", () => {
 			"Recognized filtered picker",
 		);
 	});
+
+	it("keeps Write position subfields and canvas notice aligned with resolved precedence on contradictory flags", () => {
+		const choice = captureChoice();
+		choice.captureTo = "Boards/Map.canvas";
+		choice.prepend = true;
+		choice.insertAfter.enabled = true;
+		choice.newLineCapture = { enabled: true, direction: "above" };
+		const { container } = mountForm(choice);
+
+		expect(selectUnderSetting(container, "Write position").value).toBe("bottom");
+		expect(settingNames(container)).not.toContain("Insert after");
+		expect(container.textContent).not.toMatch(/not supported\s+for Canvas card capture/);
+	});
+
+	it("shows the canvas unsupported-position notice only when the resolved position is cursor-based on an active canvas", () => {
+		const app = new App();
+		app.workspace.getActiveViewOfType = () =>
+			({ getViewType: () => "canvas" }) as never;
+		const choice = captureChoice();
+		choice.captureToActiveFile = true;
+		choice.newLineCapture = { enabled: true, direction: "above" };
+		const props = createChoiceFormProps<ICaptureChoice>({
+			choice,
+			app,
+			plugin,
+		});
+		const { container } = render(CaptureChoiceForm, {
+			props: { choice: props.choice, app: props.app, plugin: props.plugin },
+		});
+
+		expect(container.textContent).toMatch(/not supported\s+for Canvas card capture/);
+
+		// Line target beats active-file newLineCapture in the single resolver.
+		props.choice.insertAfter.enabled = true;
+		flushSync();
+		expect(selectUnderSetting(container, "Write position").value).toBe("after");
+		expect(container.textContent).not.toMatch(/not supported\s+for Canvas card capture/);
+	});
 });

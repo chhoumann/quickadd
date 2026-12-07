@@ -11,7 +11,11 @@ import {
 	NAME_VALUE_REGEX,
 } from "../constants";
 import type ICaptureChoice from "../types/choices/ICaptureChoice";
-import { getCaptureAction, isEditorAction } from "../utils/captureAction";
+import {
+	isCursorWritePosition,
+	resolveCaptureTextWritePosition,
+	type CaptureTextWritePosition,
+} from "../utils/captureAction";
 import { templaterParseTemplate } from "../utils/templaterIntegration";
 import { ChoiceAbortError } from "../errors/ChoiceAbortError";
 import { prepareCapture, surroundCapture, placeCapture, type CapturePlacementResult } from "../utils/capturePlacement";
@@ -227,15 +231,21 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 		this.setTargetFolderPath(parentFolderPath(file.path));
 
 		// The engine runs Templater itself only for an editor insertion at the cursor.
-		const shouldRunTemplater = !isEditorAction(getCaptureAction(choice));
-		return await this.formatCapture(input, shouldRunTemplater, format);
+		const position = resolveCaptureTextWritePosition(choice);
+		const shouldRunTemplater = !isCursorWritePosition(position);
+		return await this.formatCapture(input, shouldRunTemplater, format, position);
 	}
 
 	async formatFileContent(input: string, runTemplater = true): Promise<string> {
 		return (await this.formatCapture(input, runTemplater)).content;
 	}
 
-	private async formatCapture(input: string, runTemplater: boolean, format = true): Promise<CapturePlacementResult & { captureContent: string; markerOnly?: boolean }> {
+	private async formatCapture(
+		input: string,
+		runTemplater: boolean,
+		format = true,
+		position?: CaptureTextWritePosition,
+	): Promise<CapturePlacementResult & { captureContent: string; markerOnly?: boolean }> {
 		// Declare scope here because formatContentOnly can run before a capture choice is assigned.
 		let formatted = format ? await this.formatCaptureText(input, !!this.choice?.eachLine) : input;
 
@@ -255,18 +265,32 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 
 		// User text stays marked until Templater and the {{CURSOR}} search are done.
 		const payload = restoreUserTextInCapture(prepareCapture(formatted));
+		const resolvedPosition =
+			position ??
+			(this.choice
+				? resolveCaptureTextWritePosition(this.choice)
+				: { kind: "top", activeFile: false });
 		const placement = payload.cursor.kind === "none"
 			? { content: this.fileContent, cursor: payload.cursor }
-			: await this.insertCapture(payload);
+			: await this.insertCapture(payload, resolvedPosition);
 		return { ...placement, captureContent: payload.content, markerOnly: payload.cursor.kind === "none" && hasCursorMarker(formatted) };
 	}
 
-	private async insertCapture(payload: CapturePlacementResult): Promise<CapturePlacementResult> {
-		switch (getCaptureAction(this.choice)) {
-			case "bottom": return surroundCapture(payload, this.withLastLineEnded());
-			case "insertAfter": return this.insertAfterHandler(payload);
-			case "insertBefore": return this.insertBeforeHandler(payload);
-			default: return placeAtNoteBodyStart(payload, this.fileContent);
+	private async insertCapture(
+		payload: CapturePlacementResult,
+		position: CaptureTextWritePosition,
+	): Promise<CapturePlacementResult> {
+		switch (position.kind) {
+			case "bottom":
+				return surroundCapture(payload, this.withLastLineEnded());
+			case "insertAfter":
+				return this.insertAfterHandler(payload, position.insertAfter);
+			case "insertBefore":
+				return this.insertBeforeHandler(payload, position.insertBefore);
+			case "top":
+			case "currentLine":
+			case "newLine":
+				return placeAtNoteBodyStart(payload, this.fileContent);
 		}
 	}
 
@@ -376,23 +400,26 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 		return this.expandLinebreakEscapesOutsideTokens(withGlobals);
 	}
 
-	private async insertAfterHandler(payload: CapturePlacementResult): Promise<CapturePlacementResult> {
+	private async insertAfterHandler(
+		payload: CapturePlacementResult,
+		insertAfter: ICaptureChoice["insertAfter"],
+	): Promise<CapturePlacementResult> {
 		const formatted = payload.content;
 		const override = this.insertAfterTargetOverride;
 
 		// Expand escapes before validating inline targets. Picked headings always use the block path.
-		if (this.choice.insertAfter?.inline && override === null) {
+		if (insertAfter.inline && override === null) {
 			const inlineTarget: string = await this.formatLocationString(
-				await this.expandFormatTemplateEscapes(this.choice.insertAfter.after),
+				await this.expandFormatTemplateEscapes(insertAfter.after),
 			);
-			return await this.insertAfterInlineHandler(payload, inlineTarget);
+			return await this.insertAfterInlineHandler(payload, inlineTarget, insertAfter);
 		}
 
 		// Picked headings match verbatim; other targets expand once and are reused unchanged when created.
 		const targetString: string =
 			override ??
 			(await this.formatLocationString(
-				await this.expandFormatTemplateEscapes(this.choice.insertAfter.after),
+				await this.expandFormatTemplateEscapes(insertAfter.after),
 			));
 
 		// Record the resolved heading for the success notice (ordered captures show
@@ -421,14 +448,14 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 		const searchLines =
 			override !== null && positioning.isHeadingLine(override)
 				? positioning.onlyHeadingLines(fileContentLines)
-				: this.isOrderedCreate()
+				: this.isOrderedCreate(insertAfter)
 					? positioning.maskNonBodyHeadingsForSearch(fileContentLines, this.fileContent)
 					: fileContentLines;
 		const { start, end } = positioning.findInsertAfterRange(searchLines, targetLines);
 		const targetNotFound = start === -1;
 		if (targetNotFound) {
-			if (this.choice.insertAfter?.createIfNotFound) {
-				return await this.createInsertAfterIfNotFound(payload, targetString);
+			if (insertAfter.createIfNotFound) {
+				return await this.createInsertAfterIfNotFound(payload, targetString, insertAfter);
 			}
 
 			throw new ChoiceAbortError(
@@ -437,7 +464,7 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 		}
 
 		let targetPosition: number;
-		if (this.choice.insertAfter?.insertAtEnd) {
+		if (insertAfter.insertAtEnd) {
 			if (!this.file) throw new Error("Tried to get sections without file.");
 
 			// Anchor section detection on the block's first line (a heading there
@@ -445,12 +472,12 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 			// multi-line anchor.
 			targetPosition = sectionEndPosition({
 				lines: fileContentLines, anchorLine: start, lastAnchorLine: end,
-				considerSubsections: !!this.choice.insertAfter?.considerSubsections,
+				considerSubsections: !!insertAfter.considerSubsections,
 				fileContent: this.fileContent, text: formatted,
 			});
 		} else {
 			const blankLineMode =
-				this.choice.insertAfter?.blankLineAfterMatchMode ?? "auto";
+				insertAfter.blankLineAfterMatchMode ?? "auto";
 			// Insert after the block's last line; blank-line skipping keys off it.
 			targetPosition = positioning.findInsertAfterPositionWithBlankLines(
 				fileContentLines,
@@ -463,12 +490,10 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 		return placeAfterLine(payload, this.fileContent, targetPosition, !!this.choice.task);
 	}
 
-	private async insertBeforeHandler(payload: CapturePlacementResult): Promise<CapturePlacementResult> {
-		const insertBefore = this.choice.insertBefore;
-		if (!insertBefore) {
-			throw new ChoiceAbortError("Insert-before settings are missing.");
-		}
-
+	private async insertBeforeHandler(
+		payload: CapturePlacementResult,
+		insertBefore: NonNullable<ICaptureChoice["insertBefore"]>,
+	): Promise<CapturePlacementResult> {
 		// Expand `\n` escapes before searching (symmetric with the create path)
 		// and reuse the resolved string for create so they cannot diverge.
 		const targetString: string = await this.formatLocationString(
@@ -489,7 +514,7 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 		const targetNotFound = start === -1;
 		if (targetNotFound) {
 			if (insertBefore.createIfNotFound) {
-				return await this.createInsertBeforeIfNotFound(payload, targetString);
+				return await this.createInsertBeforeIfNotFound(payload, targetString, insertBefore);
 			}
 
 			throw new ChoiceAbortError(
@@ -507,6 +532,7 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 	private async insertAfterInlineHandler(
 		payload: CapturePlacementResult,
 		targetString: string,
+		insertAfter: ICaptureChoice["insertAfter"],
 	): Promise<CapturePlacementResult> {
 		if (positioning.hasInlineTargetLinebreak(targetString)) {
 			// Inline targets must stay on one line, including after escape expansion.
@@ -517,10 +543,11 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 
 		const matchIndex = this.fileContent.indexOf(targetString);
 		if (matchIndex === -1) {
-			if (this.choice.insertAfter?.createIfNotFound) {
+			if (insertAfter.createIfNotFound) {
 				return await this.createInlineInsertAfterIfNotFound(
 					payload,
 					targetString,
+					insertAfter,
 				);
 			}
 
@@ -530,24 +557,27 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 		}
 
 		const matchEnd = matchIndex + targetString.length;
-		const end = this.choice.insertAfter?.replaceExisting
+		const end = insertAfter.replaceExisting
 			? positioning.getInlineEndOfLine(this.fileContent, matchEnd)
 			: matchEnd;
 		return surroundCapture(payload, this.fileContent.slice(0, matchEnd), this.fileContent.slice(end));
 	}
-	private async createInsertAfterIfNotFound(formatted: CapturePlacementResult, insertAfterLine: string) {
-		const settings = this.choice.insertAfter;
-		if (settings?.createIfNotFoundLocation === CREATE_IF_NOT_FOUND_ORDERED) {
-			return this.createInsertAfterOrdered(formatted, insertAfterLine);
+	private async createInsertAfterIfNotFound(
+		formatted: CapturePlacementResult,
+		insertAfterLine: string,
+		settings: ICaptureChoice["insertAfter"],
+	) {
+		if (settings.createIfNotFoundLocation === CREATE_IF_NOT_FOUND_ORDERED) {
+			return this.createInsertAfterOrdered(formatted, insertAfterLine, settings);
 		}
 		const payload = surroundCapture(formatted, `${insertAfterLine}\n`);
 		return this.createMissingTarget({
 			payload,
-			location: settings?.createIfNotFoundLocation,
+			location: settings.createIfNotFoundLocation,
 			rawTarget: settings.after,
 			insertAtCursor: (line) => {
 				let position = line;
-				if (settings?.insertAtEnd) {
+				if (settings.insertAtEnd) {
 					if (!this.file) throw new Error("Tried to get sections without file.");
 					position = sectionEndPosition({
 						lines: this.fileContent.split("\n"), anchorLine: line,
@@ -561,23 +591,28 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 	}
 
 	/** True when this capture uses the ordered create-if-not-found location. */
-	private isOrderedCreate(): boolean {
+	private isOrderedCreate(insertAfter: ICaptureChoice["insertAfter"]): boolean {
 		return (
-			!!this.choice.insertAfter?.createIfNotFound &&
-			this.choice.insertAfter?.createIfNotFoundLocation ===
-				CREATE_IF_NOT_FOUND_ORDERED
+			!!insertAfter.createIfNotFound &&
+			insertAfter.createIfNotFoundLocation === CREATE_IF_NOT_FOUND_ORDERED
 		);
 	}
 
-	private createInsertAfterOrdered(payload: CapturePlacementResult, targetString: string): CapturePlacementResult {
+	private createInsertAfterOrdered(
+		payload: CapturePlacementResult,
+		targetString: string,
+		insertAfter: ICaptureChoice["insertAfter"],
+	): CapturePlacementResult {
 		return insertOrderedCapture({
 			capture: payload, targetString, fileContent: this.fileContent,
-			insertAfter: this.choice.insertAfter, task: !!this.choice.task,
+			insertAfter, task: !!this.choice.task,
 		});
 	}
-	private async createInsertBeforeIfNotFound(formatted: CapturePlacementResult, insertBeforeLine: string) {
-		const settings = this.choice.insertBefore;
-		if (!settings) throw new ChoiceAbortError("Insert-before settings are missing.");
+	private async createInsertBeforeIfNotFound(
+		formatted: CapturePlacementResult,
+		insertBeforeLine: string,
+		settings: NonNullable<ICaptureChoice["insertBefore"]>,
+	) {
 		const payload = surroundCapture(formatted, "", `${formatted.content.endsWith("\n") || formatted.content.length === 0 ? "" : "\n"}${insertBeforeLine}`);
 		return this.createMissingTarget({
 			payload,
@@ -588,12 +623,16 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 			),
 		});
 	}
-	private async createInlineInsertAfterIfNotFound(formatted: CapturePlacementResult, targetString: string): Promise<CapturePlacementResult> {
+	private async createInlineInsertAfterIfNotFound(
+		formatted: CapturePlacementResult,
+		targetString: string,
+		settings: ICaptureChoice["insertAfter"],
+	): Promise<CapturePlacementResult> {
 		const payload = surroundCapture(formatted, targetString);
 		return this.createMissingTarget({
 			payload,
-			location: this.choice.insertAfter?.createIfNotFoundLocation,
-			rawTarget: this.choice.insertAfter.after,
+			location: settings.createIfNotFoundLocation,
+			rawTarget: settings.after,
 			insertAtCursor: (line) => placeAfterLine(payload, this.fileContent, line, !!this.choice.task),
 		});
 	}
