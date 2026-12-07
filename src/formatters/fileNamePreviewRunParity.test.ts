@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 import realMoment from "moment";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { App } from "obsidian";
@@ -196,11 +196,27 @@ describe("the file-name preview reports an error whenever the run aborts", () =>
 });
 
 describe("the file-name preview has no rules of its own", () => {
+	const SRC = join(__dirname, "..");
+	const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+		const path = join(dir, entry.name);
+		if (entry.isDirectory()) return sources(path);
+		return /\.(ts|svelte)$/.test(entry.name) && !/\.test\.ts$/.test(entry.name) ? [path] : [];
+	});
+
 	// A pass called here is a second pass order, which is how the preview came
 	// to skip {{TEMPLATE:}} (#1563) and to re-read answers as tokens.
 	it("calls no token pass: the order is Formatter.formatFileName's, which the run calls", () => {
 		const source = readFileSync(join(__dirname, "fileNameDisplayFormatter.ts"), "utf8");
 		expect(source.match(/\breplace\w+InString\(/g) ?? []).toEqual([]);
 		expect(source).toContain("await this.formatFileName(input)");
+	});
+
+	// A host that builds the formatter itself can forget the target folder or
+	// drop the diagnostics, as the one-page form did (#1590).
+	it("is built in one place, behind previewFileName", () => {
+		const builders = sources(SRC)
+			.filter((path) => readFileSync(path, "utf8").includes("new FileNameDisplayFormatter("))
+			.map((path) => relative(SRC, path).split(sep).join("/"));
+		expect(builders).toEqual(["formatters/fileNameDisplayFormatter.ts"]);
 	});
 });

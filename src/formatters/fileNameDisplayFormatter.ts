@@ -1,7 +1,7 @@
 import { stripCursorMarkers } from "../utils/capturePlacement";
 import { PreviewFormatter } from "./previewFormatter";
 import { findInlineScriptSpans, hasUnterminatedInlineScriptFence } from "../utils/inlineScriptSpans";
-import { describePreviewFailure } from "./previewDiagnostics";
+import { describePreviewFailure, type PreviewDiagnostic } from "./previewDiagnostics";
 import type { App } from "obsidian";
 import { TFile, TFolder } from "obsidian";
 import type { IDateParser } from "../parsers/IDateParser";
@@ -36,6 +36,52 @@ function textOutsideScriptSpans(text: string): string {
 		index = span.end;
 	}
 	return output + text.slice(index);
+}
+
+/** What a format names the note, with the reasons the run would not create it. */
+export interface FileNamePreview {
+	text: string;
+	diagnostics: readonly PreviewDiagnostic[];
+}
+
+/** Shown for `{{FOLDER}}` until the run decides the folder. */
+const TARGET_FOLDER_PLACEHOLDER = "Folder/Name";
+
+/**
+ * Previews a file name for a host: the builder's field, or the one-page form.
+ * Everything that changes the name is an argument, and the problems come back
+ * with the text, so a host cannot leave one out.
+ */
+export async function previewFileName(
+	app: App,
+	plugin: FormatterPluginContext,
+	format: string,
+	context: {
+		/**
+		 * The folder `{{FOLDER}}` names. `null` when the name is not created into
+		 * one (a Capture target), so `{{FOLDER}}` is empty as at run time. Blank or
+		 * undefined shows a neutral placeholder until the run picks the folder.
+		 */
+		targetFolderPath: string | null | undefined;
+		/** The answers the run already has, so the name is the one about to be written. */
+		answers?: Readonly<Record<string, unknown>>;
+		/** The run's Which day, so `{{DATE}}` is the day about to be written. */
+		clocks?: RunClocks;
+	},
+): Promise<FileNamePreview> {
+	// A fresh formatter per pass: it carries per-pass diagnostics and a variables
+	// cache that would otherwise preview stale values.
+	const formatter = new FileNameDisplayFormatter(app, plugin);
+	const { targetFolderPath } = context;
+	formatter.setTargetFolderPath(
+		targetFolderPath === null
+			? null
+			: targetFolderPath?.trim() ? targetFolderPath : TARGET_FOLDER_PLACEHOLDER,
+	);
+	formatter.setRunClocks(context.clocks);
+	if (context.answers) formatter.seedAnswers(context.answers);
+	const text = await formatter.format(format);
+	return { text, diagnostics: formatter.diagnostics.list() };
 }
 
 /**

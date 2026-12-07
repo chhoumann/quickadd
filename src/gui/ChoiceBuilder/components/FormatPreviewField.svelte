@@ -2,7 +2,7 @@
 import type { App } from "obsidian";
 import type { FormatterPluginContext } from "../../../types/pluginContext";
 import { FormatDisplayFormatter } from "../../../formatters/formatDisplayFormatter";
-import { FileNameDisplayFormatter } from "../../../formatters/fileNameDisplayFormatter";
+import { previewFileName, type FileNamePreview } from "../../../formatters/fileNameDisplayFormatter";
 import type { PreviewDiagnostic } from "../../../formatters/previewDiagnostics";
 
 /**
@@ -85,30 +85,36 @@ $effect(() => {
 		diagnostics = [];
 		return;
 	}
-	// A fresh formatter per pass: it carries per-pass diagnostics and a variables
-	// cache that would otherwise preview stale values.
-	const formatter =
-		formatterKind === "fileName"
-			? new FileNameDisplayFormatter(app, plugin)
-			: new FormatDisplayFormatter(app, plugin, undefined, {
-					resolveActiveFolder: formatterKind !== "lineTarget",
-				});
-	formatter.setTargetFolderPath(
-		targetFolderPath === null
-			? null
-			: targetFolderPath?.trim()
-				? targetFolderPath
-				: "Folder/Name",
-	);
+	const resolve = (): Promise<FileNamePreview> => {
+		if (formatterKind === "fileName") {
+			return previewFileName(app, plugin, current, { targetFolderPath });
+		}
+		// A fresh formatter per pass: it carries per-pass diagnostics and a
+		// variables cache that would otherwise preview stale values.
+		const formatter = new FormatDisplayFormatter(app, plugin, undefined, {
+			resolveActiveFolder: formatterKind !== "lineTarget",
+		});
+		formatter.setTargetFolderPath(
+			targetFolderPath === null
+				? null
+				: targetFolderPath?.trim()
+					? targetFolderPath
+					: "Folder/Name",
+		);
+		return formatter.format(current).then((text) => ({
+			text,
+			diagnostics: formatter.diagnostics.list(),
+		}));
+	};
 	const token = ++previewToken;
 	void (async () => {
 		try {
-			const formatted = await formatter.format(current);
+			const resolved = await resolve();
 			// Text and problems commit under the same guard, so the row can never
 			// show one pass's preview beside another pass's complaint.
 			if (token !== previewToken) return;
-			preview = formatted;
-			diagnostics = formatter.diagnostics.list();
+			preview = resolved.text;
+			diagnostics = resolved.diagnostics;
 		} catch {
 			// format() catches its own failures and reports them as diagnostics, so
 			// reaching here means something outside the pipeline broke. Say so in
