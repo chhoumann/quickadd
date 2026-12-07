@@ -28,7 +28,8 @@ function nonNullVariableKey(
 	return variables.get(key) == null ? null : key;
 }
 
-function countScopedCaptureTargetKeys(
+/** How many Captures in the run have a target of their own. More than one retires the unscoped alias. */
+export function countScopedCaptureTargetKeys(
 	variables: Map<string, unknown>,
 ): number {
 	let count = 0;

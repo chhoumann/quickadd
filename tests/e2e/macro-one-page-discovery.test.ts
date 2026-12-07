@@ -155,6 +155,7 @@ async function seedCombinedWorkflow(name: string, options: {
 	twoCaptures?: boolean;
 	templateBody?: string;
 	aliases?: string[];
+	captureFormats?: string[];
 } = {}) {
 	const { obsidian, plugin, sandbox } = getContext();
 	const noteName = `Existing ${name}`;
@@ -179,12 +180,12 @@ async function seedCombinedWorkflow(name: string, options: {
 	template.fileNameFormat = { enabled: true, format: "{{VALUE}}" };
 	template.folder = { ...template.folder, enabled: true, folders: [sandbox.path(name)] };
 	template.openFile = true;
-	const captures = Array.from({ length: options.twoCaptures ? 2 : 1 }, (_, index) => {
+	const captures = Array.from({ length: options.captureFormats?.length ?? (options.twoCaptures ? 2 : 1) }, (_, index) => {
 		const capture = new CaptureChoice(`Capture ${index + 1}`);
 		capture.captureToActiveFile = true;
 		capture.activeFileWritePosition = "bottom";
 		capture.useSelectionAsCaptureValue = false;
-		capture.format = { enabled: true, format: `{{VALUE}} {{VALUE:details${index || ""}}}` };
+		capture.format = { enabled: true, format: options.captureFormats?.[index] ?? `{{VALUE}} {{VALUE:details${index || ""}}}` };
 		return capture;
 	});
 	const macro = new MacroChoice(`Combined discovery ${name}`);
@@ -295,6 +296,16 @@ describe("combined discovery form", () => {
 		const content = await sandbox.waitForContent(relativePath, (text) => text.includes("Second answer Second details"), WAIT_OPTS);
 		expect(content.trimEnd()).toBe("# Existing note\nFirst answer First details\nSecond answer Second details");
 		await expectNoPrompt(obsidian);
+	});
+
+	it("gives a field two Captures share a text area when either asks for several lines", async () => {
+		const { obsidian, template } = await seedCombinedWorkflow("shared-multiline", {
+			captureFormats: ["{{VALUE:details}}", "{{VALUE:details|type:multiline}}"],
+		});
+		await waitForElement(obsidian, `[aria-label=${JSON.stringify(`Note for ${template.name}`)}]`);
+		expect(await obsidian.dev.evalJson<string | null>(
+			`document.querySelector(${JSON.stringify(formField("details"))})?.tagName ?? null`,
+		)).toBe("TEXTAREA");
 	});
 });
 

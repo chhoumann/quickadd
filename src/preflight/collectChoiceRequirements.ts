@@ -16,7 +16,7 @@ import type { ChoiceLookup, SettingsProvider } from "src/types/pluginContext";
 export type PreflightPlugin = SettingsProvider & Pick<ChoiceLookup, "findChoiceById">;
 import type ICaptureChoice from "src/types/choices/ICaptureChoice";
 import type IChoice from "src/types/choices/IChoice";
-import { isMacroChoice, isTemplateChoice } from "src/types/choices/choiceGuards";
+import { isCaptureChoice, isMacroChoice, isTemplateChoice } from "src/types/choices/choiceGuards";
 import { dateOriginInput } from "src/utils/resolveDateOrigin";
 import type IMacroChoice from "src/types/choices/IMacroChoice";
 import type ITemplateChoice from "src/types/choices/ITemplateChoice";
@@ -43,11 +43,13 @@ import { inheritPropertyValueType, untypedPropertyValueVariable } from "src/util
 import { resolveObsidianPropertyType } from "src/utils/obsidianPropertyTypes";
 import {
 	RequirementCollector,
+	type FieldGroup,
 	type FieldRequirement,
 } from "./RequirementCollector";
 import { isPathScope, type PromptScopeKind } from "src/formatters/promptScope";
 import {
 	captureTargetKeyFor,
+	countScopedCaptureTargetKeys,
 	isCaptureTargetKey,
 	isScopedCaptureTargetKey,
 	resolveCaptureTargetVariableKey,
@@ -68,11 +70,39 @@ interface CollectChoiceRequirementsOptions {
 	 * the engine consumes these instead of loading again.
 	 */
 	preloadedUserScripts?: Map<string, LoadedUserScript>;
+}
+
+interface CollectRunRequirementsOptions extends CollectChoiceRequirementsOptions {
 	/**
-	 * A step of the choice being run. The caller's day answers that choice, so
-	 * a step only sees the day it will inherit.
+	 * The choice is a step of the one being run. The caller's day answers that
+	 * choice, so a step only sees the day it will inherit.
 	 */
 	step?: boolean;
+}
+
+/** What one asker in a run needs: the choice being run, or one step of a macro. */
+export interface StepRequirements {
+	/** What its prepared inputs are filed under: the choice's id, or the macro command's. */
+	occurrenceId: string;
+	/** The Template or Capture it runs. A macro and a user script run neither. */
+	choice: ITemplateChoice | ICaptureChoice | null;
+	/** The heading its fields sit under. A macro's own day has none. */
+	group?: FieldGroup;
+	/** Its Which day, when it asks for one. */
+	day?: FieldRequirement;
+	requirements: FieldRequirement[];
+}
+
+/**
+ * What a run needs, before a form decides how to ask for it. The flat form
+ * ({@link collectChoiceRequirements}) and the note-discovery form
+ * (`buildDiscoveryFormPlan`) are both views of this, so an input that is
+ * collected here reaches both.
+ */
+export interface RunRequirements {
+	self: StepRequirements;
+	/** A macro's steps, in the order they run. */
+	steps: StepRequirements[];
 }
 
 async function readTemplate(app: App, path: string): Promise<string> {
@@ -424,75 +454,21 @@ async function collectUserScriptRequirements(
 	return requirements;
 }
 
-async function collectForMacroChoice(
-	app: App,
-	plugin: PreflightPlugin,
-	choiceExecutor: IChoiceExecutor,
-	choice: IMacroChoice,
-	options?: CollectChoiceRequirementsOptions,
-): Promise<FieldRequirement[]> {
-	const roster = buildFormRoster(
-		(id) => plugin.findChoiceById(id), choice, choiceExecutor.variables.get("value"),
-	);
-	const merged = new Map<string, FieldRequirement>();
-	const seedCaptureSelectionAsValue =
-		options?.seedCaptureSelectionAsValue ?? false;
-
-	for (const entry of roster.members) {
-		const collected =
-			entry.kind === "script"
-				? await collectUserScriptRequirements(
-						app,
-						entry.command,
-						options?.preloadedUserScripts,
-					)
-				: isTemplateChoice(entry.choice)
-					? Array.from(
-							(
-								await collectForTemplateChoice(
-									app,
-									plugin,
-									choiceExecutor,
-									entry.choice,
-								)
-							).requirements.values(),
-						)
-					: Array.from(
-							(
-								await collectForCaptureChoice(
-									app,
-									plugin,
-									choiceExecutor,
-									entry.choice,
-									seedCaptureSelectionAsValue,
-								)
-							).requirements.values(),
-						);
-
-		for (const requirement of collected) {
-			const existing = merged.get(requirement.id);
-			if (existing) {
-				mergeRepeatedRequirement(existing, requirement);
-				continue;
-			}
-			merged.set(requirement.id, { ...requirement, group: entry.group });
-		}
-	}
-
-	registerSiblingCaptureTargets(choiceExecutor.variables, merged);
-
-	return Array.from(merged.values());
-}
-
+/**
+ * With two capture targets in one run, the unscoped key no longer names either,
+ * so each scoped key is stamped for `readPreselectedCaptureTarget` to count.
+ */
 function registerSiblingCaptureTargets(
 	variables: Map<string, unknown>,
-	merged: Map<string, FieldRequirement>,
+	steps: readonly StepRequirements[],
 ): void {
-	const scopedIds: string[] = [];
-	for (const requirement of merged.values()) {
-		if (isScopedCaptureTargetKey(requirement.id)) scopedIds.push(requirement.id);
+	const scopedIds = new Set<string>();
+	for (const step of steps) {
+		for (const requirement of step.requirements) {
+			if (isScopedCaptureTargetKey(requirement.id)) scopedIds.add(requirement.id);
+		}
 	}
-	if (scopedIds.length < 2) return;
+	if (scopedIds.size < 2) return;
 
 	for (const id of scopedIds) {
 		if (!variables.has(id)) variables.set(id, null);
@@ -518,21 +494,109 @@ function dateOriginRequirement(
 	};
 }
 
-function withDateOriginRequirement(
-	choice: IChoice,
-	choiceExecutor: Pick<IChoiceExecutor, "clocks" | "callerDay">,
+/** A step's fields in the order it asks for them: its day first. */
+function withDay(
+	day: FieldRequirement | undefined,
 	requirements: FieldRequirement[],
 ): FieldRequirement[] {
-	const dateRequirement = dateOriginRequirement(choice, choiceExecutor);
-	if (!dateRequirement) return requirements;
+	if (!day) return requirements;
 	return [
-		dateRequirement,
+		day,
 		...requirements.filter(
 			(requirement) => requirement.id !== QA_INTERNAL_DATE_ORIGIN,
 		),
 	];
 }
 
+export function stepFields(step: StepRequirements): FieldRequirement[] {
+	return withDay(step.day, step.requirements);
+}
+
+async function collectForChoice(
+	app: App,
+	plugin: PreflightPlugin,
+	choiceExecutor: IChoiceExecutor,
+	choice: ITemplateChoice | ICaptureChoice,
+	seedCaptureSelectionAsValue: boolean,
+): Promise<FieldRequirement[]> {
+	const collector = isTemplateChoice(choice)
+		? await collectForTemplateChoice(app, plugin, choiceExecutor, choice)
+		: await collectForCaptureChoice(app, plugin, choiceExecutor, choice, seedCaptureSelectionAsValue);
+	return [...collector.requirements.values()];
+}
+
+/**
+ * The one place that decides what a run needs. Returns null for a choice that
+ * collects nothing up front (a Multi).
+ */
+export async function collectRunRequirements(
+	app: App,
+	plugin: PreflightPlugin,
+	choiceExecutor: IChoiceExecutor,
+	choice: IChoice,
+	options: CollectRunRequirementsOptions = {},
+): Promise<RunRequirements | null> {
+	const seedCaptureSelectionAsValue = options.seedCaptureSelectionAsValue ?? false;
+	const dayOf = (asker: IChoice, asStep: boolean) => dateOriginRequirement(
+		asker,
+		asStep
+			? { clocks: dateOriginInput(asker, choiceExecutor).clocks }
+			: choiceExecutor,
+	);
+	const day = dayOf(choice, options.step ?? false);
+
+	if (isMacroChoice(choice)) {
+		const roster = buildFormRoster(
+			(id) => plugin.findChoiceById(id), choice, choiceExecutor.variables.get("value"),
+		);
+		const steps: StepRequirements[] = [];
+		for (const entry of roster.members) {
+			steps.push(entry.kind === "script"
+				? {
+					occurrenceId: entry.occurrenceId,
+					choice: null,
+					group: entry.group,
+					requirements: await collectUserScriptRequirements(
+						app, entry.command, options.preloadedUserScripts,
+					),
+				}
+				: {
+					occurrenceId: entry.occurrenceId,
+					choice: entry.choice,
+					group: entry.group,
+					day: dayOf(entry.choice, true),
+					requirements: await collectForChoice(
+						app, plugin, choiceExecutor, entry.choice, seedCaptureSelectionAsValue,
+					),
+				});
+		}
+		registerSiblingCaptureTargets(choiceExecutor.variables, steps);
+		return {
+			self: { occurrenceId: choice.id, choice: null, day, requirements: [] },
+			steps,
+		};
+	}
+
+	if (!isTemplateChoice(choice) && !isCaptureChoice(choice)) return null;
+	return {
+		self: {
+			occurrenceId: choice.id,
+			choice,
+			group: { id: choice.id, label: choice.name },
+			day,
+			requirements: await collectForChoice(
+				app, plugin, choiceExecutor, choice, seedCaptureSelectionAsValue,
+			),
+		},
+		steps: [],
+	};
+}
+
+/**
+ * The run's inputs as one list, each asked once: the day, then every field in
+ * step order. A field several steps share sits under the first step that asks
+ * for it, and each step's own day is left for that step to ask.
+ */
 export async function collectChoiceRequirements(
 	app: App,
 	plugin: PreflightPlugin,
@@ -540,27 +604,41 @@ export async function collectChoiceRequirements(
 	choice: IChoice,
 	options?: CollectChoiceRequirementsOptions,
 ): Promise<FieldRequirement[]> {
-	let requirements: FieldRequirement[];
-	if (isMacroChoice(choice)) {
-		requirements = await collectForMacroChoice(app, plugin, choiceExecutor, choice, options);
-	} else if (isTemplateChoice(choice)) {
-		const collector = await collectForTemplateChoice(app, plugin, choiceExecutor, choice);
-		requirements = [...collector.requirements.values()];
-	} else if (choice.type === "Capture") {
-		const collector = await collectForCaptureChoice(
-			app, plugin, choiceExecutor, choice as ICaptureChoice,
-			options?.seedCaptureSelectionAsValue ?? false,
-		);
-		requirements = [...collector.requirements.values()];
-	} else {
-		return [];
+	const run = await collectRunRequirements(app, plugin, choiceExecutor, choice, options);
+	if (!run) return [];
+
+	const merged = new Map<string, FieldRequirement>();
+	for (const requirement of run.self.requirements) {
+		merged.set(requirement.id, requirement);
 	}
-	return withDateOriginRequirement(
-		choice,
-		options?.step
-			? { clocks: dateOriginInput(choice, choiceExecutor).clocks }
-			: choiceExecutor,
-		requirements,
+	for (const step of run.steps) {
+		for (const requirement of step.requirements) {
+			const existing = merged.get(requirement.id);
+			if (existing) {
+				mergeRepeatedRequirement(existing, requirement);
+				continue;
+			}
+			merged.set(requirement.id, { ...requirement, group: step.group });
+		}
+	}
+	return withDay(run.self.day, [...merged.values()]);
+}
+
+/**
+ * The ids in `run` that `variables` leave unanswered. Judged across the whole
+ * run: the one-target alias answers a capture target only when it is the only
+ * one, however the form groups the steps.
+ */
+export function unresolvedRequirementIds(
+	run: RunRequirements,
+	variables: Map<string, unknown>,
+): Set<string> {
+	const fields = new Map<string, FieldRequirement>();
+	for (const step of [run.self, ...run.steps]) {
+		for (const field of stepFields(step)) fields.set(field.id, field);
+	}
+	return new Set(
+		getUnresolvedRequirements([...fields.values()], variables).map((field) => field.id),
 	);
 }
 
@@ -576,9 +654,13 @@ export function getUnresolvedRequirements(
 	requirements: FieldRequirement[],
 	variables: Map<string, unknown>,
 ): FieldRequirement[] {
-	const scopedCaptureTargetCount = requirements.filter((requirement) =>
-		isScopedCaptureTargetKey(requirement.id),
-	).length;
+	// The run counts the targets stamped in its variables
+	// (readPreselectedCaptureTarget), so a list that holds only some of them,
+	// such as one already filtered, must not make the alias look valid again.
+	const scopedCaptureTargetCount = Math.max(
+		requirements.filter((requirement) => isScopedCaptureTargetKey(requirement.id)).length,
+		countScopedCaptureTargetKeys(variables),
+	);
 
 	return requirements.filter((requirement) => {
 		if (isCaptureTargetKey(requirement.id)) {
