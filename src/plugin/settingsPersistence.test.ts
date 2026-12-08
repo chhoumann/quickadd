@@ -315,6 +315,32 @@ describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
 			expect(notices[0].message).toMatch(/recovered from data\.json\.bak/i);
 		});
 
+		it("does not overwrite data.json with an older backup when inspection hits an I/O error", async () => {
+			vi.spyOn(console, "error").mockImplementation(() => {});
+			const { vault, persistence, notices, getSettings } = createHarness();
+			const older = makeSavedSettings({ choices: makeChoices(3, "Old") });
+			const newer = makeSavedSettings({ choices: makeChoices(8, "New") });
+			const newerJson = JSON.stringify(newer, null, 2);
+			vault.files.set(DATA_PATH, newerJson);
+			vault.files.set(BACKUP_PATH, JSON.stringify(older, null, 2));
+			vault.loadData.mockRejectedValueOnce(new Error("EBUSY: locked"));
+			const realRead = vault.adapter.read.getMockImplementation()!;
+			vault.adapter.read.mockImplementationOnce(async (path: string) => {
+				if (path === DATA_PATH) throw new Error("EBUSY: locked");
+				return realRead(path);
+			});
+
+			await persistence.load();
+
+			// Loaded backup in memory for usability, but refused to overwrite data.json.
+			expect(persistence.isCorruptLoad()).toBe(true);
+			expect(getSettings().choices).toHaveLength(3);
+			expect(vault.saveData).not.toHaveBeenCalled();
+			expect(vault.files.get(DATA_PATH)).toBe(newerJson);
+			expect(notices).toHaveLength(1);
+			expect(notices[0].message).toMatch(/without overwriting data\.json/i);
+		});
+
 		it("prefers valid data.json over an older backup if loadData() fails transiently", async () => {
 			const { vault, persistence, notices, getSettings } = createHarness();
 			const older = makeSavedSettings({ choices: makeChoices(3, "Old") });

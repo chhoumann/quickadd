@@ -22,7 +22,7 @@ export interface SettingsFileStorage {
 
 export type LoadFailureInspection =
 	| { status: "valid"; data: Record<string, unknown> }
-	| { status: "missing" | "empty" | "corrupt" };
+	| { status: "missing" | "empty" | "corrupt" | "unreadable" };
 
 type RequiredAdapterMethods = Pick<
 	DataAdapter,
@@ -135,9 +135,9 @@ export async function inspectDataFileOnLoadFailure(
 		if (parsed) return { status: "valid", data: parsed };
 		return { status: "corrupt" };
 	} catch {
-		// If we cannot confirm the file is missing or empty, assume it holds user
-		// data that must not be overwritten with defaults.
-		return { status: "corrupt" };
+		// Distinguish an I/O error from confirmed corruption so callers never
+		// overwrite a potentially valid, newer file with an older backup.
+		return { status: "unreadable" };
 	}
 }
 

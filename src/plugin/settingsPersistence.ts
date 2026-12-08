@@ -214,6 +214,25 @@ export class SettingsPersistence {
 
 			const backup = await readValidBackup(storage);
 
+			if (inspection.status === "unreadable") {
+				// data.json could not be read due to an I/O error; do not overwrite it
+				// with either defaults or an older backup.
+				this.corruptDataOnDisk = true;
+				this.lastPersistedSettings = null;
+				this.host.setSettings(normalizeLoadedSettings(backup));
+
+				const notice = backup
+					? `QuickAdd: Could not read data.json. Loaded ${SETTINGS_BACKUP_FILE} in memory without overwriting data.json.`
+					: "QuickAdd: Could not read data.json and no valid backup was found. Settings will not be overwritten so your file stays intact.";
+				if (loadError) {
+					console.error(notice, loadError);
+				} else {
+					console.error(notice);
+				}
+				this.host.notify?.(notice, RECOVERY_NOTICE_TIMEOUT_MS);
+				return;
+			}
+
 			if (backup) {
 				const settings = normalizeLoadedSettings(backup);
 				this.host.setSettings(settings);
