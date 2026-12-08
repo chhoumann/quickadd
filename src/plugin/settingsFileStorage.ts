@@ -20,7 +20,9 @@ export interface SettingsFileStorage {
 	remove(path: string): Promise<void>;
 }
 
-export type CorruptFileStatus = "missing" | "empty" | "corrupt";
+export type LoadFailureInspection =
+	| { status: "valid"; data: Record<string, unknown> }
+	| { status: "missing" | "empty" | "corrupt" };
 
 type RequiredAdapterMethods = Pick<
 	DataAdapter,
@@ -118,37 +120,46 @@ export async function removeQuietly(
 
 /**
  * Inspect `data.json` on disk after `loadData()` returned a non-object value or
- * threw, so callers can tell a fresh install apart from a corrupt/truncated file.
+ * threw, so callers can tell a fresh install apart from a corrupt/truncated file
+ * — and prefer `data.json` itself if a transient `loadData()` failure cleared.
  */
 export async function inspectDataFileOnLoadFailure(
 	storage: SettingsFileStorage,
-): Promise<CorruptFileStatus> {
+): Promise<LoadFailureInspection> {
 	try {
 		const exists = await storage.exists(storage.dataPath);
-		if (!exists) return "missing";
+		if (!exists) return { status: "missing" };
 		const raw = await storage.read(storage.dataPath);
-		return raw.trim().length === 0 ? "empty" : "corrupt";
+		if (raw.trim().length === 0) return { status: "empty" };
+		const parsed = tryParseSettingsJson(raw);
+		if (parsed) return { status: "valid", data: parsed };
+		return { status: "corrupt" };
 	} catch {
 		// If we cannot confirm the file is missing or empty, assume it holds user
 		// data that must not be overwritten with defaults.
-		return "corrupt";
+		return { status: "corrupt" };
 	}
 }
 
 /**
- * Read and parse `data.json.bak` if it exists and contains valid JSON object
- * settings; otherwise return `null`.
+ * Read and parse the best available backup (`data.json.bak`, or a verified
+ * `data.json.tmp` left behind if backup promotion failed after removing an old
+ * backup). Returns `null` when neither holds a valid settings object.
  */
 export async function readValidBackup(
 	storage: SettingsFileStorage,
 ): Promise<Record<string, unknown> | null> {
-	try {
-		if (!(await storage.exists(storage.backupPath))) return null;
-		const raw = await storage.read(storage.backupPath);
-		return tryParseSettingsJson(raw);
-	} catch {
-		return null;
+	for (const path of [storage.backupPath, storage.tempPath]) {
+		try {
+			if (!(await storage.exists(path))) continue;
+			const raw = await storage.read(path);
+			const parsed = tryParseSettingsJson(raw);
+			if (parsed) return parsed;
+		} catch {
+			// Try the next candidate.
+		}
 	}
+	return null;
 }
 
 /**
@@ -161,6 +172,9 @@ export async function writeBackupAtomically(
 	storage: SettingsFileStorage,
 	serialized: string,
 ): Promise<void> {
+	let tempVerified = false;
+	let backupRemoved = false;
+
 	try {
 		await storage.write(storage.tempPath, serialized);
 
@@ -170,6 +184,7 @@ export async function writeBackupAtomically(
 				"QuickAdd settings backup verification failed: temporary file contents did not match payload.",
 			);
 		}
+		tempVerified = true;
 
 		try {
 			await storage.rename(storage.tempPath, storage.backupPath);
@@ -181,6 +196,7 @@ export async function writeBackupAtomically(
 		try {
 			if (await storage.exists(storage.backupPath)) {
 				await storage.remove(storage.backupPath);
+				backupRemoved = true;
 			}
 			await storage.rename(storage.tempPath, storage.backupPath);
 			return;
@@ -197,7 +213,11 @@ export async function writeBackupAtomically(
 		}
 		await removeQuietly(storage, storage.tempPath);
 	} catch (err) {
-		await removeQuietly(storage, storage.tempPath);
+		// If the old backup was already removed during fallback promotion, preserve
+		// the verified temp file so recovery still has a complete snapshot on disk.
+		if (!tempVerified || !backupRemoved) {
+			await removeQuietly(storage, storage.tempPath);
+		}
 		throw err;
 	}
 }

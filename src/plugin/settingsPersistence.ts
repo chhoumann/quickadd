@@ -200,7 +200,18 @@ export class SettingsPersistence {
 				return;
 			}
 
-			const status = await inspectDataFileOnLoadFailure(storage);
+			const inspection = await inspectDataFileOnLoadFailure(storage);
+
+			// If loadData() failed transiently but data.json on disk is actually
+			// valid JSON, prefer the live data.json over an older backup.
+			if (inspection.status === "valid") {
+				const settings = normalizeLoadedSettings(inspection.data);
+				this.host.setSettings(settings);
+				this.lastPersistedSettings = deepClone(settings);
+				this.corruptDataOnDisk = false;
+				return;
+			}
+
 			const backup = await readValidBackup(storage);
 
 			if (backup) {
@@ -221,14 +232,16 @@ export class SettingsPersistence {
 				}
 
 				const reason =
-					status === "missing" ? "was missing" : "could not be parsed";
+					inspection.status === "missing"
+						? "was missing"
+						: "could not be parsed";
 				const notice = `QuickAdd: data.json ${reason} and was automatically recovered from ${SETTINGS_BACKUP_FILE}.`;
 				console.warn(notice);
 				this.host.notify?.(notice, RECOVERY_NOTICE_TIMEOUT_MS);
 				return;
 			}
 
-			if (status === "corrupt") {
+			if (inspection.status === "corrupt") {
 				this.corruptDataOnDisk = true;
 				this.lastPersistedSettings = null;
 				this.host.setSettings(normalizeLoadedSettings(null));
@@ -313,19 +326,13 @@ export class SettingsPersistence {
 
 			const readDisk = async (): Promise<QuickAddSettings | null> => {
 				if (!base) return null;
-				try {
-					const raw = await this.host.loadData();
-					// A missing or temporarily unparseable file must not be normalized
-					// into empty defaults, or the 3-way merge would treat every choice
-					// as deleted on disk.
-					if (!isSettingsObject(raw)) return null;
-					return normalizeLoadedSettings(raw);
-				} catch (err) {
-					log.logWarning(
-						`QuickAdd could not read data.json before saving: ${String(err)}`,
-					);
-					return null;
-				}
+				const raw = await this.host.loadData();
+				// A missing or temporarily unparseable file (Obsidian returns null)
+				// must not be normalized into empty defaults, or the 3-way merge
+				// would treat every choice as deleted on disk. I/O rejections bubble
+				// up so we abort instead of overwriting potentially newer disk data.
+				if (!isSettingsObject(raw)) return null;
+				return normalizeLoadedSettings(raw);
 			};
 
 			let disk = await readDisk();

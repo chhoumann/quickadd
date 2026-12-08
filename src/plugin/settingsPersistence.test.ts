@@ -315,6 +315,23 @@ describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
 			expect(notices[0].message).toMatch(/recovered from data\.json\.bak/i);
 		});
 
+		it("prefers valid data.json over an older backup if loadData() fails transiently", async () => {
+			const { vault, persistence, notices, getSettings } = createHarness();
+			const older = makeSavedSettings({ choices: makeChoices(3, "Old") });
+			const newer = makeSavedSettings({ choices: makeChoices(8, "New") });
+			vault.files.set(DATA_PATH, JSON.stringify(newer, null, 2));
+			vault.files.set(BACKUP_PATH, JSON.stringify(older, null, 2));
+			vault.loadData.mockRejectedValueOnce(new Error("EBUSY: temporary lock"));
+
+			await persistence.load();
+
+			expect(persistence.isCorruptLoad()).toBe(false);
+			expect(getSettings().choices).toHaveLength(8);
+			expect(getSettings().choices[7].name).toBe("New 8");
+			expect(vault.saveData).not.toHaveBeenCalled();
+			expect(notices).toEqual([]);
+		});
+
 		it("recovers from data.json.bak when data.json is missing", async () => {
 			vi.spyOn(console, "warn").mockImplementation(() => {});
 			const { vault, persistence, notices, getSettings } = createHarness();
@@ -589,6 +606,30 @@ describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
 			expect(harness.vault.files.has(TEMP_PATH)).toBe(false);
 		});
 
+		it("aborts save when pre-save loadData() rejects instead of overwriting disk with stale settings", async () => {
+			const { vault, persistence } = createHarness();
+			const initial = makeSavedSettings({ choices: makeChoices(5, "Initial") });
+			const external = makeSavedSettings({ choices: makeChoices(9, "External") });
+			vault.files.set(DATA_PATH, JSON.stringify(initial, null, 2));
+			vault.files.set(BACKUP_PATH, JSON.stringify(initial, null, 2));
+
+			await persistence.load();
+
+			// External writer updates data.json, then pre-save read hits an I/O error.
+			const externalJson = JSON.stringify(external, null, 2);
+			vault.files.set(DATA_PATH, externalJson);
+			vault.loadData.mockRejectedValueOnce(new Error("EIO: disk busy"));
+
+			persistence.onStoreChange(
+				makeSavedSettings({ choices: makeChoices(6, "StaleLocal") }),
+			);
+			await expect(persistence.saveNow()).rejects.toThrow("EIO: disk busy");
+
+			expect(vault.saveData).not.toHaveBeenCalled();
+			expect(vault.files.get(DATA_PATH)).toBe(externalJson);
+			expect(JSON.parse(vault.files.get(BACKUP_PATH)!).choices).toHaveLength(5);
+		});
+
 		it("does not wipe unedited choices when data.json is temporarily unreadable during a save", async () => {
 			const { vault, persistence } = createHarness();
 			const initial = makeSavedSettings({ choices: makeChoices(15, "Keep") });
@@ -709,7 +750,7 @@ describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
 			expect(JSON.parse(harness.vault.files.get(DATA_PATH)!).choices).toHaveLength(4);
 		});
 
-		it("aborts before saveData and cleans up temp if fallback direct backup write truncates", async () => {
+		it("preserves verified temp snapshot and aborts before saveData if fallback direct backup write truncates", async () => {
 			const v1 = makeSavedSettings({ choices: makeChoices(2, "V1") });
 			const v1Json = JSON.stringify(v1, null, 2);
 			const harness = createHarness({
@@ -735,7 +776,35 @@ describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
 			);
 			expect(harness.vault.saveData).not.toHaveBeenCalled();
 			expect(harness.vault.files.get(DATA_PATH)).toBe(v1Json);
-			expect(harness.vault.files.has(TEMP_PATH)).toBe(false);
+			// Old backup was removed before fallback direct write failed, so the
+			// verified temp file stays on disk and remains recoverable.
+			expect(harness.vault.files.has(TEMP_PATH)).toBe(true);
+			expect(JSON.parse(harness.vault.files.get(TEMP_PATH)!).choices).toHaveLength(5);
+
+			// Verify recovery can read the preserved verified temp snapshot if data.json
+			// is also truncated.
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			const recoveryVault = createMemoryVault();
+			recoveryVault.files.set(DATA_PATH, '{"choices": [');
+			recoveryVault.files.set(BACKUP_PATH, harness.vault.files.get(BACKUP_PATH)!);
+			recoveryVault.files.set(TEMP_PATH, harness.vault.files.get(TEMP_PATH)!);
+
+			let recovered = structuredClone(DEFAULT_SETTINGS);
+			const recoveryPersistence = new SettingsPersistence({
+				loadData: () => recoveryVault.loadData(),
+				saveData: (data) => recoveryVault.saveData(data),
+				getSettings: () => recovered,
+				setSettings: (next) => {
+					recovered = next;
+				},
+				isUnloaded: () => false,
+				onChoicesReplacedFromDisk: vi.fn(),
+				getFileStorage: () => recoveryVault.storage,
+			});
+
+			await recoveryPersistence.load();
+			expect(recoveryPersistence.isCorruptLoad()).toBe(false);
+			expect(recovered.choices).toHaveLength(5);
 		});
 	});
 
