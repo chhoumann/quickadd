@@ -13,10 +13,21 @@ import {
 	threeWayMergeSettings,
 } from "../utils/settingsPersistMerge";
 
+import {
+	inspectDataFileOnLoadFailure,
+	isSettingsObject,
+	readValidBackup,
+	safeExists,
+	SETTINGS_BACKUP_FILE,
+	type SettingsFileStorage,
+	writeBackupAtomically,
+} from "./settingsFileStorage";
+
 // The settingsStore subscriber fires on every store change — including high-frequency
 // ones like folder collapse toggles. Coalesce those full-settings disk writes into one
 // per burst (saveData rewrites the whole data.json); flushed on unload so nothing is lost.
 const SETTINGS_SAVE_DEBOUNCE_MS = 1000;
+const RECOVERY_NOTICE_TIMEOUT_MS = 15000;
 
 /** The plugin side of settings persistence. */
 export interface SettingsPersistenceHost {
@@ -28,6 +39,10 @@ export interface SettingsPersistenceHost {
 	isUnloaded(): boolean;
 	/** Settings from disk replaced the live ones, and their choices differ from `previousChoices`. */
 	onChoicesReplacedFromDisk(previousChoices: QuickAddSettings["choices"]): void;
+	/** Optional file-level storage for `data.json` and its backup/temp files. */
+	getFileStorage?: () => SettingsFileStorage | null;
+	/** Show a user-facing notice (works during `onload` before `GuiLogger` is registered). */
+	notify?: (message: string, timeoutMs?: number) => void;
 }
 
 /**
@@ -79,6 +94,12 @@ export class SettingsPersistence {
 	 */
 	private lastPersistedSettings: QuickAddSettings | null = null;
 	/**
+	 * When true, `data.json` existed on disk during `load()` but failed to parse
+	 * and no valid backup was available. QuickAdd stays in memory with defaults
+	 * and refuses to overwrite `data.json` so the user's file remains intact.
+	 */
+	private corruptDataOnDisk = false;
+	/**
 	 * When true, the settingsStore subscriber updates the live settings but does
 	 * not schedule a disk write. Set while applying a conflict-merge result back
 	 * into the store after that result has already been (or is about to be) saved.
@@ -120,17 +141,155 @@ export class SettingsPersistence {
 
 	constructor(private readonly host: SettingsPersistenceHost) {}
 
+	isCorruptLoad(): boolean {
+		return this.corruptDataOnDisk;
+	}
+
 	async load(): Promise<void> {
-		const settings = normalizeLoadedSettings(await this.host.loadData());
-		this.host.setSettings(settings);
-		// Deep-clone so later in-place store edits cannot mutate the merge base.
-		this.lastPersistedSettings = deepClone(settings);
+		const run = async () => {
+			let loadedData: unknown = null;
+			let loadError: unknown = null;
+			try {
+				loadedData = await this.host.loadData();
+			} catch (err) {
+				loadError = err;
+			}
+
+			const storage = this.host.getFileStorage?.() ?? null;
+
+			if (isSettingsObject(loadedData)) {
+				const settings = normalizeLoadedSettings(loadedData);
+				this.host.setSettings(settings);
+				// Deep-clone so later in-place store edits cannot mutate the merge base.
+				this.lastPersistedSettings = deepClone(settings);
+				this.corruptDataOnDisk = false;
+
+				// Seed a single last-known-good backup if none exists yet so an
+				// existing vault is protected before its first edit.
+				if (
+					storage &&
+					(await safeExists(storage, storage.dataPath)) &&
+					!(await safeExists(storage, storage.backupPath))
+				) {
+					try {
+						await writeBackupAtomically(
+							storage,
+							JSON.stringify(loadedData, null, 2),
+						);
+					} catch (err) {
+						console.warn(
+							"[QuickAdd] Could not seed initial settings backup:",
+							err,
+						);
+					}
+				}
+				return;
+			}
+
+			if (!storage) {
+				if (loadError) {
+					console.warn(
+						"[QuickAdd] Could not load settings:",
+						loadError,
+					);
+				}
+				const settings = normalizeLoadedSettings(null);
+				this.host.setSettings(settings);
+				this.lastPersistedSettings = deepClone(settings);
+				this.corruptDataOnDisk = false;
+				return;
+			}
+
+			const inspection = await inspectDataFileOnLoadFailure(storage);
+
+			// If loadData() failed transiently but data.json on disk is actually
+			// valid JSON, prefer the live data.json over an older backup.
+			if (inspection.status === "valid") {
+				const settings = normalizeLoadedSettings(inspection.data);
+				this.host.setSettings(settings);
+				this.lastPersistedSettings = deepClone(settings);
+				this.corruptDataOnDisk = false;
+				return;
+			}
+
+			const backup = await readValidBackup(storage);
+
+			if (inspection.status === "unreadable") {
+				// data.json could not be read due to an I/O error; do not overwrite it
+				// with either defaults or an older backup.
+				this.corruptDataOnDisk = true;
+				this.lastPersistedSettings = null;
+				this.host.setSettings(normalizeLoadedSettings(backup));
+
+				const notice = backup
+					? `QuickAdd: Could not read data.json. Loaded ${SETTINGS_BACKUP_FILE} in memory without overwriting data.json.`
+					: "QuickAdd: Could not read data.json and no valid backup was found. Settings will not be overwritten so your file stays intact.";
+				if (loadError) {
+					console.error(notice, loadError);
+				} else {
+					console.error(notice);
+				}
+				this.host.notify?.(notice, RECOVERY_NOTICE_TIMEOUT_MS);
+				return;
+			}
+
+			if (backup) {
+				const settings = normalizeLoadedSettings(backup);
+				this.host.setSettings(settings);
+				this.lastPersistedSettings = deepClone(settings);
+				this.corruptDataOnDisk = false;
+
+				// Repair data.json from the valid backup without touching data.json.bak
+				// first, so a crash mid-repair still leaves the backup intact.
+				try {
+					await this.host.saveData(settings);
+				} catch (err) {
+					console.error(
+						"[QuickAdd] Recovered settings from backup in memory, but could not repair data.json:",
+						err,
+					);
+				}
+
+				const reason =
+					inspection.status === "missing"
+						? "was missing"
+						: "could not be parsed";
+				const notice = `QuickAdd: data.json ${reason} and was automatically recovered from ${SETTINGS_BACKUP_FILE}.`;
+				console.warn(notice);
+				this.host.notify?.(notice, RECOVERY_NOTICE_TIMEOUT_MS);
+				return;
+			}
+
+			if (inspection.status === "corrupt") {
+				this.corruptDataOnDisk = true;
+				this.lastPersistedSettings = null;
+				this.host.setSettings(normalizeLoadedSettings(null));
+
+				const notice =
+					"QuickAdd: Could not parse data.json and no valid backup was found. Settings will not be overwritten so your file stays intact for recovery.";
+				if (loadError) {
+					console.error(notice, loadError);
+				} else {
+					console.error(notice);
+				}
+				this.host.notify?.(notice, RECOVERY_NOTICE_TIMEOUT_MS);
+				return;
+			}
+
+			// Truly missing (fresh install) or empty file with no backup.
+			const settings = normalizeLoadedSettings(null);
+			this.host.setSettings(settings);
+			this.lastPersistedSettings = deepClone(settings);
+			this.corruptDataOnDisk = false;
+		};
+
+		await this.queuePersistRun(run);
 	}
 
 	/** The settingsStore subscriber: take the new settings and schedule their write. */
 	onStoreChange(settings: QuickAddSettings): void {
 		this.host.setSettings(settings);
-		if (!this.suppressSettingsSave) {
+		if (!this.suppressSettingsSave && !this.corruptDataOnDisk) {
 			this.requestSave();
 		}
 	}
@@ -175,11 +334,24 @@ export class SettingsPersistence {
 	 */
 	private persistSettings(): Promise<void> {
 		const run = async () => {
+			if (this.corruptDataOnDisk) {
+				console.warn(
+					"[QuickAdd] Skipping settings save because data.json could not be parsed on load and no valid backup was found. Repair or remove data.json to resume saving.",
+				);
+				return;
+			}
+
 			const base = this.lastPersistedSettings;
 
 			const readDisk = async (): Promise<QuickAddSettings | null> => {
 				if (!base) return null;
-				return normalizeLoadedSettings(await this.host.loadData());
+				const raw = await this.host.loadData();
+				// A missing or temporarily unparseable file (Obsidian returns null)
+				// must not be normalized into empty defaults, or the 3-way merge
+				// would treat every choice as deleted on disk. I/O rejections bubble
+				// up so we abort instead of overwriting potentially newer disk data.
+				if (!isSettingsObject(raw)) return null;
+				return normalizeLoadedSettings(raw);
 			};
 
 			let disk = await readDisk();
@@ -259,6 +431,12 @@ export class SettingsPersistence {
 				this.publishSettingsFromDisk(toWrite);
 			}
 
+			const storage = this.host.getFileStorage?.() ?? null;
+			if (storage) {
+				const serialized = JSON.stringify(toWrite, null, 2);
+				await writeBackupAtomically(storage, serialized);
+			}
+
 			await this.host.saveData(toWrite);
 			this.lastPersistedSettings = deepClone(toWrite);
 		};
@@ -285,11 +463,23 @@ export class SettingsPersistence {
 				log.logWarning(`QuickAdd could not read its changed settings: ${String(err)}`);
 				return;
 			}
-			// A missing file is not a request to reset every setting.
-			if (!loadedData) return;
+			// A missing or unparseable file is not a request to reset every setting.
+			if (!isSettingsObject(loadedData)) return;
 			// The next instance reads the file itself. A save that unload flushed
 			// is queued behind this run and merges with disk on its own.
 			if (this.host.isUnloaded()) return;
+
+			if (this.corruptDataOnDisk) {
+				this.corruptDataOnDisk = false;
+				const disk = normalizeLoadedSettings(loadedData);
+				this.lastPersistedSettings = deepClone(disk);
+				this.publishSettingsFromDisk(disk);
+				this.requestSave.cancel();
+				log.logMessage(
+					"[Settings] Reloaded settings after data.json was repaired externally.",
+				);
+				return;
+			}
 
 			const base = this.lastPersistedSettings;
 			const disk = normalizeLoadedSettings(loadedData);

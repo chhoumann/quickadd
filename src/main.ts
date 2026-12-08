@@ -1,5 +1,5 @@
 import type { TFile } from "obsidian";
-import { Plugin } from "obsidian";
+import { Notice, Plugin } from "obsidian";
 import { QuickAddSettingsTab } from "./quickAddSettingsTab";
 import type { QuickAddSettings } from "./settings";
 import { log } from "./logger/logManager";
@@ -33,6 +33,7 @@ import { registerQuickAddUri } from "./uri/registerQuickAddUri";
 import { registerCoreCommands } from "./plugin/registerCoreCommands";
 import { ChoiceCommandManager } from "./plugin/choiceCommandManager";
 import { SettingsPersistence } from "./plugin/settingsPersistence";
+import { createSettingsFileStorage } from "./plugin/settingsFileStorage";
 import { scheduleStartupModelSync } from "./ai/startupModelSync";
 import { keepFocusedFieldInView } from "./gui/keepFocusedFieldInView";
 import { leaveBuilderPages } from "./gui/ChoiceBuilder/builderPage";
@@ -54,6 +55,10 @@ export default class QuickAdd extends Plugin {
 		isUnloaded: () => this.unloaded,
 		onChoicesReplacedFromDisk: (previousChoices) =>
 			this.choiceCommands.replaceCommands(previousChoices),
+		getFileStorage: () => createSettingsFileStorage(this.app, this.manifest),
+		notify: (message, timeoutMs) => {
+			new Notice(message, timeoutMs);
+		},
 	});
 	private readonly choiceCommands = new ChoiceCommandManager(this, () => this.unloaded);
 
@@ -132,10 +137,12 @@ export default class QuickAdd extends Plugin {
 		// failure: quickadd", with no commands, migrations, CLI or startup macros.
 		this.choiceCommands.addCommandsForChoices(this.settings.choices);
 
-		try {
-			await migrate(this);
-		} catch (err) {
-			reportError(err, "QuickAdd could not run its settings migrations");
+		if (!this.settingsPersistence.isCorruptLoad()) {
+			try {
+				await migrate(this);
+			} catch (err) {
+				reportError(err, "QuickAdd could not run its settings migrations");
+			}
 		}
 
 		const registerCli = () => {
@@ -174,11 +181,13 @@ export default class QuickAdd extends Plugin {
 		// daily-throttled background sync for providers that opted in. Deferred
 		// past layout-ready so it never competes with startup work, and cancelled
 		// if this instance unloads first.
-		scheduleStartupModelSync(this, () => {
-			void autoSyncEnabledProviders(this.app);
-		});
+		if (!this.settingsPersistence.isCorruptLoad()) {
+			scheduleStartupModelSync(this, () => {
+				void autoSyncEnabledProviders(this.app);
+			});
 
-		this.announceUpdate();
+			this.announceUpdate();
+		}
 	}
 
 	onunload() {

@@ -1,0 +1,888 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App, type DataAdapter, Notice } from "obsidian";
+import QuickAdd from "../main";
+import { DEFAULT_SETTINGS, type QuickAddSettings } from "../settings";
+import { settingsStore } from "../settingsStore";
+import type IChoice from "../types/choices/IChoice";
+import { log } from "../logger/logManager";
+import { setQuickAddInstance } from "../quickAddInstance";
+import {
+	createSettingsFileStorage,
+	SETTINGS_BACKUP_FILE,
+	SETTINGS_DATA_FILE,
+	SETTINGS_TEMP_FILE,
+	type SettingsFileStorage,
+} from "./settingsFileStorage";
+import { SettingsPersistence } from "./settingsPersistence";
+
+const PLUGIN_DIR = ".obsidian/plugins/quickadd";
+const DATA_PATH = `${PLUGIN_DIR}/${SETTINGS_DATA_FILE}`;
+const BACKUP_PATH = `${PLUGIN_DIR}/${SETTINGS_BACKUP_FILE}`;
+const TEMP_PATH = `${PLUGIN_DIR}/${SETTINGS_TEMP_FILE}`;
+
+function makeChoices(count: number, prefix = "Choice"): IChoice[] {
+	return Array.from({ length: count }, (_, index) => ({
+		id: `choice-${index + 1}`,
+		name: `${prefix} ${index + 1}`,
+		type: "Capture",
+		command: false,
+	})) as unknown as IChoice[];
+}
+
+function makeAllMigrationsDone(): QuickAddSettings["migrations"] {
+	const flags = structuredClone(DEFAULT_SETTINGS.migrations);
+	for (const key of Object.keys(flags) as (keyof QuickAddSettings["migrations"])[]) {
+		flags[key] = true;
+	}
+	return flags;
+}
+
+function makeSavedSettings(
+	overrides: Partial<QuickAddSettings> = {},
+): QuickAddSettings {
+	return {
+		...structuredClone(DEFAULT_SETTINGS),
+		version: "2.34.1",
+		migrations: makeAllMigrationsDone(),
+		...overrides,
+	};
+}
+
+interface MemoryAdapterOptions {
+	failRenameWhenTargetExists?: boolean;
+	failAllRenames?: boolean;
+	onWrite?: (path: string, data: string, files: Map<string, string>) => Promise<void> | void;
+	onRename?: (from: string, to: string, files: Map<string, string>) => Promise<void> | void;
+}
+
+/**
+ * In-memory DataAdapter that mimics Obsidian's Plugin#loadData / Plugin#saveData
+ * semantics (including loadData returning null on SyntaxError).
+ */
+function createMemoryVault(options: MemoryAdapterOptions = {}) {
+	const files = new Map<string, string>();
+	let activeWrites = 0;
+	let maxConcurrentWrites = 0;
+
+	const trackWrite = async (fn: () => Promise<void>) => {
+		activeWrites++;
+		maxConcurrentWrites = Math.max(maxConcurrentWrites, activeWrites);
+		try {
+			await fn();
+		} finally {
+			activeWrites--;
+		}
+	};
+
+	const adapter = {
+		exists: vi.fn(async (path: string) => files.has(path)),
+		read: vi.fn(async (path: string) => {
+			const content = files.get(path);
+			if (content === undefined) {
+				throw new Error(`ENOENT: no such file ${path}`);
+			}
+			return content;
+		}),
+		write: vi.fn(async (path: string, data: string) => {
+			await trackWrite(async () => {
+				if (options.onWrite) {
+					await options.onWrite(path, data, files);
+					return;
+				}
+				files.set(path, data);
+			});
+		}),
+		rename: vi.fn(async (from: string, to: string) => {
+			await trackWrite(async () => {
+				if (options.onRename) {
+					await options.onRename(from, to, files);
+					return;
+				}
+				if (options.failAllRenames) {
+					throw new Error("EPERM: rename not supported");
+				}
+				const content = files.get(from);
+				if (content === undefined) {
+					throw new Error(`ENOENT: no such file ${from}`);
+				}
+				if (options.failRenameWhenTargetExists && files.has(to)) {
+					throw new Error(`EEXIST: destination already exists ${to}`);
+				}
+				files.set(to, content);
+				files.delete(from);
+			});
+		}),
+		remove: vi.fn(async (path: string) => {
+			files.delete(path);
+		}),
+	};
+
+	const loadData = vi.fn(async (): Promise<unknown> => {
+		const raw = files.get(DATA_PATH);
+		if (raw === undefined) return null;
+		try {
+			return JSON.parse(raw);
+		} catch {
+			// Mirrors Obsidian's Plugin#loadData catching SyntaxError and returning null.
+			return null;
+		}
+	});
+
+	const saveData = vi.fn(async (data: unknown): Promise<void> => {
+		await adapter.write(DATA_PATH, JSON.stringify(data, null, 2));
+	});
+
+	const storage: SettingsFileStorage = {
+		dataPath: DATA_PATH,
+		backupPath: BACKUP_PATH,
+		tempPath: TEMP_PATH,
+		exists: (path) => adapter.exists(path),
+		read: (path) => adapter.read(path),
+		write: (path, data) => adapter.write(path, data),
+		rename: (from, to) => adapter.rename(from, to),
+		remove: (path) => adapter.remove(path),
+	};
+
+	return {
+		files,
+		adapter,
+		storage,
+		loadData,
+		saveData,
+		getMaxConcurrentWrites: () => maxConcurrentWrites,
+	};
+}
+
+function createHarness(options: MemoryAdapterOptions = {}) {
+	const vault = createMemoryVault(options);
+	let settings: QuickAddSettings = structuredClone(DEFAULT_SETTINGS);
+	const notices: { message: string; timeoutMs?: number }[] = [];
+	const onChoicesReplacedFromDisk = vi.fn();
+
+	const persistence = new SettingsPersistence({
+		loadData: () => vault.loadData(),
+		saveData: (data) => vault.saveData(data),
+		getSettings: () => settings,
+		setSettings: (next) => {
+			settings = next;
+		},
+		isUnloaded: () => false,
+		onChoicesReplacedFromDisk,
+		getFileStorage: () => vault.storage,
+		notify: (message, timeoutMs) => {
+			notices.push({ message, timeoutMs });
+		},
+	});
+
+	return {
+		vault,
+		persistence,
+		notices,
+		onChoicesReplacedFromDisk,
+		getSettings: () => settings,
+		setSettings: (next: QuickAddSettings) => {
+			settings = next;
+		},
+	};
+}
+
+const noticeInstances = (): unknown[] =>
+	(Notice as unknown as { instances: unknown[] }).instances;
+
+describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
+	beforeEach(() => {
+		noticeInstances().length = 0;
+		settingsStore.replaceState(structuredClone(DEFAULT_SETTINGS));
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.restoreAllMocks();
+		log.clear();
+		setQuickAddInstance(undefined);
+	});
+
+	describe("fresh install and normal load/save", () => {
+		it("treats a missing data.json with no backup as a fresh install", async () => {
+			const { vault, persistence, notices, getSettings } = createHarness();
+
+			await persistence.load();
+
+			expect(persistence.isCorruptLoad()).toBe(false);
+			expect(getSettings().choices).toEqual([]);
+			expect(notices).toEqual([]);
+			expect(vault.files.size).toBe(0);
+
+			// Subsequent save writes both data.json.bak and data.json cleanly with no temp leftover.
+			const updated = makeSavedSettings({ choices: makeChoices(2) });
+			persistence.onStoreChange(updated);
+			await persistence.saveNow();
+
+			expect(vault.files.has(DATA_PATH)).toBe(true);
+			expect(vault.files.has(BACKUP_PATH)).toBe(true);
+			expect(vault.files.has(TEMP_PATH)).toBe(false);
+			expect(JSON.parse(vault.files.get(DATA_PATH)!).choices).toHaveLength(2);
+			expect(JSON.parse(vault.files.get(BACKUP_PATH)!).choices).toHaveLength(2);
+		});
+
+		it("loads valid data.json, seeds a single backup if missing, and keeps the plugin dir tidy on saves", async () => {
+			const { vault, persistence, notices, getSettings } = createHarness();
+			const initial = makeSavedSettings({ choices: makeChoices(5) });
+			vault.files.set(DATA_PATH, JSON.stringify(initial, null, 2));
+
+			await persistence.load();
+
+			expect(persistence.isCorruptLoad()).toBe(false);
+			expect(notices).toEqual([]);
+			expect(getSettings().choices).toHaveLength(5);
+			// Initial backup seeded once from the valid data.json.
+			expect(vault.files.has(BACKUP_PATH)).toBe(true);
+			expect(vault.files.has(TEMP_PATH)).toBe(false);
+			expect(JSON.parse(vault.files.get(BACKUP_PATH)!).choices).toHaveLength(5);
+
+			// Save an updated choice list: backup is written before data.json and temp is removed.
+			const callOrder: string[] = [];
+			vault.adapter.write.mockImplementation(async (path: string, data: string) => {
+				callOrder.push(`write:${path}`);
+				vault.files.set(path, data);
+			});
+			vault.adapter.rename.mockImplementation(async (from: string, to: string) => {
+				callOrder.push(`rename:${from}->${to}`);
+				vault.files.set(to, vault.files.get(from)!);
+				vault.files.delete(from);
+			});
+
+			persistence.onStoreChange(makeSavedSettings({ choices: makeChoices(6) }));
+			await persistence.saveNow();
+
+			expect(callOrder).toEqual([
+				`write:${TEMP_PATH}`,
+				`rename:${TEMP_PATH}->${BACKUP_PATH}`,
+				`write:${DATA_PATH}`,
+			]);
+			expect([...vault.files.keys()].sort()).toEqual([DATA_PATH, BACKUP_PATH]);
+			expect(JSON.parse(vault.files.get(DATA_PATH)!).choices).toHaveLength(6);
+			expect(JSON.parse(vault.files.get(BACKUP_PATH)!).choices).toHaveLength(6);
+		});
+	});
+
+	describe("corrupt or truncated data.json with a valid backup", () => {
+		it("recovers all 303 choices from data.json.bak when data.json is truncated mid-write", async () => {
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			const { vault, persistence, notices, getSettings } = createHarness();
+			const good = makeSavedSettings({ choices: makeChoices(303, "Android Choice") });
+			const fullJson = JSON.stringify(good, null, 2);
+			// Replicate the real Android truncation: partial JSON with unterminated string.
+			const truncatedJson = fullJson.slice(0, Math.min(45056, Math.floor(fullJson.length / 2)));
+
+			vault.files.set(DATA_PATH, truncatedJson);
+			vault.files.set(BACKUP_PATH, fullJson);
+
+			const writeTargets: string[] = [];
+			vault.adapter.write.mockImplementation(async (path: string, data: string) => {
+				writeTargets.push(path);
+				vault.files.set(path, data);
+			});
+
+			await persistence.load();
+
+			expect(persistence.isCorruptLoad()).toBe(false);
+			expect(getSettings().choices).toHaveLength(303);
+			expect(getSettings().choices[302].name).toBe("Android Choice 303");
+			// data.json was repaired without overwriting data.json.bak during recovery.
+			expect(writeTargets).toEqual([DATA_PATH]);
+			expect(JSON.parse(vault.files.get(DATA_PATH)!).choices).toHaveLength(303);
+			expect(vault.files.get(BACKUP_PATH)).toBe(fullJson);
+			// Clear user-facing Notice was shown.
+			expect(notices).toHaveLength(1);
+			expect(notices[0].message).toMatch(/recovered from data\.json\.bak/i);
+		});
+
+		it("recovers from data.json.bak when data.json was truncated to 0 bytes", async () => {
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			const { vault, persistence, notices, getSettings } = createHarness();
+			const good = makeSavedSettings({ choices: makeChoices(12) });
+			vault.files.set(DATA_PATH, "");
+			vault.files.set(BACKUP_PATH, JSON.stringify(good, null, 2));
+
+			await persistence.load();
+
+			expect(persistence.isCorruptLoad()).toBe(false);
+			expect(getSettings().choices).toHaveLength(12);
+			expect(JSON.parse(vault.files.get(DATA_PATH)!).choices).toHaveLength(12);
+			expect(notices).toHaveLength(1);
+			expect(notices[0].message).toMatch(/recovered from data\.json\.bak/i);
+		});
+
+		it("does not overwrite data.json with an older backup when inspection hits an I/O error", async () => {
+			vi.spyOn(console, "error").mockImplementation(() => {});
+			const { vault, persistence, notices, getSettings } = createHarness();
+			const older = makeSavedSettings({ choices: makeChoices(3, "Old") });
+			const newer = makeSavedSettings({ choices: makeChoices(8, "New") });
+			const newerJson = JSON.stringify(newer, null, 2);
+			vault.files.set(DATA_PATH, newerJson);
+			vault.files.set(BACKUP_PATH, JSON.stringify(older, null, 2));
+			vault.loadData.mockRejectedValueOnce(new Error("EBUSY: locked"));
+			const realRead = vault.adapter.read.getMockImplementation()!;
+			vault.adapter.read.mockImplementationOnce(async (path: string) => {
+				if (path === DATA_PATH) throw new Error("EBUSY: locked");
+				return realRead(path);
+			});
+
+			await persistence.load();
+
+			// Loaded backup in memory for usability, but refused to overwrite data.json.
+			expect(persistence.isCorruptLoad()).toBe(true);
+			expect(getSettings().choices).toHaveLength(3);
+			expect(vault.saveData).not.toHaveBeenCalled();
+			expect(vault.files.get(DATA_PATH)).toBe(newerJson);
+			expect(notices).toHaveLength(1);
+			expect(notices[0].message).toMatch(/without overwriting data\.json/i);
+		});
+
+		it("prefers valid data.json over an older backup if loadData() fails transiently", async () => {
+			const { vault, persistence, notices, getSettings } = createHarness();
+			const older = makeSavedSettings({ choices: makeChoices(3, "Old") });
+			const newer = makeSavedSettings({ choices: makeChoices(8, "New") });
+			vault.files.set(DATA_PATH, JSON.stringify(newer, null, 2));
+			vault.files.set(BACKUP_PATH, JSON.stringify(older, null, 2));
+			vault.loadData.mockRejectedValueOnce(new Error("EBUSY: temporary lock"));
+
+			await persistence.load();
+
+			expect(persistence.isCorruptLoad()).toBe(false);
+			expect(getSettings().choices).toHaveLength(8);
+			expect(getSettings().choices[7].name).toBe("New 8");
+			expect(vault.saveData).not.toHaveBeenCalled();
+			expect(notices).toEqual([]);
+		});
+
+		it("recovers from data.json.bak when data.json is missing", async () => {
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			const { vault, persistence, notices, getSettings } = createHarness();
+			const good = makeSavedSettings({ choices: makeChoices(7) });
+			vault.files.set(BACKUP_PATH, JSON.stringify(good, null, 2));
+
+			await persistence.load();
+
+			expect(persistence.isCorruptLoad()).toBe(false);
+			expect(getSettings().choices).toHaveLength(7);
+			expect(JSON.parse(vault.files.get(DATA_PATH)!).choices).toHaveLength(7);
+			expect(notices).toHaveLength(1);
+			expect(notices[0].message).toMatch(/missing.*recovered from data\.json\.bak/i);
+		});
+	});
+
+	describe("corrupt or truncated data.json with no valid backup", () => {
+		it("keeps corrupt data.json intact, refuses default writes, and notifies the user", async () => {
+			vi.spyOn(console, "error").mockImplementation(() => {});
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			const { vault, persistence, notices, getSettings } = createHarness();
+			const rawCorrupt = '{"choices": [{"id": "1", "name": "Unterminated';
+			vault.files.set(DATA_PATH, rawCorrupt);
+
+			await persistence.load();
+
+			expect(persistence.isCorruptLoad()).toBe(true);
+			expect(getSettings().choices).toEqual([]);
+			expect(notices).toHaveLength(1);
+			expect(notices[0].message).toMatch(/could not parse data\.json/i);
+			expect(notices[0].message).toMatch(/not be overwritten/i);
+
+			// Attempt both store-triggered debounced save and explicit saveNow().
+			persistence.onStoreChange(makeSavedSettings({ choices: makeChoices(1) }));
+			expect(persistence.flushPendingSave()).toBeNull();
+			await persistence.saveNow();
+
+			expect(vault.saveData).not.toHaveBeenCalled();
+			expect(vault.files.get(DATA_PATH)).toBe(rawCorrupt);
+			expect(vault.files.has(BACKUP_PATH)).toBe(false);
+		});
+
+		it("also protects corrupt data.json when data.json.bak exists but is itself invalid JSON", async () => {
+			vi.spyOn(console, "error").mockImplementation(() => {});
+			const { vault, persistence, notices } = createHarness();
+			const rawCorrupt = '{"choices": [{"id": "1"';
+			vault.files.set(DATA_PATH, rawCorrupt);
+			vault.files.set(BACKUP_PATH, "{broken-backup");
+
+			await persistence.load();
+
+			expect(persistence.isCorruptLoad()).toBe(true);
+			expect(notices).toHaveLength(1);
+			expect(vault.saveData).not.toHaveBeenCalled();
+			expect(vault.files.get(DATA_PATH)).toBe(rawCorrupt);
+		});
+
+		it("does not overwrite corrupt data.json during full QuickAdd onload (migrations, announceUpdate, onunload)", async () => {
+			vi.spyOn(console, "error").mockImplementation(() => {});
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+
+			const vault = createMemoryVault();
+			const rawCorrupt = '{"choices": [{"id": "keep-me", "name": "Truncated';
+			vault.files.set(DATA_PATH, rawCorrupt);
+
+			const plugin = new (QuickAdd as unknown as new () => QuickAdd)();
+			const app = new App();
+			app.vault.adapter = vault.adapter as unknown as DataAdapter;
+			app.vault.on = vi.fn(() => ({})) as unknown as typeof app.vault.on;
+			app.metadataCache.on = vi.fn(() => ({})) as unknown as typeof app.metadataCache.on;
+			app.workspace.on = vi.fn(() => ({})) as unknown as typeof app.workspace.on;
+			app.workspace.layoutReady = false;
+			app.workspace.onLayoutReady = vi.fn();
+
+			Object.assign(plugin, {
+				app,
+				manifest: {
+					id: "quickadd",
+					dir: PLUGIN_DIR,
+					version: "2.35.0",
+				},
+				loadData: () => vault.loadData(),
+				saveData: (data: unknown) => vault.saveData(data),
+				register: vi.fn(),
+				registerObsidianProtocolHandler: vi.fn(),
+			});
+
+			await plugin.onload();
+			plugin.onunload();
+
+			// Neither migrations nor announceUpdate nor onunload touched data.json.
+			expect(vault.saveData).not.toHaveBeenCalled();
+			expect(vault.files.get(DATA_PATH)).toBe(rawCorrupt);
+			expect(vault.files.has(BACKUP_PATH)).toBe(false);
+			expect(noticeInstances().length).toBeGreaterThanOrEqual(1);
+		});
+
+		it("recovers all choices during full QuickAdd onload when data.json is corrupt and data.json.bak is valid", async () => {
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+
+			const vault = createMemoryVault();
+			const saved = makeSavedSettings({
+				version: "2.35.0",
+				choices: makeChoices(303, "Recovered"),
+			});
+			const fullJson = JSON.stringify(saved, null, 2);
+			const truncatedJson = fullJson.slice(0, Math.floor(fullJson.length / 2));
+			expect(() => JSON.parse(truncatedJson)).toThrow();
+			vault.files.set(DATA_PATH, truncatedJson);
+			vault.files.set(BACKUP_PATH, fullJson);
+
+			const plugin = new (QuickAdd as unknown as new () => QuickAdd)();
+			const app = new App();
+			app.vault.adapter = vault.adapter as unknown as DataAdapter;
+			app.vault.on = vi.fn(() => ({})) as unknown as typeof app.vault.on;
+			app.metadataCache.on = vi.fn(() => ({})) as unknown as typeof app.metadataCache.on;
+			app.workspace.on = vi.fn(() => ({})) as unknown as typeof app.workspace.on;
+			app.workspace.layoutReady = false;
+			app.workspace.onLayoutReady = vi.fn();
+
+			Object.assign(plugin, {
+				app,
+				manifest: {
+					id: "quickadd",
+					dir: PLUGIN_DIR,
+					version: "2.35.0",
+				},
+				loadData: () => vault.loadData(),
+				saveData: (data: unknown) => vault.saveData(data),
+				register: vi.fn(),
+				registerObsidianProtocolHandler: vi.fn(),
+			});
+
+			await plugin.onload();
+			try {
+				expect(plugin.settings.choices).toHaveLength(303);
+				expect(settingsStore.getState().choices).toHaveLength(303);
+				expect(JSON.parse(vault.files.get(DATA_PATH)!).choices).toHaveLength(303);
+				expect(noticeInstances().length).toBeGreaterThanOrEqual(1);
+			} finally {
+				plugin.onunload();
+			}
+		});
+
+		it("resumes normal persistence when data.json is repaired externally", async () => {
+			vi.spyOn(console, "error").mockImplementation(() => {});
+			const { vault, persistence, getSettings, onChoicesReplacedFromDisk } =
+				createHarness();
+			vault.files.set(DATA_PATH, '{"choices": [');
+
+			await persistence.load();
+			expect(persistence.isCorruptLoad()).toBe(true);
+
+			// User or Sync repairs data.json externally.
+			const repaired = makeSavedSettings({ choices: makeChoices(4, "Repaired") });
+			vault.files.set(DATA_PATH, JSON.stringify(repaired, null, 2));
+
+			await persistence.onExternalSettingsChange();
+
+			expect(persistence.isCorruptLoad()).toBe(false);
+			expect(getSettings().choices).toHaveLength(4);
+			expect(onChoicesReplacedFromDisk).toHaveBeenCalledTimes(1);
+
+			// Saving works again after external repair.
+			persistence.onStoreChange(
+				makeSavedSettings({ choices: makeChoices(5, "Repaired") }),
+			);
+			await persistence.saveNow();
+			expect(JSON.parse(vault.files.get(DATA_PATH)!).choices).toHaveLength(5);
+			expect(JSON.parse(vault.files.get(BACKUP_PATH)!).choices).toHaveLength(5);
+		});
+	});
+
+	describe("mid-write failure and crash simulation", () => {
+		it("recovers the new edit from data.json.bak if Obsidian is killed mid-write of data.json", async () => {
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			const v1 = makeSavedSettings({ choices: makeChoices(20, "V1") });
+			const v2 = makeSavedSettings({ choices: makeChoices(21, "V2") });
+
+			const vault = createMemoryVault({
+				onWrite: async (path, data, files) => {
+					if (path === DATA_PATH) {
+						// Simulate Android SIGKILL truncating data.json mid-write.
+						files.set(DATA_PATH, data.slice(0, 128));
+						throw new Error("Simulated process kill mid-write");
+					}
+					files.set(path, data);
+				},
+			});
+			vault.files.set(DATA_PATH, JSON.stringify(v1, null, 2));
+			vault.files.set(BACKUP_PATH, JSON.stringify(v1, null, 2));
+
+			let liveSettings = structuredClone(v1);
+			const persistence1 = new SettingsPersistence({
+				loadData: () => vault.loadData(),
+				saveData: (data) => vault.saveData(data),
+				getSettings: () => liveSettings,
+				setSettings: (next) => {
+					liveSettings = next;
+				},
+				isUnloaded: () => false,
+				onChoicesReplacedFromDisk: vi.fn(),
+				getFileStorage: () => vault.storage,
+			});
+
+			await persistence1.load();
+			persistence1.onStoreChange(v2);
+			await expect(persistence1.saveNow()).rejects.toThrow("Simulated process kill");
+
+			// data.json is now truncated, but data.json.bak already holds complete V2.
+			expect(() => JSON.parse(vault.files.get(DATA_PATH)!)).toThrow();
+			expect(JSON.parse(vault.files.get(BACKUP_PATH)!).choices).toHaveLength(21);
+
+			// Next launch with a healthy adapter recovers V2 and repairs data.json.
+			const nextVault = createMemoryVault();
+			for (const [k, v] of vault.files) nextVault.files.set(k, v);
+
+			let recoveredSettings = structuredClone(DEFAULT_SETTINGS);
+			const notices: string[] = [];
+			const persistence2 = new SettingsPersistence({
+				loadData: () => nextVault.loadData(),
+				saveData: (data) => nextVault.saveData(data),
+				getSettings: () => recoveredSettings,
+				setSettings: (next) => {
+					recoveredSettings = next;
+				},
+				isUnloaded: () => false,
+				onChoicesReplacedFromDisk: vi.fn(),
+				getFileStorage: () => nextVault.storage,
+				notify: (msg) => notices.push(msg),
+			});
+
+			await persistence2.load();
+
+			expect(persistence2.isCorruptLoad()).toBe(false);
+			expect(recoveredSettings.choices).toHaveLength(21);
+			expect(recoveredSettings.choices[20].name).toBe("V2 21");
+			expect(JSON.parse(nextVault.files.get(DATA_PATH)!).choices).toHaveLength(21);
+			expect(notices).toHaveLength(1);
+		});
+
+		it("leaves data.json and data.json.bak untouched if writing data.json.tmp fails or truncates", async () => {
+			const v1 = makeSavedSettings({ choices: makeChoices(10, "Safe") });
+			const v1Json = JSON.stringify(v1, null, 2);
+
+			const harness = createHarness({
+				onWrite: async (path, data, files) => {
+					if (path === TEMP_PATH) {
+						// Simulate silent truncation of temp write before verification.
+						files.set(TEMP_PATH, data.slice(0, 64));
+						return;
+					}
+					files.set(path, data);
+				},
+			});
+			harness.vault.files.set(DATA_PATH, v1Json);
+			harness.vault.files.set(BACKUP_PATH, v1Json);
+
+			await harness.persistence.load();
+			harness.persistence.onStoreChange(
+				makeSavedSettings({ choices: makeChoices(11, "Unsaved") }),
+			);
+
+			await expect(harness.persistence.saveNow()).rejects.toThrow(
+				/verification failed/i,
+			);
+
+			// Both data.json and data.json.bak remain intact at V1, and temp is cleaned up.
+			expect(harness.vault.saveData).not.toHaveBeenCalled();
+			expect(harness.vault.files.get(DATA_PATH)).toBe(v1Json);
+			expect(harness.vault.files.get(BACKUP_PATH)).toBe(v1Json);
+			expect(harness.vault.files.has(TEMP_PATH)).toBe(false);
+		});
+
+		it("aborts save when pre-save loadData() rejects instead of overwriting disk with stale settings", async () => {
+			const { vault, persistence } = createHarness();
+			const initial = makeSavedSettings({ choices: makeChoices(5, "Initial") });
+			const external = makeSavedSettings({ choices: makeChoices(9, "External") });
+			vault.files.set(DATA_PATH, JSON.stringify(initial, null, 2));
+			vault.files.set(BACKUP_PATH, JSON.stringify(initial, null, 2));
+
+			await persistence.load();
+
+			// External writer updates data.json, then pre-save read hits an I/O error.
+			const externalJson = JSON.stringify(external, null, 2);
+			vault.files.set(DATA_PATH, externalJson);
+			vault.loadData.mockRejectedValueOnce(new Error("EIO: disk busy"));
+
+			persistence.onStoreChange(
+				makeSavedSettings({ choices: makeChoices(6, "StaleLocal") }),
+			);
+			await expect(persistence.saveNow()).rejects.toThrow("EIO: disk busy");
+
+			expect(vault.saveData).not.toHaveBeenCalled();
+			expect(vault.files.get(DATA_PATH)).toBe(externalJson);
+			expect(JSON.parse(vault.files.get(BACKUP_PATH)!).choices).toHaveLength(5);
+		});
+
+		it("does not wipe unedited choices when data.json is temporarily unreadable during a save", async () => {
+			const { vault, persistence } = createHarness();
+			const initial = makeSavedSettings({ choices: makeChoices(15, "Keep") });
+			vault.files.set(DATA_PATH, JSON.stringify(initial, null, 2));
+			vault.files.set(BACKUP_PATH, JSON.stringify(initial, null, 2));
+
+			await persistence.load();
+
+			// Simulate Sync temporarily leaving a half-written data.json while an edit saves.
+			vault.files.set(DATA_PATH, '{"choices": [');
+
+			const edited = structuredClone(initial);
+			edited.showCaptureNotification = !edited.showCaptureNotification;
+			persistence.onStoreChange(edited);
+			await persistence.saveNow();
+
+			const saved = JSON.parse(vault.files.get(DATA_PATH)!) as QuickAddSettings;
+			expect(saved.choices).toHaveLength(15);
+			expect(saved.showCaptureNotification).toBe(edited.showCaptureNotification);
+		});
+	});
+
+	describe("concurrent and debounced save serialization", () => {
+		it("serializes overlapping debounced and flushed writes so temp/backup/data never race", async () => {
+			const gates: (() => void)[] = [];
+			const harness = createHarness({
+				onWrite: async (path, data, files) => {
+					await new Promise<void>((resolve) => {
+						gates.push(() => {
+							files.set(path, data);
+							resolve();
+						});
+					});
+				},
+			});
+			const initial = makeSavedSettings({ choices: makeChoices(1, "Start") });
+			harness.vault.files.set(DATA_PATH, JSON.stringify(initial, null, 2));
+			harness.vault.files.set(BACKUP_PATH, JSON.stringify(initial, null, 2));
+
+			await harness.persistence.load();
+
+			// Simulate rapid PR #2314 builder edit flushes firing back-to-back while I/O is slow.
+			harness.persistence.onStoreChange(
+				makeSavedSettings({ choices: makeChoices(2, "Edit") }),
+			);
+			const firstFlush = harness.persistence.flushPendingSave();
+			expect(firstFlush).not.toBeNull();
+
+			harness.persistence.onStoreChange(
+				makeSavedSettings({ choices: makeChoices(3, "Edit") }),
+			);
+			const secondFlush = harness.persistence.flushPendingSave();
+			expect(secondFlush).not.toBeNull();
+
+			harness.persistence.onStoreChange(
+				makeSavedSettings({ choices: makeChoices(4, "Final") }),
+			);
+			const thirdSave = harness.persistence.saveNow();
+
+			// Drain all gated async writes one by one.
+			let safety = 0;
+			let allDone = false;
+			const settled = Promise.all([firstFlush, secondFlush, thirdSave]).then(() => {
+				allDone = true;
+			});
+			while (!allDone && safety++ < 50) {
+				await Promise.resolve();
+				await new Promise((r) => setTimeout(r, 0));
+				while (gates.length > 0) {
+					gates.shift()!();
+				}
+			}
+			await settled;
+
+			// Never had two overlapping writes in flight at the same time.
+			expect(harness.vault.getMaxConcurrentWrites()).toBe(1);
+			expect(harness.vault.files.has(TEMP_PATH)).toBe(false);
+			expect(JSON.parse(harness.vault.files.get(DATA_PATH)!).choices).toHaveLength(4);
+			expect(JSON.parse(harness.vault.files.get(BACKUP_PATH)!).choices).toHaveLength(4);
+			expect(JSON.parse(harness.vault.files.get(DATA_PATH)!).choices[3].name).toBe(
+				"Final 4",
+			);
+		});
+	});
+
+	describe("adapter rename fallbacks", () => {
+		it("removes old backup and retries rename when adapter rejects rename onto an existing target", async () => {
+			const harness = createHarness({ failRenameWhenTargetExists: true });
+			const v1 = makeSavedSettings({ choices: makeChoices(2, "V1") });
+			const v2 = makeSavedSettings({ choices: makeChoices(3, "V2") });
+			harness.vault.files.set(DATA_PATH, JSON.stringify(v1, null, 2));
+			harness.vault.files.set(BACKUP_PATH, JSON.stringify(v1, null, 2));
+
+			await harness.persistence.load();
+			harness.persistence.onStoreChange(v2);
+			await harness.persistence.saveNow();
+
+			expect(harness.vault.adapter.rename).toHaveBeenCalledTimes(2);
+			expect(harness.vault.adapter.remove).toHaveBeenCalledWith(BACKUP_PATH);
+			expect(harness.vault.files.has(TEMP_PATH)).toBe(false);
+			expect(JSON.parse(harness.vault.files.get(BACKUP_PATH)!).choices).toHaveLength(3);
+			expect(JSON.parse(harness.vault.files.get(DATA_PATH)!).choices).toHaveLength(3);
+		});
+
+		it("falls back to verified direct write when adapter rename is unavailable", async () => {
+			const harness = createHarness({ failAllRenames: true });
+			const v1 = makeSavedSettings({ choices: makeChoices(2, "V1") });
+			const v2 = makeSavedSettings({ choices: makeChoices(4, "Fallback") });
+			harness.vault.files.set(DATA_PATH, JSON.stringify(v1, null, 2));
+			harness.vault.files.set(BACKUP_PATH, JSON.stringify(v1, null, 2));
+
+			await harness.persistence.load();
+			harness.persistence.onStoreChange(v2);
+			await harness.persistence.saveNow();
+
+			expect(harness.vault.files.has(TEMP_PATH)).toBe(false);
+			expect(JSON.parse(harness.vault.files.get(BACKUP_PATH)!).choices).toHaveLength(4);
+			expect(JSON.parse(harness.vault.files.get(DATA_PATH)!).choices).toHaveLength(4);
+		});
+
+		it("preserves verified temp snapshot and aborts before saveData if fallback direct backup write truncates", async () => {
+			const v1 = makeSavedSettings({ choices: makeChoices(2, "V1") });
+			const v1Json = JSON.stringify(v1, null, 2);
+			const harness = createHarness({
+				failAllRenames: true,
+				onWrite: async (path, data, files) => {
+					if (path === BACKUP_PATH) {
+						files.set(BACKUP_PATH, data.slice(0, 32));
+						return;
+					}
+					files.set(path, data);
+				},
+			});
+			harness.vault.files.set(DATA_PATH, v1Json);
+			harness.vault.files.set(BACKUP_PATH, v1Json);
+
+			await harness.persistence.load();
+			harness.persistence.onStoreChange(
+				makeSavedSettings({ choices: makeChoices(5, "V2") }),
+			);
+
+			await expect(harness.persistence.saveNow()).rejects.toThrow(
+				/fallback backup write/i,
+			);
+			expect(harness.vault.saveData).not.toHaveBeenCalled();
+			expect(harness.vault.files.get(DATA_PATH)).toBe(v1Json);
+			// Old backup was removed before fallback direct write failed, so the
+			// verified temp file stays on disk and remains recoverable.
+			expect(harness.vault.files.has(TEMP_PATH)).toBe(true);
+			expect(JSON.parse(harness.vault.files.get(TEMP_PATH)!).choices).toHaveLength(5);
+
+			// Verify recovery can read the preserved verified temp snapshot if data.json
+			// is also truncated.
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			const recoveryVault = createMemoryVault();
+			recoveryVault.files.set(DATA_PATH, '{"choices": [');
+			recoveryVault.files.set(BACKUP_PATH, harness.vault.files.get(BACKUP_PATH)!);
+			recoveryVault.files.set(TEMP_PATH, harness.vault.files.get(TEMP_PATH)!);
+
+			let recovered = structuredClone(DEFAULT_SETTINGS);
+			const recoveryPersistence = new SettingsPersistence({
+				loadData: () => recoveryVault.loadData(),
+				saveData: (data) => recoveryVault.saveData(data),
+				getSettings: () => recovered,
+				setSettings: (next) => {
+					recovered = next;
+				},
+				isUnloaded: () => false,
+				onChoicesReplacedFromDisk: vi.fn(),
+				getFileStorage: () => recoveryVault.storage,
+			});
+
+			await recoveryPersistence.load();
+			expect(recoveryPersistence.isCorruptLoad()).toBe(false);
+			expect(recovered.choices).toHaveLength(5);
+		});
+
+		it("promotes a sole valid data.json.tmp to data.json.bak before reusing data.json.tmp on a later save", async () => {
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			vi.spyOn(console, "error").mockImplementation(() => {});
+			const soleGood = makeSavedSettings({ choices: makeChoices(6, "Sole") });
+			const soleGoodJson = JSON.stringify(soleGood, null, 2);
+
+			let failTempWrite = false;
+			const harness = createHarness({
+				onWrite: async (path, data, files) => {
+					if (path === TEMP_PATH && failTempWrite) {
+						throw new Error("ENOSPC: disk full during next save");
+					}
+					files.set(path, data);
+				},
+			});
+			// Both data.json and data.json.bak are corrupt; only data.json.tmp is valid.
+			harness.vault.files.set(DATA_PATH, '{"choices": [');
+			harness.vault.files.set(BACKUP_PATH, "{broken");
+			harness.vault.files.set(TEMP_PATH, soleGoodJson);
+			// Repair during load fails.
+			harness.vault.saveData.mockRejectedValueOnce(new Error("ENOSPC: repair failed"));
+
+			await harness.persistence.load();
+			expect(harness.getSettings().choices).toHaveLength(6);
+
+			// Next save hits ENOSPC while writing data.json.tmp, AFTER sole valid temp was promoted to data.json.bak.
+			failTempWrite = true;
+			harness.persistence.onStoreChange(
+				makeSavedSettings({ choices: makeChoices(7, "Next") }),
+			);
+			await expect(harness.persistence.saveNow()).rejects.toThrow("ENOSPC");
+
+			// The previously sole valid snapshot was promoted safely to data.json.bak before temp was touched.
+			expect(harness.vault.files.get(BACKUP_PATH)).toBe(soleGoodJson);
+		});
+	});
+
+	describe("createSettingsFileStorage", () => {
+		it("returns null when adapter or plugin dir is unavailable", () => {
+			const app = new App();
+			expect(createSettingsFileStorage(app, { dir: PLUGIN_DIR })).toBeNull();
+
+			app.vault.adapter = createMemoryVault().adapter as unknown as DataAdapter;
+			expect(createSettingsFileStorage(app, { dir: "" })).toBeNull();
+
+			// Falls back to configDir + plugins + id when manifest.dir is absent.
+			const storage = createSettingsFileStorage(app, { id: "quickadd" });
+			expect(storage?.dataPath).toBe(".obsidian/plugins/quickadd/data.json");
+			expect(storage?.backupPath).toBe(".obsidian/plugins/quickadd/data.json.bak");
+			expect(storage?.tempPath).toBe(".obsidian/plugins/quickadd/data.json.tmp");
+		});
+	});
+});
