@@ -177,43 +177,35 @@ async function hasValidSettingsFile(
 async function promoteTempToBackup(
 	storage: SettingsFileStorage,
 	serialized: string,
-): Promise<{ backupRemoved: boolean }> {
-	let backupRemoved = false;
-
+	onBackupTouched?: () => void,
+): Promise<void> {
 	try {
 		await storage.rename(storage.tempPath, storage.backupPath);
-		return { backupRemoved };
+		return;
 	} catch {
 		// Some platforms/adapters reject rename when the destination already exists.
 	}
 
 	try {
 		if (await storage.exists(storage.backupPath)) {
+			onBackupTouched?.();
 			await storage.remove(storage.backupPath);
-			backupRemoved = true;
 		}
 		await storage.rename(storage.tempPath, storage.backupPath);
-		return { backupRemoved };
+		return;
 	} catch {
 		// Fall back to a direct verified write if the adapter cannot rename.
 	}
 
-	try {
-		await storage.write(storage.backupPath, serialized);
-		const fallbackWritten = await storage.read(storage.backupPath);
-		if (fallbackWritten !== serialized) {
-			throw new Error(
-				"QuickAdd settings backup verification failed: fallback backup write did not match payload.",
-			);
-		}
-	} catch (err) {
-		if (err && typeof err === "object") {
-			Object.assign(err, { backupRemoved });
-		}
-		throw err;
+	onBackupTouched?.();
+	await storage.write(storage.backupPath, serialized);
+	const fallbackWritten = await storage.read(storage.backupPath);
+	if (fallbackWritten !== serialized) {
+		throw new Error(
+			"QuickAdd settings backup verification failed: fallback backup write did not match payload.",
+		);
 	}
 	await removeQuietly(storage, storage.tempPath);
-	return { backupRemoved };
 }
 
 /**
@@ -238,7 +230,7 @@ export async function writeBackupAtomically(
 	}
 
 	let tempVerified = false;
-	let backupRemoved = false;
+	let backupTouched = false;
 
 	try {
 		await storage.write(storage.tempPath, serialized);
@@ -251,20 +243,14 @@ export async function writeBackupAtomically(
 		}
 		tempVerified = true;
 
-		const result = await promoteTempToBackup(storage, serialized);
-		backupRemoved = result.backupRemoved;
+		await promoteTempToBackup(storage, serialized, () => {
+			backupTouched = true;
+		});
 	} catch (err) {
-		if (
-			err &&
-			typeof err === "object" &&
-			"backupRemoved" in err &&
-			(err as { backupRemoved?: boolean }).backupRemoved
-		) {
-			backupRemoved = true;
-		}
-		// If the old backup was already removed during fallback promotion, preserve
-		// the verified temp file so recovery still has a complete snapshot on disk.
-		if (!tempVerified || !backupRemoved) {
+		// If the old backup may have been removed or overwritten during fallback
+		// promotion, preserve the verified temp file so recovery still has a
+		// complete snapshot on disk.
+		if (!tempVerified || !backupTouched) {
 			await removeQuietly(storage, storage.tempPath);
 		}
 		throw err;
