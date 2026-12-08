@@ -54,6 +54,7 @@ interface MemoryAdapterOptions {
 	failAllRenames?: boolean;
 	onWrite?: (path: string, data: string, files: Map<string, string>) => Promise<void> | void;
 	onRename?: (from: string, to: string, files: Map<string, string>) => Promise<void> | void;
+	onRemove?: (path: string, files: Map<string, string>) => Promise<void> | void;
 }
 
 /**
@@ -114,6 +115,10 @@ function createMemoryVault(options: MemoryAdapterOptions = {}) {
 			});
 		}),
 		remove: vi.fn(async (path: string) => {
+			if (options.onRemove) {
+				await options.onRemove(path, files);
+				return;
+			}
 			files.delete(path);
 		}),
 	};
@@ -354,8 +359,119 @@ describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
 			expect(persistence.isCorruptLoad()).toBe(false);
 			expect(getSettings().choices).toHaveLength(8);
 			expect(getSettings().choices[7].name).toBe("New 8");
+			expect(JSON.parse(vault.files.get(BACKUP_PATH)!).choices).toHaveLength(8);
 			expect(vault.saveData).not.toHaveBeenCalled();
 			expect(notices).toEqual([]);
+		});
+
+		it("refreshes a stale data.json.bak on startup when data.json was updated externally", async () => {
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			const { vault, persistence, getSettings } = createHarness();
+			const older = makeSavedSettings({ choices: makeChoices(3, "Stale") });
+			const newer = makeSavedSettings({ choices: makeChoices(8, "Synced") });
+			vault.files.set(DATA_PATH, JSON.stringify(newer, null, 2));
+			vault.files.set(BACKUP_PATH, JSON.stringify(older, null, 2));
+
+			await persistence.load();
+
+			expect(getSettings().choices).toHaveLength(8);
+			expect(JSON.parse(vault.files.get(BACKUP_PATH)!).choices).toHaveLength(8);
+			expect(vault.files.has(TEMP_PATH)).toBe(false);
+
+			// If data.json is later truncated, recovery restores the newer synced choices.
+			const nextVault = createMemoryVault();
+			nextVault.files.set(DATA_PATH, '{"choices": [');
+			nextVault.files.set(BACKUP_PATH, vault.files.get(BACKUP_PATH)!);
+
+			let recovered = structuredClone(DEFAULT_SETTINGS);
+			const recoveryPersistence = new SettingsPersistence({
+				loadData: () => nextVault.loadData(),
+				saveData: (data) => nextVault.saveData(data),
+				getSettings: () => recovered,
+				setSettings: (next) => {
+					recovered = next;
+				},
+				isUnloaded: () => false,
+				onChoicesReplacedFromDisk: vi.fn(),
+				getFileStorage: () => nextVault.storage,
+			});
+
+			await recoveryPersistence.load();
+
+			expect(recoveryPersistence.isCorruptLoad()).toBe(false);
+			expect(recovered.choices).toHaveLength(8);
+			expect(recovered.choices[7].name).toBe("Synced 8");
+			expect(JSON.parse(nextVault.files.get(DATA_PATH)!).choices).toHaveLength(8);
+		});
+
+		it("refreshes data.json.bak on external settings changes so later corruption recovers the newer choices", async () => {
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			const { vault, persistence, getSettings } = createHarness();
+			const initial = makeSavedSettings({ choices: makeChoices(3, "Old") });
+			const synced = makeSavedSettings({ choices: makeChoices(7, "Synced") });
+			vault.files.set(DATA_PATH, JSON.stringify(initial, null, 2));
+			vault.files.set(BACKUP_PATH, JSON.stringify(initial, null, 2));
+
+			await persistence.load();
+			expect(getSettings().choices).toHaveLength(3);
+
+			// Obsidian Sync or hand edit updates data.json while running.
+			vault.files.set(DATA_PATH, JSON.stringify(synced, null, 2));
+			await persistence.onExternalSettingsChange();
+
+			expect(getSettings().choices).toHaveLength(7);
+			expect(JSON.parse(vault.files.get(BACKUP_PATH)!).choices).toHaveLength(7);
+			expect(vault.files.has(TEMP_PATH)).toBe(false);
+
+			// Subsequent truncation of data.json recovers the synced settings, not the stale backup.
+			const nextVault = createMemoryVault();
+			nextVault.files.set(DATA_PATH, '{"choices": [{"id": "choice-1"');
+			nextVault.files.set(BACKUP_PATH, vault.files.get(BACKUP_PATH)!);
+
+			let recovered = structuredClone(DEFAULT_SETTINGS);
+			const recoveryPersistence = new SettingsPersistence({
+				loadData: () => nextVault.loadData(),
+				saveData: (data) => nextVault.saveData(data),
+				getSettings: () => recovered,
+				setSettings: (next) => {
+					recovered = next;
+				},
+				isUnloaded: () => false,
+				onChoicesReplacedFromDisk: vi.fn(),
+				getFileStorage: () => nextVault.storage,
+			});
+
+			await recoveryPersistence.load();
+
+			expect(recoveryPersistence.isCorruptLoad()).toBe(false);
+			expect(recovered.choices).toHaveLength(7);
+			expect(recovered.choices[6].name).toBe("Synced 7");
+			expect(JSON.parse(nextVault.files.get(DATA_PATH)!).choices).toHaveLength(7);
+		});
+
+		it("refreshes data.json.bak immediately on external change even when local edits remain debounced", async () => {
+			vi.useFakeTimers();
+			const { vault, persistence } = createHarness();
+			const initial = makeSavedSettings({ choices: makeChoices(2, "Old") });
+			const synced = makeSavedSettings({ choices: makeChoices(6, "Synced") });
+			vault.files.set(DATA_PATH, JSON.stringify(initial, null, 2));
+			vault.files.set(BACKUP_PATH, JSON.stringify(initial, null, 2));
+
+			await persistence.load();
+
+			// Local unsaved edit is still waiting on the debounce timer.
+			const localEdit = structuredClone(initial);
+			localEdit.showCaptureNotification = !localEdit.showCaptureNotification;
+			persistence.onStoreChange(localEdit);
+
+			vault.files.set(DATA_PATH, JSON.stringify(synced, null, 2));
+			await persistence.onExternalSettingsChange();
+
+			// Backup already holds the newer synced disk snapshot before the debounced save runs.
+			expect(JSON.parse(vault.files.get(BACKUP_PATH)!).choices).toHaveLength(6);
+			expect(vault.saveData).not.toHaveBeenCalled();
+
+			persistence.requestSave.cancel();
 		});
 
 		it("recovers from data.json.bak when data.json is missing", async () => {
@@ -519,6 +635,7 @@ describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
 
 			expect(persistence.isCorruptLoad()).toBe(false);
 			expect(getSettings().choices).toHaveLength(4);
+			expect(JSON.parse(vault.files.get(BACKUP_PATH)!).choices).toHaveLength(4);
 			expect(onChoicesReplacedFromDisk).toHaveBeenCalledTimes(1);
 
 			// Saving works again after external repair.
@@ -831,6 +948,118 @@ describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
 			await recoveryPersistence.load();
 			expect(recoveryPersistence.isCorruptLoad()).toBe(false);
 			expect(recovered.choices).toHaveLength(5);
+		});
+
+		it("preserves verified data.json.tmp and recovers when rename fails, remove throws, and fallback write truncates backup", async () => {
+			const v1 = makeSavedSettings({ choices: makeChoices(2, "V1") });
+			const v1Json = JSON.stringify(v1, null, 2);
+			const harness = createHarness({
+				failAllRenames: true,
+				onRemove: async (path, files) => {
+					if (path === BACKUP_PATH) {
+						throw new Error("EPERM: cannot remove existing backup");
+					}
+					files.delete(path);
+				},
+				onWrite: async (path, data, files) => {
+					if (path === BACKUP_PATH) {
+						// Direct fallback write truncates the existing data.json.bak.
+						files.set(BACKUP_PATH, data.slice(0, 32));
+						return;
+					}
+					files.set(path, data);
+				},
+			});
+			harness.vault.files.set(DATA_PATH, v1Json);
+			harness.vault.files.set(BACKUP_PATH, v1Json);
+
+			await harness.persistence.load();
+			harness.persistence.onStoreChange(
+				makeSavedSettings({ choices: makeChoices(5, "V2") }),
+			);
+
+			await expect(harness.persistence.saveNow()).rejects.toThrow(
+				/fallback backup write/i,
+			);
+			expect(harness.vault.saveData).not.toHaveBeenCalled();
+			expect(() => JSON.parse(harness.vault.files.get(BACKUP_PATH)!)).toThrow();
+			// Even though remove() threw, fallback write touched data.json.bak, so the
+			// verified temp file must stay on disk for recovery.
+			expect(harness.vault.files.has(TEMP_PATH)).toBe(true);
+			expect(JSON.parse(harness.vault.files.get(TEMP_PATH)!).choices).toHaveLength(5);
+
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			const recoveryVault = createMemoryVault();
+			recoveryVault.files.set(DATA_PATH, '{"choices": [');
+			recoveryVault.files.set(BACKUP_PATH, harness.vault.files.get(BACKUP_PATH)!);
+			recoveryVault.files.set(TEMP_PATH, harness.vault.files.get(TEMP_PATH)!);
+
+			let recovered = structuredClone(DEFAULT_SETTINGS);
+			const recoveryPersistence = new SettingsPersistence({
+				loadData: () => recoveryVault.loadData(),
+				saveData: (data) => recoveryVault.saveData(data),
+				getSettings: () => recovered,
+				setSettings: (next) => {
+					recovered = next;
+				},
+				isUnloaded: () => false,
+				onChoicesReplacedFromDisk: vi.fn(),
+				getFileStorage: () => recoveryVault.storage,
+			});
+
+			await recoveryPersistence.load();
+			expect(recoveryPersistence.isCorruptLoad()).toBe(false);
+			expect(recovered.choices).toHaveLength(5);
+			expect(recovered.choices[4].name).toBe("V2 5");
+			expect(JSON.parse(recoveryVault.files.get(DATA_PATH)!).choices).toHaveLength(5);
+		});
+
+		it("preserves verified data.json.tmp when rename fails, remove throws, and fallback write throws after truncating backup", async () => {
+			const v1 = makeSavedSettings({ choices: makeChoices(2, "V1") });
+			const v1Json = JSON.stringify(v1, null, 2);
+			let injectFailure = true;
+			const harness = createHarness({
+				onRename: async (from, to, files) => {
+					if (injectFailure) {
+						throw new Error("EPERM: rename not supported");
+					}
+					files.set(to, files.get(from)!);
+					files.delete(from);
+				},
+				onRemove: async (path, files) => {
+					if (injectFailure && path === BACKUP_PATH) {
+						throw new Error("EPERM: cannot remove existing backup");
+					}
+					files.delete(path);
+				},
+				onWrite: async (path, data, files) => {
+					if (injectFailure && path === BACKUP_PATH) {
+						files.set(BACKUP_PATH, data.slice(0, 16));
+						throw new Error("ENOSPC: disk full mid-write");
+					}
+					files.set(path, data);
+				},
+			});
+			harness.vault.files.set(DATA_PATH, v1Json);
+			harness.vault.files.set(BACKUP_PATH, v1Json);
+
+			await harness.persistence.load();
+			harness.persistence.onStoreChange(
+				makeSavedSettings({ choices: makeChoices(5, "V2") }),
+			);
+
+			await expect(harness.persistence.saveNow()).rejects.toThrow("ENOSPC");
+			expect(harness.vault.saveData).not.toHaveBeenCalled();
+			expect(harness.vault.files.has(TEMP_PATH)).toBe(true);
+			expect(JSON.parse(harness.vault.files.get(TEMP_PATH)!).choices).toHaveLength(5);
+
+			// Even after the transient disk error clears, a no-op external change event
+			// (data.json unchanged from lastPersistedSettings) must not discard the
+			// preserved temp snapshot.
+			injectFailure = false;
+			await harness.persistence.onExternalSettingsChange();
+			expect(harness.vault.files.has(TEMP_PATH)).toBe(true);
+			expect(JSON.parse(harness.vault.files.get(TEMP_PATH)!).choices).toHaveLength(5);
 		});
 
 		it("promotes a sole valid data.json.tmp to data.json.bak before reusing data.json.tmp on a later save", async () => {

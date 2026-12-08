@@ -20,6 +20,7 @@ import {
 	safeExists,
 	SETTINGS_BACKUP_FILE,
 	type SettingsFileStorage,
+	tryParseSettingsJson,
 	writeBackupAtomically,
 } from "./settingsFileStorage";
 
@@ -164,25 +165,11 @@ export class SettingsPersistence {
 				this.lastPersistedSettings = deepClone(settings);
 				this.corruptDataOnDisk = false;
 
-				// Seed a single last-known-good backup if none exists yet so an
-				// existing vault is protected before its first edit.
-				if (
-					storage &&
-					(await safeExists(storage, storage.dataPath)) &&
-					!(await safeExists(storage, storage.backupPath))
-				) {
-					try {
-						await writeBackupAtomically(
-							storage,
-							JSON.stringify(loadedData, null, 2),
-						);
-					} catch (err) {
-						console.warn(
-							"[QuickAdd] Could not seed initial settings backup:",
-							err,
-						);
-					}
-				}
+				await this.syncBackupWithDiskData(
+					storage,
+					loadedData,
+					"sync settings backup on load",
+				);
 				return;
 			}
 
@@ -209,6 +196,11 @@ export class SettingsPersistence {
 				this.host.setSettings(settings);
 				this.lastPersistedSettings = deepClone(settings);
 				this.corruptDataOnDisk = false;
+				await this.syncBackupWithDiskData(
+					storage,
+					inspection.data,
+					"sync settings backup on load",
+				);
 				return;
 			}
 
@@ -469,12 +461,19 @@ export class SettingsPersistence {
 			// is queued behind this run and merges with disk on its own.
 			if (this.host.isUnloaded()) return;
 
+			const storage = this.host.getFileStorage?.() ?? null;
+
 			if (this.corruptDataOnDisk) {
 				this.corruptDataOnDisk = false;
 				const disk = normalizeLoadedSettings(loadedData);
 				this.lastPersistedSettings = deepClone(disk);
 				this.publishSettingsFromDisk(disk);
 				this.requestSave.cancel();
+				await this.syncBackupWithDiskData(
+					storage,
+					loadedData,
+					"refresh settings backup after external repair",
+				);
 				log.logMessage(
 					"[Settings] Reloaded settings after data.json was repaired externally.",
 				);
@@ -499,10 +498,52 @@ export class SettingsPersistence {
 				// Local edits were merged in; they still need writing.
 				this.requestSave();
 			}
+			await this.syncBackupWithDiskData(
+				storage,
+				loadedData,
+				"refresh settings backup after external change",
+			);
 			log.logMessage("[Settings] Applied settings that changed outside this Obsidian instance.");
 		};
 
 		await this.queuePersistRun(run);
+	}
+
+	/**
+	 * Ensure `data.json.bak` matches the valid `data.json` just accepted from disk.
+	 * Skips writing when the backup already holds equivalent data; otherwise writes
+	 * atomically so Sync or hand edits cannot leave a stale backup that rolls back
+	 * newer settings on a future corrupt load.
+	 */
+	private async syncBackupWithDiskData(
+		storage: SettingsFileStorage | null,
+		diskData: Record<string, unknown>,
+		context: string,
+	): Promise<void> {
+		if (!storage || !(await safeExists(storage, storage.dataPath))) {
+			return;
+		}
+
+		const serialized = JSON.stringify(diskData, null, 2);
+
+		try {
+			if (await storage.exists(storage.backupPath)) {
+				const rawBackup = await storage.read(storage.backupPath);
+				if (rawBackup === serialized) return;
+				const parsedBackup = tryParseSettingsJson(rawBackup);
+				if (parsedBackup && settingsValuesEqual(parsedBackup, diskData)) {
+					return;
+				}
+			}
+		} catch {
+			// Backup could not be inspected; try refreshing it from valid data.json.
+		}
+
+		try {
+			await writeBackupAtomically(storage, serialized);
+		} catch (err) {
+			console.warn(`[QuickAdd] Could not ${context}:`, err);
+		}
 	}
 
 	/**
