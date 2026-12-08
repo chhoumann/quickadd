@@ -482,14 +482,7 @@ export class SettingsPersistence {
 
 			const base = this.lastPersistedSettings;
 			const disk = normalizeLoadedSettings(loadedData);
-			if (base && settingsValuesEqual(disk, base)) {
-				await this.syncBackupWithDiskData(
-					storage,
-					loadedData,
-					"refresh settings backup after external change",
-				);
-				return;
-			}
+			if (base && settingsValuesEqual(disk, base)) return;
 
 			const merged = base
 				? threeWayMergeSettings(base, deepClone(this.host.getSettings()), disk)

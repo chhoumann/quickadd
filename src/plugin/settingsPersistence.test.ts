@@ -1017,16 +1017,23 @@ describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
 		it("preserves verified data.json.tmp when rename fails, remove throws, and fallback write throws after truncating backup", async () => {
 			const v1 = makeSavedSettings({ choices: makeChoices(2, "V1") });
 			const v1Json = JSON.stringify(v1, null, 2);
+			let injectFailure = true;
 			const harness = createHarness({
-				failAllRenames: true,
+				onRename: async (from, to, files) => {
+					if (injectFailure) {
+						throw new Error("EPERM: rename not supported");
+					}
+					files.set(to, files.get(from)!);
+					files.delete(from);
+				},
 				onRemove: async (path, files) => {
-					if (path === BACKUP_PATH) {
+					if (injectFailure && path === BACKUP_PATH) {
 						throw new Error("EPERM: cannot remove existing backup");
 					}
 					files.delete(path);
 				},
 				onWrite: async (path, data, files) => {
-					if (path === BACKUP_PATH) {
+					if (injectFailure && path === BACKUP_PATH) {
 						files.set(BACKUP_PATH, data.slice(0, 16));
 						throw new Error("ENOSPC: disk full mid-write");
 					}
@@ -1043,6 +1050,14 @@ describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
 
 			await expect(harness.persistence.saveNow()).rejects.toThrow("ENOSPC");
 			expect(harness.vault.saveData).not.toHaveBeenCalled();
+			expect(harness.vault.files.has(TEMP_PATH)).toBe(true);
+			expect(JSON.parse(harness.vault.files.get(TEMP_PATH)!).choices).toHaveLength(5);
+
+			// Even after the transient disk error clears, a no-op external change event
+			// (data.json unchanged from lastPersistedSettings) must not discard the
+			// preserved temp snapshot.
+			injectFailure = false;
+			await harness.persistence.onExternalSettingsChange();
 			expect(harness.vault.files.has(TEMP_PATH)).toBe(true);
 			expect(JSON.parse(harness.vault.files.get(TEMP_PATH)!).choices).toHaveLength(5);
 		});
