@@ -832,6 +832,42 @@ describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
 			expect(recoveryPersistence.isCorruptLoad()).toBe(false);
 			expect(recovered.choices).toHaveLength(5);
 		});
+
+		it("promotes a sole valid data.json.tmp to data.json.bak before reusing data.json.tmp on a later save", async () => {
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			vi.spyOn(console, "error").mockImplementation(() => {});
+			const soleGood = makeSavedSettings({ choices: makeChoices(6, "Sole") });
+			const soleGoodJson = JSON.stringify(soleGood, null, 2);
+
+			let failTempWrite = false;
+			const harness = createHarness({
+				onWrite: async (path, data, files) => {
+					if (path === TEMP_PATH && failTempWrite) {
+						throw new Error("ENOSPC: disk full during next save");
+					}
+					files.set(path, data);
+				},
+			});
+			// Both data.json and data.json.bak are corrupt; only data.json.tmp is valid.
+			harness.vault.files.set(DATA_PATH, '{"choices": [');
+			harness.vault.files.set(BACKUP_PATH, "{broken");
+			harness.vault.files.set(TEMP_PATH, soleGoodJson);
+			// Repair during load fails.
+			harness.vault.saveData.mockRejectedValueOnce(new Error("ENOSPC: repair failed"));
+
+			await harness.persistence.load();
+			expect(harness.getSettings().choices).toHaveLength(6);
+
+			// Next save hits ENOSPC while writing data.json.tmp, AFTER sole valid temp was promoted to data.json.bak.
+			failTempWrite = true;
+			harness.persistence.onStoreChange(
+				makeSavedSettings({ choices: makeChoices(7, "Next") }),
+			);
+			await expect(harness.persistence.saveNow()).rejects.toThrow("ENOSPC");
+
+			// The previously sole valid snapshot was promoted safely to data.json.bak before temp was touched.
+			expect(harness.vault.files.get(BACKUP_PATH)).toBe(soleGoodJson);
+		});
 	});
 
 	describe("createSettingsFileStorage", () => {

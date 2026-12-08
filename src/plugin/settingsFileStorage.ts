@@ -162,6 +162,60 @@ export async function readValidBackup(
 	return null;
 }
 
+async function hasValidSettingsFile(
+	storage: SettingsFileStorage,
+	path: string,
+): Promise<boolean> {
+	try {
+		if (!(await storage.exists(path))) return false;
+		return tryParseSettingsJson(await storage.read(path)) !== null;
+	} catch {
+		return false;
+	}
+}
+
+async function promoteTempToBackup(
+	storage: SettingsFileStorage,
+	serialized: string,
+): Promise<{ backupRemoved: boolean }> {
+	let backupRemoved = false;
+
+	try {
+		await storage.rename(storage.tempPath, storage.backupPath);
+		return { backupRemoved };
+	} catch {
+		// Some platforms/adapters reject rename when the destination already exists.
+	}
+
+	try {
+		if (await storage.exists(storage.backupPath)) {
+			await storage.remove(storage.backupPath);
+			backupRemoved = true;
+		}
+		await storage.rename(storage.tempPath, storage.backupPath);
+		return { backupRemoved };
+	} catch {
+		// Fall back to a direct verified write if the adapter cannot rename.
+	}
+
+	try {
+		await storage.write(storage.backupPath, serialized);
+		const fallbackWritten = await storage.read(storage.backupPath);
+		if (fallbackWritten !== serialized) {
+			throw new Error(
+				"QuickAdd settings backup verification failed: fallback backup write did not match payload.",
+			);
+		}
+	} catch (err) {
+		if (err && typeof err === "object") {
+			Object.assign(err, { backupRemoved });
+		}
+		throw err;
+	}
+	await removeQuietly(storage, storage.tempPath);
+	return { backupRemoved };
+}
+
 /**
  * Write a verified last-known-good snapshot to `data.json.bak` before touching
  * `data.json`. Writes to `data.json.tmp` first, reads it back to confirm the
@@ -172,6 +226,17 @@ export async function writeBackupAtomically(
 	storage: SettingsFileStorage,
 	serialized: string,
 ): Promise<void> {
+	// If data.json.tmp is currently the sole valid snapshot (e.g. a previous
+	// fallback promotion or startup repair failed), promote it to data.json.bak
+	// before reusing data.json.tmp so a write failure cannot destroy it.
+	if (
+		(await hasValidSettingsFile(storage, storage.tempPath)) &&
+		!(await hasValidSettingsFile(storage, storage.backupPath))
+	) {
+		const existingTemp = await storage.read(storage.tempPath);
+		await promoteTempToBackup(storage, existingTemp);
+	}
+
 	let tempVerified = false;
 	let backupRemoved = false;
 
@@ -186,33 +251,17 @@ export async function writeBackupAtomically(
 		}
 		tempVerified = true;
 
-		try {
-			await storage.rename(storage.tempPath, storage.backupPath);
-			return;
-		} catch {
-			// Some platforms/adapters reject rename when the destination already exists.
-		}
-
-		try {
-			if (await storage.exists(storage.backupPath)) {
-				await storage.remove(storage.backupPath);
-				backupRemoved = true;
-			}
-			await storage.rename(storage.tempPath, storage.backupPath);
-			return;
-		} catch {
-			// Fall back to a direct verified write if the adapter cannot rename.
-		}
-
-		await storage.write(storage.backupPath, serialized);
-		const fallbackWritten = await storage.read(storage.backupPath);
-		if (fallbackWritten !== serialized) {
-			throw new Error(
-				"QuickAdd settings backup verification failed: fallback backup write did not match payload.",
-			);
-		}
-		await removeQuietly(storage, storage.tempPath);
+		const result = await promoteTempToBackup(storage, serialized);
+		backupRemoved = result.backupRemoved;
 	} catch (err) {
+		if (
+			err &&
+			typeof err === "object" &&
+			"backupRemoved" in err &&
+			(err as { backupRemoved?: boolean }).backupRemoved
+		) {
+			backupRemoved = true;
+		}
 		// If the old backup was already removed during fallback promotion, preserve
 		// the verified temp file so recovery still has a complete snapshot on disk.
 		if (!tempVerified || !backupRemoved) {
