@@ -190,6 +190,77 @@ describe.runIf(process.env.OBSIDIAN_E2E_TEMPLATER === "1")("Capture with real Te
 		expect(await obsidian.dev.evalJson("window.__qaCaptureTemplater.execCount")).toBe(1);
 	});
 
+	describe.each([false, true])("existing note with Open=%s", (openFile) => {
+		const stop = "<% tp.file.cursor(1) %>";
+		const review = "## Review\nLater " + stop;
+		const log = "# Daily\n## Log\n";
+
+		async function capture(format: string, suffix: string) {
+			const { obsidian, sandbox } = getContext();
+			const choice = new CaptureChoice("Log");
+			choice.onePageInput = "never";
+			choice.captureTo = await seedVaultFile(obsidian, sandbox, "Daily.md", log + suffix);
+			choice.insertAfter.enabled = true;
+			choice.insertAfter.after = "## Log";
+			choice.openFile = openFile;
+			choice.format = { enabled: true, format };
+			await save(choice);
+			await open(choice.captureTo);
+			await obsidian.execJson("quickadd:run", { id: choice.id, "value-answer": stop });
+			return editorState(choice.captureTo);
+		}
+
+		it.each([
+			{ name: "plain log", format: "Logged", suffix: review, written: "Logged" },
+			{ name: "literal answer", format: "{{VALUE:answer}}", suffix: "## Review", written: stop },
+			{ name: "equal-order stops", format: "New " + stop, suffix: review, written: "New " + stop },
+			{ name: "mixed answer and format", format: stop + "{{VALUE:answer}}", suffix: "## Review", written: stop + stop },
+		])("preserves unrelated Templater stops on $name", async ({ format, suffix, written }) => {
+			const state = await capture(format, suffix);
+			const expected = log + written + "\n" + suffix;
+			// A focused Open normally places the caret at the end of the insertion.
+			expect(state.editor).toBe(expected);
+			expect(state.tail).toBe(openFile ? "\n" + suffix : expected);
+		});
+
+		it("uses QuickAdd's cursor when a review stop prevents an automatic jump", async () => {
+			const state = await capture("A{{CURSOR}}B" + stop, review);
+			expect(state.editor).toBe(log + "AB" + stop + "\n" + review);
+			expect(state.tail).toBe("B" + stop + "\n" + review);
+		});
+
+		it("jumps to a cursor generated at render time", async () => {
+			const state = await capture("A<%* tR += tp.file.cursor() %>B", "## Review");
+			expect(state.editor).toBe(log + "AB\n## Review");
+			expect(state.tail).toBe("B\n## Review");
+		});
+
+		it("jumps to a cursor emitted by an included template", async () => {
+			const { obsidian, sandbox } = getContext();
+			const template = await seedVaultFile(obsidian, sandbox, "snippet.md", "A<% tp.file.cursor() %>B");
+			const state = await capture(`{{TEMPLATE:${template}}}`, "## Review");
+			expect(state.editor).toBe(log + "AB\n## Review");
+			expect(state.tail).toBe("B\n## Review");
+		});
+	});
+
+	it("keeps a literal answer when inserting at the editor cursor", async () => {
+		const { obsidian, sandbox } = getContext();
+		const choice = new CaptureChoice("At cursor");
+		choice.captureToActiveFile = true;
+		choice.onePageInput = "never";
+		choice.format = { enabled: true, format: "A{{VALUE:answer}}B" };
+		const path = await seedVaultFile(obsidian, sandbox, "cursor.md", "Existing");
+		await save(choice);
+		await open(path);
+
+		await obsidian.execJson("quickadd:run", { id: choice.id, "value-answer": "<% tp.file.cursor(1) %>" });
+		expect(await editorState(path)).toMatchObject({
+			editor: "A<% tp.file.cursor(1) %>BExisting",
+			tail: "Existing",
+		});
+	});
+
 	it.each(["cursor", "bottom"] as const)(
 		"consumes tp.file.cursor() on an active-file %s capture with openFile disabled",
 		async (position) => {

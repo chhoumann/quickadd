@@ -454,50 +454,27 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 		},
 	);
 
-	it("does not override Templater cursor jumps", async () => {
+	it.each([false, true])("does not override an intentional Templater jump with Open=%s", async (openFile) => {
 		vi.mocked(jumpToNextTemplaterCursorIfPossible).mockResolvedValue(true);
-		const choice = createChoice({
-			openFile: true,
-			captureToActiveFile: false,
-		});
-		const engine = createCaptureEngine({ choice: choice, selection: true });
-		const file = { path: "Test.md", basename: "Test", extension: "md" } as any;
-
-		(engine as any).getFormattedPathToCaptureTo = vi
-			.fn()
-			.mockResolvedValue("Test.md");
-		engine.app.vault.adapter.exists = vi.fn(async () => true);
-		(engine as any).onFileExists = vi.fn().mockResolvedValue({
-			file,
-			newFileContent: "CAPTURE",
-			priorContent: "",
-			captureContent: "CAPTURE",
-			cursor: { kind: "offset", source: "defaultEnd", value: "CAPTURE".length },
-		});
-
-		await engine.run();
-
-		expect(setMarkdownCursorAtOffset).not.toHaveBeenCalled();
-	});
-
-	it("runs Templater cursor jump on an active-file capture even when openFile is false", async () => {
 		const app = createApp();
-		const file = { path: "Test.md", basename: "Test", extension: "md" } as any;
-		app.workspace.getActiveViewOfType = vi.fn(() => ({ file, editor: { getSelection: () => "" } }) as any);
-		const choice = createChoice({
-			openFile: false,
-			captureToActiveFile: true,
-			activeFileWritePosition: "bottom",
-		});
-		const engine = createCaptureEngine({ app, choice, selection: true });
-		(engine as any).getFormattedPathToCaptureTo = vi.fn().mockResolvedValue("Test.md");
-		engine.app.vault.adapter.exists = vi.fn(async () => true);
-		(engine as any).onFileExists = vi.fn().mockResolvedValue({
-			file,
-			newFileContent: "A<% tp.file.cursor() %>B",
-			priorContent: "",
-			captureContent: "A<% tp.file.cursor() %>B",
-			cursor: { kind: "offset", source: "defaultEnd", value: "A<% tp.file.cursor() %>B".length },
+		const file = Object.assign(new TFile(), { path: "Test.md", basename: "Test", extension: "md" });
+		const stop = "<% tp.file.cursor() %>";
+		const content = `A${stop}B`;
+		const editor = { getSelection: () => "", getValue: () => content };
+		vi.mocked(app.workspace.getActiveViewOfType).mockReturnValue({ file, editor } as MarkdownView);
+		const choice = createChoice({ openFile });
+		const engine = createCaptureEngine({ app, choice });
+		app.vault.adapter.exists = vi.fn(async () => true);
+		Object.assign(engine, {
+			getFormattedPathToCaptureTo: vi.fn(async () => file.path),
+			onFileExists: vi.fn(async () => ({
+				file,
+				newFileContent: content,
+				priorContent: "",
+				captureContent: content,
+				templaterCursors: [stop],
+				cursor: { kind: "offset", source: "marker", value: 0 },
+			})),
 		});
 
 		await engine.run();

@@ -1,3 +1,4 @@
+import { captureTemplaterCursors, hasOnlyCapturedCursors } from "../utils/templaterCursor";
 import { prepareCapture, type CaptureCursor } from "../utils/capturePlacement";
 import { restoreUserText, restoreUserTextInCapture } from "../formatters/helpers/userText";
 import { insertCaptureInEditor, setMarkdownCursorsAtOffsets, appendToCurrentLine, insertOnNewLineAbove, insertOnNewLineBelow, setMarkdownCursorAtOffset } from "../utils/editorInsertion";
@@ -70,6 +71,7 @@ import {
 import {
 	executeCaptureCommitLifecycle,
 	type CaptureCommitOutcome,
+	type CommittedCaptureDetails,
 	type PreparedCapture,
 } from "./captureLifecycle";
 import type { ChoiceEffect } from "../types/ChoiceOutcome";
@@ -151,6 +153,7 @@ type CaptureWriteResult = {
 	priorContent: string;
 	cursor: CaptureCursor;
 	markerOnly?: boolean;
+	templaterCursors?: string[];
 };
 
 export class CaptureChoiceEngine extends CaptureTargetEngine {
@@ -583,11 +586,7 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 	 * and place the cursor. `cursor` is where a `{{CURSOR}}` marker (`marked`) or
 	 * the insertion left it, or null.
 	 */
-	private async finishCapture(file: TFile, result: {
-		effect: ChoiceEffect;
-		captureIsNoOp: boolean;
-		cursor: EditorCursorPlacement | null;
-		marked: boolean;
+	private async finishCapture(file: TFile, result: CommittedCaptureDetails & {
 		position: CaptureWritePosition;
 		wasNewFile: boolean;
 		linkOptions: NormalizedAppendLinkOptions;
@@ -638,9 +637,16 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 					app: this.app, file, opening: this.choice.fileOpening, originLeaf: this.originLeaf,
 				});
 			}
-			const activeDestination = getActiveMarkdownEditorView(this.app)?.file?.path === file.path;
+			const view = getActiveMarkdownEditorView(this.app);
+			const activeDestination = view?.file?.path === file.path;
 			if (this.choice.openFile || (activeDestination && !captureIsNoOp)) {
-				templaterHandled = await jumpToNextTemplaterCursorIfPossible(this.app, file);
+				const { templaterCursors } = result;
+				if (wasNewFile || (
+					templaterCursors && activeDestination &&
+					hasOnlyCapturedCursors(view.editor.getValue(), templaterCursors)
+				)) {
+					templaterHandled = await jumpToNextTemplaterCursorIfPossible(this.app, file);
+				}
 				if (!templaterHandled && cursor && ((this.choice.openFile && focus) || (marked && activeDestination))) {
 					if (cursor.offsets.length === 1) setMarkdownCursorAtOffset(this.app, file, cursor.offsets[0], cursor.content);
 					else setMarkdownCursorsAtOffsets(this.app, file, cursor.offsets, cursor.content);
@@ -712,6 +718,7 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 			const parsed = captureIsNoOp
 				? captureContent
 				: await templaterParseTemplate(this.app, captureContent, file, this.formatter);
+			const templaterCursors = captureTemplaterCursors(parsed, priorContent);
 			const payload = restoreUserTextInCapture(prepareCapture(parsed));
 			if (payload.cursor.kind === "none" && hasCursorMarker(parsed)) {
 				return { kind: "markerOnly" };
@@ -739,6 +746,7 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 				captureIsNoOp,
 				cursor,
 				marked,
+				templaterCursors,
 			};
 		}
 
@@ -765,6 +773,7 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 			captureIsNoOp,
 			cursor,
 			marked: placement.kind === "offset" && placement.source === "marker",
+			templaterCursors: write.templaterCursors,
 		};
 	}
 
@@ -1212,6 +1221,7 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 			captureContent: placement.captureContent,
 			priorContent: fileContent,
 			cursor: placement.cursor,
+			templaterCursors: placement.templaterCursors,
 		};
 	}
 
