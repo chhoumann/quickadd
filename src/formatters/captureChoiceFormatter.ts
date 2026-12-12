@@ -16,6 +16,7 @@ import {
 	resolveCaptureTextWritePosition,
 	type CaptureTextWritePosition,
 } from "../utils/captureAction";
+import { captureTemplaterCursors } from "../utils/templaterCursor";
 import { templaterParseTemplate } from "../utils/templaterIntegration";
 import { ChoiceAbortError } from "../errors/ChoiceAbortError";
 import { prepareCapture, surroundCapture, placeCapture, type CapturePlacementResult } from "../utils/capturePlacement";
@@ -30,6 +31,12 @@ import {
 	IMAGE_CLIPBOARD_MIME_EXTENSIONS,
 	saveClipboardImageToVault,
 } from "../utils/clipboardImageAttachments";
+
+type FormattedCapture = CapturePlacementResult & {
+	captureContent: string;
+	markerOnly?: boolean;
+	templaterCursors?: string[];
+};
 
 export class CaptureChoiceFormatter extends CompleteFormatter {
 	private choice: ICaptureChoice;
@@ -195,7 +202,7 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 		choice: ICaptureChoice,
 		fileContent: string,
 		file: TFile,
-	): Promise<CapturePlacementResult & { captureContent: string; markerOnly?: boolean }> {
+	): Promise<FormattedCapture> {
 		return this.captureIntoFile(input, choice, fileContent, file, true);
 	}
 
@@ -209,7 +216,7 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 		choice: ICaptureChoice,
 		fileContent: string,
 		file: TFile,
-	): Promise<CapturePlacementResult & { captureContent: string; markerOnly?: boolean }> {
+	): Promise<FormattedCapture> {
 		return this.captureIntoFile(formatted, choice, fileContent, file, false);
 	}
 
@@ -219,7 +226,7 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 		fileContent: string,
 		file: TFile,
 		format: boolean,
-	): Promise<CapturePlacementResult & { captureContent: string; markerOnly?: boolean }> {
+	): Promise<FormattedCapture> {
 		this.choice = choice;
 		this.file = file;
 		this.fileContent = fileContent;
@@ -245,7 +252,7 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 		runTemplater: boolean,
 		format = true,
 		position?: CaptureTextWritePosition,
-	): Promise<CapturePlacementResult & { captureContent: string; markerOnly?: boolean }> {
+	): Promise<FormattedCapture> {
 		// Declare scope here because formatContentOnly can run before a capture choice is assigned.
 		let formatted = format ? await this.formatCaptureText(input, !!this.choice?.eachLine) : input;
 
@@ -264,6 +271,7 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 		}
 
 		// User text stays marked until Templater and the {{CURSOR}} search are done.
+		const templaterCursors = captureTemplaterCursors(formatted, this.fileContent);
 		const payload = restoreUserTextInCapture(prepareCapture(formatted));
 		const resolvedPosition =
 			position ??
@@ -273,7 +281,12 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 		const placement = payload.cursor.kind === "none"
 			? { content: this.fileContent, cursor: payload.cursor }
 			: await this.insertCapture(payload, resolvedPosition);
-		return { ...placement, captureContent: payload.content, markerOnly: payload.cursor.kind === "none" && hasCursorMarker(formatted) };
+		return {
+			...placement,
+			captureContent: payload.content,
+			markerOnly: payload.cursor.kind === "none" && hasCursorMarker(formatted),
+			templaterCursors,
+		};
 	}
 
 	private async insertCapture(

@@ -1,4 +1,5 @@
 import { normalizePath, type App, type EventRef, type TFile } from "obsidian";
+import { templaterCursorMarkers } from "./templaterCursor";
 import { getActiveMarkdownView } from "./activeMarkdownEditor";
 import { log } from "../logger/logManager";
 import { reportError } from "./errorUtils";
@@ -50,9 +51,6 @@ type EditorSnapshot = {
 	value: string | null;
 };
 
-const TEMPLATER_CURSOR_MARKER_REGEX =
-	/<%\s*tp\.file\.cursor\((?:-?[0-9]+(?:\.[0-9]+)?)?\)\s*%>/g;
-
 function getActiveEditorSnapshot(
 	app: App,
 	file: TFile,
@@ -93,22 +91,12 @@ function didCursorMove(
 	);
 }
 
-function countTemplaterCursorMarkers(value: string | null): number | null {
-	if (typeof value !== "string") return null;
-	return [...value.matchAll(TEMPLATER_CURSOR_MARKER_REGEX)].length;
-}
-
 function didConsumeTemplaterCursorMarker(
 	before: string | null,
 	after: string | null,
 ): boolean {
-	const beforeMarkerCount = countTemplaterCursorMarkers(before);
-	const afterMarkerCount = countTemplaterCursorMarkers(after);
-	return (
-		beforeMarkerCount !== null &&
-		afterMarkerCount !== null &&
-		beforeMarkerCount > afterMarkerCount
-	);
+	return before !== null && after !== null &&
+		templaterCursorMarkers(before).length > templaterCursorMarkers(after).length;
 }
 
 function didTemplaterHandleCursor(

@@ -7,6 +7,7 @@ export interface CommittedCaptureDetails {
 	captureIsNoOp: boolean;
 	cursor: EditorCursorPlacement | null;
 	marked: boolean;
+	templaterCursors?: string[];
 }
 
 export type CaptureCommitOutcome =
@@ -102,6 +103,7 @@ export async function executeCaptureCommitLifecycle(
 			captureIsNoOp: result.captureIsNoOp,
 			cursor: result.cursor,
 			marked: result.marked,
+			templaterCursors: result.templaterCursors,
 		},
 		{
 			wasNewFile: prepared.wasNewFile,

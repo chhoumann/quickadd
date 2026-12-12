@@ -1,17 +1,18 @@
 import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Notice, TFile, type App } from "obsidian";
+import { Notice, TFile, type App, type MarkdownView } from "obsidian";
 import { CaptureChoiceEngine } from "./CaptureChoiceEngine";
 import { CaptureChoice } from "../types/choices/CaptureChoice";
 import { UserCancelError } from "../errors/UserCancelError";
 import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
-import { finishTemplaterExecution } from "../utils/templaterIntegration";
+import { finishTemplaterExecution, jumpToNextTemplaterCursorIfPossible } from "../utils/templaterIntegration";
 
 vi.mock("../quickAddSettingsTab", () => ({
 	DEFAULT_SETTINGS: { choices: [], migrations: {}, showInputCancellationNotification: false },
 	QuickAddSettingsTab: class {},
 }));
 vi.mock("../gui/choiceList/ChoiceView.svelte", () => ({ default: class {} }));
+vi.mock("../utils/fileOpening", () => ({ openExistingFileTab: vi.fn(() => ({})) }));
 vi.mock("../utils/templaterIntegration", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	templaterParseTemplate: vi.fn(async (_app: App, content: string) => content),
@@ -191,6 +192,32 @@ function setupCaptureHarness(
 		},
 	};
 }
+
+describe.each([false, true])("existing note Templater jump with Open=%s", (openFile) => {
+	const stop = "<% tp.file.cursor(1) %>";
+	it.each([
+		{ name: "plain text", initial: stop, format: "Log", jumps: 0 },
+		{ name: "literal answer", initial: "", format: "{{VALUE}}", jumps: 0 },
+		{ name: "mixed answer", initial: "", format: stop + "{{VALUE}}", jumps: 0 },
+		{ name: "equal-order stops", initial: stop, format: stop, jumps: 0 },
+		{ name: "earlier stop", initial: "<% tp.file.cursor(-1) %>", format: stop, jumps: 0 },
+		{ name: "intentional stops", initial: "Log", format: stop + stop, jumps: 1 },
+		{ name: "rendered stop", initial: "Log", format: "<% tp.file.cursor() %>", jumps: 1 },
+	])("$name requests $jumps Templater jumps", async ({ initial, format, jumps }) => {
+		vi.mocked(jumpToNextTemplaterCursorIfPossible).mockClear();
+		const h = setupCaptureHarness("note", initial, { format, value: stop });
+		h.choice.openFile = openFile;
+		vi.mocked(h.app.workspace.getActiveFile).mockReturnValue(h.file);
+		vi.mocked(h.app.workspace.getActiveViewOfType).mockReturnValue({
+			file: h.file, editor: { getValue: h.getText, getSelection: () => "" },
+		} as MarkdownView);
+
+		await h.engine.run();
+
+		expect(h.getText()).toContain(format.replace("{{VALUE}}", stop));
+		expect(jumpToNextTemplaterCursorIfPossible).toHaveBeenCalledTimes(jumps);
+	});
+});
 
 describe.each<TargetKind>(["note", "canvasText"])(
 	"CaptureChoiceEngine shared commit/outcome/finish lifecycle (%s)",
