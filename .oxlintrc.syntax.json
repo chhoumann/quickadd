@@ -98,7 +98,18 @@
 				"typescript/unbound-method": "error",
 				"typescript/no-floating-promises": "error",
 				"typescript/no-misused-promises": "error",
-				"typescript/no-deprecated": "error"
+				"typescript/no-deprecated": [
+					"error",
+					{
+						"allow": [
+							{
+								"from": "package",
+								"package": "obsidian",
+								"name": "instanceOf"
+							}
+						]
+					}
+				]
 			},
 			"plugins": [
 				"typescript"
