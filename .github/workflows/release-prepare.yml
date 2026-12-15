@@ -46,7 +46,7 @@ jobs:
         permissions:
             contents: write
             pull-requests: write
-        uses: chhoumann/obsidian-plugin-workflows/.github/workflows/release-prepare.yml@d6b3b8c2cf460059238043b32a08dcaa3be4828f # v5.0.0
+        uses: chhoumann/obsidian-plugin-workflows/.github/workflows/release-prepare.yml@c22faa97c2c9b2af659810917960b7ee9adaf41b # v5.1.0
         with:
             plugin-name: quickadd
             package-manager: pnpm
