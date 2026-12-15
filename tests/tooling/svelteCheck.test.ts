@@ -125,18 +125,15 @@ it.skipIf(typeof module.registerHooks !== "function")("fails Svelte checking whe
 	});
 }, 60_000);
 
-// svelte-check's native API path reports a clean run when the tsconfig matches no input files.
-it("fails the tsconfig check in lint when the tsconfig matches no input files", () => {
+it("fails Svelte checking in lint with TS18003 when the tsconfig matches no input files", () => {
 	withWorkspace({
 		"tsconfig.json": tsconfig(["missing/*.ts"]),
-		"entry.ts": 'export const n: number = "wrong";',
+		"entry.ts": "export const n = 1;",
 	}, workspace => {
 		const gate = new RegExp(/"\/(.+)\/"/.exec(scripts().lint)?.[1] ?? "$^");
-		expect(["lint:tsconfig", "check"].filter(name => gate.test(name))).toEqual(["lint:tsconfig", "check"]);
-		const [bin, ...args] = scripts()["lint:tsconfig"].split(" ");
-		expect(bin).toBe("tsc");
-		const result = spawnSync(process.execPath, [join(root, "node_modules/@typescript/native/bin/tsc"), ...args], { cwd: workspace, encoding: "utf8", timeout: 30_000 });
-		expect(result.status, result.stdout + result.stderr).not.toBe(0);
-		expect(result.stdout).toContain("TS18003");
+		expect("check").toMatch(gate);
+		const { status, output, diagnostics } = runCheck(workspace);
+		expect(diagnostics, output).toContain("tsconfig.json 18003");
+		expect(status, output).toBe(1);
 	});
 }, 30_000);
