@@ -19,8 +19,7 @@
 		"test:e2e": "vitest run --config vitest.e2e.config.mts",
 		"test:e2e:orb": ".agents/run-e2e",
 		"lint:native": "oxlint -c .oxlintrc.syntax.json src tests && oxlint --type-aware --ignore-pattern '**/*.test.ts' src",
-		"lint:svelte": "svelte-policy",
-		"lint:tsconfig": "tsc --noEmit --noCheck"
+		"lint:svelte": "svelte-policy"
 	},
 	"keywords": [],
 	"author": "Christian B. B. Houmann",

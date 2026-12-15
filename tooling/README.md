@@ -2,10 +2,8 @@
 
 `pnpm run lint` runs Oxlint, the
 [`svelte-policy`](https://github.com/chhoumann/svelte-policy) component
-checker, `tsc --noEmit --noCheck`, and
+checker, and
 `svelte-check --tsgo-experimental-api --fail-on-warnings` in parallel.
-pnpm runs at most four scripts at once, so a fifth `lint:` script would wait
-for a free slot.
 `pnpm run build-with-lint` runs the same checks before producing the
 application bundle. CI also runs the policy tests through `pnpm run test`.
 
@@ -20,16 +18,14 @@ rules and sets the `no-console` message.
 Oxlint's JavaScript plugin API is alpha and does not have a semver guarantee.
 The dependency is pinned. The selectors execute in JavaScript, while built-in
 Oxlint rules execute natively. `tsc` uses the native compiler, and so does
-svelte-check through the native compiler's API. svelte-check needs 4.7.7 or
-later: earlier versions exit 0 when that compiler cannot start
-(sveltejs/language-tools#3133). svelte-check still loads the TypeScript 6
-package.
+svelte-check through the native compiler's API. svelte-check still loads
+the TypeScript 6 package.
 
 svelte-check checks every file in the tsconfig program, but its `FILES` count
-on this path covers only components and files with diagnostics. It also stays
-silent when the tsconfig matches no input files, so `lint` also runs
-`tsc --noEmit --noCheck`. It fails with TS18003 in that case and skips a second
-type check.
+on this path covers only components and files with diagnostics. It fails if
+the compiler cannot start (since 4.7.7, sveltejs/language-tools#3133) and
+reports TS18003 when the tsconfig matches no input files (since 4.7.9,
+[sveltejs/language-tools#3205](https://github.com/sveltejs/language-tools/pull/3205)).
 
 All current components use Svelte 5 runes. Svelte checking and production
 compilation require runes mode. The policy checker rejects `$:` statements
@@ -124,8 +120,8 @@ private and removed after the test. `tests/tooling/svelteCheck.test.ts`
 requires `pnpm run check`'s command to fail on compiler warnings, legacy
 reactivity, type errors, components that do not parse, imports of missing
 components, and a native compiler that cannot start or crashes. It also
-requires `pnpm run lint` to run `lint:tsconfig`, and that check to fail when
-the tsconfig matches no input files.
+requires `pnpm run lint` to include `check` and verifies that `check` fails
+with TS18003 when the tsconfig matches no input files.
 
 ```sh
 pnpm exec vitest run tests/tooling/sveltePolicy.test.ts tests/tooling/svelteCheck.test.ts
