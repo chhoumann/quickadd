@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly NODE_VERSION="24.19.0"
-readonly PNPM_VERSION="10.32.1"
-readonly OBSIDIAN_VERSION="1.13.7"
+readonly NODE_VERSION="24.22.1"
+readonly PNPM_VERSION="11.28.7"
+readonly OBSIDIAN_VERSION="1.15.1"
 readonly SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly REPO_ROOT="$(dirname -- "$SCRIPT_DIR")"
 readonly NODE_ROOT="$HOME/.local/share/node-v${NODE_VERSION}-linux-x64"
