@@ -29,7 +29,7 @@ jobs:
             contents: write
             id-token: write
             pull-requests: read
-        uses: chhoumann/obsidian-plugin-workflows/.github/workflows/release.yml@c22faa97c2c9b2af659810917960b7ee9adaf41b # v5.1.0
+        uses: chhoumann/obsidian-plugin-workflows/.github/workflows/release.yml@5e721525775ffc0461c9628e0ad05c50315356af # v5.2.0
         with:
             release-pr: ${{ inputs.releasePr }}
             plugin-name: quickadd
