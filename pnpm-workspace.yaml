@@ -6,6 +6,8 @@ minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   # Ours: Obsidian E2E runner (remove after 2026-12-23 UTC).
   - obsidian-e2e@0.17.0
+  # Ours: Svelte policy checker (remove after 2026-12-23 UTC).
+  - svelte-policy@0.2.0
 
 # esbuild's postinstall only swaps its JS launcher for the native binary;
 # the JS API finds the platform package without it.

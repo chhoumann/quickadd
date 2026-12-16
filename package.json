@@ -40,7 +40,7 @@
 		"oxlint-tsgolint": "7.0.2009",
 		"svelte": "^5.60.2",
 		"svelte-check": "4.7.9",
-		"svelte-policy": "^0.1.0",
+		"svelte-policy": "^0.2.0",
 		"typescript": "npm:@typescript/typescript6@6.0.2",
 		"vite": "^8.4.1",
 		"vitest": "^5.1.2",
