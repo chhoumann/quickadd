@@ -52,8 +52,8 @@ importers:
         specifier: 1.16.0
         version: 1.16.0(@codemirror/state@6.7.6)(@codemirror/view@6.43.13)
       obsidian-e2e:
-        specifier: ^0.16.0
-        version: 0.16.0(vitest@5.1.2)
+        specifier: ^0.17.0
+        version: 0.17.0(vitest@5.1.2)
       oxlint:
         specifier: 1.97.0
         version: 1.97.0(oxlint-tsgolint@7.0.2009)
@@ -1064,8 +1064,8 @@ packages:
     cpu: [x64, arm64]
     os: [win32]
 
-  obsidian-e2e@0.16.0:
-    resolution: {integrity: sha512-0uYS8a6OlFoaBipsIxstwKqyL2QWKuCXtBPFW+zBWdbDV0y3RvHPXrGsHn08BA+7zH04OZDP+RG8V+c4udh8vg==}
+  obsidian-e2e@0.17.0:
+    resolution: {integrity: sha512-Xqz9W0o8rROKYkMXE4VWEf27HLRO+9uMt12kIIbQkKq3iRUGGwskVKrVpQxMpU0Lk2VuG63w6H4Gcpb48DO9UQ==}
     engines: {node: '>=22.12.0'}
     hasBin: true
     peerDependencies:
@@ -2039,7 +2039,7 @@ snapshots:
   napi-windows-process-start-time@0.1.0:
     optional: true
 
-  obsidian-e2e@0.16.0(vitest@5.1.2):
+  obsidian-e2e@0.17.0(vitest@5.1.2):
     dependencies:
       yaml: 2.9.1
     optionalDependencies:
