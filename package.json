@@ -35,7 +35,7 @@
 		"jsdom": "^31.0.1",
 		"moment": "2.31.0",
 		"obsidian": "1.16.0",
-		"obsidian-e2e": "^0.16.0",
+		"obsidian-e2e": "^0.17.0",
 		"oxlint": "1.97.0",
 		"oxlint-tsgolint": "7.0.2009",
 		"svelte": "^5.60.2",
