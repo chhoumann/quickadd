@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "obsidian";
 import QuickAdd from "./main";
 import { DEFAULT_SETTINGS } from "./settings";
+import { withDispatch } from "./engine/choiceChain";
+import { CaptureChoice } from "./types/choices/CaptureChoice";
 import { ConsoleErrorLogger } from "./logger/consoleErrorLogger";
 import { GuiLogger } from "./logger/guiLogger";
 import { log, LogManager } from "./logger/logManager";
@@ -42,5 +44,38 @@ describe("unloading QuickAdd", () => {
 	it("clears the published plugin instance", () => {
 		loadedPlugin().onunload();
 		expect(() => getQuickAddInstance()).toThrow(/while QuickAdd is not loaded/);
+	});
+
+	it("caches plugin.api across reads and clears the cache on onunload", () => {
+		const plugin = loadedPlugin();
+		const first = plugin.api;
+		const second = plugin.api;
+
+		expect(second).toBe(first);
+
+		plugin.onunload();
+
+		const afterUnload = plugin.api;
+		expect(afterUnload).not.toBe(first);
+		expect(plugin.api).toBe(afterUnload);
+	});
+
+	it("does not capture a transient dispatch chain when plugin.api is lazily initialized", async () => {
+		const plugin = loadedPlugin();
+		const choice = new CaptureChoice("Daily Note");
+		choice.captureToActiveFile = true;
+		plugin.settings.choices = [choice];
+
+		const api = withDispatch({ chain: [choice] }, () => plugin.api);
+		expect(plugin.api).toBe(api);
+
+		// A later call outside that command dispatch must not falsely trip self-recursion.
+		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			await expect(api.format("hello {{VALUE:who}}", { who: "world" })).resolves.toBe("hello world");
+			await expect(api.format("next {{VALUE:who}}", { who: "again" })).resolves.toBe("next again");
+		} finally {
+			errorSpy.mockRestore();
+		}
 	});
 });
