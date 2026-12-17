@@ -66,15 +66,21 @@ export default class QuickAdd extends Plugin {
 
 	get api(): ReturnType<typeof QuickAddApi.GetApi> {
 		if (!this.cachedApi) {
-			const createExecutor = () =>
-				withDispatch({ chain: [] }, () => new ChoiceExecutor(this.app, this));
+			// Only the cached base executor runs with an empty dispatch so a first
+			// read inside a command dispatch doesn't retain stale ancestry; per-call
+			// executors read currentDispatch() live to preserve cycle detection.
+			const baseExecutor = withDispatch(
+				{ chain: [] },
+				() => new ChoiceExecutor(this.app, this),
+			);
+			const createCallExecutor = () => new ChoiceExecutor(this.app, this);
 			this.cachedApi = QuickAddApi.GetApi(
 				this.app,
 				this,
-				createExecutor(),
+				baseExecutor,
 				createFormatterExecutionRuntime(this.app, this),
 				undefined,
-				createExecutor,
+				createCallExecutor,
 			);
 		}
 		return this.cachedApi;

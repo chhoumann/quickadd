@@ -89,4 +89,21 @@ describe("unloading QuickAdd", () => {
 		expect(first).toBe("call=first");
 		expect(second).toBe("call=second");
 	});
+
+	it("preserves active command dispatch ancestry for plugin.api.executeChoice cycle detection", async () => {
+		const plugin = loadedPlugin();
+		const choice = new CaptureChoice("Loop");
+		choice.captureToActiveFile = true;
+		plugin.settings.choices = [choice];
+
+		// Warm the cached API outside any dispatch first.
+		const api = plugin.api;
+
+		// A macro-triggered command synchronously calling plugin.api.executeChoice
+		// must still inherit the active dispatch chain and catch self-recursion.
+		const run = withDispatch({ chain: [choice] }, () =>
+			api.executeChoice(choice.name),
+		);
+		await expect(run).rejects.toThrow(/calls itself: Loop -> Loop/);
+	});
 });

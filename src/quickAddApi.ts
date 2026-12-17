@@ -68,19 +68,21 @@ export class QuickAddApi {
 		chain?: ChoiceChain,
 		createCallExecutor?: () => IChoiceExecutor,
 	) {
-		const executorForIsolatedCall = (): IChoiceExecutor => {
-			if (!createCallExecutor) return choiceExecutor;
-			const callExecutor = createCallExecutor();
-			if (choiceExecutor.variables.size > 0) {
-				for (const [key, value] of choiceExecutor.variables.entries()) {
-					callExecutor.variables.set(key, value);
-				}
-				restoreDateVariableFormats(
-					callExecutor.variables,
-					snapshotDateVariableFormats(choiceExecutor.variables),
-				);
+		const executorForIsolatedCall = (): IChoiceExecutor =>
+			createCallExecutor ? createCallExecutor() : choiceExecutor;
+		const formatWithExecutor = async (
+			targetExecutor: IChoiceExecutor,
+			input: string,
+			variables?: { [key: string]: unknown },
+		) => {
+			if (variables) {
+				Object.keys(variables).forEach((key) => {
+					targetExecutor.variables.set(key, variables[key]);
+				});
 			}
-			return callExecutor;
+			const formatter = new CompleteFormatter(app, plugin, targetExecutor, runtime);
+			if (chain) formatter.choiceChain = chain;
+			return await formatter.formatFileContent(input);
 		};
 		const format = async (
 			input: string,
@@ -88,33 +90,27 @@ export class QuickAddApi {
 			shouldClearVariables = true,
 		) => {
 			if (shouldClearVariables && createCallExecutor) {
-				const callExecutor = executorForIsolatedCall();
-				if (variables) {
-					Object.keys(variables).forEach((key) => {
-						callExecutor.variables.set(key, variables[key]);
-					});
+				const callExecutor = createCallExecutor();
+				if (choiceExecutor.variables.size > 0) {
+					for (const [key, value] of choiceExecutor.variables.entries()) {
+						callExecutor.variables.set(key, value);
+					}
+					restoreDateVariableFormats(
+						callExecutor.variables,
+						snapshotDateVariableFormats(choiceExecutor.variables),
+					);
 				}
-				const formatter = new CompleteFormatter(app, plugin, callExecutor, runtime);
-				if (chain) formatter.choiceChain = chain;
-				return await formatter.formatFileContent(input);
+				return await formatWithExecutor(callExecutor, input, variables);
 			}
 
 			const snapshot = shouldClearVariables
 				? snapshotVariables(choiceExecutor.variables)
 				: null;
 
-			if (variables) {
-				Object.keys(variables).forEach((key) => {
-					choiceExecutor.variables.set(key, variables[key]);
-				});
-			}
-
 			// Restored on failure too: answers given before a cancelled prompt must
 			// not stay behind for the caller's later format calls and Macro steps.
 			try {
-				const formatter = new CompleteFormatter(app, plugin, choiceExecutor, runtime);
-				if (chain) formatter.choiceChain = chain;
-				return await formatter.formatFileContent(input);
+				return await formatWithExecutor(choiceExecutor, input, variables);
 			} finally {
 				if (snapshot) restoreVariables(choiceExecutor.variables, snapshot);
 			}
@@ -176,7 +172,7 @@ export class QuickAddApi {
 		};
 		return {
 			requestInputs: ((inputs: readonly RequestInputSpec<any>[], options?: RequestInputsOptions) =>
-				requestInputs(app, choiceExecutor, inputs, options)) as RequestInputs,
+				requestInputs(app, executorForIsolatedCall(), inputs, options)) as RequestInputs,
 			inputPrompt: (
 				header: string,
 				placeholder?: string,
@@ -308,7 +304,13 @@ export class QuickAddApi {
 				}
 			},
 			format,
-			ai: createAiApi(app, choiceExecutor, format),
+			ai: createAiApi(
+				app,
+				choiceExecutor,
+				format,
+				createCallExecutor,
+				formatWithExecutor,
+			),
 			utility: {
 				getClipboard: async () => {
 					return await navigator.clipboard.readText();
