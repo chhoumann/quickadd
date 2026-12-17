@@ -38,6 +38,7 @@ import { scheduleStartupModelSync } from "./ai/startupModelSync";
 import { keepFocusedFieldInView } from "./gui/keepFocusedFieldInView";
 import { leaveBuilderPages } from "./gui/ChoiceBuilder/builderPage";
 import { registerSaveOnExit } from "./plugin/registerSaveOnExit";
+import { withDispatch } from "./engine/choiceChain";
 
 export default class QuickAdd extends Plugin {
 	settings: QuickAddSettings;
@@ -61,14 +62,28 @@ export default class QuickAdd extends Plugin {
 		},
 	});
 	private readonly choiceCommands = new ChoiceCommandManager(this, () => this.unloaded);
+	private cachedApi: ReturnType<typeof QuickAddApi.GetApi> | null = null;
 
 	get api(): ReturnType<typeof QuickAddApi.GetApi> {
-		return QuickAddApi.GetApi(
-			this.app,
-			this,
-			new ChoiceExecutor(this.app, this),
-			createFormatterExecutionRuntime(this.app, this),
-		);
+		if (!this.cachedApi) {
+			// Only the cached base executor runs with an empty dispatch so a first
+			// read inside a command dispatch doesn't retain stale ancestry; per-call
+			// executors read currentDispatch() live to preserve cycle detection.
+			const baseExecutor = withDispatch(
+				{ chain: [] },
+				() => new ChoiceExecutor(this.app, this),
+			);
+			const createCallExecutor = () => new ChoiceExecutor(this.app, this);
+			this.cachedApi = QuickAddApi.GetApi(
+				this.app,
+				this,
+				baseExecutor,
+				createFormatterExecutionRuntime(this.app, this),
+				undefined,
+				createCallExecutor,
+			);
+		}
+		return this.cachedApi;
 	}
 
 	ingestImagesIntoActivePrompt(files: File[]) {
@@ -193,6 +208,7 @@ export default class QuickAdd extends Plugin {
 	onunload() {
 		log.logMessage("Unloading QuickAdd");
 		this.unloaded = true;
+		this.cachedApi = null;
 		// Leave an open choice builder first, so its edits are in the write below.
 		leaveBuilderPages(this.app);
 		// Flush any pending debounced settings write so a just-made change (e.g. a

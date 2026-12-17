@@ -1261,6 +1261,9 @@ describe("requestInputs", () => {
 // fieldSuggestions
 // ===========================================================================
 describe("fieldSuggestions.getFieldValues", () => {
+	beforeEach(() => {
+		FieldSuggestionCache.getInstance().clear();
+	});
 	function fileCacheApp(
 		frontmatterByPath: Record<string, Record<string, unknown>>,
 		contentByPath: Record<string, string> = {},

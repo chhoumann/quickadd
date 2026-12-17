@@ -30,7 +30,17 @@ type PromptSettings = Partial<{
 }>;
 let warnedCountTokensDeprecated = false;
 
-export function createAiApi(app: App, choiceExecutor: IChoiceExecutor, format: Format) {
+export function createAiApi(
+	app: App,
+	choiceExecutor: IChoiceExecutor,
+	format: Format,
+	createCallExecutor?: () => IChoiceExecutor,
+	formatWithExecutor?: (
+		executor: IChoiceExecutor,
+		text: string,
+		variables?: Record<string, unknown>,
+	) => Promise<string>,
+) {
 	async function promptOptions(model: ScriptModelInput, settings?: PromptSettings) {
 		// Before resolving the model, so a disabled run never reports a missing model.
 		assertOnlineFeaturesEnabled();
@@ -48,18 +58,36 @@ export function createAiApi(app: App, choiceExecutor: IChoiceExecutor, format: F
 		};
 	}
 
-	function finishPrompt(result: Awaited<ReturnType<typeof Prompt>>, settings: PromptSettings | undefined) {
+	function finishPrompt(
+		targetExecutor: IChoiceExecutor,
+		result: Awaited<ReturnType<typeof Prompt>>,
+		settings: PromptSettings | undefined,
+	) {
 		if (settings?.shouldAssignVariables || settings?.assignToVariable) {
-			for (const [key, value] of Object.entries(result)) choiceExecutor.variables.set(key, value);
+			for (const [key, value] of Object.entries(result)) {
+				targetExecutor.variables.set(key, value);
+			}
 		}
 		return result;
 	}
 
+	function createCallFormat(callExecutor: IChoiceExecutor) {
+		return createCallExecutor && formatWithExecutor
+			? (text: string, variables?: Record<string, unknown>) =>
+				formatWithExecutor(callExecutor, text, variables)
+			: (text: string, variables?: Record<string, unknown>) =>
+				format(text, variables, false);
+	}
+
 	return {
 		prompt: async (prompt: string, model: ScriptModelInput, settings?: PromptSettings) => {
-			const result = await Prompt(app, { ...await promptOptions(model, settings), prompt },
-				(text: string, variables?: Record<string, unknown>) => format(text, variables, false));
-			return finishPrompt(result, settings);
+			const callExecutor = createCallExecutor ? createCallExecutor() : choiceExecutor;
+			const result = await Prompt(
+				app,
+				{ ...await promptOptions(model, settings), prompt },
+				createCallFormat(callExecutor),
+			);
+			return finishPrompt(callExecutor, result, settings);
 		},
 		chunkedPrompt: async (
 			text: string,
@@ -73,6 +101,8 @@ export function createAiApi(app: App, choiceExecutor: IChoiceExecutor, format: F
 			}>,
 			existingVariables?: Record<string, unknown>,
 		) => {
+			const callExecutor = createCallExecutor ? createCallExecutor() : choiceExecutor;
+			const callFormat = createCallFormat(callExecutor);
 			const result = await ChunkedPrompt(app, {
 				...await promptOptions(model, settings),
 				text,
@@ -81,8 +111,8 @@ export function createAiApi(app: App, choiceExecutor: IChoiceExecutor, format: F
 				resultJoiner: settings?.chunkJoiner ?? "\n",
 				shouldMerge: settings?.shouldMerge ?? true,
 				maxChunkTokens: settings?.maxChunkTokens,
-			}, (input, variables) => format(input, { ...existingVariables, ...variables }, false));
-			return finishPrompt(result, settings);
+			}, (input, variables) => callFormat(input, { ...existingVariables, ...variables }));
+			return finishPrompt(callExecutor, result, settings);
 		},
 		getModels: () => {
 			return getModelNames();
@@ -123,8 +153,11 @@ export function createAiApi(app: App, choiceExecutor: IChoiceExecutor, format: F
 		 * `agent.generate({ prompt, schema })` (structured output).
 		 */
 		// The prompt is formatted like ai.prompt's, inside the variables of the run.
-		agent: (config: AgentConfig): Agent =>
-			new Agent(app, choiceExecutor, config, (input) => format(input, undefined, false)),
+		agent: (config: AgentConfig): Agent => {
+			const callExecutor = createCallExecutor ? createCallExecutor() : choiceExecutor;
+			const callFormat = createCallFormat(callExecutor);
+			return new Agent(app, callExecutor, config, (input) => callFormat(input));
+		},
 		/** Declare a tool for an Agent's `tools` map. Pairs a JSON-Schema with a JS handler. */
 		tool: (def: ToolDefinitionInput): QATool => defineTool(def),
 		/** Stop condition: end the loop once it has taken `n` steps. */
