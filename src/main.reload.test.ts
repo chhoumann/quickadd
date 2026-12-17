@@ -78,4 +78,15 @@ describe("unloading QuickAdd", () => {
 			errorSpy.mockRestore();
 		}
 	});
+
+	it("isolates variables across overlapping plugin.api.format calls", async () => {
+		const plugin = loadedPlugin();
+		const [first, second] = await Promise.all([
+			plugin.api.format("call={{VALUE:who}}", { who: "first" }),
+			plugin.api.format("call={{VALUE:who}}", { who: "second" }),
+		]);
+
+		expect(first).toBe("call=first");
+		expect(second).toBe("call=second");
+	});
 });

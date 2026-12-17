@@ -56,6 +56,9 @@ export class QuickAddApi {
 	/**
 	 * `chain` is the run of the macro whose scripts get this API, so the choices
 	 * and `{{MACRO:}}`s they start run inside it. The public `plugin.api` has none.
+	 * When `createCallExecutor` is supplied (the cached public `plugin.api`),
+	 * self-contained operations run on a fresh executor so overlapping calls
+	 * never clobber each other's variables or execution context.
 	 */
 	public static GetApi(
 		app: App,
@@ -63,12 +66,39 @@ export class QuickAddApi {
 		choiceExecutor: IChoiceExecutor,
 		runtime: FormatterExecutionRuntime,
 		chain?: ChoiceChain,
+		createCallExecutor?: () => IChoiceExecutor,
 	) {
+		const executorForIsolatedCall = (): IChoiceExecutor => {
+			if (!createCallExecutor) return choiceExecutor;
+			const callExecutor = createCallExecutor();
+			if (choiceExecutor.variables.size > 0) {
+				for (const [key, value] of choiceExecutor.variables.entries()) {
+					callExecutor.variables.set(key, value);
+				}
+				restoreDateVariableFormats(
+					callExecutor.variables,
+					snapshotDateVariableFormats(choiceExecutor.variables),
+				);
+			}
+			return callExecutor;
+		};
 		const format = async (
 			input: string,
 			variables?: { [key: string]: unknown; },
 			shouldClearVariables = true,
 		) => {
+			if (shouldClearVariables && createCallExecutor) {
+				const callExecutor = executorForIsolatedCall();
+				if (variables) {
+					Object.keys(variables).forEach((key) => {
+						callExecutor.variables.set(key, variables[key]);
+					});
+				}
+				const formatter = new CompleteFormatter(app, plugin, callExecutor, runtime);
+				if (chain) formatter.choiceChain = chain;
+				return await formatter.formatFileContent(input);
+			}
+
 			const snapshot = shouldClearVariables
 				? snapshotVariables(choiceExecutor.variables)
 				: null;
@@ -109,8 +139,9 @@ export class QuickAddApi {
 				return;
 			}
 
-			const { callerDay } = choiceExecutor;
-			if (!applyInvocationDate(choiceExecutor, options?.date)) {
+			const callExecutor = executorForIsolatedCall();
+			const { callerDay } = callExecutor;
+			if (!applyInvocationDate(callExecutor, options?.date)) {
 				reportError(
 					new Error(`Could not parse date origin '${String(options?.date)}'`),
 					"API executeChoice error",
@@ -120,7 +151,7 @@ export class QuickAddApi {
 
 			if (variables) {
 				Object.keys(variables).forEach((key) => {
-					choiceExecutor.variables.set(key, variables[key]);
+					callExecutor.variables.set(key, variables[key]);
 				});
 			}
 
@@ -131,14 +162,14 @@ export class QuickAddApi {
 			// the long-standing quirk that variables seeded into a cancelled call
 			// linger until the next completed one.
 			try {
-				await choiceExecutor.execute(choice, chain);
+				await callExecutor.execute(choice, chain);
 			} finally {
 				// options.date is this call's day, not the calling script's.
-				choiceExecutor.callerDay = callerDay;
+				callExecutor.callerDay = callerDay;
 			}
-			const abort = choiceExecutor.consumeAbortSignal?.();
-			choiceExecutor.variables.clear();
-			restoreDateVariableFormats(choiceExecutor.variables, new Map());
+			const abort = callExecutor.consumeAbortSignal?.();
+			callExecutor.variables.clear();
+			restoreDateVariableFormats(callExecutor.variables, new Map());
 			if (abort) {
 				throw abort;
 			}
@@ -229,7 +260,7 @@ export class QuickAddApi {
 				return found ? summarizeChoice(found) : null;
 			},
 			pickChoice: (options?: { placeholder?: string }) =>
-				handledIfCancelled(pickChoice(plugin, choiceExecutor, options)),
+				handledIfCancelled(pickChoice(plugin, executorForIsolatedCall(), options)),
 			importPackage: (packageJson: string) => importPackage(plugin, packageJson),
 			applyTemplateToActiveFile: async (
 				templatePath: string,
@@ -253,6 +284,15 @@ export class QuickAddApi {
 							.map((mode) => mode.id)
 							.join(", ")}.`,
 					);
+				}
+
+				if (createCallExecutor) {
+					return await applyTemplateToNote(app, plugin, runtime, {
+						templatePath,
+						mode: options?.mode,
+						choiceExecutor: executorForIsolatedCall(),
+						chain,
+					});
 				}
 
 				const snapshot = snapshotVariables(choiceExecutor.variables);

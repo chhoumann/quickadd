@@ -65,14 +65,18 @@ export default class QuickAdd extends Plugin {
 	private cachedApi: ReturnType<typeof QuickAddApi.GetApi> | null = null;
 
 	get api(): ReturnType<typeof QuickAddApi.GetApi> {
-		this.cachedApi ??= withDispatch({ chain: [] }, () =>
-			QuickAddApi.GetApi(
+		if (!this.cachedApi) {
+			const createExecutor = () =>
+				withDispatch({ chain: [] }, () => new ChoiceExecutor(this.app, this));
+			this.cachedApi = QuickAddApi.GetApi(
 				this.app,
 				this,
-				new ChoiceExecutor(this.app, this),
+				createExecutor(),
 				createFormatterExecutionRuntime(this.app, this),
-			),
-		);
+				undefined,
+				createExecutor,
+			);
+		}
 		return this.cachedApi;
 	}
 

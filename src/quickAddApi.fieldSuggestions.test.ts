@@ -168,4 +168,28 @@ describe("QuickAddApi.fieldSuggestions.getFieldValues", () => {
 		expect(await api.fieldSuggestions.getFieldValues("Id", { includeInline: true })).toEqual(["fresh"]);
 		expect(cachedRead).toHaveBeenCalledTimes(2);
 	});
+
+	it("skips caching incomplete inline results when a file read fails so a later call retries", async () => {
+		let failFirst = true;
+		const fileA = { path: "notes/a.md" } as TFile;
+		const fileB = { path: "notes/b.md" } as TFile;
+		const cachedRead = vi.fn(async (file: TFile) => {
+			if (file.path === "notes/a.md" && failFirst) {
+				failFirst = false;
+				throw new Error("EACCES");
+			}
+			return file.path === "notes/a.md" ? "Id:: from-a\n" : "Id:: from-b\n";
+		});
+		const app = {
+			vault: { getMarkdownFiles: () => [fileA, fileB], cachedRead },
+			metadataCache: { getFileCache: () => ({ frontmatter: {} }) },
+		} as unknown as App;
+		const api = QuickAddApi.GetApi(app, plugin, choiceExecutor, testFormatterRuntime(app, plugin));
+
+		expect(await api.fieldSuggestions.getFieldValues("Id", { includeInline: true })).toEqual(["from-b"]);
+		expect(await api.fieldSuggestions.getFieldValues("Id", { includeInline: true })).toEqual(["from-a", "from-b"]);
+		// Third call now hits the cache populated by the complete second scan.
+		expect(await api.fieldSuggestions.getFieldValues("Id", { includeInline: true })).toEqual(["from-a", "from-b"]);
+		expect(cachedRead).toHaveBeenCalledTimes(4);
+	});
 });

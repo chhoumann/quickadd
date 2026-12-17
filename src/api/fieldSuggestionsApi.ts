@@ -57,6 +57,7 @@ export function createFieldSuggestionsApi(app: App) {
 				addPropertyValues(values, fileCache?.frontmatter?.[fieldName]);
 			}
 
+			let hadReadError = false;
 			if (filters.inline) {
 				// Bound concurrent reads so large vaults don't serialize one file at a time.
 				for (let i = 0; i < files.length; i += INLINE_READ_BATCH_SIZE) {
@@ -73,7 +74,8 @@ export function createFieldSuggestionsApi(app: App) {
 									},
 								);
 							} catch {
-								// Ignore files whose contents cannot be read.
+								// Ignore files whose contents cannot be read, but skip caching the partial scan.
+								hadReadError = true;
 								return null;
 							}
 						}),
@@ -85,7 +87,9 @@ export function createFieldSuggestionsApi(app: App) {
 				}
 			}
 
-			cache.setIfRevision(fieldName, values, cacheKey, revision);
+			if (!hadReadError) {
+				cache.setIfRevision(fieldName, values, cacheKey, revision);
+			}
 			return Array.from(values).sort();
 		},
 		clearCache: (fieldName?: string) => {
