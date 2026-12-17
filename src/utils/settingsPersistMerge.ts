@@ -16,27 +16,48 @@ export function settingsValuesEqual(a: unknown, b: unknown): boolean {
 	}
 
 	if (typeof a === "object" && typeof b === "object") {
-		const aRecord = a as Record<string, unknown>;
-		const bRecord = b as Record<string, unknown>;
-		const aKeys = Object.keys(aRecord);
-		const bKeys = Object.keys(bRecord);
+		if (a instanceof Date || b instanceof Date) {
+			return (
+				a instanceof Date &&
+				b instanceof Date &&
+				Object.is(a.getTime(), b.getTime())
+			);
+		}
+		if (a instanceof RegExp || b instanceof RegExp) {
+			return (
+				a instanceof RegExp &&
+				b instanceof RegExp &&
+				a.source === b.source &&
+				a.flags === b.flags
+			);
+		}
+		if (!isPlainObject(a) || !isPlainObject(b)) return false;
+
+		const aKeys = Object.keys(a);
+		const bKeys = Object.keys(b);
 		if (aKeys.length !== bKeys.length) return false;
 		return aKeys.every(
 			(key) =>
-				Object.prototype.hasOwnProperty.call(bRecord, key) &&
-				settingsValuesEqual(aRecord[key], bRecord[key]),
+				Object.prototype.hasOwnProperty.call(b, key) &&
+				settingsValuesEqual(a[key], b[key]),
 		);
 	}
 
 	return false;
 }
 
+/**
+ * True for plain objects (`{}`, `Object.create(null)`) and QuickAdd's
+ * class-based data bags (`CaptureChoice`, `TemplateChoice`, `MacroChoice`,
+ * `MultiChoice`, `QuickAddMacro`, etc.), while excluding built-ins like
+ * `Array`, `Date`, `RegExp`, `Map`, `Set`, `Error`, and typed arrays.
+ */
 function isPlainObject(value: unknown): value is Record<string, unknown> {
 	return (
 		value !== null &&
 		typeof value === "object" &&
 		!Array.isArray(value) &&
-		Object.getPrototypeOf(value) === Object.prototype
+		Object.prototype.toString.call(value) === "[object Object]"
 	);
 }
 
