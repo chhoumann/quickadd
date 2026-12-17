@@ -8,7 +8,8 @@ import InputSuggester from "../../gui/InputSuggester/inputSuggester";
 import GenericSuggester from "../../gui/GenericSuggester/genericSuggester";
 import MultiSuggester from "../../gui/MultiSuggester/multiSuggester";
 import VDateInputPrompt from "../../gui/VDateInputPrompt/VDateInputPrompt";
-import { promptOrCancel } from "./promptOrCancel";
+import { routePrompt } from "../../interactive/routePrompt";
+import { formatterPromptHeadless, formatterRoutingContext } from "./formatterPrompt";
 import { defaultDateVariableFormat } from "../../utils/dateTokenCodec";
 
 export interface PromptRuntime {
@@ -16,143 +17,196 @@ export interface PromptRuntime {
 	executor: IChoiceExecutor | undefined;
 	scope: PromptScopeKind;
 	runContext: PromptRunContext | undefined;
-	assertInteractivePrompt: (what: string) => void;
 	buildInputPromptOptions: (context?: PromptContext, line?: string, full?: string) => InputPromptOptions;
 }
 
-export async function promptForVariable(runtime: PromptRuntime, header?: string,
-	context?: PromptContext): Promise<string> {
-	// Route to a remote interactive session when one is driving.
-	const provider = runtime.executor?.promptProvider;
-	if (provider) {
-		if (context?.type === "VDATE") {
-			return await provider.datePrompt(
-				context.label ?? header ?? "Enter date",
-				{
-					defaultValue: context.defaultValue,
-					dateFormat: context.dateFormat ?? defaultDateVariableFormat(!!context.withTime),
-					// Carry |time/|datetime so the remote client renders a time
-					// picker; otherwise the picked time is silently dropped.
-					withTime: context.withTime,
-				},
+export async function promptForVariable(
+	runtime: PromptRuntime,
+	header?: string,
+	context?: PromptContext,
+): Promise<string> {
+	return await routePrompt(formatterRoutingContext(runtime.executor), {
+		remote: async (provider) => {
+			if (context?.type === "VDATE") {
+				return await provider.datePrompt(
+					context.label ?? header ?? "Enter date",
+					{
+						defaultValue: context.defaultValue,
+						dateFormat:
+							context.dateFormat ??
+							defaultDateVariableFormat(!!context.withTime),
+						// Carry |time/|datetime so the remote client renders a time
+						// picker; otherwise the picked time is silently dropped.
+						withTime: context.withTime,
+					},
+				);
+			}
+			if (context?.inputTypeOverride === "checkbox") {
+				return String(
+					await provider.suggester(
+						["true", "false"],
+						["true", "false"],
+						context.label ?? header ?? "Choose value",
+						false,
+					),
+				);
+			}
+			return await provider.inputPrompt(
+				context?.label ?? header ?? "Enter value",
+				context?.placeholder,
+				context?.defaultValue,
 			);
-		}
-		if (context?.inputTypeOverride === "checkbox") {
-			return String(
-				await provider.suggester(
+		},
+		headless: formatterPromptHeadless(
+			header ? `{{VALUE:${header}}}` : "a template variable",
+		),
+		app: async () => {
+			// A |label: names the prompt; otherwise the variable name does. The name
+			// stays the variable's key either way. The context line adds which choice
+			// is asking and where the answer lands.
+			const variableTitle = context?.label ?? header ?? "Enter value";
+			const showDestination = scopeShowsDestination(runtime.scope);
+			const namedContextLine = buildPromptContextLine(
+				runtime.runContext,
+				variableTitle,
+				{ showDestination },
+			);
+			const namedContextLineFull = buildPromptContextLine(
+				runtime.runContext,
+				variableTitle,
+				{ elide: false, showDestination },
+			);
+
+			if (context?.type === "VDATE") {
+				return await VDateInputPrompt.Prompt(
+					runtime.app,
+					variableTitle,
+					context.withTime
+						? "Enter a date & time (e.g., 'tomorrow at 3pm', '2025-12-25 14:30')"
+						: "Enter a date (e.g., 'tomorrow', 'next friday', '2025-12-25')",
+					context.defaultValue,
+					context.dateFormat ??
+						defaultDateVariableFormat(!!context.withTime),
+					{
+						optional: context.optional,
+						contextLine: namedContextLine,
+						contextLineFull: namedContextLineFull,
+						draftScopeId: runtime.runContext?.draftScopeId,
+					},
+					context.withTime,
+				);
+			}
+
+			// {{VALUE:x|type:checkbox}} renders a forced true/false picker (no
+			// free text) so the written `x: true` round-trips as a Checkbox. The
+			// |label becomes the picker's title so the user knows which property
+			// they are setting.
+			if (context?.inputTypeOverride === "checkbox") {
+				return await GenericSuggester.Suggest(
+					runtime.app,
 					["true", "false"],
 					["true", "false"],
 					context.label ?? header ?? "Choose value",
-					false,
-				),
-			);
-		}
-		return await provider.inputPrompt(
-			context?.label ?? header ?? "Enter value",
-			context?.placeholder,
-			context?.defaultValue,
-		);
-	}
-	runtime.assertInteractivePrompt(
-		header ? `{{VALUE:${header}}}` : "a template variable",
-	);
-	return await promptOrCancel(async () => {
-		// A |label: names the prompt; otherwise the variable name does. The name
-		// stays the variable's key either way. The context line adds which choice
-		// is asking and where the answer lands.
-		const variableTitle = context?.label ?? header ?? "Enter value";
-		const showDestination = scopeShowsDestination(runtime.scope);
-		const namedContextLine = buildPromptContextLine(
-			runtime.runContext,
-			variableTitle,
-			{ showDestination },
-		);
-		const namedContextLineFull = buildPromptContextLine(
-			runtime.runContext,
-			variableTitle,
-			{ elide: false, showDestination },
-		);
+					undefined,
+					context.optional ? { skippable: true } : undefined,
+				);
+			}
 
-		if (context?.type === "VDATE") {
-			return await VDateInputPrompt.Prompt(
+			return await new InputPrompt().factory(context?.inputTypeOverride).Prompt(
 				runtime.app,
 				variableTitle,
-				context.withTime
-					? "Enter a date & time (e.g., 'tomorrow at 3pm', '2025-12-25 14:30')"
-					: "Enter a date (e.g., 'tomorrow', 'next friday', '2025-12-25')",
-				context.defaultValue,
-				context.dateFormat ?? defaultDateVariableFormat(!!context.withTime),
-				{
-					optional: context.optional,
-					contextLine: namedContextLine,
-					contextLineFull: namedContextLineFull,
-					draftScopeId: runtime.runContext?.draftScopeId,
-				},
-				context.withTime,
-			);
-		}
-
-		// {{VALUE:x|type:checkbox}} renders a forced true/false picker (no
-		// free text) so the written `x: true` round-trips as a Checkbox. The
-		// |label becomes the picker's title so the user knows which property
-		// they are setting.
-		if (context?.inputTypeOverride === "checkbox") {
-			return await GenericSuggester.Suggest(
-				runtime.app,
-				["true", "false"],
-				["true", "false"],
-				context.label ?? header ?? "Choose value",
+				context?.placeholder ??
+					(context?.defaultValue ? context.defaultValue : undefined),
+				context?.defaultValue,
 				undefined,
-				context.optional ? { skippable: true } : undefined,
+				runtime.buildInputPromptOptions(
+					context,
+					namedContextLine,
+					namedContextLineFull,
+				),
 			);
-		}
-
-		return await new InputPrompt().factory(context?.inputTypeOverride).Prompt(
-			runtime.app,
-			variableTitle,
-			context?.placeholder ??
-				(context?.defaultValue ? context.defaultValue : undefined),
-			context?.defaultValue,
-			undefined,
-			runtime.buildInputPromptOptions(
-				context,
-				namedContextLine,
-				namedContextLineFull,
-			),
-		);
+		},
 	});
 }
 
-export async function suggestForValue(runtime: PromptRuntime, suggestedValues: string[],
+export async function suggestForValue(
+	runtime: PromptRuntime,
+	suggestedValues: string[],
 	allowCustomInput = false,
 	context?: {
 		placeholder?: string;
 		variableKey?: string;
 		displayValues?: string[];
 		optional?: boolean;
-	}): Promise<string> {
-	// Route to a remote interactive session when one is driving this run, for
-	// `{{VALUE:a,b,c}}` option lists the requirement collector did not pre-satisfy.
-	const provider = runtime.executor?.promptProvider;
-	if (provider) {
+	},
+): Promise<string> {
+	const displayValues = context?.displayValues ?? suggestedValues;
+	return await routePrompt(formatterRoutingContext(runtime.executor), {
 		// Formatter tokens resolve to strings; the provider hands back the
 		// selected actualItems entry (here always a string) or a custom value.
-		return String(
-			await provider.suggester(
-				context?.displayValues ?? suggestedValues,
+		remote: async (provider) =>
+			String(
+				await provider.suggester(
+					displayValues,
+					suggestedValues,
+					context?.placeholder,
+					allowCustomInput,
+				),
+			),
+		headless: formatterPromptHeadless(
+			context?.variableKey ? `{{VALUE:${context.variableKey}}}` : "a value choice",
+		),
+		app: async () => {
+			if (allowCustomInput) {
+				return await InputSuggester.Suggest(
+					runtime.app,
+					displayValues,
+					suggestedValues,
+					{
+						...(context?.placeholder
+							? { placeholder: context.placeholder }
+							: {}),
+						...(context?.optional ? { skippable: true } : {}),
+					},
+				);
+			}
+			return await GenericSuggester.Suggest(
+				runtime.app,
+				displayValues,
 				suggestedValues,
 				context?.placeholder,
+				undefined,
+				context?.optional ? { skippable: true } : undefined,
+			);
+		},
+	});
+}
+
+export async function suggestForValueMulti(
+	runtime: PromptRuntime,
+	suggestedValues: string[],
+	allowCustomInput = false,
+	context?: {
+		placeholder?: string;
+		variableKey?: string;
+		displayValues?: string[];
+		optional?: boolean;
+	},
+): Promise<string[]> {
+	const displayValues = context?.displayValues ?? suggestedValues;
+	return await routePrompt(formatterRoutingContext(runtime.executor), {
+		remote: (provider) =>
+			provider.suggesterMulti(displayValues, suggestedValues, {
+				placeholder: context?.placeholder,
 				allowCustomInput,
-			),
-		);
-	}
-	runtime.assertInteractivePrompt(
-		context?.variableKey ? `{{VALUE:${context.variableKey}}}` : "a value choice",
-	);
-	return await promptOrCancel(async () => {
-		const displayValues = context?.displayValues ?? suggestedValues;
-		if (allowCustomInput) {
-			return await InputSuggester.Suggest(
+			}),
+		headless: formatterPromptHeadless(
+			context?.variableKey
+				? `{{VALUE:${context.variableKey}}}`
+				: "a multi-select value",
+		),
+		app: () =>
+			MultiSuggester.Suggest(
 				runtime.app,
 				displayValues,
 				suggestedValues,
@@ -160,55 +214,9 @@ export async function suggestForValue(runtime: PromptRuntime, suggestedValues: s
 					...(context?.placeholder
 						? { placeholder: context.placeholder }
 						: {}),
+					allowCustomValue: allowCustomInput,
 					...(context?.optional ? { skippable: true } : {}),
 				},
-			);
-		}
-		return await GenericSuggester.Suggest(
-			runtime.app,
-			displayValues,
-			suggestedValues,
-			context?.placeholder,
-			undefined,
-			context?.optional ? { skippable: true } : undefined,
-		);
-	});
-}
-
-export async function suggestForValueMulti(runtime: PromptRuntime, suggestedValues: string[],
-	allowCustomInput = false,
-	context?: {
-		placeholder?: string;
-		variableKey?: string;
-		displayValues?: string[];
-		optional?: boolean;
-	}): Promise<string[]> {
-	const displayValues = context?.displayValues ?? suggestedValues;
-	// Route to a remote interactive session when one is driving.
-	const provider = runtime.executor?.promptProvider;
-	if (provider) {
-		return await provider.suggesterMulti(displayValues, suggestedValues, {
-			placeholder: context?.placeholder,
-			allowCustomInput,
-		});
-	}
-	runtime.assertInteractivePrompt(
-		context?.variableKey
-			? `{{VALUE:${context.variableKey}}}`
-			: "a multi-select value",
-	);
-	return await promptOrCancel(async () => {
-		return await MultiSuggester.Suggest(
-			runtime.app,
-			displayValues,
-			suggestedValues,
-			{
-				...(context?.placeholder
-					? { placeholder: context.placeholder }
-					: {}),
-				allowCustomValue: allowCustomInput,
-				...(context?.optional ? { skippable: true } : {}),
-			},
-		);
+			),
 	});
 }

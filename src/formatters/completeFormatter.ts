@@ -34,8 +34,8 @@ import {
 	extractHeadingsFromLines,
 	sanitizeHeadingForSubpath,
 } from "../utils/sectionLink";
-import { ChoiceAbortError } from "../errors/ChoiceAbortError";
-import { promptOrCancel } from "./helpers/promptOrCancel";
+import { routePrompt } from "../interactive/routePrompt";
+import { formatterPromptHeadless, formatterRoutingContext } from "./helpers/formatterPrompt";
 
 export class CompleteFormatter extends Formatter {
 	/**
@@ -430,16 +430,6 @@ export class CompleteFormatter extends Formatter {
 			: await this.getSelectedText();
 	}
 
-	/** Allow remote prompts before applying headless rejection; every token prompt calls this guard. */
-	private assertInteractivePrompt(what: string): void {
-		if (this.choiceExecutor?.interactive === false) {
-			throw new ChoiceAbortError(
-				`This run is non-interactive but a value for ${what} was not provided up front. ` +
-					`Pass it (e.g. a value- flag) or re-run with the ui flag.`,
-			);
-		}
-	}
-
 	/** Anonymous VALUE prompt metadata follows the declared scope, including optional image paste in content. */
 	private describeAnonymousValuePrompt(): {
 		title: string;
@@ -482,72 +472,71 @@ export class CompleteFormatter extends Formatter {
 					}
 				}
 			}
-			// No selection resolved the value; any path below opens a prompt.
-			this.assertInteractivePrompt("{{VALUE}}");
+			const routingContext = formatterRoutingContext(this.choiceExecutor);
+			const headless = formatterPromptHeadless("{{VALUE}}");
 			// Anonymous {{VALUE|type:checkbox}} gets the same forced true/false
 			// picker as the named form (resolved before the InputPrompt factory).
 			if (this.valuePromptContext?.inputTypeOverride === "checkbox") {
-				// Route to a remote interactive session when one is driving.
-				const checkboxProvider = this.choiceExecutor?.promptProvider;
-				if (checkboxProvider) {
-					this.value = String(
-						await checkboxProvider.suggester(
-							["true", "false"],
-							["true", "false"],
-							this.describeAnonymousValuePrompt().title,
-							false,
+				const title = this.describeAnonymousValuePrompt().title;
+				this.value = await routePrompt(routingContext, {
+					remote: async (provider) =>
+						String(
+							await provider.suggester(
+								["true", "false"],
+								["true", "false"],
+								title,
+								false,
+							),
 						),
-					);
-					return this.value;
-				}
-				return await promptOrCancel(async () => {
-					this.value = await GenericSuggester.Suggest(
-						this.app,
-						["true", "false"],
-						["true", "false"],
-						this.describeAnonymousValuePrompt().title,
-						undefined,
-						this.valuePromptContext?.optional
-							? { skippable: true }
-							: undefined,
-					);
-					return this.value;
+					headless,
+					app: () =>
+						GenericSuggester.Suggest(
+							this.app,
+							["true", "false"],
+							["true", "false"],
+							title,
+							undefined,
+							this.valuePromptContext?.optional
+								? { skippable: true }
+								: undefined,
+						),
 				});
-			}
-			const prompt = this.describeAnonymousValuePrompt();
-			// Remote prompts lack a context-line channel, so include context in their header.
-			const valueProvider = this.choiceExecutor?.promptProvider;
-			if (valueProvider) {
-				this.value = await valueProvider.inputPrompt(
-					prompt.contextLine
-						? `${prompt.title} (${prompt.contextLine})`
-						: prompt.title,
-					this.valuePromptContext?.placeholder ?? prompt.placeholder,
-					this.valuePromptContext?.defaultValue,
-				);
 				return this.value;
 			}
-			await promptOrCancel(async () => {
-				const linkSourcePath = this.getLinkSourcePath();
-				const promptFactory = new InputPrompt().factory(
-					this.valuePromptContext?.inputTypeOverride ?? this.defaultValueInputType,
-				);
-				const defaultValue = this.valuePromptContext?.defaultValue;
-				const promptOptions = this.buildInputPromptOptions(
-					this.valuePromptContext,
-					prompt.contextLine,
-					prompt.contextLineFull,
-				);
-				const placeholder =
-					this.valuePromptContext?.placeholder ?? prompt.placeholder;
-				this.value = await promptFactory.Prompt(
-					this.app,
-					prompt.title,
-					placeholder,
-					defaultValue,
-					undefined,
-					{ ...promptOptions, linkSourcePath: linkSourcePath || undefined },
-				);
+			const prompt = this.describeAnonymousValuePrompt();
+			const placeholder =
+				this.valuePromptContext?.placeholder ?? prompt.placeholder;
+			const defaultValue = this.valuePromptContext?.defaultValue;
+			this.value = await routePrompt(routingContext, {
+				// Remote prompts lack a context-line channel, so include context in their header.
+				remote: (provider) =>
+					provider.inputPrompt(
+						prompt.contextLine
+							? `${prompt.title} (${prompt.contextLine})`
+							: prompt.title,
+						placeholder,
+						defaultValue,
+					),
+				headless,
+				app: () => {
+					const linkSourcePath = this.getLinkSourcePath();
+					const promptFactory = new InputPrompt().factory(
+						this.valuePromptContext?.inputTypeOverride ?? this.defaultValueInputType,
+					);
+					const promptOptions = this.buildInputPromptOptions(
+						this.valuePromptContext,
+						prompt.contextLine,
+						prompt.contextLineFull,
+					);
+					return promptFactory.Prompt(
+						this.app,
+						prompt.title,
+						placeholder,
+						defaultValue,
+						undefined,
+						{ ...promptOptions, linkSourcePath: linkSourcePath || undefined },
+					);
+				},
 			});
 		}
 
@@ -611,7 +600,6 @@ export class CompleteFormatter extends Formatter {
 			executor: this.choiceExecutor,
 			scope: this.promptScope,
 			runContext: this.promptRunContext,
-			assertInteractivePrompt: (what) => this.assertInteractivePrompt(what),
 			buildInputPromptOptions: (context, line, full) => this.buildInputPromptOptions(context, line, full),
 		};
 	}
@@ -622,12 +610,11 @@ export class CompleteFormatter extends Formatter {
 	}
 
 	protected async promptForMathValue(): Promise<string> {
-		const provider = this.choiceExecutor?.promptProvider;
-		if (provider) {
-			return await provider.inputPrompt("Enter a math expression");
-		}
-		this.assertInteractivePrompt("a {{MVALUE}} math expression");
-		return await promptOrCancel(() => MathModal.Prompt());
+		return await routePrompt(formatterRoutingContext(this.choiceExecutor), {
+			remote: (provider) => provider.inputPrompt("Enter a math expression"),
+			headless: formatterPromptHeadless("a {{MVALUE}} math expression"),
+			app: () => MathModal.Prompt(),
+		});
 	}
 	protected async suggestForValue(suggestedValues: string[],
 	allowCustomInput = false,
@@ -650,14 +637,10 @@ export class CompleteFormatter extends Formatter {
 		return suggestForValueMulti(this.promptRuntime(), suggestedValues, allowCustomInput, context);
 	}
 	protected async suggestForField(fieldInput: string): Promise<string | string[]> {
-		this.assertInteractivePrompt(`{{FIELD:${fieldInput}}}`);
 		return suggestForField({ app: this.app, executor: this.choiceExecutor, getSourcePath: () => this.getLinkSourcePath() }, fieldInput);
 	}
 
 	protected async suggestForFile(parsed: ParsedFileToken): Promise<string | string[]> {
-		this.assertInteractivePrompt(
-			`{{FILE}} (pick a file from ${parsed.folderPath})`,
-		);
 		return suggestForFile({ app: this.app, executor: this.choiceExecutor, getSourcePath: () => this.getLinkSourcePath() }, parsed);
 	}
 
