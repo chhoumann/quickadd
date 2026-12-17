@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { App } from "obsidian";
 import type QuickAdd from "./main";
 import type { MacroAbortError } from "./errors/MacroAbortError";
+import { FieldSuggestionCache } from "./utils/FieldSuggestionCache";
 import { testFormatterRuntime } from "../tests/helpers/formatterRuntime";
 
 // ---------------------------------------------------------------------------
@@ -159,6 +160,9 @@ describe("executeChoice on an unknown choice", () => {
 // (audit: api-field-suggestions-get-field-values / integrations-api-getfieldvalues)
 // ===========================================================================
 describe("getFieldValues frontmatter array safety", () => {
+	beforeEach(() => {
+		FieldSuggestionCache.getInstance().clear();
+	});
 	function fileCacheApp(
 		frontmatterByPath: Record<string, Record<string, unknown>>,
 		read?: (file: FakeFile) => Promise<string>,
