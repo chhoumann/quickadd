@@ -67,15 +67,6 @@ export default class AIToolConfirmModal extends Modal {
 
 		const pre = this.contentEl.createEl("pre", { cls: "qaAIToolArgs" });
 		pre.textContent = safeStringify(this.args);
-		// No CSS ships for .qaAIToolArgs (the only styled `pre` is scoped to
-		// .quickadd-update-modal), so wrap + scroll inline — otherwise a long
-		// content string runs off the modal edge and can't be reviewed.
-		pre.setCssStyles({
-			whiteSpace: "pre-wrap",
-			wordBreak: "break-word",
-			maxHeight: "16rem",
-			overflowY: "auto",
-		});
 
 		const buttons = this.contentEl.createDiv({
 			cls: "yesNoPromptButtonContainer",
