@@ -33,7 +33,7 @@ export default class GenericInputPrompt extends TextPromptModal<TextComponent> {
 		value?: string,
 	): TextComponent {
 		const field = new TextComponent(container);
-		field.inputEl.setCssStyles({ width: "100%" });
+		field.inputEl.classList.add("qa-prompt-input");
 		return this.configureInput(field, placeholder, value);
 	}
 

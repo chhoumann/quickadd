@@ -55,7 +55,7 @@ function placeList(inputEl: HTMLElement, listEl: HTMLElement): void {
 	const width = Math.max(input.width, Math.min(MIN_LIST_WIDTH_PX, viewport.width));
 	// Measured at 0,0, the list's rect is its containing block's origin, so the
 	// viewport positions below hold whatever element it is positioned against.
-	listEl.setCssStyles({ maxHeight: "", width: `${width}px`, left: "0px", top: "0px" });
+	listEl.setCssStyles({ maxHeight: "", width: `${width}px`, left: "", top: "" });
 	const origin = listEl.getBoundingClientRect();
 
 	// On a phone the on-screen keyboard covers the bottom of the screen without

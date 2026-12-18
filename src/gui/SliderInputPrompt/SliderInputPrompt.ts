@@ -49,7 +49,7 @@ export default class SliderInputPrompt extends GenericInputPrompt {
 		this.sliderEl.max = String(config.max);
 		this.sliderEl.step = String(config.step);
 		this.sliderEl.value = initial;
-		this.sliderEl.setCssStyles({ width: "100%" });
+		this.sliderEl.classList.add("qa-prompt-input");
 
 		const textComponent = super.createInputField(container, undefined, initial);
 		this.numberEl = textComponent.inputEl;
