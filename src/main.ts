@@ -211,9 +211,9 @@ export default class QuickAdd extends Plugin {
 		this.cachedApi = null;
 		// Leave an open choice builder first, so its edits are in the write below.
 		leaveBuilderPages(this.app);
-		// Flush any pending debounced settings write so a just-made change (e.g. a
-		// folder collapse) is never lost on plugin reload.
-		void this.flushPendingSave();
+		// Write any pending debounced change (e.g. a folder collapse) now, and
+		// have the next load wait for that write, so a reload never loses it.
+		this.settingsPersistence.flushOnUnload();
 		this.unsubscribeSettingsStore?.call(this);
 
 		const cache = FieldSuggestionCache.getInstance();

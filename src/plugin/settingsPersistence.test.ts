@@ -795,6 +795,72 @@ describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
 		});
 	});
 
+	describe("reloading QuickAdd", () => {
+		async function loadPlugin(
+			Plugin: typeof QuickAdd,
+			vault: ReturnType<typeof createMemoryVault>,
+		): Promise<QuickAdd> {
+			const plugin = new (Plugin as unknown as new () => QuickAdd)();
+			const app = new App();
+			app.vault.adapter = vault.adapter as unknown as DataAdapter;
+			app.vault.on = vi.fn(() => ({})) as unknown as typeof app.vault.on;
+			app.metadataCache.on = vi.fn(() => ({})) as unknown as typeof app.metadataCache.on;
+			app.workspace.on = vi.fn(() => ({})) as unknown as typeof app.workspace.on;
+			app.workspace.layoutReady = false;
+			app.workspace.onLayoutReady = vi.fn();
+			Object.assign(plugin, {
+				app,
+				manifest: { id: "quickadd", dir: PLUGIN_DIR, version: "2.34.1" },
+				loadData: () => vault.loadData(),
+				saveData: (data: unknown) => vault.saveData(data),
+				register: vi.fn(),
+				registerObsidianProtocolHandler: vi.fn(),
+			});
+			await plugin.onload();
+			return plugin;
+		}
+
+		it("loads the edit that unload is still writing, instead of the data.json it replaces", async () => {
+			// Holds data.json writes while set, as a slow disk would.
+			let dataWriteGate: Promise<void> | null = null;
+			const vault = createMemoryVault({
+				onWrite: async (path, data, files) => {
+					if (path === DATA_PATH) await dataWriteGate;
+					files.set(path, data);
+				},
+			});
+			vault.files.set(
+				DATA_PATH,
+				JSON.stringify(makeSavedSettings({ choices: makeChoices(1, "Inbox") }), null, 2),
+			);
+			const first = await loadPlugin(QuickAdd, vault);
+			// An edit whose debounced write is still pending.
+			settingsStore.setState((state) => ({
+				choices: [{ ...state.choices[0], name: "Inbox (renamed)" }],
+			}));
+
+			// Obsidian unloads without waiting for the write unload starts, then
+			// loads the next instance from a fresh run of main.js while that
+			// write is still on its way to disk.
+			let releaseDataWrite!: () => void;
+			dataWriteGate = new Promise((resolve) => {
+				releaseDataWrite = resolve;
+			});
+			first.onunload();
+			vi.resetModules();
+			const { default: NextQuickAdd } = await import("../main");
+			const loading = loadPlugin(NextQuickAdd, vault);
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			releaseDataWrite();
+			const next = await loading;
+			try {
+				expect(next.settings.choices[0].name).toBe("Inbox (renamed)");
+			} finally {
+				next.onunload();
+			}
+		});
+	});
+
 	describe("concurrent and debounced save serialization", () => {
 		it("serializes overlapping debounced and flushed writes so temp/backup/data never race", async () => {
 			const gates: (() => void)[] = [];

@@ -30,6 +30,14 @@ import {
 const SETTINGS_SAVE_DEBOUNCE_MS = 1000;
 const RECOVERY_NOTICE_TIMEOUT_MS = 15000;
 
+// Obsidian unloads a plugin without waiting for it and loads the next instance
+// right after, from a fresh run of main.js, so no module state carries over.
+// The write unload starts can still be on its way to disk when that instance
+// reads data.json, so unload leaves it here, on the global, for load to wait for.
+const UNLOAD_SAVE = Symbol.for("quickadd.unloadSave");
+type UnloadSaveSlot = { [UNLOAD_SAVE]?: Promise<void> };
+const unloadSaveSlot = globalThis as UnloadSaveSlot;
+
 /** The plugin side of settings persistence. */
 export interface SettingsPersistenceHost {
 	loadData(): Promise<unknown>;
@@ -148,6 +156,7 @@ export class SettingsPersistence {
 
 	async load(): Promise<void> {
 		const run = async () => {
+			await unloadSaveSlot[UNLOAD_SAVE];
 			let loadedData: unknown = null;
 			let loadError: unknown = null;
 			try {
@@ -293,6 +302,15 @@ export class SettingsPersistence {
 	flushPendingSave(): Promise<void> | null {
 		this.requestSave.run();
 		return this.persistChain;
+	}
+
+	/**
+	 * Start the pending write on unload, and leave the settings work still
+	 * running for the next instance's load to wait for. A failed write is
+	 * reported where it started, and the next instance loads what is on disk.
+	 */
+	flushOnUnload(): void {
+		unloadSaveSlot[UNLOAD_SAVE] = this.flushPendingSave()?.catch(() => undefined);
 	}
 
 	/** Immediate, awaitable write (migrations rely on this). */
