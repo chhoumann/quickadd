@@ -84,7 +84,13 @@ async function openChoicePage(choice: IChoice) {
 		item?.setAttribute("data-qa-configure", "");
 		return Boolean(item);
 	})()`), { message: "the row menu's Configure", timeoutMs: 10_000 });
-	await clickWhenStill(obsidian, ".menu-item[data-qa-configure]");
+	const configure = ".menu-item[data-qa-configure]";
+	await clickWhenStill(obsidian, configure);
+	// The page can already be on the stack while the closing phone menu's
+	// backdrop still intercepts taps. Wait for that menu to leave the DOM.
+	await expect.poll(() => obsidian.dev.evalJson<boolean>(
+		`Boolean(document.querySelector(${jsLiteral(configure)}))`,
+	), POLL_OPTS).toBe(false);
 	await expect.poll(
 		() => obsidian.dev.evalJson<string[]>("app.setting.pageStack.map((entry) => entry.page.title)"),
 		POLL_OPTS,
