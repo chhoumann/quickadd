@@ -184,7 +184,7 @@ shown under the provider's **Name** on its settings page. The ID never changes, 
 provider, and scripts use it to address a model on a specific provider.
 
 Two providers can serve models with the same name - for example, the official
-OpenAI provider and an OpenAI-compatible proxy can both list `gpt-4o`. Model
+OpenAI provider and an OpenAI-compatible proxy can both list `gpt-6-luna`. Model
 dropdowns group models by provider so you always pick a specific provider's
 model, and QuickAdd remembers that choice. Reordering providers, renaming them,
 or auto-syncing new models never changes which endpoint an existing command
@@ -204,7 +204,7 @@ Each provider has a **Model source** setting:
 
 Imports skip entries that cannot serve chat requests (image generators,
 text-to-speech voices, embedding models, realtime audio models) and pinned dated
-snapshots such as `gpt-4o-2024-11-20` when the undated id is listed. They carry
+snapshots when the undated id is listed. They carry
 each model's context window, output limit, sampling support, and release date
 where the source reports them.
 
@@ -213,6 +213,10 @@ provider has deprecated carry a **Retired** badge and are listed last, the
 provider's entry on the AI Assistant page shows a warning with the count, and
 **Remove retired** clears them in one step. QuickAdd never removes
 them on its own, because saved commands may still use them.
+
+If you use GPT-4o, GPT-4.1, or their mini variants on OpenAI, switch your
+default model, saved commands, and scripts to `gpt-6-luna` before
+[OpenAI retires those models on January 14, 2027](https://developers.openai.com/api/docs/deprecations).
 
 If model import fails, you can still add models manually. Use the provider's
 exact model id and the model's context-window token count.
@@ -255,7 +259,7 @@ may accept it or reject it with a context-window error.
 
 Use these rules when choosing a value:
 
-- For `gpt-4o-mini`, enter `128000`, not a smaller output limit.
+- For `gpt-6-luna`, enter `1050000` for the context window. The output limit is `128000`.
 - For a local model, use the context window configured for that local model.
 - If you do not know the value, import models from the provider if possible, or use the provider's model documentation.
 
@@ -370,7 +374,7 @@ only when you set `shouldAssignVariables: true` or `assignToVariable`.
 
 ```js
 module.exports = async ({ quickAddApi }) => {
-  await quickAddApi.ai.prompt("Summarize the current selection.", "gpt-4o-mini", {
+  await quickAddApi.ai.prompt("Summarize the current selection.", "gpt-6-luna", {
     assignToVariable: "summary",
   });
 };
@@ -401,7 +405,7 @@ module.exports = async ({ quickAddApi, variables }) => {
     throw new Error("Select text before running this macro.");
   }
 
-  const result = await quickAddApi.ai.agent({ model: "gpt-4o-mini" }).generate({
+  const result = await quickAddApi.ai.agent({ model: "gpt-6-luna" }).generate({
     prompt: `Extract a title, a short summary, and up to five tags from this text:\n\n${selectedText}`,
     schema: {
       type: "object",
@@ -464,7 +468,7 @@ not live inside a stored AI Assistant Macro command.
 ```js
 module.exports = async ({ quickAddApi }) => {
   const agent = quickAddApi.ai.agent({
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     system: "Answer from the user's vault when possible.",
     tools: {
       ...quickAddApi.ai.tools.vault({
@@ -587,7 +591,7 @@ QuickAdd User Scripts must export a function. Put your code inside
 
 ```js
 module.exports = async ({ quickAddApi, variables }) => {
-  const result = await quickAddApi.ai.prompt("Say hello.", "gpt-4o-mini");
+  const result = await quickAddApi.ai.prompt("Say hello.", "gpt-6-luna");
   variables.output = result.output;
 };
 ```

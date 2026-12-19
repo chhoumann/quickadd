@@ -182,7 +182,7 @@ export function resolveModelInputOrThrow(
 	const name = typeof input === "string" ? input : input?.name;
 	if (!name) {
 		throw new Error(
-			`Invalid model parameter. Expected a string (e.g., "gpt-4o" or "openai/gpt-4o") or an object with a name property (e.g., {name: "gpt-4o", provider: "openai"})`,
+			`Invalid model parameter. Expected a string (e.g., "gpt-6-luna" or "openai/gpt-6-luna") or an object with a name property (e.g., {name: "gpt-6-luna", provider: "openai"})`,
 		);
 	}
 

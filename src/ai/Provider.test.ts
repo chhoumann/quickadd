@@ -180,6 +180,14 @@ describe("shipped model seeds", () => {
 		expect(gpt55?.supportsTemperature).toBe(false);
 	});
 
+	it("exclude the retiring GPT-4o and GPT-4.1 models on a fresh install", () => {
+		const openai = DefaultProviders.find((p) => p.id === "openai")!;
+		const names = openai.models.map((model) => model.name);
+		for (const name of ["gpt-4o", "gpt-4o-mini", "gpt-4.1", "gpt-4.1-mini"]) {
+			expect(names).not.toContain(name);
+		}
+	});
+
 	it("no longer seed gemini-3-pro-preview, which Google shut down", () => {
 		const names = CURRENT_MODEL_SEEDS.google.map((m) => m.name);
 		expect(names).not.toContain("gemini-3-pro-preview");

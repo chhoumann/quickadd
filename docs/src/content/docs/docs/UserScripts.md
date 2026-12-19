@@ -280,8 +280,8 @@ module.exports = {
             },
             "Model": {
                 type: "dropdown",
-                defaultValue: "gpt-3.5-turbo",
-                options: ["gpt-3.5-turbo", "gpt-4", "gpt-4-turbo"],
+                defaultValue: "gpt-6-luna",
+                options: ["gpt-6-luna", "gpt-6.2-sol", "gpt-6.3-astra"],
                 description: "AI model to use"
             },
             "Include Metadata": {
