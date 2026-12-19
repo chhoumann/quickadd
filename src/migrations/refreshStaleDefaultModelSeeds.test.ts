@@ -91,17 +91,30 @@ describe("refreshStaleDefaultModelSeeds migration", () => {
 		}
 	});
 
-	it("refreshes stale metadata on models that match a current seed", async () => {
+	it("preserves a saved GPT-4o mini entry without seeding the other retiring models", async () => {
 		const provider = legacyOpenAIProvider();
 		provider.models.push({ name: "gpt-4o-mini", maxTokens: 4096 });
+		setProviders([provider], "gpt-4o-mini");
+
+		await refreshStaleDefaultModelSeeds.migrate(mockPlugin);
+
+		const stored = storedProvider("OpenAI")!;
+		expect(stored.models).toContainEqual({ name: "gpt-4o-mini", maxTokens: 4096 });
+		expect(stored.models.map((m) => m.name)).not.toContain("gpt-4.1");
+		expect(settingsStore.getState().ai.defaultModel).toBe("gpt-4o-mini");
+	});
+
+	it("refreshes stale metadata on models that match a current seed", async () => {
+		const provider = legacyOpenAIProvider();
+		provider.models.push({ name: "gpt-5.4-mini", maxTokens: 4096 });
 		setProviders([provider]);
 
 		await refreshStaleDefaultModelSeeds.migrate(mockPlugin);
 
 		const stored = storedProvider("OpenAI")!;
-		const mini = stored.models.find((m) => m.name === "gpt-4o-mini")!;
-		expect(mini.maxTokens).toBe(128_000);
-		expect(mini.maxOutputTokens).toBe(16_384);
+		const mini = stored.models.find((m) => m.name === "gpt-5.4-mini")!;
+		expect(mini.maxTokens).toBe(400_000);
+		expect(mini.maxOutputTokens).toBe(128_000);
 		expect(mini.supportsTemperature).toBe(true);
 	});
 

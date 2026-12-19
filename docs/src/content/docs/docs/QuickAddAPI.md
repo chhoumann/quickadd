@@ -737,13 +737,13 @@ Sends a prompt to an AI model and returns the response.
 **Parameters:**
 - `prompt`: The prompt text
 - `model`: Model identifier. The model must be configured under one of the providers in **Settings → QuickAdd → AI Assistant**. Accepts:
-  - A model name string, e.g. `"gpt-4o"`. Resolves to the first provider that serves it.
-  - A provider-qualified string, e.g. `"openai/gpt-4o"`, where the prefix is a provider's stable ID (shown in the provider's edit form) or display name. Use this when two providers serve the same model name. If a provider literally serves a model whose id IS the whole string (OpenRouter's `openai/gpt-4o`, for example), that literal model wins - use the object form to override.
-  - An object, e.g. `{name: "gpt-4o", provider: "openai"}`. With `provider` set, the lookup is scoped to exactly that provider and cannot be shadowed by literal slash-named models.
+  - A model name string, e.g. `"gpt-6-luna"`. Resolves to the first provider that serves it.
+  - A provider-qualified string, e.g. `"openai/gpt-6-luna"`, where the prefix is a provider's stable ID (shown in the provider's edit form) or display name. Use this when two providers serve the same model name. If a provider literally serves a model whose id IS the whole string (for example, `openai/gpt-6-luna` on a proxy), that literal model wins - use the object form to override.
+  - An object, e.g. `{name: "gpt-6-luna", provider: "openai"}`. With `provider` set, the lookup is scoped to exactly that provider and cannot be shadowed by literal slash-named models.
 - `settings`: (Optional) Configuration object:
   - `variableName`: Output variable name (default: "output")
   - `shouldAssignVariables`: Auto-assign to variables (default: false)
-  - `modelOptions`: Model parameters (temperature, max_tokens, etc.)
+  - `modelOptions`: Provider-specific parameters. For GPT-6 Luna, use `max_completion_tokens` to limit output.
   - `showAssistantMessages`: Show AI responses in UI (default: true)
   - `systemPrompt`: Override system prompt
 
@@ -755,13 +755,9 @@ Sends a prompt to an AI model and returns the response.
 ```javascript
 const result = await quickAddApi.ai.prompt(
     "Summarize this text: " + noteContent,
-    "gpt-4",
+    "gpt-6-luna",
     {
-        variableName: "summary",
-        modelOptions: {
-            temperature: 0.3,
-            max_tokens: 150
-        }
+        variableName: "summary"
     }
 );
 
@@ -773,19 +769,15 @@ console.log(result.summary);
 ```javascript
 const result = await quickAddApi.ai.prompt(
     "What is the capital of France?",
-    {name: "gpt-4"},
+    {name: "gpt-6-luna"},
     {
         variableName: "capital",
-        shouldAssignVariables: true,
-        modelOptions: {
-            temperature: 0.6,
-            max_tokens: 60
-        }
+        shouldAssignVariables: true
     }
 );
 ```
 
-**Note:** For newer models like `gpt-4o` or custom provider models, add them to the provider in **Settings → QuickAdd → AI Assistant**. Some providers support auto-sync to automatically update available models.
+**Note:** If a model is missing, sync or add it under **Settings → QuickAdd → AI Assistant → your provider**.
 
 ### `chunkedPrompt(text: string, promptTemplate: string, model: string | {name: string, provider?: string}, settings?: object): Promise<object>`
 Splits `text` into chunks, runs `promptTemplate` once per chunk, and joins the
@@ -798,7 +790,7 @@ results. Use this for inputs that are too large for a single request.
 - `settings`: (Optional) Configuration object:
   - `variableName`: Output variable name (default: "output")
   - `shouldAssignVariables`: Auto-assign to variables (default: false)
-  - `modelOptions`: Model parameters (temperature, max_tokens, etc.)
+  - `modelOptions`: Provider-specific parameters. For GPT-6 Luna, use `max_completion_tokens` to limit output.
   - `showAssistantMessages`: Show AI responses in UI (default: true)
   - `systemPrompt`: Override system prompt
   - `chunkSeparator`: `RegExp` used to split `text` (default: `/\n/`)
@@ -818,7 +810,7 @@ results. Use this for inputs that are too large for a single request.
 const result = await quickAddApi.ai.chunkedPrompt(
     longText,
     "Summarize this section:\n{{VALUE:chunk}}",
-    "gpt-4o",
+    "gpt-6-luna",
     { variableName: "summary", chunkJoiner: "\n\n" }
 );
 ```
@@ -873,7 +865,7 @@ const { text, steps, toolCalls } = await agent.generate({
 ```
 
 **`ai.agent(config)`** returns an Agent. Config:
-- `model` - a configured model: bare name (`"gpt-4o"`), provider-qualified string (`"openai/gpt-4o"`), or `{ name, provider? }` object, as for `ai.prompt`.
+- `model` - a configured model: bare name (`"gpt-6-luna"`), provider-qualified string (`"openai/gpt-6-luna"`), or `{ name, provider? }` object, as for `ai.prompt`.
 - `system` - system prompt (defaults to your AI Assistant default system prompt).
 - `tools` - an object map of tool name → tool (from `ai.tool()` and/or `ai.tools.*`).
 - `toolChoice` - `"auto"` (default) | `"none"` | `"required"` | `{ type: "tool", toolName }`.
@@ -968,13 +960,13 @@ const { object } = await quickAddApi.ai.agent({ model: "gpt-5" }).generate({
 ```
 
 `object` is the parsed, schema-validated result (or `undefined` if the model could not produce a
-match after one repair attempt). Structured output works on current models - OpenAI GPT-5.x (and
-GPT-4o-class), Anthropic Claude 4.x, and Gemini 3.x; it can be combined with tools. Older models
+match after one repair attempt). Structured output works on current models - OpenAI GPT-5.x and
+GPT-6, Anthropic Claude 4.x, and Gemini 3.x. You can combine it with tools. Older models
 that do not support schema-constrained output (e.g. legacy OpenAI chat models) reject the request
 outright with a provider error - use a current model rather than expecting a best-effort fallback.
 
 :::note[OpenAI reasoning models (GPT-5.x, GPT-6, o-series)]
-These accept only the default `temperature` (omit it from `modelOptions`). The agent sends no
+For GPT-6 Luna with its default reasoning effort, omit `temperature` from `modelOptions`. The agent sends no
 `temperature` unless you set one, so `quickAddApi.ai.agent({ model: "gpt-6-luna" })` works as-is.
 
 Agent turns to OpenAI's own API (`https://api.openai.com/v1`) use the Responses API, which lets
@@ -1089,11 +1081,10 @@ module.exports = async (params) => {
         // AI-assisted outline generation
         const { outline } = await quickAddApi.ai.prompt(
             `Create a research outline for: ${topic}`,
-            "gpt-4",
+            "gpt-6-luna",
             {
                 variableName: "outline",
-                shouldAssignVariables: true,
-                modelOptions: { temperature: 0.7 }
+                shouldAssignVariables: true
             }
         );
         
