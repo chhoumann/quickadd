@@ -1,9 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import module from "node:module";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -13,9 +12,11 @@ function tsconfig(include: string[]): string {
 }
 
 function withWorkspace(files: Record<string, string>, run: (workspace: string) => void): void {
-	const workspace = mkdtempSync(join(tmpdir(), "quickadd-svelte-check-"));
+	const temp = mkdtempSync(join(tmpdir(), "quickadd-svelte-check-"));
+	const workspace = join(temp, "project");
 	try {
-		symlinkSync(join(root, "node_modules"), join(workspace, "node_modules"), process.platform === "win32" ? "junction" : "dir");
+		mkdirSync(workspace);
+		symlinkSync(join(root, "node_modules"), join(temp, "node_modules"), process.platform === "win32" ? "junction" : "dir");
 		copyFileSync(join(root, "svelte.config.mjs"), join(workspace, "svelte.config.mjs"));
 		for (const [name, text] of Object.entries(files)) {
 			mkdirSync(dirname(join(workspace, name)), { recursive: true });
@@ -23,7 +24,7 @@ function withWorkspace(files: Record<string, string>, run: (workspace: string) =
 		}
 		run(workspace);
 	} finally {
-		rmSync(workspace, { recursive: true, force: true });
+		rmSync(temp, { recursive: true, force: true });
 	}
 }
 
@@ -31,10 +32,10 @@ function scripts(): Record<string, string> {
 	return JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts;
 }
 
-function runCheck(workspace: string, env: NodeJS.ProcessEnv = process.env): { status: number | null; output: string; diagnostics: string[] } {
+function runCheck(workspace: string): { status: number | null; output: string; diagnostics: string[] } {
 	const [bin, ...args] = scripts().check.split(" ");
 	expect(bin).toBe("svelte-check");
-	const result = spawnSync(process.execPath, [join(root, "node_modules/svelte-check/bin/svelte-check"), ...args, "--output", "machine-verbose"], { cwd: workspace, encoding: "utf8", env, timeout: 30_000 });
+	const result = spawnSync(process.execPath, [join(root, "node_modules/svelte-check/bin/svelte-check"), ...args, "--output", "machine-verbose"], { cwd: workspace, encoding: "utf8", timeout: 30_000 });
 	expect(result.error).toBeUndefined();
 	const diagnostics = result.stdout.split("\n").flatMap(line => {
 		const json = /^\d+ (\{.*\})$/.exec(line)?.[1];
@@ -43,23 +44,6 @@ function runCheck(workspace: string, env: NodeJS.ProcessEnv = process.env): { st
 		return [`${basename(filename)} ${code}`];
 	});
 	return { status: result.status, output: result.stdout + result.stderr, diagnostics };
-}
-
-// Every Node process the check starts loads this preload. It points the native compiler's
-// launcher at `packageJson` for its platform package, or makes that package unresolvable.
-function nativeCompilerEnv(workspace: string, packageJson: string | null): NodeJS.ProcessEnv {
-	const hook = join(workspace, `native-compiler-${packageJson ? "fake" : "missing"}.mjs`);
-	writeFileSync(hook, [
-		'import { registerHooks } from "node:module";',
-		`const packageJson = ${JSON.stringify(packageJson && pathToFileURL(packageJson).href)};`,
-		"registerHooks({ resolve: (specifier, context, next) => {",
-		'\tif (!specifier.startsWith("@typescript/typescript-")) return next(specifier, context);',
-		"\tif (!packageJson) throw new Error(`Cannot find package ${specifier}`);",
-		"\treturn { url: packageJson, shortCircuit: true };",
-		"} });",
-	].join("\n"));
-	const preload = `--import ${pathToFileURL(hook).href}`;
-	return { ...process.env, NODE_OPTIONS: [process.env.NODE_OPTIONS, preload].filter(Boolean).join(" ") };
 }
 
 it("fails Svelte checking on compiler warnings", () => {
@@ -96,8 +80,7 @@ it("fails Svelte checking on type errors, legacy reactivity, broken components, 
 	});
 }, 30_000);
 
-// module.registerHooks, which the preload uses, arrived in Node 22.15.
-it.skipIf(typeof module.registerHooks !== "function")("fails Svelte checking when the native TypeScript compiler cannot run or crashes", () => {
+it("fails Svelte checking when the native TypeScript compiler cannot run or crashes", () => {
 	const platformPackage = `@typescript/typescript-${process.platform}-${process.arch}`;
 	withWorkspace({
 		"tsconfig.json": tsconfig(["*.ts"]),
@@ -107,18 +90,21 @@ it.skipIf(typeof module.registerHooks !== "function")("fails Svelte checking whe
 		const clean = runCheck(workspace);
 		expect(clean.status, clean.output).toBe(0);
 
-		const missing = runCheck(workspace, nativeCompilerEnv(workspace, null));
+		// Shadow the installed launcher without its optional platform package.
+		const modules = join(workspace, "node_modules");
+		cpSync(join(root, "node_modules/@typescript/native"), join(modules, "@typescript/native"), { recursive: true, dereference: true });
+		const missing = runCheck(workspace);
 		expect(missing.status, missing.output).toBe(1);
 		expect(missing.output).toContain(`Unable to resolve ${platformPackage}`);
 
 		// A shell script cannot stand in for tsc.exe.
 		if (process.platform === "win32") return;
-		const fake = join(workspace, "fake-native");
+		const fake = join(modules, platformPackage);
 		mkdirSync(join(fake, "lib"), { recursive: true });
 		writeFileSync(join(fake, "package.json"), JSON.stringify({ name: platformPackage }));
 		writeFileSync(join(fake, "lib/tsc"), '#!/bin/sh\n: > "$0.started"\nkill -KILL $$\n');
 		chmodSync(join(fake, "lib/tsc"), 0o755);
-		const crashed = runCheck(workspace, nativeCompilerEnv(workspace, join(fake, "package.json")));
+		const crashed = runCheck(workspace);
 		expect(existsSync(join(fake, "lib/tsc.started")), crashed.output).toBe(true);
 		expect(crashed.status, crashed.output).toBe(1);
 		expect(crashed.output).not.toContain("COMPLETED");
