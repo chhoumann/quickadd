@@ -28,7 +28,7 @@
 		"@sveltejs/vite-plugin-svelte": "^7.3.3",
 		"@testing-library/svelte": "^5.4.2",
 		"@types/node": "^26.6.11",
-		"@typescript/native": "npm:typescript@7.0.2",
+		"@typescript/native": "npm:typescript@7.1.2",
 		"@vitest/coverage-v8": "5.1.2",
 		"esbuild": "^0.28.2",
 		"esbuild-svelte": "^0.9.5",
