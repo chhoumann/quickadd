@@ -2,7 +2,7 @@
 set -euo pipefail
 
 readonly NODE_VERSION="24.22.1"
-readonly PNPM_VERSION="11.28.7"
+readonly PNPM_VERSION="12.29.0"
 readonly OBSIDIAN_VERSION="1.15.1"
 readonly SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly REPO_ROOT="$(dirname -- "$SCRIPT_DIR")"
