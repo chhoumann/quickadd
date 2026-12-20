@@ -3,8 +3,8 @@ set -euo pipefail
 
 readonly NODE_VERSION="24.22.1"
 readonly NODE_SHA256="6c172a9ab6718f7b801fb5a7bd486af2ee5e32758086a04b84fcce2aa77095e6"
-readonly PNPM_VERSION="11.28.7"
-readonly PNPM_INTEGRITY="sha512.2161a30a2dc64b0c0f09786496fbce5f061be96b8ff11f0bc98e6bc675e0074ceb225b9197a278f2f171e6c9fb971bd1df8932e5bc31053baccdd52b15a1ae26"
+readonly PNPM_VERSION="12.29.0"
+readonly PNPM_INTEGRITY="sha512.deae9ae2928a517c74b622f46829a861265c024d8a26f0900d551a894f026951b8c3a8bfa09cccda152d354adae29fdea33667f67ad6b19c079450a5239a2871"
 readonly OBSIDIAN_VERSION="1.15.1"
 readonly OBSIDIAN_SHA256="f77b6dfc8c040214f2febad2b1b9b051b6a838a47b0f4fb90a31cfcb79b8fcec"
 readonly SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"

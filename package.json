@@ -35,14 +35,14 @@
 		"jsdom": "^31.0.1",
 		"moment": "2.31.0",
 		"obsidian": "1.16.0",
-		"obsidian-e2e": "^0.17.0",
+		"obsidian-e2e": "^0.18.1",
 		"oxlint": "1.97.0",
 		"oxlint-tsgolint": "7.0.2009",
 		"svelte": "^5.60.2",
-		"svelte-check": "4.7.9",
-		"svelte-policy": "^0.2.0",
+		"svelte-check": "4.8.0",
+		"svelte-policy": "^0.2.1",
 		"typescript": "npm:@typescript/typescript6@6.0.2",
-		"vite": "^8.4.1",
+		"vite": "^8.4.2",
 		"vitest": "^5.1.2",
 		"yaml": "2.9.1"
 	},
@@ -59,5 +59,5 @@
 	"engines": {
 		"node": ">=22.13.0"
 	},
-	"packageManager": "pnpm@11.28.7+sha512.2161a30a2dc64b0c0f09786496fbce5f061be96b8ff11f0bc98e6bc675e0074ceb225b9197a278f2f171e6c9fb971bd1df8932e5bc31053baccdd52b15a1ae26"
+	"packageManager": "pnpm@12.29.0+sha512.deae9ae2928a517c74b622f46829a861265c024d8a26f0900d551a894f026951b8c3a8bfa09cccda152d354adae29fdea33667f67ad6b19c079450a5239a2871"
 }

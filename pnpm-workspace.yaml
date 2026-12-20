@@ -4,10 +4,10 @@
 # entry once that version is 7 days old.
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
-  # Ours: Obsidian E2E runner (remove after 2026-12-23 UTC).
-  - obsidian-e2e@0.17.0
-  # Ours: Svelte policy checker (remove after 2026-12-23 UTC).
-  - svelte-policy@0.2.0
+  # Ours: Obsidian E2E runner (remove after 2026-12-26 UTC).
+  - obsidian-e2e@0.18.1
+  # Ours: Svelte policy checker (remove after 2026-12-24 UTC).
+  - svelte-policy@0.2.1
   # Native compiler upgrade and its platform binaries (remove after 2026-12-24 UTC).
   - typescript@7.1.2
   - "@typescript/typescript-aix-ppc64@7.1.2"
