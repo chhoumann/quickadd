@@ -16,7 +16,8 @@ templates come from the Templater plugin, see
 [Coming from Templater](/docs/ComingFromTemplater/) for the QuickAdd-native way
 to do each familiar job.
 
-![The QuickAdd Template builder page, showing the Name field and the Template, Location, Linking, and Behavior sections](../Images/choices/template-builder.png)
+![The Template builder page for a New meeting note choice. Template path is Templates/Meeting.md, File name is today's date followed by a title prompt labeled Meeting title, with the preview 2026-12-21 Example Title, and New note location is In a specific folder, set to Meetings](../Images/choices/template-builder-light.png)
+![The Template builder page for a New meeting note choice. Template path is Templates/Meeting.md, File name is today's date followed by a title prompt labeled Meeting title, with the preview 2026-12-21 Example Title, and New note location is In a specific folder, set to Meetings](../Images/choices/template-builder-dark.png)
 
 ## Set up your first template choice {#set-up}
 

@@ -51,7 +51,8 @@ your cursor at the end, ready to type. Three commands, run as one.
    (Before QuickAdd 2.30.0, the builder is a dialog; click its name at the top
    to rename it.)
 
-![The Macro builder page, with the Commands and Behavior sections](../Images/choices/macro-builder.png)
+![The Macro builder page for an Open daily note macro. Its Commands are Daily notes: Open today's daily note, Wait for 100 ms, and Move cursor to file end, above the Capture, Template, open file, wait, and conditional buttons and the fields for adding Obsidian commands, editor commands, user scripts, and choices. The Behavior section holds One-page input override, Which day, Run on startup, Add to command palette, and Icon](../Images/choices/macro-builder-light.png)
+![The Macro builder page for an Open daily note macro. Its Commands are Daily notes: Open today's daily note, Wait for 100 ms, and Move cursor to file end, above the Capture, Template, open file, wait, and conditional buttons and the fields for adding Obsidian commands, editor commands, user scripts, and choices. The Behavior section holds One-page input override, Which day, Run on startup, Add to command palette, and Icon](../Images/choices/macro-builder-dark.png)
 
 ### Step 2: Build the macro {#step-2-build-your-macro}
 
@@ -292,7 +293,8 @@ commands share the same name, rename one before using the selector form.
 
 ## Macro settings {#macro-settings}
 
-![The Macro builder, including the Run on startup toggle](../Images/choices/macro-builder.png)
+![The same Macro builder page. Run on startup is in the Behavior section, below Which day](../Images/choices/macro-builder-light.png)
+![The same Macro builder page. Run on startup is in the Behavior section, below Which day](../Images/choices/macro-builder-dark.png)
 
 ### Which day {#date-origin}
 

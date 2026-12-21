@@ -47,7 +47,7 @@ Good places to use one:
    [format syntax](/docs/FormatSyntax/).
 3. Changes save automatically as you type.
 
-![The Global variables section of QuickAdd settings with two variables: Signature, whose value is "Logged by QuickAdd on {{DATE:YYYY-MM-DD}}", and MyProjects, whose value is "{{VALUE:Inbox,Work,Personal,Archive}}"](./Images/settings-global-variables.png)
+![The Global variables section of QuickAdd settings with two variables. Signature's value is "Logged by QuickAdd on" followed by a date token, and MyProjects' value is a list prompt offering Inbox, Work, Personal, and Archive](./Images/settings-global-variables.png)
 
 :::tip
 In the format fields of a choice's settings, such as **Capture format** or

@@ -119,3 +119,10 @@
 starlight-toc a {
 	line-height: 1.4;
 }
+
+/* Screenshots ship as a -light/-dark pair. Show the one that matches the
+   site theme; Astro keeps the source file name in the optimized image URL. */
+:root[data-theme='light'] .sl-markdown-content img[src*='-dark.'],
+:root[data-theme='dark'] .sl-markdown-content img[src*='-light.'] {
+	display: none;
+}

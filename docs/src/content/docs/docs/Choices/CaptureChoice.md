@@ -12,7 +12,8 @@ stay where you are. Use it to:
 - Log work under the right heading of a project note
 - Save interesting links for later reading
 
-![The QuickAdd Capture builder page, showing the Name field and the Location, Position, and Linking sections](../Images/choices/capture-builder.png)
+![The Capture builder page for an Add to journal choice. Capture to is Journal/{{DATE}}.md with the preview Journal/2026-12-21.md, Create file if it doesn't exist is on, Write position is Top of file, Link to captured file is Disabled, and Capture format writes a dash, the time, and {{VALUE}}](../Images/choices/capture-builder-light.png)
+![The Capture builder page for an Add to journal choice. Capture to is Journal/{{DATE}}.md with the preview Journal/2026-12-21.md, Create file if it doesn't exist is on, Write position is Top of file, Link to captured file is Disabled, and Capture format writes a dash, the time, and {{VALUE}}](../Images/choices/capture-builder-dark.png)
 
 ## Set up your first capture {#set-up}
 

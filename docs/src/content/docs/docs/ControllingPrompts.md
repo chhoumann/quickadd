@@ -76,12 +76,13 @@ The full reference for every flag lives in [Format Syntax](/docs/FormatSyntax/).
 Add [`|optional`](/docs/FormatSyntax/#optional-fields) to let a prompt be left blank, in which case it resolves to nothing:
 
 ```markdown
-- [ ] {{VALUE:task}} {{VDATE:due,[📅 ]YYYY-MM-DD|optional}}
+- [ ] {{VALUE:task|label:Task}} {{VDATE:due,[📅 ]YYYY-MM-DD|optional|label:Due date}}
 ```
 
 An optional prompt gains a **Skip** button and treats an empty submission as the answer, so you are not asked again later in the run. `|optional` works on `{{VALUE}}` placeholders, option lists, `{{VDATE}}`, and `{{FILE}}`.
 
-![The date prompt for the due variable of an Add task to inbox Capture. "next fri" is typed, the calendar highlights Friday 2 October 2026, and the preview reads "📅 2026-10-02". Because the placeholder is optional, the prompt shows a hint and a Skip button next to Cancel and Ok](./Images/date-prompt.png)
+![The Due date prompt of an Add task to inbox Capture, which writes to Inbox.md. "next tue" is typed, the calendar highlights Tuesday 29 December 2026, and the preview reads 📅 2026-12-29. Because the placeholder is optional, the prompt explains how to skip it and shows a Skip button next to Cancel and Ok](./Images/date-prompt-light.png)
+![The Due date prompt of an Add task to inbox Capture, which writes to Inbox.md. "next tue" is typed, the calendar highlights Tuesday 29 December 2026, and the preview reads 📅 2026-12-29. Because the placeholder is optional, the prompt explains how to skip it and shows a Skip button next to Cancel and Ok](./Images/date-prompt-dark.png)
 
 Skipping is an answer; pressing **Esc** still cancels the whole choice. If the same variable appears in several places, put `|optional` on every occurrence. That is the one spelling that behaves the same in both the sequential prompts and the one-page form.
 
