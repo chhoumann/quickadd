@@ -3,6 +3,7 @@ import type { App } from "obsidian";
 import type { ChoiceBuilderPlugin } from "../../types/pluginContext";
 import { replaceInputRange } from "./utils";
 import { flattenChoices } from "../../utils/choiceUtils";
+import { DATE_REGEX, DATE_REGEX_FORMATTED, TIME_REGEX, TIME_REGEX_FORMATTED } from "../../constants";
 import type {
 	FormatSuggestContext,
 	FormatTokenSuggestion,
@@ -17,7 +18,13 @@ import {
 
 const CASE_FRAGMENT_REGEX =
 	/^\{\{(VALUE|NAME|DATE|TIME|VDATE)([^\n\r}]*)\|case:([a-z-]*)$/i;
-const TIME_ZONE_FRAGMENT_REGEX = /^\{\{(?:DATE|TIME)([^\n\r}]*)\|tz:([^\n\r}|]*)$/i;
+const TIME_ZONE_FRAGMENT_REGEX = /^\{\{(?:DATE|TIME)[^\n\r}]*\|tz:([^\n\r}|]*)$/i;
+/** A DATE or TIME token up to and including the `|tz:` being completed. */
+const TIME_ZONE_PREFIX_REGEX = /^\{\{(?:DATE|TIME)([^\n\r{}]*)\|tz:$/i;
+/** The whole-token grammars a completed zone must satisfy. */
+const DATE_TIME_TOKENS = [DATE_REGEX, DATE_REGEX_FORMATTED, TIME_REGEX, TIME_REGEX_FORMATTED].map(
+	(regex) => new RegExp(`^(?:${regex.source})$`, "i"),
+);
 /** An unfinished {{GLOBAL_VAR: token; the name is trimmed at runtime, so skip leading blanks. */
 const GLOBAL_VAR_NAME_FRAGMENT_REGEX = /^\{\{GLOBAL_VAR:[ \t]*([^\n\r}]*)$/i;
 const GLOBAL_VAR_PREFIX = "{{GLOBAL_VAR:";
@@ -30,11 +37,34 @@ function isInOpenMomentLiteral(tokenBody: string): boolean {
 	return tokenBody.lastIndexOf("[") > tokenBody.lastIndexOf("]");
 }
 
+/**
+ * The zone a `|tz:` completion replaces, for the zone starting at `from`: its
+ * leading spaces and one word, up to a space, `|`, brace or line break, so
+ * text after the zone is never touched. Null when `from` no longer follows the
+ * `|tz:` of a well-formed DATE or TIME token, or the token already has another
+ * `|tz:`, which the run would reject.
+ */
+function timeZoneSpan(value: string, from: number): { start: number; end: number } | null {
+	const tokenStart = value.lastIndexOf("{{", from - 1);
+	if (tokenStart === -1) return null;
+	const prefix = value.slice(tokenStart, from);
+	const body = TIME_ZONE_PREFIX_REGEX.exec(prefix)?.[1];
+	if (body === undefined || isInOpenMomentLiteral(body) || /\|tz:/i.test(body)) return null;
+	if (!DATE_TIME_TOKENS.some((token) => token.test(`${prefix}UTC}}`))) return null;
+
+	const end = from + (/^[ \t]*[^\s|{}]*/.exec(value.slice(from))?.[0].length ?? 0);
+	const restOfToken = /^[^\n\r{}]*/.exec(value.slice(end))?.[0] ?? "";
+	if (/\|tz:/i.test(restOfToken)) return null;
+	return { start: from, end };
+}
+
 export class FormatSyntaxSuggester extends TextInputSuggest<FormatTokenSuggestion> {
 	/** Start offset of the fragment the accepted suggestion replaces. */
 	private replaceFrom = 0;
 	/** Whether the open list completes a {{GLOBAL_VAR: variable name. */
 	private completingGlobalVarName = false;
+	/** Whether the open list completes the zone after a `|tz:`. */
+	private completingTimeZone = false;
 	/** The letters typed after "{{", used to highlight what matched. */
 	private matchedQuery = "";
 	private readonly macroNames: string[];
@@ -64,6 +94,7 @@ export class FormatSyntaxSuggester extends TextInputSuggest<FormatTokenSuggestio
 		const startBrace = inputStr.lastIndexOf("{{", cursorPosition - 1);
 		if (startBrace === -1) return [];
 		this.completingGlobalVarName = false;
+		this.completingTimeZone = false;
 
 		const inputSegment = inputStr.slice(startBrace, cursorPosition);
 
@@ -94,10 +125,12 @@ export class FormatSyntaxSuggester extends TextInputSuggest<FormatTokenSuggestio
 		// Complete a zone after |tz: inside {{DATE}} and {{TIME}}.
 		const timeZoneMatch = inputSegment.match(TIME_ZONE_FRAGMENT_REGEX);
 		if (timeZoneMatch) {
-			if (isInOpenMomentLiteral(timeZoneMatch[1] ?? "")) return [];
-			const fragment = timeZoneMatch[2] ?? "";
+			const fragment = timeZoneMatch[1] ?? "";
+			const from = cursorPosition - fragment.length;
+			if (!timeZoneSpan(inputStr, from)) return [];
 			this.matchedQuery = fragment.trim();
-			this.replaceFrom = cursorPosition - fragment.length;
+			this.replaceFrom = from;
+			this.completingTimeZone = true;
 			return timeZoneSuggestions(this.matchedQuery);
 		}
 
@@ -196,7 +229,16 @@ export class FormatSyntaxSuggester extends TextInputSuggest<FormatTokenSuggestio
 		const replaceStart = this.replaceFrom;
 
 		let replaceEnd = cursorPosition;
-		if (this.completingGlobalVarName) {
+		if (this.completingTimeZone) {
+			// Checked against the text now, as for {{GLOBAL_VAR: below: the caret
+			// may have moved since the list was built. Only the zone is replaced.
+			const span = timeZoneSpan(this.inputEl.value, replaceStart);
+			if (!span) {
+				this.close();
+				return;
+			}
+			replaceEnd = span.end;
+		} else if (this.completingGlobalVarName) {
 			// Checked against the caret now, not when the list was built: the list
 			// is rebuilt on a debounce, so it can be a keystroke stale, and moving
 			// the caret does not rebuild it at all. A row only completes the

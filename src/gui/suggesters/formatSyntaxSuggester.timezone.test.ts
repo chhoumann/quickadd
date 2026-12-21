@@ -58,24 +58,93 @@ describe("|tz: zone completion", () => {
 		expect(await suggestInserts("{{DATE:[|tz:")).toEqual([]);
 	});
 
-	it("replaces only the typed zone, spaces included", async () => {
-		ensureObsidianDomPolyfills();
+	it.each([
+		["{{DATE:YYYY-MM-DD|tz:UTC|tz:", "a second |tz: before the caret"],
+		["{{DATE|tz:Am|tz:UTC}}", "a second |tz: after the caret"],
+		["{{TIME+1|tz:", "TIME takes no day offset"],
+		["{{DATE+x|tz:", "a malformed day offset"],
+		["{{DATEX|tz:", "a token that is not DATE"],
+		["{{TIME|startof:day|tz:", "TIME takes no snap"],
+	])("does not complete a zone in %s (%s)", async (typed) => {
+		const caret = typed.endsWith("}}") ? typed.indexOf("|tz:") + "|tz:Am".length : typed.length;
+		expect(await rowsAt(typed, caret)).toEqual([]);
+	});
+});
+
+/** Builds the list with the caret at `caret`, then accepts `insert` with the caret at `acceptAt`. */
+function acceptZone(value: string, caret: number, insert: string, acceptAt = caret): string {
+	ensureObsidianDomPolyfills();
+	const { inputEl, suggester } = suggesterFor(value, caret);
+	try {
+		const row = suggester.getSuggestions(value).find((candidate) => candidate.insert === insert);
+		expect(row, `"${insert}" was not offered`).toBeDefined();
+		inputEl.setSelectionRange(acceptAt, acceptAt);
+		if (row) suggester.selectSuggestion(row);
+		return inputEl.value;
+	} finally {
+		suggester.destroy();
+	}
+}
+
+function suggesterFor(value: string, caret: number) {
+	ensureObsidianDomPolyfills();
+	const inputEl = document.createElement("input");
+	inputEl.value = value;
+	inputEl.setSelectionRange(caret, caret);
+	const app = {
+		dom: { appContainerEl: document.body },
+		keymap: { pushScope: () => {}, popScope: () => {} },
+	} as never;
+	const plugin = { settings: { choices: [], globalVariables: {} }, getTemplateFiles: () => [] } as never;
+	return { inputEl, suggester: new FormatSyntaxSuggester(app, inputEl, plugin) };
+}
+
+function rowsAt(value: string, caret: number) {
+	const { suggester } = suggesterFor(value, caret);
+	try {
+		return suggester.getSuggestions(value);
+	} finally {
+		suggester.destroy();
+	}
+}
+
+describe("accepting a |tz: zone", () => {
+	it("replaces only the typed zone, spaces included", () => {
 		const typed = "Log {{DATE:YYYY-MM-DD|tz: new_y";
-		const inputEl = document.createElement("input");
-		inputEl.value = typed;
-		inputEl.selectionStart = typed.length;
-		inputEl.selectionEnd = typed.length;
-		const app = {
-			dom: { appContainerEl: document.body },
-			keymap: { pushScope: () => {}, popScope: () => {} },
-		} as never;
-		const plugin = { settings: { choices: [], globalVariables: {} }, getTemplateFiles: () => [] } as never;
-		const suggester = new FormatSyntaxSuggester(app, inputEl, plugin);
+		expect(acceptZone(typed, typed.length, "America/New_York")).toBe("Log {{DATE:YYYY-MM-DD|tz:America/New_York");
+	});
+
+	it("keeps the text after the zone when the caret moved to the end first", () => {
+		const value = "Log {{DATE:YYYY-MM-DD|tz:new_y}} after";
+		const caret = value.indexOf("new_y") + "new_y".length;
+		expect(acceptZone(value, caret, "America/New_York", value.length)).toBe(
+			"Log {{DATE:YYYY-MM-DD|tz:America/New_York}} after",
+		);
+	});
+
+	it("keeps options after the zone, and replaces the whole zone from mid-word", () => {
+		const value = "{{DATE:YYYY-MM-DD|tz:Amer|case:lower}}";
+		const afterZone = value.indexOf("|case");
+		expect(acceptZone(value, afterZone, "America/New_York")).toBe("{{DATE:YYYY-MM-DD|tz:America/New_York|case:lower}}");
+		expect(acceptZone(value, value.indexOf("Amer") + 2, "America/New_York")).toBe(
+			"{{DATE:YYYY-MM-DD|tz:America/New_York|case:lower}}",
+		);
+	});
+
+	it("stops at a space after the zone", () => {
+		const value = "{{DATE|tz:tok some text";
+		expect(acceptZone(value, value.indexOf(" some"), "Asia/Tokyo", value.length)).toBe("{{DATE|tz:Asia/Tokyo some text");
+	});
+
+	it("does nothing when the zone it was offered for is gone", () => {
+		const value = "{{DATE|tz:tok";
+		const { inputEl, suggester } = suggesterFor(value, value.length);
 		try {
-			const row = suggester.getSuggestions(typed)[0];
-			expect(row?.insert).toBe("America/New_York");
+			const row = suggester.getSuggestions(value).find((candidate) => candidate.insert === "Asia/Tokyo");
+			inputEl.value = "plain text now";
+			inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
 			if (row) suggester.selectSuggestion(row);
-			expect(inputEl.value).toBe("Log {{DATE:YYYY-MM-DD|tz:America/New_York");
+			expect(inputEl.value).toBe("plain text now");
 		} finally {
 			suggester.destroy();
 		}

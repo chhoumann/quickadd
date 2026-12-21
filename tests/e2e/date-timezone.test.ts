@@ -73,6 +73,14 @@ it("captures into a Tokyo-dated note with UTC and New York times, in any machine
 	});
 	await plugin.reload({ waitUntilReady: true });
 
+	// The note is named for Tokyo's date when the run happens, which can change
+	// between runs, so lines are read from every date a run could have used.
+	const tokyoDates = new Set<string>();
+	const capturedLines = async () => {
+		const texts = await Promise.all([...tokyoDates].sort().map((date) => readFile(`${folder}/${date}.md`)));
+		return texts.flatMap((text) => text?.trimEnd().split("\n") ?? []);
+	};
+
 	const runs: Array<{ zone: string; before: Date; after: Date }> = [];
 	try {
 		for (const zone of ["Europe/Copenhagen", "America/Los_Angeles"]) {
@@ -80,26 +88,27 @@ it("captures into a Tokyo-dated note with UTC and New York times, in any machine
 			// The override reached the page: its clock reads the emulated zone.
 			expect(await obsidian.dev.evalJson<string>("Intl.DateTimeFormat().resolvedOptions().timeZone")).toBe(zone);
 			const before = new Date();
+			tokyoDates.add(partsIn("Asia/Tokyo", before).date);
 			await runChoice(capture);
-			const tokyoDate = partsIn("Asia/Tokyo", before).date;
-			await expect.poll(() => readFile(`${folder}/${tokyoDate}.md`), POLL_OPTS)
-				.toMatch(new RegExp(`(?:.*\\n){${runs.length}}.+local`));
+			await expect.poll(async () => {
+				tokyoDates.add(partsIn("Asia/Tokyo", new Date()).date);
+				return (await capturedLines()).length;
+			}, POLL_OPTS).toBe(runs.length + 1);
 			runs.push({ zone, before, after: new Date() });
 		}
 	} finally {
 		await setTimezone("");
 	}
 
-	const tokyoDate = partsIn("Asia/Tokyo", runs[0]!.before).date;
-	const lines = (await readFile(`${folder}/${tokyoDate}.md`))?.trimEnd().split("\n") ?? [];
+	const lines = await capturedLines();
 	expect(lines).toHaveLength(runs.length);
 	runs.forEach(({ zone, before, after }, index) => {
-		// The run may straddle a minute; either side is right.
+		// The run happened between `before` and `after`, which may straddle a
+		// minute, so either side's text is right. Each line is checked only
+		// against its own run, never against the other run's minute.
 		const expected = [expectedLine(before, zone), expectedLine(after, zone)];
 		expect(lines[index]).toBe(expected.find((line) => line === lines[index]) ?? expected[0]);
 	});
-	// Same zones, different machine zone: only the local offset differs.
-	expect(lines[0]?.replace(/ local .*/, "")).toBe(lines[1]?.replace(/ local .*/, ""));
 	expect(await obsidian.dev.runtimeErrors()).toEqual([]);
 });
 

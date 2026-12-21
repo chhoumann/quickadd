@@ -1,6 +1,6 @@
 import { StubFormatter as FormatterStub } from "../../tests/helpers/formatters/stubFormatter";
 import realMoment from "moment";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DATE_REGEX_FORMATTED } from "../constants";
 import type { RunClocks } from "../types/dateOrigin";
 import { parseVDateOptions } from "../utils/vdateSyntax";
@@ -20,11 +20,15 @@ beforeAll(() => {
 afterAll(() => {
 	(window as unknown as { moment?: unknown }).moment = originalMoment;
 	realMoment.locale(previousLocale);
-	vi.useRealTimers();
 });
+// Only Date is faked: the default set also freezes performance.now(), which
+// the linear-time check below reads, and swaps out Intl.
 beforeEach(() => {
-	vi.useFakeTimers();
+	vi.useFakeTimers({ toFake: ["Date"] });
 	vi.setSystemTime(new Date(NOW));
+});
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 class TestFormatter extends FormatterStub {

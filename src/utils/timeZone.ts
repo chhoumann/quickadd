@@ -118,11 +118,13 @@ export function offsetAt(zone: TimeZone, ms: number): number {
 }
 
 /**
- * Sets `m`'s offset in minutes. It goes in as "+00:15", not 15: Moment reads a
- * bare number under 16 as hours.
+ * Sets `m`'s offset in minutes. Moment reads a bare number under 16 as hours,
+ * so those small offsets go in as a "+00:15" string. Every other offset goes in
+ * as a number: Moment 2.31 silently ignores an offset string outside
+ * -12:00..+14:00, such as "+23:59".
  */
 function setOffset(m: Moment, offsetMinutes: number): Moment {
-	return m.utcOffset(formatOffset(offsetMinutes));
+	return m.utcOffset(Math.abs(offsetMinutes) < 16 ? formatOffset(offsetMinutes) : offsetMinutes);
 }
 
 /** The same instant, on `zone`'s clock. Mutates and returns `m`. */

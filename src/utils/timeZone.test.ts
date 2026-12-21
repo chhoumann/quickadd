@@ -108,6 +108,41 @@ describe("rendering in a zone", () => {
 		expect(render("2026-07-08T22:30:00Z", "-00:05")).toBe("2026-07-08 22:25:00 -00:05 UTC-00:05");
 	});
 
+	it.each([
+		["-23:59", "2026-07-07 22:31:00 -23:59"],
+		["-15:00", "2026-07-08 07:30:00 -15:00"],
+		["-12:01", "2026-07-08 10:29:00 -12:01"],
+		["-12:00", "2026-07-08 10:30:00 -12:00"],
+		["-00:15", "2026-07-08 22:15:00 -00:15"],
+		["-00:01", "2026-07-08 22:29:00 -00:01"],
+		["+00:00", "2026-07-08 22:30:00 +00:00"],
+		["+00:01", "2026-07-08 22:31:00 +00:01"],
+		["+00:15", "2026-07-08 22:45:00 +00:15"],
+		["+14:00", "2026-07-09 12:30:00 +14:00"],
+		["+14:01", "2026-07-09 12:31:00 +14:01"],
+		["+23:59", "2026-07-09 22:29:00 +23:59"],
+	])("renders the offset %s exactly", (zone, expected) => {
+		expect(render("2026-07-08T22:30:00Z", zone, { format: "YYYY-MM-DD HH:mm:ss Z" })).toBe(expected);
+	});
+
+	it("renders every offset from -23:59 to +23:59, before and after a day offset", () => {
+		const instant = Date.parse("2026-07-08T22:30:00Z");
+		const wrong: string[] = [];
+		for (let minutes = -1439; minutes <= 1439; minutes++) {
+			const sign = minutes < 0 ? "-" : "+";
+			const zone = `${sign}${String(Math.floor(Math.abs(minutes) / 60)).padStart(2, "0")}:${String(Math.abs(minutes) % 60).padStart(2, "0")}`;
+			for (const days of [0, 1]) {
+				// The zone's wall clock is the instant shifted by the offset, read as UTC.
+				const wall = new Date(instant + (minutes + days * 1440) * 60_000).toISOString();
+				const expected = `${wall.slice(0, 10)} ${wall.slice(11, 16)} ${zone}`;
+				const actual = render("2026-07-08T22:30:00Z", zone, { days, format: "YYYY-MM-DD HH:mm Z" });
+				if (actual !== expected) wrong.push(`${zone}+${days}d: ${actual} (expected ${expected})`);
+			}
+		}
+		expect(wrong.slice(0, 5)).toEqual([]);
+		expect(wrong).toHaveLength(0);
+	});
+
 	it("keeps the wall clock across spring-forward and fall-back", () => {
 		expect(render("2026-03-07T17:00:00Z", "America/New_York")).toBe("2026-03-07 12:00:00 -05:00 EST");
 		expect(render("2026-03-07T17:00:00Z", "America/New_York", { days: 1 })).toBe("2026-03-08 12:00:00 -04:00 EDT");

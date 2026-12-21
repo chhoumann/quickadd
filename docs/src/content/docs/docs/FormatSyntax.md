@@ -237,8 +237,8 @@ also includes `Etc/GMT+5`, whose sign is inverted (it means `-05:00`). Type
 
 Good to know:
 
-- The zone changes the clock, not the moment. QuickAdd works out the day and time as usual, including the choice's **Which day**, then shows that moment in the zone. So `{{DATE|tz:UTC}} {{TIME|tz:UTC}}` always agree.
-- `+N` days and snaps count in the zone: `{{DATE:YYYY-MM-DD|startof:week|tz:Asia/Tokyo}}` is the start of the week in Tokyo. A day offset keeps the clock time across a daylight saving switch, and a time the switch skips moves forward to the first time that exists.
+- The zone changes the clock, not the moment. QuickAdd works out the day and time as usual, including the choice's **Which day**, then shows that moment in the zone. **Which day** keeps your own clock time on the chosen day, so when a daylight saving switch falls between that day and today, `{{DATE:HH:mm|tz:UTC}}` can be an hour off from `{{TIME|tz:UTC}}`.
+- `+N` days and snaps count in the zone: `{{DATE:YYYY-MM-DD|startof:week|tz:Asia/Tokyo}}` is the start of the week in Tokyo. A day offset keeps the clock time across a daylight saving switch. A time the switch skips moves forward by the length of the skip: `02:30` on the night New York springs forward becomes `03:30`.
 - In the format, `Z` prints the offset (`-04:00`), `z` the zone's short name (`EDT`), and `zz` its long name (`Eastern Daylight Time`), in Obsidian's language where it has them. With UTC both names are `UTC`, and with an offset they are like `UTC+05:30`.
 - `|tz:` doesn't work on `VDATE`. A picked date is stored as midnight on your clock, so another zone could move it to the day before or after.
 - Like snaps, `|tz:` works only when QuickAdd fills in the note (see [above](#obsidian-date-placeholders)).
