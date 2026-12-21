@@ -1,5 +1,6 @@
 import type { moment } from "obsidian";
-import { parsePipeKeyValue } from "./pipeSyntax";
+import { parsePipeKeyValue, splitPipeParts } from "./pipeSyntax";
+import { parseTimeZone, type TimeZone } from "./timeZone";
 
 type Moment = ReturnType<typeof moment.unix>;
 type StartOf = NonNullable<Parameters<Moment["startOf"]>[0]>;
@@ -63,21 +64,40 @@ export function normalizeDateUnit(raw: string): StartOf {
 	return unit;
 }
 
+export interface DateTokenOptions {
+	snap?: DateSnap;
+	timeZone?: TimeZone;
+	caseStyle?: string;
+}
+
 /**
- * Parses a single pipe segment (already stripped of its leading `|`), e.g.
- * "startof:week". Returns the snap for a `startof:`/`endof:` segment, or `null`
- * when the segment is not a snap option (so callers can treat it as something
- * else — a literal for {{DATE}}, a default value for {{VDATE}}). Throws when the
- * key IS a snap key but the unit is unknown.
+ * Parses the option tail of a {{DATE}} or {{TIME}} token, e.g.
+ * "|startof:week|tz:UTC". The token regexes only capture known keys, so every
+ * part here is `|key:value`. Options come in any order, each once: a repeated
+ * option throws instead of one copy silently winning.
  */
-export function parseDateSnapSegment(segment: string): DateSnap | null {
-	const keyed = parsePipeKeyValue(segment);
-	if (!keyed) return null;
-	if (keyed.key === "startof")
-		return { boundary: "start", unit: normalizeDateUnit(keyed.value) };
-	if (keyed.key === "endof")
-		return { boundary: "end", unit: normalizeDateUnit(keyed.value) };
-	return null;
+export function parseDateTokenOptions(tail: string, token: string): DateTokenOptions {
+	const options: DateTokenOptions = {};
+	const seen = new Set<string>();
+	for (const part of splitPipeParts(tail).slice(1)) {
+		const keyed = parsePipeKeyValue(part);
+		if (!keyed) continue;
+		if (keyed.key === "timezone") {
+			throw new Error(`Use |tz: instead of |timezone: in "${token}".`);
+		}
+		// A start and an end snap contradict each other, so they share a slot.
+		const slot = keyed.key === "endof" ? "startof" : keyed.key;
+		if (seen.has(slot)) {
+			const name = slot === "startof" ? "|startof: or |endof:" : `|${keyed.key}:`;
+			throw new Error(`"${token}" has more than one ${name}. Use it once.`);
+		}
+		seen.add(slot);
+
+		if (keyed.key === "tz") options.timeZone = parseTimeZone(keyed.value);
+		else if (keyed.key === "case") options.caseStyle = keyed.value || undefined;
+		else options.snap = { boundary: keyed.key === "startof" ? "start" : "end", unit: normalizeDateUnit(keyed.value) };
+	}
+	return options;
 }
 
 /**

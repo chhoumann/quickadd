@@ -5,7 +5,7 @@ import type { IDateParser } from "../../parsers/IDateParser";
 import type { PromptContext } from "../valueFormatter";
 import { settingsStore } from "../../settingsStore";
 import { normalizeDateInput } from "../../utils/dateAliases";
-import { applyDateSnap, type DateSnap, parseDateSnapSegment } from "../../utils/dateModifiers";
+import { applyDateSnap, type DateSnap, parseDateTokenOptions } from "../../utils/dateModifiers";
 import { parseVDateOptions } from "../../utils/vdateSyntax";
 import { formatUnknownValue } from "../../utils/conditionalHelpers";
 import { decodeDateToken, defaultDateVariableFormat, encodeDateToken, isDateToken } from "../../utils/dateTokenCodec";
@@ -154,21 +154,20 @@ export function replaceDateInString(input: string, context: DateTokenContext): s
 	const formatted = pattern === DATE_REGEX_FORMATTED;
 	while (pattern.test(output)) {
 		const match = pattern.exec(output);
-		if (formatted && !match) throw invalidDateToken("date", output, pattern);
-		const offsetText = match?.[formatted ? 2 : 1]?.replace("+", "").trim();
+		if (!match) throw invalidDateToken("date", output, pattern);
+		const offsetText = match[formatted ? 2 : 1]?.replace("+", "").trim();
 		const offset = offsetText && NUMBER_REGEX.test(offsetText) ? parseInt(offsetText) : undefined;
-		const snapText = match?.[formatted ? 3 : 2];
+		const options = parseDateTokenOptions(match[formatted ? 3 : 2] ?? "", match[0]);
 		const clocks = context.clocks();
 		const rendered = getDate({
-			...(formatted ? { format: match?.[1] } : {}),
+			...(formatted ? { format: match[1] } : {}),
 			offset,
-			snap: snapText ? parseDateSnapSegment(snapText) ?? undefined : undefined,
+			snap: options.snap,
+			timeZone: options.timeZone,
 			origin: clocks?.date,
 			now: clocks?.now,
 		});
-		output = replaceLiteral(output, pattern, context.applyCase(
-			rendered, match?.[formatted ? 4 : 3], match?.[0] ?? "{{DATE}}",
-		));
+		output = replaceLiteral(output, pattern, context.applyCase(rendered, options.caseStyle, match[0]));
 	}
 }
 	return output;
@@ -181,13 +180,13 @@ export function replaceTimeInString(input: string, context: DateTokenContext): s
 	while (pattern.test(output)) {
 		const match = pattern.exec(output);
 		if (!match) throw invalidDateToken("time", output, pattern);
+		const options = parseDateTokenOptions(match[formatted ? 2 : 1] ?? "", match[0]);
 		const rendered = getDate({
 			format: formatted ? match[1] : "HH:mm",
+			timeZone: options.timeZone,
 			now: context.clocks()?.now,
 		});
-		output = replaceLiteral(output, pattern, context.applyCase(
-			rendered, match[formatted ? 2 : 1], match[0],
-		));
+		output = replaceLiteral(output, pattern, context.applyCase(rendered, options.caseStyle, match[0]));
 	}
 }
 	return output;

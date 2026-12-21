@@ -30,6 +30,8 @@ import {
 	WEEKLY_SYNTAX_SUGGEST_REGEX,
 	YEARLY_SYNTAX_SUGGEST_REGEX,
 } from "../../constants";
+import { formatUtcOffset, offsetAt } from "../../utils/timeZone";
+import { rankMatches } from "./rankMatches";
 
 /**
  * Which format field the suggester is attached to. Every field runs a different
@@ -61,6 +63,11 @@ export const ALL_FORMAT_SUGGEST_CONTEXTS: readonly FormatSuggestContext[] = [
 
 /** Every context whose value is fed to a formatter that produces a path. */
 const PATH_CONTEXTS: readonly FormatSuggestContext[] = ["captureTarget", "fileName"];
+
+/** A clock format for an example row: `:` is not allowed in file names on Windows or macOS. */
+function pathSafeTime(context: FormatSuggestContext): string {
+	return PATH_CONTEXTS.includes(context) ? "HH.mm" : "HH:mm";
+}
 const ALL: readonly FormatSuggestContext[] = ALL_FORMAT_SUGGEST_CONTEXTS;
 
 /**
@@ -267,7 +274,7 @@ const FORMAT_TOKEN_ENTRIES: readonly FormatTokenEntry[] = [
 		// Moment format strings are the one part of the syntax nobody guesses,
 		// so these show what they render to right now rather than a sample that
 		// would go stale in the source.
-		expansions: ({ formatDate }) => [
+		expansions: ({ formatDate, context }) => [
 			...["YYYY-MM-DD", "MMMM Do, YYYY", "ddd D MMM", "gggg-[W]ww"].map((fmt) =>
 				token(`{{DATE:${fmt}}}`, formatDate(fmt)),
 			),
@@ -280,6 +287,7 @@ const FORMAT_TOKEN_ENTRIES: readonly FormatTokenEntry[] = [
 				"{{DATE:dddd, MMMM Do, YYYY|case:lower}}",
 				"Lowercases the formatted date",
 			),
+			token(`{{DATE:YYYY-MM-DD ${pathSafeTime(context)}|tz:UTC}}`, "In UTC, or any time zone you name"),
 		],
 	},
 	{
@@ -294,8 +302,12 @@ const FORMAT_TOKEN_ENTRIES: readonly FormatTokenEntry[] = [
 			"{{TIME:}}",
 			"The current time in a format you choose, like {{TIME:HH.mm}}",
 		),
-		expansions: () => [
+		expansions: ({ context }) => [
 			token("{{TIME:A|case:lower}}", "Lowercases formatted text, such as AM to am"),
+			token(
+				PATH_CONTEXTS.includes(context) ? "{{TIME:HH.mm|tz:UTC}}" : "{{TIME|tz:UTC}}",
+				"The current time in UTC",
+			),
 		],
 	},
 	{
@@ -463,6 +475,30 @@ export const CASE_STYLE_SUGGESTIONS: readonly FormatTokenSuggestion[] = [
 	{ insert: "upper", description: "MY NOTE TITLE", caretOffset: 0, isFragment: true },
 	{ insert: "slug", description: "my-note-title, guarded against reserved file names", caretOffset: 0, isFragment: true },
 ];
+
+/**
+ * Zones completed after `|tz:` inside {{DATE}} and {{TIME}}: UTC, then the
+ * user's own zone, then every IANA zone the platform knows, each with its
+ * offset right now. The Etc/GMT±N zones are left out because their signs are
+ * inverted and `|tz:` rejects them.
+ */
+export function timeZoneSuggestions(query: string): FormatTokenSuggestion[] {
+	const now = Date.now();
+	const known =
+		typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+	const names = [
+		...new Set(["UTC", Intl.DateTimeFormat().resolvedOptions().timeZone, ...known]),
+	].filter((name) => name === "UTC" || (name.includes("/") && !/^etc\//i.test(name)));
+
+	return rankMatches(query, names, (name) => name, { limit: names.length }).map(({ item }) => ({
+		insert: item,
+		description: formatUtcOffset(
+			item === "UTC" ? 0 : offsetAt({ kind: "iana", name: item }, now),
+		),
+		caretOffset: 0,
+		isFragment: true,
+	}));
+}
 
 /** Entries offered in a given field, in display order. */
 export function entriesForContext(
