@@ -49,7 +49,9 @@ function timeZoneSpan(value: string, from: number): { start: number; end: number
 	if (tokenStart === -1) return null;
 	const prefix = value.slice(tokenStart, from);
 	const body = TIME_ZONE_PREFIX_REGEX.exec(prefix)?.[1];
-	if (body === undefined || isInOpenMomentLiteral(body) || /\|tz:/i.test(body)) return null;
+	if (body === undefined || isInOpenMomentLiteral(body)) return null;
+	// A [bracketed] `|tz:` is format text, not a second zone.
+	if (/\|tz:/i.test(body.replace(/\[[^\]\n\r]*\]/g, ""))) return null;
 	if (!DATE_TIME_TOKENS.some((token) => token.test(`${prefix}UTC}}`))) return null;
 
 	const end = from + (/^[ \t]*[^\s|{}]*/.exec(value.slice(from))?.[0].length ?? 0);

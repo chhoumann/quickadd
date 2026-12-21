@@ -58,6 +58,12 @@ describe("|tz: zone completion", () => {
 		expect(await suggestInserts("{{DATE:[|tz:")).toEqual([]);
 	});
 
+	it("completes a zone after a [bracketed] |tz: that is format text", () => {
+		const typed = "{{DATE:YYYY [|tz:UTC]|tz:";
+		expect(rowsAt(typed, typed.length)[0]?.insert).toBe("UTC");
+		expect(acceptZone(`${typed}tok`, typed.length + 3, "Asia/Tokyo")).toBe("{{DATE:YYYY [|tz:UTC]|tz:Asia/Tokyo");
+	});
+
 	it.each([
 		["{{DATE:YYYY-MM-DD|tz:UTC|tz:", "a second |tz: before the caret"],
 		["{{DATE|tz:Am|tz:UTC}}", "a second |tz: after the caret"],
