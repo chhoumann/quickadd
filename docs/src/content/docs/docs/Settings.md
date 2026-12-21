@@ -72,6 +72,23 @@ The choice picker is the list you see when you run **QuickAdd: Run**.
 
 - **Allow URI x-callback-url**: let an `obsidian://quickadd` link report its result back to whoever launched it. Off by default, because the callback URL is set by whoever creates the `obsidian://` link and a successful callback can carry the affected note's vault path. When on, an `obsidian://quickadd` URI may open a callback URL (`x-success` / `x-error` / `x-cancel`) after a Template or Capture choice finishes, sending the outcome and, on success, the note's vault path and URL to that callback. Only `shortcuts:` and `obsidian:` callback URLs are permitted. See [Obsidian URI](/docs/Advanced/ObsidianUri/).
 
+## Commands {#commands}
+
+QuickAdd adds these commands to the command palette. Give any of them a hotkey
+in Obsidian's **Settings → Hotkeys**.
+
+| Command | What it does |
+| --- | --- |
+| **QuickAdd: Run** | Opens the choice picker. |
+| **QuickAdd: New note from template** | Lists the templates in your [template folders](#template-folders) and creates a note from the one you pick. |
+| **QuickAdd: Apply template to active note** | Applies a template to the open note. See [Apply template to note](/docs/ApplyTemplateToNote/). |
+| **QuickAdd: Open settings** | Opens the QuickAdd settings tab. |
+| **QuickAdd: Open AI Assistant settings** | Opens the [AI Assistant](/docs/AIAssistant/) page. |
+| **QuickAdd: Return to prompt** | Brings back a prompt you hid with [Peek at note](/docs/ControllingPrompts/#peek). Only available while a peek is open. |
+
+Each choice can also get its own command, named after the choice. Turn it on
+with the ⚡ button on the choice's row.
+
 ## Choice icons {#choice-icons}
 
 - **Automatic choice icons**: QuickAdd gives each choice type a default [Lucide](https://lucide.dev) icon: `file-text` for Template, `pencil` for Capture, `terminal` for Macro, and `folder` for Multi. These show in the QuickAdd launcher, inside Multi choice pickers, and on registered commands in the command palette and mobile editing toolbar.
