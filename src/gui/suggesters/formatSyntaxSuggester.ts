@@ -44,23 +44,29 @@ function unescapePipes(text: string): string {
 
 /**
  * Where a `|tz:` completion's replacement ends, for the zone that starts at
- * `from` after `lead` typed spaces: the end of the zone's own characters, so a
+ * `from` with the caret at `caret`: the end of the zone's own characters, so a
  * space, `|`, `\|`, brace or line break after it, and everything beyond, is
  * never replaced. Null when `from` no longer follows the `|tz:` of a DATE or
  * TIME token that a zone would complete: a malformed token, options after the
  * zone that the token kind does not take (TIME has no snap), or a second `|tz:`,
  * which the run would reject.
  */
-function timeZoneEnd(value: string, from: number, lead: number): number | null {
+function timeZoneEnd(value: string, from: number, caret: number): number | null {
 	const tokenStart = value.lastIndexOf("{{", from - 1);
-	if (tokenStart === -1 || !/^[ \t]*$/.test(value.slice(from, from + lead))) return null;
+	if (tokenStart === -1) return null;
 	const prefix = unescapePipes(value.slice(tokenStart, from));
 	const body = TIME_ZONE_PREFIX_REGEX.exec(prefix)?.[1];
 	if (body === undefined || isInOpenMomentLiteral(body)) return null;
 	// A [bracketed] `|tz:` is format text, not a second zone.
 	if (/\|tz:/i.test(body.replace(/\[[^\]\n\r]*\]/g, ""))) return null;
 
-	const end = from + lead + (/^[^\s|{}\\]*/.exec(value.slice(from + lead))?.[0].length ?? 0);
+	// Spaces after `|tz:` lead the zone only when the caret is in the word after
+	// them, or there is no word yet. Otherwise they separate the token from text
+	// that follows it, like "{{DATE|tz: after", which must survive.
+	const spaces = /^[ \t]*/.exec(value.slice(from))?.[0].length ?? 0;
+	const word = /^[^\s|{}\\]*/.exec(value.slice(from + spaces))?.[0].length ?? 0;
+	const typingAfterSpaces = word === 0 ? caret >= from + spaces : caret > from + spaces && caret <= from + spaces + word;
+	const end = spaces > 0 && !typingAfterSpaces ? from : from + spaces + word;
 	const after = value.slice(end);
 	if (/\|tz:/i.test(unescapePipes(/^[^\n\r{}]*/.exec(after)?.[0] ?? ""))) return null;
 	// Once the token is closed, everything after the zone is its options.
@@ -77,8 +83,6 @@ export class FormatSyntaxSuggester extends TextInputSuggest<FormatTokenSuggestio
 	private completingGlobalVarName = false;
 	/** Whether the open list completes the zone after a `|tz:`. */
 	private completingTimeZone = false;
-	/** Spaces typed between `|tz:` and the zone, replaced along with it. */
-	private timeZoneLead = 0;
 	/** The letters typed after "{{", used to highlight what matched. */
 	private matchedQuery = "";
 	private readonly macroNames: string[];
@@ -141,11 +145,9 @@ export class FormatSyntaxSuggester extends TextInputSuggest<FormatTokenSuggestio
 		if (timeZoneMatch) {
 			const fragment = timeZoneMatch[1] ?? "";
 			const from = cursorPosition - fragment.length;
-			const lead = fragment.length - fragment.trimStart().length;
-			if (timeZoneEnd(inputStr, from, lead) === null) return [];
+			if (timeZoneEnd(inputStr, from, cursorPosition) === null) return [];
 			this.matchedQuery = fragment.trim();
 			this.replaceFrom = from;
-			this.timeZoneLead = lead;
 			this.completingTimeZone = true;
 			return timeZoneSuggestions(this.matchedQuery);
 		}
@@ -248,7 +250,7 @@ export class FormatSyntaxSuggester extends TextInputSuggest<FormatTokenSuggestio
 		if (this.completingTimeZone) {
 			// Checked against the text now, as for {{GLOBAL_VAR: below: the caret
 			// may have moved since the list was built. Only the zone is replaced.
-			const end = timeZoneEnd(this.inputEl.value, replaceStart, this.timeZoneLead);
+			const end = timeZoneEnd(this.inputEl.value, replaceStart, cursorPosition);
 			if (end === null) {
 				this.close();
 				return;

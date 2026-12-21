@@ -149,6 +149,27 @@ describe("accepting a |tz: zone", () => {
 		expect(acceptZone(value, caret, "UTC")).toBe("Log {{DATE|tz:UTC after meeting");
 	});
 
+	it("keeps that text when the caret moved to the end first, or sits before the next word", () => {
+		const value = "Log {{DATE|tz: after meeting";
+		const zone = value.indexOf("|tz:") + "|tz:".length;
+		expect(acceptZone(value, zone, "UTC", value.length)).toBe("Log {{DATE|tz:UTC after meeting");
+		expect(acceptZone(value, zone, "UTC", zone + 1)).toBe("Log {{DATE|tz:UTC after meeting");
+	});
+
+	it("replaces a zone that gained a leading space while the list was open", () => {
+		const typed = "{{DATE|tz:UT";
+		const { inputEl, suggester } = suggesterFor(typed, typed.length);
+		try {
+			const row = suggester.getSuggestions(typed).find((candidate) => candidate.insert === "UTC");
+			inputEl.value = "{{DATE|tz: UT";
+			inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
+			if (row) suggester.selectSuggestion(row);
+			expect(inputEl.value).toBe("{{DATE|tz:UTC");
+		} finally {
+			suggester.destroy();
+		}
+	});
+
 	it("completes after a Markdown table's escaped \\| before tz:", () => {
 		const value = "| {{DATE\\|tz:tokyo}} |";
 		const caret = value.indexOf("tokyo") + "tokyo".length;
