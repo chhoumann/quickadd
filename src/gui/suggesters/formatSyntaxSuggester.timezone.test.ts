@@ -156,6 +156,22 @@ describe("accepting a |tz: zone", () => {
 		expect(acceptZone(value, zone, "UTC", zone + 1)).toBe("Log {{DATE|tz:UTC after meeting");
 	});
 
+	it("keeps text after an empty zone when only the caret moved to the end", () => {
+		const value = "Log {{DATE|tz: after";
+		const zone = value.indexOf("|tz:") + "|tz:".length;
+		expect(acceptZone(value, zone, "UTC", value.length)).toBe("Log {{DATE|tz:UTC after");
+	});
+
+	it("replaces the whole typed zone when only the caret moved to the end", () => {
+		const value = "Log {{DATE|tz: UT}} after";
+		expect(acceptZone(value, value.indexOf("UT") + 2, "UTC", value.length)).toBe("Log {{DATE|tz:UTC}} after");
+	});
+
+	it("replaces a closed token's whole zone, spaces around it included", () => {
+		const value = "{{DATE|tz: UT }}";
+		expect(acceptZone(value, value.indexOf("}}"), "UTC")).toBe("{{DATE|tz:UTC}}");
+	});
+
 	it("replaces a zone that gained a leading space while the list was open", () => {
 		const typed = "{{DATE|tz:UT";
 		const { inputEl, suggester } = suggesterFor(typed, typed.length);
