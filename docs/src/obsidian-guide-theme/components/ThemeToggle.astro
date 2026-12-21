@@ -1,0 +1,52 @@
+---
+import OgIcon from './OgIcon.astro';
+
+/**
+ * Light/dark switch. Reads and writes Starlight's `starlight-theme` key, so it
+ * works with Starlight's inline ThemeProvider (no flash on load). Without a
+ * stored choice the page follows the system setting.
+ */
+---
+
+<button type="button" class="og-icon-btn og-theme-toggle" aria-label="Dark theme" aria-pressed="false" data-og-theme-toggle>
+	<OgIcon name="moon" class="og-theme-moon" />
+	<OgIcon name="sun" class="og-theme-sun" />
+</button>
+
+<style>
+	:global(:root[data-theme='dark'] .og-theme-moon),
+	:global(:root[data-theme='light'] .og-theme-sun) {
+		display: none;
+	}
+</style>
+
+<script>
+	const key = 'starlight-theme';
+	const systemDark = matchMedia('(prefers-color-scheme: dark)');
+	const root = document.documentElement;
+
+	const sync = () => {
+		const dark = root.dataset.theme !== 'light';
+		for (const button of document.querySelectorAll('[data-og-theme-toggle]')) {
+			button.setAttribute('aria-pressed', String(dark));
+		}
+	};
+
+	const apply = (theme: 'light' | 'dark') => {
+		root.dataset.theme = theme;
+		sync();
+	};
+
+	document.addEventListener('click', (event) => {
+		if (!(event.target instanceof Element) || !event.target.closest('[data-og-theme-toggle]')) return;
+		const next = root.dataset.theme === 'light' ? 'dark' : 'light';
+		localStorage.setItem(key, next);
+		apply(next);
+	});
+
+	systemDark.addEventListener('change', (event) => {
+		if (!localStorage.getItem(key)) apply(event.matches ? 'dark' : 'light');
+	});
+
+	sync();
+</script>

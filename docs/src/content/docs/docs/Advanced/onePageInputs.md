@@ -1,19 +1,20 @@
 ---
-title: One-page Inputs
+title: One-page inputs
 description: "Collect every input a choice needs in a single form, filled once, instead of one prompt at a time"
 slug: docs/Advanced/onePageInputs
 ---
 
 Normally QuickAdd asks for inputs one prompt at a time. Turn on one-page inputs
 and it gathers everything a choice needs into a single form you fill once, then
-runs. This is nicer when a choice asks for several things at once - a title, a
-date, and a status, say - and you would rather see them all together than click
+runs. This is nicer when a choice asks for several things at once (a title, a
+date, and a status, say) and you would rather see them all together than click
 through them one by one.
 
-![The one-page Provide inputs form for a New project Template choice. It shows the file name preview "Community garden workshop", a title field, a Status dropdown set to active, a priority slider at 4, an optional Summary textarea, an optional due date field where "friday" previews as 2026-10-02 above a calendar, and an area field filled with Home](../Images/one-page-input-form.png)
+![The one-page Provide inputs form for a New meeting note Template choice. The file name preview reads 2026-12-21 Q1 planning. Below it are a Meeting title field, a Date field set to today with its calendar, an Attendees picker holding Priya Natarajan and Jonas Berg, and a Status dropdown set to Planned](../Images/one-page-input-form-light.png)
+![The one-page Provide inputs form for a New meeting note Template choice. The file name preview reads 2026-12-21 Q1 planning. Below it are a Meeting title field, a Date field set to today with its calendar, an Attendees picker holding Priya Natarajan and Jonas Berg, and a Status dropdown set to Planned](../Images/one-page-input-form-dark.png)
 
 For a task-oriented overview of prompts in general, see
-[Controlling Prompts](/docs/ControllingPrompts/).
+[Controlling prompts](/docs/ControllingPrompts/).
 
 ## Turn it on {#enable}
 
@@ -54,9 +55,9 @@ to **Never**.
 Template, Capture, and Macro choice builders have a **One-page input override**
 dropdown that overrides the global setting for that one choice:
 
-- **Follow global setting** - inherit the enclosing Macro's override, or use the global toggle (default).
-- **Always** - force the one-page form for this choice even when it is off globally.
-- **Never** - use step-by-step prompts for this choice even when it is on globally.
+- **Follow global setting**: inherit the enclosing Macro's override, or use the global toggle (default).
+- **Always**: force the one-page form for this choice even when it is off globally.
+- **Never**: use step-by-step prompts for this choice even when it is on globally.
 
 ### Macro overrides
 
@@ -130,8 +131,6 @@ A field marked with the [`|optional` flag](/docs/FormatSyntax/#optional-fields)
 shows an **(optional)** badge and may be left blank. Leaving it blank stores an
 intentional empty value, so the step-by-step prompt will not ask for it again
 later.
-
-Good to know:
 
 - A field counts as optional only when **every** occurrence of that variable across the scanned formats is flagged.
 - Optional dropdowns get a **Skip (leave empty)** entry; the first real option stays preselected.
@@ -221,7 +220,7 @@ Supported input fields:
 - `sliderConfig` (object for slider: `{ min: number, max: number, step?: number }`; `min` and `max` are required, `step` defaults to `1`)
 - `dateFormat` (string for date)
 - `description` (string)
-- `optional` (boolean - field may be left empty; shows an "(optional)" badge)
+- `optional` (boolean: field may be left empty; shows an "(optional)" badge)
 - `suggesterConfig` (object for suggester: `{ allowCustomInput?: boolean, caseSensitive?: boolean, multiSelect?: boolean, returnArray?: boolean, separator?: string, renderItem?: (value, el) => void }`). See [requestInputs](/docs/QuickAddAPI/#requestinputs) for what each one does.
 
 Field type details:

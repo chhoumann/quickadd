@@ -2,17 +2,20 @@
 title: Capture
 description: "Capture to a note without opening it: add journal entries, update properties, save links, and capture to Canvas cards"
 slug: docs/Choices/CaptureChoice
+sidebar:
+  label: "Capture choices"
 ---
 
 A Capture choice adds text or updates a property **without opening the note**.
-Press a hotkey, type your entry, and QuickAdd files it exactly where it belongs - while you
-stay right where you are. Use it to:
+Press a hotkey, type your entry, and QuickAdd files it exactly where it belongs while you
+stay where you are. Use it to:
 
 - Add timestamped entries to your daily note
 - Log work under the right heading of a project note
 - Save interesting links for later reading
 
-![The QuickAdd Capture builder page, showing the Name field and the Location, Position, and Linking sections](../Images/choices/capture-builder.png)
+![The Capture builder page for an Add to journal choice. Capture to is Journal/{{DATE}}.md with the preview Journal/2026-12-21.md, Create file if it doesn't exist is on, Write position is Top of file, Link to captured file is Disabled, and Capture format writes a dash, the time, and {{VALUE}}](../Images/choices/capture-builder-light.png)
+![The Capture builder page for an Add to journal choice. Capture to is Journal/{{DATE}}.md with the preview Journal/2026-12-21.md, Create file if it doesn't exist is on, Write position is Top of file, Link to captured file is Disabled, and Capture format writes a dash, the time, and {{VALUE}}](../Images/choices/capture-builder-dark.png)
 
 ## Set up your first capture {#set-up}
 
@@ -40,7 +43,7 @@ You now have this in today's journal note:
 Assign the choice a hotkey (⚡ icon, or Obsidian's Hotkeys settings) once it
 behaves the way you want.
 
-## Choose where it goes: Capture To {#capture-to}
+## Choose where it goes: Capture to {#capture-to}
 
 _Capture To_ is the note you are capturing to. Either enable **Capture to
 active file** to write into the note you are currently in, or enter a file
@@ -68,7 +71,7 @@ File names are Markdown-first:
 
 - No extension means a Markdown file: `Inbox` targets `Inbox.md`.
 - An explicit supported extension (`.md`, `.canvas`) is kept.
-- `.base` files are not supported as capture targets - use a Template choice for `.base` workflows.
+- `.base` files are not supported as capture targets. Use a Template choice for `.base` workflows.
 
 :::note
 If a value used in the file name contains a line break or another control
@@ -86,9 +89,9 @@ value decides what happens:
 | `Inbox.md` (or any path with an extension) | Captures straight to that file |
 | nothing, or `/` | Opens a picker with every Markdown note in the vault |
 | `Projects/` (trailing slash) | Opens a picker confined to that folder |
-| `Projects` (existing folder, no extension) | Same picker, unless `Projects.md` exists - then the file wins |
+| `Projects` (existing folder, no extension) | Same picker, unless `Projects.md` exists, in which case the file wins |
 | `#people` | Picker with notes carrying that tag |
-| `property:type=draft` | Picker with notes whose frontmatter matches - see [filtering by a property](#capturing-to-a-property) |
+| `property:type=draft` | Picker with notes whose frontmatter matches. See [filtering by a property](#capturing-to-a-property) |
 
 Paths are vault-relative; a leading `/` is ignored (except a lone `/`, which
 opens the whole-vault picker).
@@ -115,7 +118,7 @@ empty, and the form doesn't submit until you choose a note or a new note name
 ### Capture to a folder {#capturing-to-folders}
 
 Type a folder name (like `CRM/people`) and QuickAdd asks which note in that
-folder to capture to - nested folders included. Format syntax works here too.
+folder to capture to, nested folders included. Format syntax works here too.
 
 For example: you keep one note per person in `CRM/people`. Set _Capture To_ to
 `CRM/people`, run the capture, and pick the person. Type `John Doe` instead
@@ -155,19 +158,17 @@ picker containing only the notes whose `type` is `draft`.
 This selects the destination note. [**Write position → Property**](#property)
 controls whether the capture updates one of that note's properties.
 
-- `property:type=draft` - notes whose `type` equals `draft`.
-- `property:type` - notes that **have** a `type` field, whatever the value.
+- `property:type=draft`: notes whose `type` equals `draft`.
+- `property:type`: notes that **have** a `type` field, whatever the value.
 - Matching is case-insensitive and trimmed. For a list property (`type: [draft, idea]`), the note matches if **any** entry equals the value.
 - The value supports [format syntax](/docs/FormatSyntax/): `property:status={{VALUE}}` asks when the capture runs.
 
 Combine with the shared file filters using `|`, the same syntax as
 [`{{FIELD}}`](/docs/FormatSyntax/#field-filters):
 
-- `property:type=draft|folder:Notes` - only drafts inside `Notes/`.
-- `property:type=draft|exclude-folder:Archive` - drafts not in `Archive/`.
-- `property:type=draft|exclude-tag:done` - drafts not tagged `#done`.
-
-Good to know:
+- `property:type=draft|folder:Notes`: only drafts inside `Notes/`.
+- `property:type=draft|exclude-folder:Archive`: drafts not in `Archive/`.
+- `property:type=draft|exclude-tag:done`: drafts not tagged `#done`.
 
 - Matches **YAML frontmatter** only, not inline Dataview `field:: value` fields.
 - The field name matches case-insensitively (`property:type` matches a `Type:` field), and value matching is always case-insensitive.
@@ -216,7 +217,7 @@ module.exports = async ({ quickAddApi }) => {
 };
 ```
 
-Pass the variables object on every `executeChoice` call - each call clears its
+Pass the variables object on every `executeChoice` call, because each call clears its
 temporary variables after the choice runs.
 
 ### Friendlier names in the picker {#file-picker-labels}
@@ -237,7 +238,7 @@ typing an alias exactly picks its note instead of offering to create a new one
 
 ## Shape the entry: Capture format {#capture-format}
 
-_Capture format_ is what actually gets written - think of it as a mini
+_Capture format_ is what actually gets written. Think of it as a mini
 template for one entry. Left empty, QuickAdd writes `{{VALUE}}`: whatever
 you type in the prompt (or your editor selection, if selection-as-value is
 enabled). Before QuickAdd 2.30.0, the field has a toggle: it is hidden while
@@ -265,7 +266,7 @@ For a long format, keep it in a note and reference it:
 ```
 
 QuickAdd inserts the file's contents, then processes the result like any
-capture format - the file can contain `{{VALUE}}`, `{{DATE}}`,
+capture format, so the file can contain `{{VALUE}}`, `{{DATE}}`,
 `{{MACRO:...}}`, inline scripts, and further `{{TEMPLATE:...}}` includes
 (`.md`, `.canvas`, and `.base` files; include the extension). This lets you
 edit, version, and reuse a complete capture format as a normal note. The
@@ -275,23 +276,23 @@ referenced template files too, so their prompts appear up front.
 :::note
 A capture into the note body inserts included content as-is. If the referenced
 template starts with its own `---` frontmatter block and the target note already has one, you
-get a literal second block - use
-[Apply Template to Note](/docs/ApplyTemplateToNote/) when frontmatter should
+get a literal second block. Use
+[Apply template to note](/docs/ApplyTemplateToNote/) when frontmatter should
 merge.
 :::
 
 :::note
 To insert `.base` content into your current note, keep **Capture to active
-file** enabled and use a `{{TEMPLATE:...}}` placeholder pointing at a `.base` file in the format - see
+file** enabled and use a `{{TEMPLATE:...}}` placeholder pointing at a `.base` file in the format. See
 [Capture: Insert a Related Notes Base into an MOC Note](/docs/Examples/Capture_InsertBaseTemplateIntoActiveFile/).
-To create a brand-new note that embeds a Base, use a Template choice - see
+To create a brand-new note that embeds a Base, use a Template choice. See
 [Template: Create an MOC Note with a Link Dashboard](/docs/Examples/Template_CreateMOCNoteWithLinkDashboard/).
 :::
 
 If your format includes an inline `js quickadd` block and you need to
 transform input, read input in script code via
-`this.quickAddApi.inputPrompt(...)` and assign variables on `this.variables` -
-don't put `{{VALUE}}` inside JavaScript string literals. See
+`this.quickAddApi.inputPrompt(...)` and assign variables on `this.variables`.
+Don't put `{{VALUE}}` inside JavaScript string literals. See
 [Inline scripts](/docs/InlineScripts/#execution-order-and-value).
 
 ## The options, one by one {#capture-options}
@@ -302,7 +303,7 @@ The Capture builder groups its settings into **Location**, **Position**,
 ### Create the note if it's missing {#create-file-if-it-doesnt-exist}
 
 _Create file if it doesn't exist_ does what it says. Optionally create the
-file **from a template** - an input for the template file appears below the
+file **from a template**: an input for the template file appears below the
 setting.
 
 ### Format the entry as a task {#task}
@@ -326,8 +327,6 @@ entry:
 - [ ] Send the invites 📅 2026-10-02
 - [ ] Order the cake 📅 2026-10-02
 ```
-
-Good to know:
 
 - Blank lines are skipped and each line is trimmed. If every line is blank, nothing is written, unless `{{VALUE}}` has a `|default:`, which is written once.
 - Every other placeholder is asked once and reused for every line. Macros (`{{MACRO:...}}`), inline scripts, and included templates run once per capture, not once per line. `{{RANDOM:...}}` gives each line its own value.
@@ -366,13 +365,13 @@ QuickAdd tab before QuickAdd 2.30.0). This does not affect `{{SELECTED}}`.
 _Write position_ controls where in the note the entry is written. The options
 depend on whether **Capture to active file** is enabled:
 
-- **At cursor** (active file) / **Top of file** (target file) - the first option's label changes with the mode
+- **At cursor** (active file) / **Top of file** (target file). The first option's label changes with the mode.
 - **Top of file (after frontmatter)** (active file only)
 - **New line above cursor** / **New line below cursor** (active file only)
-- **After line…** - insert after a target line you specify, or pick a heading at run time. The workhorse for structured notes - see [Insert after](#insert-after).
-- **Before line…** - see [Insert before](#insert-before)
-- **Bottom of file** - starts the entry on a new line. For a blank line between entries, put one in the format, as in `{{VALUE}}\n\n`. Before QuickAdd 2.30.0, a format ending in `\n` also left a blank line before each new entry.
-- **Property** - set a frontmatter value or add items to a list.
+- **After line…**: insert after a target line you specify, or pick a heading at run time. The workhorse for structured notes; see [Insert after](#insert-after).
+- **Before line…**: see [Insert before](#insert-before)
+- **Bottom of file**: starts the entry on a new line. For a blank line between entries, put one in the format, as in `{{VALUE}}\n\n`. Before QuickAdd 2.30.0, a format ending in `\n` also left a blank line before each new entry.
+- **Property**: set a frontmatter value or add items to a list.
 
 ### Capture into a property {#property}
 
@@ -489,7 +488,7 @@ Several lines of text are the one exception. **Set value** stops with an error
 instead of guessing, because several lines usually mean a list, and writing them
 as text would register the property as Text for the whole vault and block every
 later **Add to list**. Use **Add to list** to create it as a list, or set the
-property's type in Obsidian first - choose Text to keep the lines as one value.
+property's type in Obsidian first. Choose Text to keep the lines as one value.
 
 QuickAdd collects and validates the property inputs before writing or creating
 the note. **Task** and **Run Templater on entire destination file after capture**
@@ -511,17 +510,17 @@ in its name, and pass typed values through [`vars`](/docs/Advanced/CLI/#passing-
 
 ### Link back to the captured note {#link-to-captured-file}
 
-_Link to captured file_ inserts a link to the note you captured to - useful
-for leaving a trail in the note you were in. Three modes:
+_Link to captured file_ inserts a link to the note you captured to. Use it
+to leave a trail in the note you were in. Three modes:
 
-- **Enabled (strict)** - require the configured link destination to be available
-- **Enabled (skip if unavailable)** - insert the link when possible, silently skip when nothing is open
-- **Disabled** - never insert a link
+- **Enabled (strict)**: require the configured link destination to be available
+- **Enabled (skip if unavailable)**: insert the link when possible, silently skip when nothing is open
+- **Disabled**: never insert a link
 
 With either enabled mode, _Link destination_ controls where the link goes:
 
-- **Current note** - insert into the active editor
-- **Specified note** - append to the bottom of a chosen note (an index or MOC, for example) without opening it. QuickAdd validates the destination before writing. It appends a plain link only: it won't create the index file, insert under a heading, update properties, or dedupe links.
+- **Current note**: insert into the active editor
+- **Specified note**: append to the bottom of a chosen note (an index or MOC, for example) without opening it. QuickAdd validates the destination before writing. It appends a plain link only: it won't create the index file, insert under a heading, update properties, or dedupe links.
 
 For **Current note**, strict mode requires a focused Markdown editor (except
 Canvas-triggered captures, which skip link insertion when no Markdown editor
@@ -531,18 +530,18 @@ is available).
 
 For the **Current note** destination, _Link placement_ chooses the spot:
 
-- **Replace selection** - replace any selected text with the link (default)
-- **After selection** - keep the selected text, place the link after it
-- **End of line** - at the end of the current line
-- **New line** - on a new line below the cursor
-- **In frontmatter property** - add the link to a named frontmatter property
+- **Replace selection**: replace any selected text with the link (default)
+- **After selection**: keep the selected text, place the link after it
+- **End of line**: at the end of the current line
+- **New line**: on a new line below the cursor
+- **In frontmatter property**: add the link to a named frontmatter property
 
 For **In frontmatter property**, set the property name and how strictly to
 handle missing or non-list properties:
 
-- **Create or convert** (default) - create the property if missing, or convert an existing scalar value into a list before appending. Object values still error.
-- **Create if missing** - create the property if missing; existing scalar/object values error.
-- **Require list** - append only to an existing list property. Empty/null count as empty lists; missing properties and scalar/object values error.
+- **Create or convert** (default): create the property if missing, or convert an existing scalar value into a list before appending. Object values still error.
+- **Create if missing**: create the property if missing; existing scalar/object values error.
+- **Require list**: append only to an existing list property. Empty/null count as empty lists; missing properties and scalar/object values error.
 
 :::note
 If your cursor is in an editable Obsidian Properties field when the capture
@@ -574,7 +573,7 @@ links get `[Meeting with Mark](20240101%20Meeting%20with%20Mark.md)`.
 ### Copy a link to the clipboard {#copy-link-to-clipboard}
 
 _Copy link to clipboard_ copies a link to the captured note after the capture
-runs - independent of _Link to captured file_, so you can copy without
+runs. It is independent of _Link to captured file_, so you can copy without
 inserting, or do both. The copied link is a vault-path wikilink, ready to
 paste into another note.
 
@@ -583,10 +582,10 @@ paste into another note.
 When **Capture to active file** is off, the **Behavior** section shows an
 _Open_ toggle. Enabling it reveals:
 
-- _File opening location_ - **Reuse current tab**, **New tab**, **Split pane**, **New window**, **Left sidebar**, or **Right sidebar**
-- _Split direction_ - **Split right** or **Split down** (shown for **Split pane**)
-- _View mode_ - **Source**, **Preview**, **Live Preview**, or **Default**
-- _Focus new pane_ - focus the opened tab immediately (shown for every location except **Reuse current tab**)
+- _File opening location_: **Reuse current tab**, **New tab**, **Split pane**, **New window**, **Left sidebar**, or **Right sidebar**
+- _Split direction_: **Split right** or **Split down** (shown for **Split pane**)
+- _View mode_: **Source**, **Preview**, **Live Preview**, or **Default**
+- _Focus new pane_: focus the opened tab immediately (shown for every location except **Reuse current tab**)
 
 When QuickAdd opens and focuses a Markdown target in an editable mode after a
 body capture, it places the cursor at the end of the inserted text so you can keep typing.
@@ -637,16 +636,16 @@ frontmatter so the template does not discard the capture.
 
 ## Insert after {#insert-after}
 
-**After line…** inserts the entry after a line with the text you specify -
-this is how entries land under the right heading. A journal capture might
+**After line…** inserts the entry after a line with the text you specify.
+This is how entries land under the right heading. A journal capture might
 insert after `## What did I do today?`.
 
 By default, QuickAdd preserves blank lines after headings to keep spacing
 intact. **Blank lines after match** controls this:
 
-- **Auto (headings only)** - skip blank lines only when the matched line is a heading
-- **Always skip** - skip all consecutive blank lines after the match
-- **Never skip** - insert immediately after the matched line
+- **Auto (headings only)**: skip blank lines only when the matched line is a heading
+- **Always skip**: skip all consecutive blank lines after the match
+- **Never skip**: insert immediately after the matched line
 
 Example (Auto, insert after `# H` with content `X`):
 
@@ -663,10 +662,10 @@ below the previous one, and **Create line if not found** on at the **Top**. Turn
 2.30.0, both started off. **Consider subsections** is covered
 [below](#consider-subsections--option).
 
-**Create line if not found** creates the target line when it doesn't exist -
-useful when the heading might not be in the note yet. The created line can go
-at the **Top** or **Bottom** of the file, at your **Cursor**, or **Ordered** -
-sorted among same-level headings; see
+**Create line if not found** creates the target line when it doesn't exist,
+for when the heading might not be in the note yet. The created line can go
+at the **Top** or **Bottom** of the file, at your **Cursor**, or **Ordered**
+(sorted among same-level headings); see
 [Ordered section placement](#ordered-section-placement) for
 reverse-chronological logs and changelogs.
 
@@ -678,7 +677,7 @@ callout renders on its own instead of joining the quote.
 
 The target may span several lines: type `\n` in the **Insert after** field to
 match a multi-line anchor (the preview shows it expanded). **Inline
-insertion** is the exception - it inserts on the same line, so its target must
+insertion** is the exception: it inserts on the same line, so its target must
 be a single line; a `\n` target there is rejected with a notice.
 
 ### Ordered section placement {#ordered-section-placement}
@@ -723,14 +722,14 @@ is never treated as a heading.
 
 With **Ordered** selected, these controls appear:
 
-- **Sort sections by** - how the sort key is read from each heading:
-  - `Insertion order (no sorting)` - newest-first prepends the new section; oldest-first appends it. No parsing.
-  - `Text (A→Z)` - case-insensitive text compare.
-  - `Number` - the leading number in the heading (e.g. `## 12 Project X`).
-  - `Date` - parsed with a **Date format** (auto-detected from the `{{DATE:…}}` placeholder in your "Insert after" text, and editable). Trailing decoration like `## 2026-06-14 (Friday)` is ignored.
-  - `Version (semver)` - `major.minor.patch`, so `1.10.0` sorts above `1.9.0`. A leading `v` and the Keep-a-Changelog `## [1.10.0] - 2026-06-16` form are both understood.
-- **Section order** - `Newest / highest first` or `Oldest / lowest first`.
-- **Existing unparseable headings** (for `Date`, `Number`, `Version (semver)`) - where to rank headings that can't be parsed for the chosen key (like `## Unreleased` in a changelog): sort to bottom (default) or top. A new heading that can't be parsed is always appended at the end.
+- **Sort sections by**: how the sort key is read from each heading:
+  - `Insertion order (no sorting)`: newest-first prepends the new section; oldest-first appends it. No parsing.
+  - `Text (A→Z)`: case-insensitive text compare.
+  - `Number`: the leading number in the heading (e.g. `## 12 Project X`).
+  - `Date`: parsed with a **Date format** (auto-detected from the `{{DATE:…}}` placeholder in your "Insert after" text, and editable). Trailing decoration like `## 2026-06-14 (Friday)` is ignored.
+  - `Version (semver)`: `major.minor.patch`, so `1.10.0` sorts above `1.9.0`. A leading `v` and the Keep-a-Changelog `## [1.10.0] - 2026-06-16` form are both understood.
+- **Section order**: `Newest / highest first` or `Oldest / lowest first`.
+- **Existing unparseable headings** (for `Date`, `Number`, `Version (semver)`): where to rank headings that can't be parsed for the chosen key (like `## Unreleased` in a changelog): sort to bottom (default) or top. A new heading that can't be parsed is always appended at the end.
 
 Use **Insert at end of section** to control order *within* each section: off
 = newest entry on top (date logs), on = entries appended at the end
@@ -738,10 +737,10 @@ Use **Insert at end of section** to control order *within* each section: off
 
 #### More examples {#more-examples}
 
-A changelog with the newest version on top - **Insert after**
+A changelog with the newest version on top: **Insert after**
 `## {{VALUE:version}}`, **Format** `- {{VALUE:change}}\n`, **Insert at end of
-section** on, **Create line if not found** on → **Ordered**, **Sort by**
-`Version (semver)`, **Order** `Newest / highest first`:
+section** on, **Create line if not found** on → **Ordered**, **Sort sections by**
+`Version (semver)`, **Section order** `Newest / highest first`:
 
 ```markdown
 # Changelog
@@ -754,15 +753,15 @@ section** on, **Create line if not found** on → **Ordered**, **Sort by**
 - old fix
 ```
 
-A "books read" note grouped by year - **Insert after** `## {{DATE:YYYY}}`,
+A "books read" note grouped by year: **Insert after** `## {{DATE:YYYY}}`,
 **Format** `- {{VALUE}}\n`, **Create line if not found** on → **Ordered**,
-**Sort by** `Date` with **Date format** `YYYY`, **Order** `Newest / highest
+**Sort sections by** `Date` with **Date format** `YYYY`, **Section order** `Newest / highest
 first`.
 
 #### Notes and limits {#notes-and-limits}
 
-- The heading is created **once** and reused - every later capture finds it, so the section is never duplicated. This relies on the heading resolving to the **same text** each time: use a stable placeholder (`{{DATE:…}}`, a `{{VALUE:…}}` you supply), not a random one.
-- Sorting covers **all same-level headings in the note**, not one parent section. For the layouts above (dated/versioned `##` sections under one `#` title) that's exactly right - keep the fixed title at a different heading level so it's never a sortable sibling.
+- The heading is created **once** and reused. Every later capture finds it, so the section is never duplicated. This relies on the heading resolving to the **same text** each time: use a stable placeholder (`{{DATE:…}}`, a `{{VALUE:…}}` you supply), not a random one.
+- Sorting covers **all same-level headings in the note**, not one parent section. For the layouts above (dated/versioned `##` sections under one `#` title) that's what you want. Keep the fixed title at a different heading level so it's never a sortable sibling.
 - Ordered placement positions the **new** section only; it doesn't re-sort existing ones.
 - **Ordered** is for headings and can't be combined with **Inline insertion**.
 
@@ -770,7 +769,7 @@ first`.
 
 Instead of typing the target line when you build the choice, enable **Choose
 heading when capturing** to pick it **at run time**: QuickAdd reads the target
-note and shows a dropdown of its headings - pick one, and the entry is
+note and shows a dropdown of its headings. Pick one, and the entry is
 inserted under it. Useful when the heading varies between runs, or when you'd
 rather not remember it.
 
@@ -779,10 +778,8 @@ control still applies: **Insert at end of section**, **Consider
 subsections**, **Blank lines after match**, and **Create line if not found**
 work exactly as usual.
 
-Good to know:
-
 - You can type a heading that doesn't exist yet; enable `Create line if not found` to have QuickAdd create it (type it with its `#` markers, e.g. `## Tasks`).
-- The dropdown lists ATX headings (lines starting with `#`). For a brand-new note created from a template, the picker can't list the template's headings (the note doesn't exist at pick time) - type the heading and use `Create line if not found`.
+- The dropdown lists ATX headings (lines starting with `#`). For a brand-new note created from a template, the picker can't list the template's headings (the note doesn't exist at pick time). Type the heading and use `Create line if not found`.
 - With the one-page input form, the heading dropdown still appears as a separate step after the form.
 
 ### Consider subsections {#consider-subsections--option}
@@ -790,7 +787,7 @@ Good to know:
 Controls whether a section's nested subsections count as part of it when using
 **Insert at end of section**.
 
-Disabled - the section ends where its first subsection starts:
+Disabled: the section ends where its first subsection starts:
 
 ```markdown
 ## 1. First heading
@@ -811,7 +808,7 @@ Content
 Content
 ```
 
-Enabled - subsections belong to the section, so "end of section" is after
+Enabled: subsections belong to the section, so "end of section" is after
 them:
 
 ```markdown
@@ -887,13 +884,13 @@ For a step-by-step setup, see
 than one card selected, an unsupported card type, or a cursor-based write
 position.
 
-**Can I target a specific card in a Canvas file?** Yes - set the capture path
+**Can I target a specific card in a Canvas file?** Yes. Set the capture path
 to a `.canvas` file and choose a **Target canvas node**.
 
 **Does "At cursor" work in Canvas cards?** No. Use top, bottom, insert-after,
 or insert-before placement.
 
-**Can I capture to a file card that points to a Canvas file?** No - file-card
+**Can I capture to a file card that points to a Canvas file?** No. File-card
 capture supports Markdown targets only.
 
 **Can I still create new Canvas files from templates?** Yes. Template choices

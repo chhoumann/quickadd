@@ -1,24 +1,29 @@
 ---
-title: Manual Installation
+title: Manual installation
 description: Install QuickAdd manually from GitHub release files into your vault's plugins folder when the plugin browser is unavailable
 slug: docs/ManualInstallation
 ---
 
-1. Go to [Releases](https://github.com/chhoumann/quickadd/releases) and open the latest release.
-2. Download the release assets. If there is a ZIP file named like `quickadd-x.x.x.zip`, download that. If the release lists loose files instead, download `main.js`, `manifest.json`, and `styles.css`.
-3. Open your Obsidian plugins folder. If you don't know where that is, go to `Community Plugins` inside Obsidian. There is a folder icon on the right of `Installed Plugins`. Click that and it opens your plugins folder.
-4. Create a folder named `quickadd` inside the plugins folder, or open it if QuickAdd is already installed.
-5. Extract the ZIP file into `.obsidian/plugins/quickadd/`, or copy the loose `main.js`, `manifest.json`, and `styles.css` files into `.obsidian/plugins/quickadd/`.
-6. Restart Obsidian. Go to **Settings → Community plugins**, turn off **Restricted mode** if it is on, and enable **QuickAdd** under **Installed plugins**.
+Use this when you can't install QuickAdd from Obsidian's Community plugins
+browser. QuickAdd needs Obsidian 1.13.0 or later.
 
-When updating, replace only the three release files. Keep `data.json` and the rest of the `quickadd` folder to preserve your choices and settings.
+1. Open the [latest release](https://github.com/chhoumann/quickadd/releases/latest) on GitHub.
+2. Under **Assets**, download `main.js`, `manifest.json`, and `styles.css`.
+3. Open your vault's plugins folder. In Obsidian, go to **Settings → Community plugins** and click the folder icon next to **Installed plugins**.
+4. Create a folder named `quickadd` inside it, or open the existing one if QuickAdd is already installed.
+5. Copy the three files into `.obsidian/plugins/quickadd/`.
+6. Restart Obsidian. In **Settings → Community plugins**, turn off **Restricted mode** if it is on, and enable **QuickAdd** under **Installed plugins**.
 
-Do not place `main.js`, `manifest.json`, or `styles.css` directly in `.obsidian/plugins/`. They must be inside the `quickadd` folder.
-
-When finished, your vault should contain these files:
+When you're done, the folder holds these files:
 
 ```text
 .obsidian/plugins/quickadd/main.js
 .obsidian/plugins/quickadd/manifest.json
 .obsidian/plugins/quickadd/styles.css
 ```
+
+The files must be inside the `quickadd` folder. Obsidian doesn't load plugin
+files placed directly in `.obsidian/plugins/`.
+
+To update, replace the same three files. Keep `data.json` and anything else in
+the `quickadd` folder, because that is where your choices and settings live.

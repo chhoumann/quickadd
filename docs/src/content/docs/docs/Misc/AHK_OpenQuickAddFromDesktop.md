@@ -1,8 +1,10 @@
 ---
 hidden: true
-title: Open QuickAdd from your Desktop
+title: Open QuickAdd from your desktop
 description: Open a specific QuickAdd choice from an AutoHotkey desktop hotkey using Obsidian's native quickadd URI handler
 slug: docs/Misc/AHK_OpenQuickAddFromDesktop
+sidebar:
+  label: "Open QuickAdd from your desktop (AHK)"
 ---
 
 This older page is kept for existing links. For current desktop shortcuts,

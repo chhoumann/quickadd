@@ -1,11 +1,13 @@
 ---
-title: "Capture: Add a Task to a Kanban Board"
+title: "Capture: Add a task to a Kanban board"
 description: Add a task to a chosen lane on an Obsidian Kanban board by capturing after the lane heading, with optional date formatting
 slug: docs/Examples/Capture_AddTaskToKanbanBoard
+sidebar:
+  label: "Add a task to a Kanban board"
 package: kanban-task
 ---
 
-You end up with one QuickAdd command that drops whatever you type onto a Kanban board as a card in the lane you choose - without opening the board first.
+You end up with one QuickAdd command that drops whatever you type onto a Kanban board as a card in the lane you choose, without opening the board first.
 
 ## Prerequisites
 

@@ -1,11 +1,13 @@
 ---
-title: "Template: Add an Inbox Item"
+title: "Template: Add an inbox item"
 description: Create a timestamped inbox note from a template, naming the file with the current date and time plus your input
 slug: docs/Examples/Template_AddAnInboxItem
+sidebar:
+  label: "Add an inbox item"
 package: inbox-item
 ---
 
-This example gives you a QuickAdd choice that creates a new inbox note in one step. QuickAdd asks you for a short name, then makes a note whose file name is the current date and time followed by what you typed - so every capture lands in your inbox as its own dated note, ready to process later.
+This example gives you a QuickAdd choice that creates a new inbox note in one step. QuickAdd asks you for a short name, then makes a note whose file name is the current date and time followed by what you typed, so every capture lands in your inbox as its own dated note, ready to process later.
 
 ## Before you start
 

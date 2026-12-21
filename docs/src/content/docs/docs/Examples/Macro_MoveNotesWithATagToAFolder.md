@@ -2,10 +2,12 @@
 title: "Macro: Move notes with a tag to a folder"
 description: Move every note carrying a chosen tag to a target folder, matching both frontmatter and inline tags, via a macro script
 slug: docs/Examples/Macro_MoveNotesWithATagToAFolder
+sidebar:
+  label: "Move notes with a tag to a folder"
 package: move-tagged-notes
 ---
 
-This macro moves every note carrying a tag you pick into a folder you pick. It matches the tag whether it lives in a note's frontmatter or inline in the body, and it can optionally include nested tags (for example `#project/work` when you choose `#project`). No extra plugins are needed - it uses only Obsidian's own API.
+This macro moves every note carrying a tag you pick into a folder you pick. It matches the tag whether it lives in a note's frontmatter or inline in the body, and it can optionally include nested tags (for example `#project/work` when you choose `#project`). No extra plugins are needed: it uses only Obsidian's own API.
 
 ![Running the macro: picking the #website tag, answering No to nested tags, and choosing Projects/Website moves both tagged notes out of Inbox](../Images/move_tagged_notes_demo.gif)
 

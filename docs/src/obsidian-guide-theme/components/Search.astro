@@ -1,0 +1,510 @@
+---
+import { getCollection } from 'astro:content';
+import site from 'virtual:obsidian-guide/site';
+import OgIcon from './OgIcon.astro';
+
+// With an empty query the dialog lists every page, grouped like the sidebar.
+const titles = new Map((await getCollection('docs')).map((doc) => [doc.id, doc.data.title]));
+const groups = site.sidebar.map((group) => ({
+	label: group.label,
+	pages: group.items.map((slug) => ({
+		title: titles.get(slug) ?? slug,
+		href: slug === 'index' ? '/' : `/${slug}/`,
+	})),
+}));
+let optionIndex = 0;
+---
+
+<og-search>
+	<button type="button" class="og-search-trigger" data-open aria-label="Search docs" aria-keyshortcuts="Control+K">
+		<OgIcon name="search" />
+		<span class="og-search-placeholder">Search docs</span>
+		<span class="og-search-keys" aria-hidden="true"><kbd class="og-kbd" data-mod>Ctrl</kbd><kbd class="og-kbd">K</kbd></span>
+	</button>
+	<script is:inline>
+		// Before first paint, so the shortcut hint never flickers from Ctrl to ⌘.
+		if (/Mac|iPhone|iPad/.test(navigator.platform)) {
+			for (const el of document.querySelectorAll('.og-search-trigger [data-mod]')) el.textContent = '⌘';
+			for (const el of document.querySelectorAll('.og-search-trigger')) el.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+	</script>
+
+	<dialog class="og-search-dialog" aria-label="Search docs">
+		<div class="og-search-panel">
+			<div class="og-search-field">
+				<OgIcon name="search" />
+				<input
+					type="text"
+					placeholder="Search docs"
+					autocomplete="off"
+					autocapitalize="off"
+					spellcheck="false"
+					enterkeyhint="search"
+					role="combobox"
+					aria-expanded="true"
+					aria-controls="og-search-results"
+					aria-autocomplete="list"
+				/>
+				<kbd class="og-kbd og-search-esc">Esc</kbd>
+				<button type="button" class="og-search-cancel" data-close>Cancel</button>
+			</div>
+			<div class="og-search-body">
+				<div id="og-search-results" role="listbox" aria-label="Search results">
+					{
+						groups.map((group) => (
+							<div role="group" aria-label={group.label}>
+								<div class="og-search-group" aria-hidden="true">{group.label}</div>
+								{group.pages.map((page) => (
+									<a role="option" id={`og-opt-${optionIndex++}`} href={page.href} aria-selected="false">
+										<OgIcon name="file" class="og-search-icon" />
+										<span class="og-search-title">{page.title}</span>
+									</a>
+								))}
+							</div>
+						))
+					}
+				</div>
+				<p class="og-search-status" role="status"></p>
+			</div>
+			<div class="og-search-foot" aria-hidden="true">
+				<span><kbd class="og-kbd">↑</kbd><kbd class="og-kbd">↓</kbd> Navigate</span>
+				<span><kbd class="og-kbd">↵</kbd> Open</span>
+				<span><kbd class="og-kbd">Esc</kbd> Close</span>
+			</div>
+		</div>
+	</dialog>
+</og-search>
+
+<script>
+	interface PagefindSubResult {
+		title: string;
+		url: string;
+		excerpt: string;
+	}
+	interface PagefindData {
+		url: string;
+		excerpt: string;
+		meta: { title?: string };
+		sub_results: PagefindSubResult[];
+	}
+	interface Pagefind {
+		init: () => Promise<void>;
+		search: (term: string) => Promise<{ results: { data: () => Promise<PagefindData> }[] }>;
+	}
+
+	let pagefind: Promise<Pagefind | null> | undefined;
+	const loadPagefind = () => {
+		if (import.meta.env.DEV) return Promise.resolve(null);
+		pagefind ??= import(/* @vite-ignore */ `${import.meta.env.BASE_URL.replace(/\/$/, '')}/pagefind/pagefind.js`)
+			.then(async (module: Pagefind) => {
+				await module.init();
+				return module;
+			})
+			.catch(() => null);
+		return pagefind;
+	};
+
+	const escape = (text: string) =>
+		text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
+
+	class OgSearch extends HTMLElement {
+		dialog = this.querySelector('dialog')!;
+		input = this.querySelector('input')!;
+		list = this.querySelector<HTMLElement>('[role="listbox"]')!;
+		status = this.querySelector<HTMLElement>('.og-search-status')!;
+		pageList = this.list.innerHTML;
+		query = 0;
+
+		connectedCallback() {
+			const open = this.querySelector<HTMLButtonElement>('[data-open]')!;
+			open.addEventListener('click', () => this.open());
+			open.addEventListener('pointerenter', () => void loadPagefind(), { once: true });
+			this.querySelector('[data-close]')!.addEventListener('click', () => this.dialog.close());
+
+			window.addEventListener('keydown', (event) => {
+				if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+					event.preventDefault();
+					this.dialog.open ? this.dialog.close() : this.open();
+				} else if (event.key === '/' && !this.dialog.open && !isTyping(event.target)) {
+					event.preventDefault();
+					this.open();
+				}
+			});
+
+			// A click on the backdrop lands on the <dialog> element itself.
+			this.dialog.addEventListener('click', (event) => {
+				if (event.target === this.dialog) this.dialog.close();
+			});
+			this.dialog.addEventListener('keydown', (event) => this.onKey(event));
+			this.input.addEventListener('input', () => void this.run());
+			this.list.addEventListener('pointermove', (event) => {
+				const option = (event.target as Element).closest<HTMLElement>('[role="option"]');
+				if (option) this.select(option, false);
+			});
+			this.list.addEventListener('click', (event) => {
+				if ((event.target as Element).closest('a')) this.dialog.close();
+			});
+		}
+
+		open() {
+			this.dialog.showModal();
+			this.input.select();
+			void loadPagefind();
+			if (!this.current()) this.select(this.options()[0], false);
+		}
+
+		options() {
+			return [...this.list.querySelectorAll<HTMLElement>('[role="option"]')];
+		}
+
+		current() {
+			return this.list.querySelector<HTMLElement>('[aria-selected="true"]');
+		}
+
+		select(option: HTMLElement | undefined, scroll: boolean) {
+			this.current()?.setAttribute('aria-selected', 'false');
+			if (!option) {
+				this.input.removeAttribute('aria-activedescendant');
+				return;
+			}
+			option.setAttribute('aria-selected', 'true');
+			this.input.setAttribute('aria-activedescendant', option.id);
+			if (scroll) option.scrollIntoView({ block: 'nearest' });
+		}
+
+		onKey(event: KeyboardEvent) {
+			if (event.key === 'Escape') {
+				event.preventDefault();
+				this.dialog.close();
+				return;
+			}
+			if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Enter') return;
+			const options = this.options();
+			const index = options.indexOf(this.current()!);
+			if (event.key === 'Enter') {
+				const target = options[index] as HTMLAnchorElement | undefined;
+				if (target) {
+					event.preventDefault();
+					this.dialog.close();
+					window.location.assign(target.href);
+				}
+				return;
+			}
+			event.preventDefault();
+			const step = event.key === 'ArrowDown' ? 1 : -1;
+			this.select(options[(index + step + options.length) % options.length], true);
+		}
+
+		async run() {
+			const term = this.input.value.trim();
+			const query = ++this.query;
+			if (!term) {
+				this.list.innerHTML = this.pageList;
+				this.status.textContent = '';
+				this.select(this.options()[0], false);
+				return;
+			}
+			const engine = await loadPagefind();
+			if (query !== this.query) return;
+			if (!engine) {
+				this.render([], term, 'Search works in the production build.');
+				return;
+			}
+			const { results } = await engine.search(term);
+			const pages = await Promise.all(results.slice(0, 8).map((result) => result.data()));
+			if (query === this.query) this.render(pages, term);
+		}
+
+		render(pages: PagefindData[], term: string, message?: string) {
+			let id = 0;
+			this.list.innerHTML = pages
+				.map((page) => {
+					const subs = page.sub_results
+						.filter((sub) => sub.url.includes('#') && sub.title !== page.meta.title)
+						.slice(0, 3);
+					// With heading matches below, the page's own excerpt would repeat the first one.
+					const excerpt = subs.length ? '' : `<span class="og-search-excerpt">${page.excerpt}</span>`;
+					const head = `<a role="option" id="og-hit-${id++}" href="${escape(page.url)}" aria-selected="false"><span class="og-search-title">${escape(page.meta.title ?? page.url)}</span>${excerpt}</a>`;
+					const rows = subs.map(
+						(sub) =>
+							`<a role="option" class="og-search-sub" id="og-hit-${id++}" href="${escape(sub.url)}" aria-selected="false"><span class="og-search-title">${escape(sub.title)}</span><span class="og-search-excerpt">${sub.excerpt}</span></a>`,
+					);
+					return `<div role="group">${head}${rows.join('')}</div>`;
+				})
+				.join('');
+			this.status.textContent = message ?? (pages.length ? '' : `No results for "${term}"`);
+			this.select(this.options()[0], false);
+			this.list.scrollTop = 0;
+		}
+	}
+
+	const isTyping = (target: EventTarget | null) =>
+		target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+
+	customElements.define('og-search', OgSearch);
+</script>
+
+<style>
+	og-search {
+		display: contents;
+	}
+
+	.og-search-trigger {
+		display: inline-grid;
+		place-items: center;
+		width: 2.75rem;
+		height: 2.75rem;
+		padding: 0;
+		border: 0;
+		border-radius: var(--og-radius);
+		background: transparent;
+		color: var(--og-ink);
+		cursor: pointer;
+		transition: var(--og-press);
+	}
+	.og-search-trigger :global(svg) {
+		width: 1.125rem;
+		height: 1.125rem;
+	}
+	.og-search-placeholder,
+	.og-search-keys {
+		display: none;
+	}
+	.og-search-trigger:active {
+		transform: scale(0.97);
+	}
+
+	@media (min-width: 50rem) {
+		.og-search-trigger {
+			display: flex;
+			align-items: center;
+			gap: 0.5rem;
+			width: 100%;
+			height: 2.25rem;
+			padding-inline: 0.75rem 0.375rem;
+			border: 1px solid var(--og-line-strong);
+			background-color: var(--og-surface);
+			color: var(--og-ink-3);
+			font: 450 0.875rem/1 var(--og-font-sans);
+			transition:
+				border-color 120ms ease,
+				var(--og-press);
+		}
+		.og-search-trigger :global(svg) {
+			width: 0.9375rem;
+			height: 0.9375rem;
+			color: var(--og-ink-2);
+		}
+		.og-search-placeholder {
+			display: block;
+			flex: 1;
+			text-align: start;
+		}
+		.og-search-keys {
+			display: flex;
+			gap: 0.1875rem;
+		}
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.og-search-trigger:hover {
+			border-color: color-mix(in srgb, var(--og-ink) 22%, transparent);
+		}
+	}
+
+	/* Dialog: no open or close animation. Search is a high-frequency tool. */
+	.og-search-dialog {
+		width: min(40rem, calc(100vw - 2rem));
+		max-width: none;
+		max-height: min(34rem, calc(100dvh - 16vh));
+		margin: 12vh auto auto;
+		padding: 0;
+		overflow: hidden;
+		border: 0;
+		border-radius: var(--og-radius-lg);
+		background-color: var(--og-raised);
+		color: var(--og-ink);
+		box-shadow: var(--og-shadow-pop);
+	}
+	.og-search-dialog[open] {
+		display: flex;
+	}
+	.og-search-dialog::backdrop {
+		background-color: var(--og-backdrop, rgb(8 8 10 / 0.4));
+	}
+	:global(:root:has(.og-search-dialog[open])) {
+		overflow: hidden;
+	}
+
+	.og-search-panel {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		min-height: 0;
+	}
+
+	.og-search-field {
+		display: flex;
+		flex-shrink: 0;
+		align-items: center;
+		gap: 0.625rem;
+		height: 3.25rem;
+		padding-inline: 1rem 0.75rem;
+		border-bottom: 1px solid var(--og-line);
+	}
+	.og-search-field > :global(svg) {
+		flex-shrink: 0;
+		width: 1rem;
+		height: 1rem;
+		color: var(--og-ink-2);
+	}
+	.og-search-field input {
+		flex: 1;
+		min-width: 0;
+		height: 100%;
+		border: 0;
+		outline: 0;
+		background: transparent;
+		color: var(--og-ink);
+		font: 450 1rem/1 var(--og-font-sans);
+	}
+	.og-search-field input::placeholder {
+		color: var(--og-ink-3);
+	}
+	.og-search-cancel {
+		display: none;
+	}
+
+	.og-search-body {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		padding: 0.375rem;
+		scrollbar-width: thin;
+	}
+
+	.og-search-group {
+		padding: 0.75rem 0.625rem 0.375rem;
+		color: var(--og-ink-3);
+		font-size: 0.6875rem;
+		font-weight: 600;
+		letter-spacing: var(--og-tracking-label);
+		text-transform: uppercase;
+	}
+
+	#og-search-results :global([role='option']) {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		align-items: center;
+		column-gap: 0.625rem;
+		row-gap: 0.25rem;
+		padding: 0.5625rem 0.625rem;
+		border-radius: var(--og-radius);
+		color: var(--og-ink);
+		text-decoration: none;
+		scroll-margin-block: 0.375rem;
+	}
+	#og-search-results :global([role='option'][aria-selected='true']) {
+		background-color: var(--og-well-strong);
+	}
+	#og-search-results :global(.og-search-icon) {
+		width: 0.9375rem;
+		height: 0.9375rem;
+		color: var(--og-ink-3);
+	}
+	#og-search-results :global(.og-search-title) {
+		grid-column: 1 / -1;
+		font-size: 0.875rem;
+		font-weight: 550;
+		line-height: 1.35;
+	}
+	#og-search-results :global(.og-search-icon + .og-search-title) {
+		grid-column: 2;
+	}
+	#og-search-results :global(.og-search-excerpt) {
+		grid-column: 1 / -1;
+		display: -webkit-box;
+		overflow: hidden;
+		color: var(--og-ink-2);
+		font-size: 0.8125rem;
+		line-height: 1.45;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+	}
+	#og-search-results :global(.og-search-sub) {
+		margin-inline-start: 0.875rem;
+		padding-inline-start: 0.875rem;
+		border-radius: 0 var(--og-radius) var(--og-radius) 0;
+		box-shadow: inset 1px 0 0 var(--og-line-strong);
+	}
+	#og-search-results :global(.og-search-sub .og-search-title) {
+		font-weight: 500;
+	}
+	#og-search-results :global(mark) {
+		padding: 0 0.125rem;
+		border-radius: 3px;
+		background-color: color-mix(in srgb, var(--og-accent) 18%, transparent);
+		color: var(--og-ink);
+	}
+	#og-search-results :global([role='group'] + [role='group']) {
+		margin-top: 0.25rem;
+	}
+
+	.og-search-status:empty {
+		display: none;
+	}
+	.og-search-status {
+		padding: 2.5rem 1rem;
+		color: var(--og-ink-2);
+		font-size: 0.875rem;
+		text-align: center;
+	}
+
+	.og-search-foot {
+		display: flex;
+		flex-shrink: 0;
+		gap: 1.25rem;
+		padding: 0.625rem 1rem;
+		border-top: 1px solid var(--og-line);
+		color: var(--og-ink-3);
+		font-size: 0.75rem;
+	}
+	.og-search-foot span {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+	}
+	.og-search-foot .og-kbd {
+		min-width: 1.25rem;
+		height: 1.25rem;
+		font-size: 0.6875rem;
+	}
+
+	@media (max-width: 49.99rem) {
+		.og-search-dialog {
+			width: 100vw;
+			height: 100dvh;
+			max-height: none;
+			margin: 0;
+			border-radius: 0;
+		}
+		.og-search-esc,
+		.og-search-foot {
+			display: none;
+		}
+		.og-search-cancel {
+			display: block;
+			min-height: 2.75rem;
+			padding-inline: 0.5rem;
+			border: 0;
+			background: transparent;
+			color: var(--og-accent);
+			font: 500 0.9375rem/1 var(--og-font-sans);
+			cursor: pointer;
+		}
+		#og-search-results :global([role='option']) {
+			min-height: 2.75rem;
+		}
+	}
+</style>

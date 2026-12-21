@@ -1,0 +1,44 @@
+---
+import site from 'virtual:obsidian-guide/site';
+import OgIcon from './OgIcon.astro';
+import ThemeToggle from './ThemeToggle.astro';
+---
+
+<div class="og-drawer-foot">
+	<a class="og-drawer-link" href={site.repoUrl}>
+		<OgIcon name="github" />
+		GitHub
+	</a>
+	<a class="og-drawer-link" href="https://obsidian.guide/">obsidian.guide</a>
+	<ThemeToggle />
+</div>
+
+<style>
+	.og-drawer-foot {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+		margin-top: auto;
+		margin-inline: -0.5rem;
+		padding-block: 1rem;
+		border-top: 1px solid var(--og-line);
+	}
+	.og-drawer-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-height: 2.75rem;
+		padding-inline: 0.5rem;
+		color: var(--og-ink-2);
+		font-size: 0.875rem;
+		font-weight: 500;
+		text-decoration: none;
+	}
+	.og-drawer-link :global(svg) {
+		width: 1rem;
+		height: 1rem;
+	}
+	.og-drawer-foot :global(.og-theme-toggle) {
+		margin-inline-start: auto;
+	}
+</style>

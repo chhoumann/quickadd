@@ -2,6 +2,8 @@
 title: QuickAdd API
 description: "Full reference for the QuickAdd API: input prompts, suggesters, file operations, AI prompts and agents, and choice execution"
 slug: docs/QuickAddAPI
+sidebar:
+  label: "QuickAdd API reference"
 ---
 
 The QuickAdd API is a set of JavaScript methods you can call from
@@ -24,15 +26,13 @@ call an AI model, or read values already in your vault.
 :::tip[Start with the overview]
 
 If you are choosing which API surface to use, read the
-[API Overview](/docs/Advanced/APIOverview/) first. This page is the full reference.
+[API overview](/docs/Advanced/APIOverview/) first.
 
 :::
 
-## Accessing the API
+## Get the API {#accessing-the-api}
 
-The API can be accessed in several ways:
-
-### From QuickAdd Scripts (Macros/User Scripts)
+### In a user script or macro
 ```javascript
 module.exports = async (params) => {
     const { quickAddApi, app, variables } = params;
@@ -40,13 +40,13 @@ module.exports = async (params) => {
 };
 ```
 
-### From Other Plugins/Scripts
+### From another plugin or the developer console
 ```javascript
 const quickAddApi = app.plugins.plugins.quickadd.api;
 // Use the API methods
 ```
 
-### From Templater Scripts
+### From a Templater script
 ```javascript
 <%*
 const quickAddApi = app.plugins.plugins.quickadd.api;
@@ -55,7 +55,7 @@ tR += result;
 %>
 ```
 
-## User Input Methods
+## User input methods
 
 ### `requestInputs(inputs: RequestInputSpec[], options?: { title?: string; description?: string }): Promise<Record<string, any>>` {#requestinputs}
 Opens a one-page modal to collect multiple inputs in one go. Values already present in `variables` are used and not re-asked. Returned values are also stored into `variables`.
@@ -87,7 +87,7 @@ Opens a one-page modal to collect multiple inputs in one go. Values already pres
   - `separator` (string): the text between a multi-select's picks when they are returned as one string. Defaults to `", "`.
   - `renderItem` (`(value, el) => void`): draws an option's row in the list. `value` is the option itself.
 
-**Field Types:**
+**Field types:**
 - `text`: Single-line text input
 - `number`: Numeric input, optionally bounded by `numericConfig`
 - `textarea`: Multi-line text input
@@ -135,7 +135,7 @@ const values = await quickAddApi.requestInputs(
 );
 ```
 
-**Suggester with Dynamic Options (e.g., from Dataview):**
+**Options from Dataview:**
 ```javascript
 // Get dynamic options from Dataview
 const dv = app.plugins.plugins.dataview?.api;
@@ -266,10 +266,10 @@ try {
 }
 ```
 
-### `wideInputPrompt(header: string, placeholder?: string, value?: string, options?: { cursorAtEnd?: boolean }): Promise<string>`
+### `wideInputPrompt(header: string, placeholder?: string, value?: string, options?: { cursorAtEnd?: boolean, imagePaste?: { sourcePath?: string } }): Promise<string>`
 Opens a wider prompt for longer text input (multi-line).
 
-**Parameters:** Same as `inputPrompt`
+**Parameters:** Same as `inputPrompt`, including `options.imagePaste`.
 
 **Returns:** Promise resolving to the entered string. Cancelling rejects with `MacroAbortError` (same as `inputPrompt`).
 
@@ -520,7 +520,7 @@ Opens the date prompt: a text field that understands dates like `tomorrow` or `n
 const due = await quickAddApi.datePrompt("Due date", { dateFormat: "YYYY-MM-DD" });
 ```
 
-## Choice Execution
+## Choice execution
 
 ### `executeChoice(choice: string | { id: string }, variables?: {[key: string]: any}, options?: { date?: string | Date }): Promise<void>`
 Executes another QuickAdd choice programmatically. This is a one-way trigger: it passes variables into the target choice, waits for that choice to finish, and resolves with `undefined`. It does not return data from the target choice to the caller. After the target choice finishes, QuickAdd clears the temporary variable map used by that API execution. If you call it from inside a Macro script, do not expect the caller's current `params.variables` values to still be available afterward unless you saved or restored them yourself.
@@ -597,7 +597,7 @@ try {
 ```
 
 ### `applyTemplateToActiveFile(templatePath: string, options?: { mode?: "cursor" | "top" | "bottom" | "replace" }): Promise<TFile | null>`
-Applies a template to the active note without creating a new file. The template runs through the full QuickAdd format pipeline (`{{TITLE}}` and the unnamed `{{VALUE}}`/`{{NAME}}` resolve to the note's basename), and Templater syntax is processed. See [Apply Template to Note](/docs/ApplyTemplateToNote/) for the full behavior, including frontmatter merging.
+Applies a template to the active note without creating a new file. The template runs through the full QuickAdd format pipeline (`{{TITLE}}` and the unnamed `{{VALUE}}`/`{{NAME}}` resolve to the note's basename), and Templater syntax is processed. See [Apply template to note](/docs/ApplyTemplateToNote/) for the full behavior, including frontmatter merging.
 
 **Parameters:**
 - `templatePath`: Vault path to the template file
@@ -650,7 +650,7 @@ const line = await quickAddApi.format(
 );
 ```
 
-## Utility Module
+## Utility module
 
 Access via `quickAddApi.utility`:
 
@@ -675,6 +675,11 @@ await quickAddApi.utility.setClipboard("Hello, World!");
 Gets the currently selected text in the active editor. Returns an empty string if
 there is no active editor or no selection.
 
+### `getSelectedText(): string`
+Like `getSelection()`, but shows an error notice when no Markdown editor is
+active or nothing is selected. It still returns an empty string in those cases.
+Use it when a missing selection is a mistake the user should hear about.
+
 **Example:**
 ```javascript
 const selection = quickAddApi.utility.getSelection();
@@ -691,7 +696,7 @@ const transformed = original.toUpperCase();
 await quickAddApi.utility.setClipboard(transformed);
 ```
 
-## Date Module
+## Date module
 
 Access via `quickAddApi.date`:
 
@@ -727,7 +732,7 @@ const yesterdayLog = `Daily Notes/${quickAddApi.date.yesterday()}.md`;
 const tomorrowTask = `Tasks for ${quickAddApi.date.tomorrow("dddd, MMMM D")}`;
 ```
 
-## AI Module
+## AI module
 
 Access via `quickAddApi.ai`:
 
@@ -738,14 +743,18 @@ Sends a prompt to an AI model and returns the response.
 - `prompt`: The prompt text
 - `model`: Model identifier. The model must be configured under one of the providers in **Settings → QuickAdd → AI Assistant**. Accepts:
   - A model name string, e.g. `"gpt-6-luna"`. Resolves to the first provider that serves it.
-  - A provider-qualified string, e.g. `"openai/gpt-6-luna"`, where the prefix is a provider's stable ID (shown in the provider's edit form) or display name. Use this when two providers serve the same model name. If a provider literally serves a model whose id IS the whole string (for example, `openai/gpt-6-luna` on a proxy), that literal model wins - use the object form to override.
+  - A provider-qualified string, e.g. `"openai/gpt-6-luna"`, where the prefix is a provider's stable ID (shown in the provider's edit form) or display name. Use this when two providers serve the same model name. If a provider literally serves a model whose id IS the whole string (for example, `openai/gpt-6-luna` on a proxy), that literal model wins. Use the object form to override.
   - An object, e.g. `{name: "gpt-6-luna", provider: "openai"}`. With `provider` set, the lookup is scoped to exactly that provider and cannot be shadowed by literal slash-named models.
 - `settings`: (Optional) Configuration object:
   - `variableName`: Output variable name (default: "output")
   - `shouldAssignVariables`: Auto-assign to variables (default: false)
+  - `assignToVariable`: Names the output variable and assigns it in one step, so `{ assignToVariable: "summary" }` writes `{{VALUE:summary}}` for later steps. It wins over `variableName`.
   - `modelOptions`: Provider-specific parameters. For GPT-6 Luna, use `max_completion_tokens` to limit output.
   - `showAssistantMessages`: Show AI responses in UI (default: true)
-  - `systemPrompt`: Override system prompt
+  - `systemPrompt`: Override system prompt (default: the **Default system prompt** in the AI Assistant settings)
+
+AI calls fail while **Disable AI & online features** is on, which it is by
+default. See [Settings](/docs/Settings/#ai--online).
 
 **Returns:** Object with:
 - `[variableName]`: The AI response
@@ -777,7 +786,7 @@ const result = await quickAddApi.ai.prompt(
 );
 ```
 
-**Note:** If a model is missing, sync or add it under **Settings → QuickAdd → AI Assistant → your provider**.
+If a model is missing, sync or add it under **Settings → QuickAdd → AI Assistant → your provider**.
 
 ### `chunkedPrompt(text: string, promptTemplate: string, model: string | {name: string, provider?: string}, settings?: object): Promise<object>`
 Splits `text` into chunks, runs `promptTemplate` once per chunk, and joins the
@@ -796,13 +805,13 @@ results. Use this for inputs that are too large for a single request.
   - `chunkSeparator`: `RegExp` used to split `text` (default: `/\n/`)
   - `chunkJoiner`: String inserted between chunk results (default: `"\n"`)
   - `shouldMerge`: Merge small adjacent chunks up to the budget (default: `true`)
-  - `maxChunkTokens`: Maximum **estimated** tokens for each chunk's text - see [Max chunk tokens](#max-chunk-tokens) below.
+  - `maxChunkTokens`: Maximum **estimated** tokens for each chunk's text. See [Max chunk tokens](#max-chunk-tokens) below.
 
 **Behavior:**
 - Chunk sizes are estimated locally (QuickAdd no longer bundles model-specific tokenizers); the configured provider remains the source of truth for exact limits.
-- A chunk larger than the budget is split near a natural boundary (paragraph, sentence, or space) so it still fits - including when `shouldMerge` is `false`.
+- A chunk larger than the budget is split near a natural boundary (paragraph, sentence, or space) so it still fits, including when `shouldMerge` is `false`.
 - If the provider still rejects a prompt because the **input** exceeds its context window, that chunk is split and retried automatically. Output/completion-budget and quota errors are surfaced as-is (splitting cannot fix them).
-- The prompt template is rendered through the formatter once per chunk (plus once for sizing), so side-effectful tokens such as `{{MACRO:…}}` run on every render - avoid them inside a `chunkedPrompt` template.
+- The prompt template is rendered through the formatter once per chunk (plus once for sizing), so side-effectful tokens such as `{{MACRO:…}}` run on every render. Avoid them inside a `chunkedPrompt` template.
 
 **Returns:** Object with `[variableName]` (joined results) and `[variableName]-quoted`.
 
@@ -819,7 +828,7 @@ const result = await quickAddApi.ai.chunkedPrompt(
 
 `maxChunkTokens` is the estimated token budget for the text inserted into
 `{{VALUE:chunk}}` for each chunk. It is an option of this API call, not a
-QuickAdd setting - there is no **Max chunk tokens** field anywhere in the
+QuickAdd setting. There is no **Max chunk tokens** field anywhere in the
 plugin's settings or in the Macro AI Assistant command.
 
 The system prompt and prompt template are counted separately. Token counts are
@@ -834,7 +843,7 @@ configured OpenAI-compatible, Anthropic, and Gemini providers.
 
 ```js
 const agent = quickAddApi.ai.agent({
-  model: "gpt-5",
+  model: "gpt-6-luna",
   system: "You manage an Obsidian vault. Use the tools to ground your answers.",
   tools: {
     // built-in tools, opt-in (see ai.tools.* below)
@@ -865,29 +874,29 @@ const { text, steps, toolCalls } = await agent.generate({
 ```
 
 **`ai.agent(config)`** returns an Agent. Config:
-- `model` - a configured model: bare name (`"gpt-6-luna"`), provider-qualified string (`"openai/gpt-6-luna"`), or `{ name, provider? }` object, as for `ai.prompt`.
-- `system` - system prompt (defaults to your AI Assistant default system prompt).
-- `tools` - an object map of tool name → tool (from `ai.tool()` and/or `ai.tools.*`).
-- `toolChoice` - `"auto"` (default) | `"none"` | `"required"` | `{ type: "tool", toolName }`.
+- `model`: a configured model: bare name (`"gpt-6-luna"`), provider-qualified string (`"openai/gpt-6-luna"`), or `{ name, provider? }` object, as for `ai.prompt`.
+- `system`: system prompt (defaults to your AI Assistant default system prompt).
+- `tools`: an object map of tool name → tool (from `ai.tool()` and/or `ai.tools.*`).
+- `toolChoice`: `"auto"` (default) | `"none"` | `"required"` | `{ type: "tool", toolName }`.
   Some models can't be forced to call a tool: Claude Opus 5.5 and Claude Fable 5.1 reject
   `"required"` and `{ type: "tool", toolName }`, and QuickAdd's error says so. Use
   `"auto"` and say in the prompt when the tool applies, or pass a `schema` for a fixed JSON shape.
-- `stopWhen` - one or more stop conditions from `ai.stepCountIs(n)` / `ai.hasToolCall(name)`.
-- `maxSteps` - step budget (default 20, hard cap 100). Sugar for `stopWhen: ai.stepCountIs(n)`.
-- `maxOutputTokens`, `modelOptions` - passed to the provider.
+- `stopWhen`: one or more stop conditions from `ai.stepCountIs(n)` / `ai.hasToolCall(name)`.
+- `maxSteps`: step budget (default 20, hard cap 100). Sugar for `stopWhen: ai.stepCountIs(n)`.
+- `maxOutputTokens`, `modelOptions`: passed to the provider.
 
 **`agent.generate(options)`** runs the loop and resolves to a result:
-- `text` - the final assistant text.
-- `object` - present **only** when you pass a `schema` (structured output, below).
-- `steps` - the full transcript: `{ text, toolCalls, toolResults, finishReason }[]`.
-- `toolCalls` / `toolResults` - from the last step (`input` / `output` fields, AI-SDK style).
-- `usage` - `{ inputTokens, outputTokens, totalTokens }`.
-- `finishReason` - `"stop" | "max-steps" | "length" | "aborted" | "context-overflow"`.
+- `text`: the final assistant text.
+- `object`: present **only** when you pass a `schema` (structured output, below).
+- `steps`: the full transcript: `{ text, toolCalls, toolResults, finishReason }[]`.
+- `toolCalls` / `toolResults`: from the last step (`input` / `output` fields, AI-SDK style).
+- `usage`: `{ inputTokens, outputTokens, totalTokens }`.
+- `finishReason`: `"stop" | "max-steps" | "length" | "aborted" | "context-overflow"`.
 
 Options: `prompt` (formatted, like `ai.prompt`), `schema`, `system`/`toolChoice`/`maxOutputTokens`
 (per-call overrides), and `assignToVariable` (write `text` into `{{VALUE:name}}`).
 
-The agent is a **stateless config holder** - each `generate()` is independent (no retained
+The agent only holds config. Each `generate()` is independent (no retained
 conversation). Reuse means reusing the config; run one `generate()` at a time per agent.
 
 ### `ai.tool(def)`
@@ -905,17 +914,21 @@ Declares a tool. `def`: `{ description, inputSchema (JSON Schema), execute, need
 :::note[Confirmation needs an interactive Obsidian session]
 A tool that asks for approval opens a modal and waits for it. For unattended automation (e.g.
 driving QuickAdd from the CLI), give the agent only `readOnly` tools, or set **Confirm AI tool
-calls** to *Never* and gate each tool with its own `needsApproval` - otherwise the run blocks on a
+calls** to *Never* and gate each tool with its own `needsApproval`. Otherwise the run blocks on a
 dialog no one can answer.
 :::
 
-> ⚠️ **Security.** Tool handlers run with the same full privilege as your script (Node `require`,
-> `app`, the vault). The **model decides which tool to call and with what arguments**, possibly
-> influenced by note content it reads (indirect prompt injection). QuickAdd never runs model-chosen
-> arguments through the formatter - and **neither should you**: never pass a tool's `input` to
-> `quickAddApi.format()`, `eval`, a shell, or `fetch` without validating it. Never put secrets in a
-> tool's description or arguments (they are sent to the provider). Confirmation is governed by each
-> tool's `needsApproval` plus the global **Confirm AI tool calls** setting (default *destructive only*).
+:::caution[Tools run with your script's privileges]
+Tool handlers run with the same full privilege as your script (Node `require`,
+`app`, the vault). The **model decides which tool to call and with what
+arguments**, and note content it reads can steer that choice (indirect prompt
+injection). QuickAdd never runs model-chosen arguments through the formatter.
+Don't do it yourself either: never pass a tool's `input` to
+`quickAddApi.format()`, `eval`, a shell, or `fetch` without validating it.
+Never put secrets in a tool's description or arguments, because they are sent
+to the provider. Confirmation is governed by each tool's `needsApproval` plus
+the global **Confirm AI tool calls** setting (default *destructive only*).
+:::
 
 ### Ready-made tools: `ai.tools.{vault, workspace, system}(options)` {#built-in-tools--aitoolsvault-workspace-systemoptions}
 
@@ -931,16 +944,16 @@ folders).
 
 Write tools sanitise every model-chosen path (rejecting traversal and config dirs like `.obsidian`/
 `.git`, and symlinks that escape the vault), fail rather than overwrite an existing note, and are
-frontmatter-aware. There are **no ambient tools** - nothing runs unless you spread it into `tools`.
+frontmatter-aware. There are **no ambient tools**: nothing runs unless you spread it into `tools`.
 
 `allowedRoots` confines both groups it applies to. For `vault` it bounds the paths the model may
 read or write. For `workspace` it bounds which file's content the agent can pull in: `get_active_note`
 returns `active:null` and `get_selection` returns an empty string whenever the currently-open file
 lives **outside** the roots, so a note you fenced off can't be surfaced into the transcript by a
-model steered through injected content. (`system` ignores it - `get_date` touches no files.) An
+model steered through injected content. (`system` ignores it, because `get_date` touches no files.) An
 absent or all-blank `allowedRoots` is vault-wide, the default. Note that confinement scopes what
-*these* tools expose; it is not a sandbox for an untrusted agent - your own script's `require`/
-`fetch`/`quickAddApi.utility.*` remain ambient - so only hand a group to an agent you trust with the
+*these* tools expose; it is not a sandbox for an untrusted agent. Your own script's `require`/
+`fetch`/`quickAddApi.utility.*` remain available, so only hand a group to an agent you trust with the
 folders you grant it.
 
 ### Get a validated object back: `agent.generate({ prompt, schema })` {#structured-output--agentgenerate-prompt-schema-}
@@ -948,7 +961,7 @@ folders you grant it.
 Pass a JSON schema to get a validated object back:
 
 ```js
-const { object } = await quickAddApi.ai.agent({ model: "gpt-5" }).generate({
+const { object } = await quickAddApi.ai.agent({ model: "gpt-6-luna" }).generate({
   prompt: "Extract the title and tags from the selection.",
   schema: {
     type: "object",
@@ -960,10 +973,10 @@ const { object } = await quickAddApi.ai.agent({ model: "gpt-5" }).generate({
 ```
 
 `object` is the parsed, schema-validated result (or `undefined` if the model could not produce a
-match after one repair attempt). Structured output works on current models - OpenAI GPT-5.x and
+match after one repair attempt). Structured output works on current models: OpenAI GPT-5.x and
 GPT-6, Anthropic Claude 4.x, and Gemini 3.x. You can combine it with tools. Older models
 that do not support schema-constrained output (e.g. legacy OpenAI chat models) reject the request
-outright with a provider error - use a current model rather than expecting a best-effort fallback.
+outright with a provider error. Use a current model rather than expecting a best-effort fallback.
 
 :::note[OpenAI reasoning models (GPT-5.x, GPT-6, o-series)]
 For GPT-6 Luna with its default reasoning effort, omit `temperature` from `modelOptions`. The agent sends no
@@ -980,7 +993,7 @@ on Chat Completions.
 :::
 
 ### `getModels(): string[]`
-Returns available AI models.
+Returns the names of every model configured under your AI providers.
 
 **Example:**
 ```javascript
@@ -988,8 +1001,9 @@ const models = quickAddApi.ai.getModels();
 const selectedModel = await quickAddApi.suggester(models, models);
 ```
 
-### `getMaxTokens(model: string): number`
-Gets the maximum token limit for a model.
+### `getMaxTokens(model: string | {name: string, provider?: string}): number`
+Returns the model's context window in tokens. Takes the same model forms as
+`prompt`, and throws if the model isn't configured.
 
 ### `estimateTokens(text: string): number`
 
@@ -1016,7 +1030,7 @@ object) is accepted for existing scripts but ignored, since QuickAdd no longer
 bundles model-specific tokenizers. Prefer `estimateTokens(text)`.
 
 ### `getRequestLogs(limit?: number): Array<object>`
-Returns recent in-memory AI request logs (newest first).
+Returns recent in-memory AI request logs (newest first). `limit` defaults to 10.
 
 **What each entry includes:**
 - `id`: unique request id (also shown in console lifecycle logs)
@@ -1060,81 +1074,46 @@ console.log(sameRequest?.prompt);
 ### `clearRequestLogs(): void`
 Clears all in-memory AI request logs.
 
-## Complete Example: Research Assistant
+## Example: start a research note {#complete-example-research-assistant}
 
-Here's a comprehensive example combining multiple API features:
+This user script asks for a topic and sources, drafts an outline with AI, and
+hands everything to a Template choice named `Research note`. The template
+reads the answers as `{{VALUE:topic}}`, `{{VALUE:sources}}`, and
+`{{VALUE:outline}}`.
 
 ```javascript
 module.exports = async (params) => {
-    const { quickAddApi, app, variables } = params;
-    
-    try {
-        // Get research parameters
-        const topic = await quickAddApi.inputPrompt("Research Topic:");
-        if (!topic) return;
-        
-        const sources = await quickAddApi.checkboxPrompt(
-            ["Web Search", "Academic Papers", "Books", "Videos"],
-            ["Web Search", "Academic Papers"]
-        );
-        
-        // AI-assisted outline generation
-        const { outline } = await quickAddApi.ai.prompt(
-            `Create a research outline for: ${topic}`,
-            "gpt-6-luna",
-            {
-                variableName: "outline",
-                shouldAssignVariables: true
-            }
-        );
-        
-        // Create folder structure
-        const folder = `Research/${topic}`;
-        
-        // Check if folder exists before creating
-        try {
-            const folderExists = await app.vault.adapter.exists(folder);
-            if (!folderExists) {
-                await app.vault.createFolder(folder);
-            }
-        } catch (err) {
-            console.error(`Failed to create folder: ${err}`);
-            new Notice(`Failed to create research folder: ${err.message}`);
-            return;
-        }
-        
-        // Set variables for templates
-        variables.topic = topic;
-        variables.sources = sources.join(", ");
-        variables.date = quickAddApi.date.now("YYYY-MM-DD HH:mm");
-        variables.outline = outline;
-        
-        // Execute template choice
-        await quickAddApi.executeChoice("Research Template", variables);
-        
-        // Show completion
-        await quickAddApi.infoDialog(
-            "Research Project Created",
-            [
-                `Topic: ${topic}`,
-                `Sources: ${sources.length} selected`,
-                `Location: ${folder}`,
-                "AI outline generated successfully"
-            ]
-        );
-        
-    } catch (error) {
-        console.error("Research assistant error:", error);
-        new Notice(`Error: ${error.message}`);
-    }
+    const { quickAddApi, variables } = params;
+
+    const topic = await quickAddApi.inputPrompt("Research topic");
+    const sources = await quickAddApi.checkboxPrompt(
+        ["Web", "Papers", "Books", "Videos"],
+        ["Web", "Papers"],
+        "Where will you look?"
+    );
+
+    const { outline } = await quickAddApi.ai.prompt(
+        `Write a short research outline for: ${topic}`,
+        "gpt-6-luna",
+        { variableName: "outline" }
+    );
+
+    variables.topic = topic;
+    variables.sources = sources.join(", ");
+    variables.outline = outline;
 };
 ```
 
-## Error Handling Best Practices
+Put this script in a macro, then add the `Research note` Template choice as
+the next step, so the template sees the variables. Escape at any prompt stops
+the macro. There is no `try`/`catch` because QuickAdd already reports real
+failures (see below).
+
+## Handle cancellation and errors {#error-handling-best-practices}
 
 A prompt has exactly two non-happy outcomes, and they are different things:
 
-- **The user dismissed it** (Escape, Cancel, closing the dialog). The promise rejects with `MacroAbortError("Input cancelled by user")`. Let it bubble and QuickAdd stops the run quietly - which is almost always what you want.
+- **The user dismissed it** (Escape, Cancel, closing the dialog). The promise rejects with `MacroAbortError("Input cancelled by user")`. Let it bubble and QuickAdd stops the run quietly, which is almost always what you want.
 - **Something broke** (a bug in your script, a vault error). The promise rejects with that error. Let it bubble and QuickAdd reports it once, so you get a notice and a console entry to debug from.
 
 A prompt never resolves `undefined` to mean either of those. An empty string means the user submitted an empty answer, which is a real answer.
@@ -1172,14 +1151,7 @@ module.exports = async (params) => {
 };
 ```
 
-## Performance Tips
-
-1. **Batch Operations**: Use loops wisely to avoid overwhelming the system
-2. **Debounce User Input**: Add delays between rapid operations
-3. **Check File Existence**: Verify files exist before operations
-4. **Validate Input**: Always validate user input before processing
-
-## Field Suggestions Module
+## Field suggestions module
 
 Access via `quickAddApi.fieldSuggestions`:
 
@@ -1258,7 +1230,7 @@ const ids = await quickAddApi.fieldSuggestions.getFieldValues(
 ```
 
 ### `clearCache(fieldName?: string): void`
-Clears the field suggestions cache for better performance.
+Clears cached field values, so the next `getFieldValues` call reads the vault again. QuickAdd already clears the cache when Obsidian reports a metadata change, so you rarely need this.
 
 **Parameters:**
 - `fieldName`: (Optional) Specific field to clear, or clears all if omitted
@@ -1266,56 +1238,40 @@ Clears the field suggestions cache for better performance.
 **Example:**
 ```javascript
 // Clear cache for specific field after bulk updates
-await quickAddApi.fieldSuggestions.clearCache("status");
+quickAddApi.fieldSuggestions.clearCache("status");
 
 // Clear entire cache
-await quickAddApi.fieldSuggestions.clearCache();
+quickAddApi.fieldSuggestions.clearCache();
 ```
 
-### Complete Field Management Example
+### Example: create a task from existing values {#complete-field-management-example}
 
 ```javascript
 module.exports = async (params) => {
-    const { quickAddApi, app, variables } = params;
-    
-    // Smart task creation with field suggestions
-    const taskType = await quickAddApi.suggester(
-        await quickAddApi.fieldSuggestions.getFieldValues("type", {
-            folder: "tasks"
-        }),
-        await quickAddApi.fieldSuggestions.getFieldValues("type", {
-            folder: "tasks"
-        })
+    const { quickAddApi, variables } = params;
+    const { getFieldValues } = quickAddApi.fieldSuggestions;
+
+    const types = await getFieldValues("type", { folder: "Tasks" });
+    const people = await getFieldValues("assignee", { tags: ["person"], includeInline: true });
+
+    variables.type = await quickAddApi.suggester(types, types, "Task type", true);
+    variables.priority = await quickAddApi.suggester(
+        ["High", "Medium", "Low"],
+        ["high", "medium", "low"],
+        "Priority"
     );
-    
-    const priority = await quickAddApi.suggester(
-        ["🔴 High", "🟡 Medium", "🟢 Low"],
-        ["high", "medium", "low"]
-    );
-    
-    const assignee = await quickAddApi.suggester(
-        await quickAddApi.fieldSuggestions.getFieldValues("assignee", {
-            tags: ["person"],
-            includeInline: true
-        }),
-        await quickAddApi.fieldSuggestions.getFieldValues("assignee", {
-            tags: ["person"],
-            includeInline: true
-        })
-    );
-    
-    // Create task with consistent field values
-    variables.type = taskType;
-    variables.priority = priority;
-    variables.assignee = assignee;
-    
-    await quickAddApi.executeChoice("Create Task", variables);
+    variables.assignee = await quickAddApi.suggester(people, people, "Assignee", true);
+
+    await quickAddApi.executeChoice("Create task", variables);
 };
 ```
 
-## See Also
+Passing `true` as `allowCustomInput` lets you type a value the vault doesn't
+have yet.
 
-- [Macro Choices](/docs/Choices/MacroChoice/) - Using scripts in macros
-- [Inline Scripts](/docs/InlineScripts/) - Using scripts in templates
-- [Format Syntax](/docs/FormatSyntax/) - Template variables
-- [Examples](/docs/Examples/Macro_BookFinder/) - Practical implementations
+## See also
+
+- [Macro choices](/docs/Choices/MacroChoice/): Using scripts in macros
+- [Inline scripts](/docs/InlineScripts/): Using scripts in templates
+- [Format syntax](/docs/FormatSyntax/): Template variables
+- [Examples](/docs/Examples/Macro_BookFinder/): Practical implementations

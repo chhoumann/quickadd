@@ -1,0 +1,91 @@
+/*
+ * obsidian.guide design tokens. Shared by the hub (obsidian.guide) and every
+ * docs spoke (<plugin>.obsidian.guide). Plain custom properties, no build step.
+ *
+ * Theme switching follows Starlight's contract: `data-theme="light|dark"` on
+ * <html>, set before first paint from localStorage key `starlight-theme`.
+ */
+
+:root,
+:root[data-theme='dark'] {
+	color-scheme: dark;
+
+	--og-canvas: #0b0b0e;
+	--og-chrome: rgb(11 11 14 / 0.78);
+	--og-sidebar: #0d0d11;
+	--og-surface: #111115;
+	--og-raised: #17171c;
+	--og-well: #15151a;
+	--og-well-strong: #1c1c23;
+
+	--og-ink: #f3f3f5;
+	--og-ink-body: #cfd0d7;
+	--og-ink-2: #8e909b;
+	--og-ink-3: #6c6e79;
+
+	--og-line: rgb(255 255 255 / 0.08);
+	--og-line-strong: rgb(255 255 255 / 0.14);
+
+	--og-accent: #a58bff;
+	--og-accent-strong: #c4b3ff;
+	--og-accent-soft: rgb(165 139 255 / 0.1);
+	--og-accent-line: rgb(165 139 255 / 0.36);
+
+	--og-success: #5fd49a;
+
+	--og-shadow-pop: 0 0 0 1px var(--og-line-strong), 0 12px 32px -8px rgb(0 0 0 / 0.6),
+		0 2px 6px rgb(0 0 0 / 0.4);
+	--og-backdrop: rgb(5 5 7 / 0.62);
+}
+
+:root[data-theme='light'] {
+	color-scheme: light;
+
+	--og-canvas: #fcfcfb;
+	--og-chrome: rgb(252 252 251 / 0.8);
+	--og-sidebar: #fcfcfb;
+	--og-surface: #ffffff;
+	--og-raised: #ffffff;
+	--og-well: #f3f3f1;
+	--og-well-strong: #ebebe8;
+
+	--og-ink: #111113;
+	--og-ink-body: #2b2c32;
+	--og-ink-2: #5a5c66;
+	--og-ink-3: #767883;
+
+	--og-line: rgb(17 17 19 / 0.08);
+	--og-line-strong: rgb(17 17 19 / 0.14);
+
+	--og-accent: #5e43f3;
+	--og-accent-strong: #4429d6;
+	--og-accent-soft: rgb(94 67 243 / 0.07);
+	--og-accent-line: rgb(94 67 243 / 0.32);
+
+	--og-success: #16834f;
+
+	--og-shadow-pop: 0 0 0 1px var(--og-line-strong), 0 12px 32px -10px rgb(17 17 19 / 0.18),
+		0 2px 6px rgb(17 17 19 / 0.06);
+	--og-backdrop: rgb(17 17 19 / 0.16);
+}
+
+:root {
+	--og-font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+		'Helvetica Neue', Arial, sans-serif;
+	--og-font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas,
+		monospace;
+
+	--og-radius-sm: 6px;
+	--og-radius: 8px;
+	--og-radius-lg: 12px;
+
+	--og-header-height: 3.5rem;
+	--og-measure: 68ch;
+
+	--og-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+	--og-press: transform 150ms var(--og-ease-out);
+
+	--og-tracking-display: -0.025em;
+	--og-tracking-title: -0.02em;
+	--og-tracking-label: 0.05em;
+}

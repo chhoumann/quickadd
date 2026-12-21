@@ -2,6 +2,8 @@
 title: "Create a meeting note and start typing"
 description: Create a meeting note or add a project update, then keep typing where you put the CURSOR marker.
 slug: docs/Examples/Template_MeetingNotes
+sidebar:
+  label: "Meeting notes and project updates"
 package: meeting-notes
 ---
 
@@ -137,4 +139,4 @@ Put `{{CURSOR}}` wherever you want to continue typing in the note body. The dest
 
 For a note you already have open, use **Live Preview** or **Source mode**. The marker does not switch a note out of Reading view or bring a background tab into focus.
 
-See [cursor position](/docs/FormatSyntax/#cursor) for the full behavior and [Apply Template to Note](/docs/ApplyTemplateToNote/) for the other insertion modes.
+See [cursor position](/docs/FormatSyntax/#cursor) for the full behavior and [Apply template to note](/docs/ApplyTemplateToNote/) for the other insertion modes.

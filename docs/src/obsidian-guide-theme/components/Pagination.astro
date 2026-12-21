@@ -1,0 +1,91 @@
+---
+import OgIcon from './OgIcon.astro';
+
+const { prev, next } = Astro.locals.starlightRoute.pagination;
+---
+
+{
+	(prev || next) && (
+		<nav class="og-pagination" aria-label="Pagination" data-pagefind-ignore>
+			{prev ? (
+				<a class="og-page-link" href={prev.href} rel="prev">
+					<span class="og-page-dir">
+						<OgIcon name="arrowLeft" />
+						Previous
+					</span>
+					<span class="og-page-title">{prev.label}</span>
+				</a>
+			) : (
+				<span />
+			)}
+			{next && (
+				<a class="og-page-link og-page-next" href={next.href} rel="next">
+					<span class="og-page-dir">
+						Next
+						<OgIcon name="arrowRight" />
+					</span>
+					<span class="og-page-title">{next.label}</span>
+				</a>
+			)}
+		</nav>
+	)
+}
+
+<style>
+	.og-pagination {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.75rem;
+	}
+	.og-page-link {
+		display: flex;
+		flex-direction: column;
+		gap: 0.375rem;
+		padding: 0.875rem 1rem;
+		border: 1px solid var(--og-line);
+		border-radius: var(--og-radius);
+		background-color: var(--og-surface);
+		text-decoration: none;
+		transition:
+			border-color 120ms ease,
+			var(--og-press);
+	}
+	.og-page-link:active {
+		transform: scale(0.99);
+	}
+	.og-page-next {
+		align-items: flex-end;
+		text-align: end;
+	}
+	.og-page-dir {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.375rem;
+		color: var(--og-ink-2);
+		font-size: 0.75rem;
+		font-weight: 500;
+	}
+	.og-page-dir :global(svg) {
+		width: 0.8125rem;
+		height: 0.8125rem;
+	}
+	.og-page-title {
+		color: var(--og-ink);
+		font-size: 0.9375rem;
+		font-weight: 550;
+		line-height: 1.35;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.og-page-link:hover {
+			border-color: var(--og-accent-line);
+		}
+	}
+	@media (max-width: 30rem) {
+		.og-pagination {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.og-pagination > span:empty {
+			display: none;
+		}
+	}
+</style>

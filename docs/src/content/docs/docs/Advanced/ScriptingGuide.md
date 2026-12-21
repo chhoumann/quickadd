@@ -1,13 +1,13 @@
 ---
-title: Scripting Overview
+title: Scripting overview
 description: Choose between user scripts, inline scripts, and macros, and see how values move through a macro run via the shared variables object
 slug: docs/Advanced/ScriptingGuide
 ---
 
 QuickAdd scripts are JavaScript files that run inside Obsidian. They can ask you
 for input, call Obsidian's own APIs, read data from other plugins, and hand
-values back to a Macro. This page helps you pick which kind of script to write,
-then points you at the detailed guides.
+values back to a Macro. Pick the kind of script below, then follow its link to
+the detailed guide.
 
 You don't need to be a programmer to use scripting, but you do need to be
 comfortable pasting and lightly editing JavaScript.
@@ -58,10 +58,10 @@ one prompt.
 
 ## A good order to learn this in {#suggested-learning-order}
 
-1. [Macro Choices](/docs/Choices/MacroChoice/) for how macro steps are assembled.
-2. [User Scripts](/docs/UserScripts/) for complete scripting patterns.
-3. [Scripts with Settings](/docs/Advanced/scriptsWithSettings/) for configurable scripts.
-4. [QuickAdd API Reference](/docs/QuickAddAPI/) for exact method details.
+1. [Macro choices](/docs/Choices/MacroChoice/) for how macro steps are assembled.
+2. [User scripts](/docs/UserScripts/) for complete scripting patterns.
+3. [Scripts with settings](/docs/Advanced/scriptsWithSettings/) for configurable scripts.
+4. [QuickAdd API reference](/docs/QuickAddAPI/) for exact method details.
 
 ## Debugging {#debugging}
 

@@ -1,5 +1,5 @@
 ---
-title: Global Variables
+title: Global variables
 description: "Define reusable, vault-wide text snippets once in settings and drop them into any choice or template with the {{GLOBAL_VAR:name}} placeholder"
 slug: docs/GlobalVariables
 ---
@@ -45,9 +45,9 @@ Good places to use one:
    2.30.0, **Global variables** is a section of the main QuickAdd tab.
 2. Add a **name** and a **value**. The value is free text and supports all of
    [format syntax](/docs/FormatSyntax/).
-3. That's it - changes save automatically as you type.
+3. Changes save automatically as you type.
 
-![The Global variables section of QuickAdd settings with two variables: Signature, whose value is "Logged by QuickAdd on {{DATE:YYYY-MM-DD}}", and MyProjects, whose value is "{{VALUE:Inbox,Work,Personal,Archive}}"](./Images/settings-global-variables.png)
+![The Global variables section of QuickAdd settings with two variables. Signature's value is "Logged by QuickAdd on" followed by a date token, and MyProjects' value is a list prompt offering Inbox, Work, Personal, and Archive](./Images/settings-global-variables.png)
 
 :::tip
 In the format fields of a choice's settings, such as **Capture format** or
@@ -67,14 +67,12 @@ value. It works everywhere QuickAdd formats text:
 | **Capture choice** | Target path, content formatting |
 | **Macros** | Inline formatting strings |
 
-Good to know:
-
 - The `GLOBAL_VAR` keyword is case-insensitive, so `{{global_var:Signature}}` also works. The name after the colon is **case-sensitive**: `{{GLOBAL_VAR:signature}}` does not find a variable named `Signature`.
 - A name that doesn't match any global variable becomes an **empty string** rather than erroring.
 
 ## Put other placeholders inside a snippet {#nested-tokens}
 
-A snippet's value can contain any QuickAdd placeholder - `{{VALUE:...}}`,
+A snippet's value can contain any QuickAdd placeholder: `{{VALUE:...}}`,
 `{{VDATE:...}}`, `{{FIELD:...}}`, `{{RANDOM:n}}`, and so on. When the snippet is
 inserted, those placeholders run just like they would if you'd typed them
 directly.
@@ -90,8 +88,6 @@ Projects/{{GLOBAL_VAR:MyProjects}}/{{DATE:YYYY}}/
 
 Running a choice that uses `MyProjects` shows the `Inbox / Work / Personal /
 Archive` picker, and your pick lands in the path.
-
-Good to know:
 
 - A snippet can reference **another global variable**. QuickAdd resolves up to 5 levels of nesting, so an accidental loop stops instead of hanging.
 - Globals expand **early** in the formatter, so any placeholders inside a snippet are processed by the passes that follow.

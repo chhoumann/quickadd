@@ -2,6 +2,8 @@
 title: "Macro: Brain dump"
 description: Jot down several inbox entries in a row - a macro opens a Capture again after each entry until you press Esc
 slug: docs/Examples/Macro_BrainDump
+sidebar:
+  label: "Brain dump several entries in a row"
 package: brain-dump
 ---
 

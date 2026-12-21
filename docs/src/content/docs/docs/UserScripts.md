@@ -1,23 +1,23 @@
 ---
-title: User Scripts
+title: User scripts
 description: "Write custom JavaScript for macros: script structure, configurable options, the params API, and file and metadata recipes"
 slug: docs/UserScripts
+sidebar:
+  label: "User scripts reference"
 ---
 
 A user script is a piece of JavaScript you write once and run from a
 [Macro](/docs/Choices/MacroChoice/). It can prompt for input, read and write
 notes, call Obsidian's own APIs, talk to other plugins, and pass values into the
-rest of the macro - the escape hatch for anything QuickAdd's built-in choices
-don't cover. This page is the full reference: how a script is shaped, how to
-give it settings, what the `params` API offers, and a shelf of copy-paste
-recipes.
+rest of the macro, so it covers anything QuickAdd's built-in choices
+don't.
 
 You don't need to be a professional developer, but you should be comfortable
 reading and lightly editing JavaScript.
 
 :::tip[New to scripting?]
 
-Start with the [Scripting Overview](/docs/Advanced/ScriptingGuide/) for the
+Start with the [Scripting overview](/docs/Advanced/ScriptingGuide/) for the
 decision path, then use this page as the detailed reference.
 
 :::
@@ -62,17 +62,17 @@ in the script picker.
 
 - `/.obsidian/plugins/quickadd/scripts/myScript.js`
 - `/.obsidian/scripts/myScript.js`
-- `/.quickadd/scripts/myScript.js` (hidden folder - use `_quickadd` instead)
-- `/.scripts/myScript.js` (hidden folder - use `_scripts` instead)
+- `/.quickadd/scripts/myScript.js` (hidden folder; use `_quickadd` instead)
+- `/.scripts/myScript.js` (hidden folder; use `_scripts` instead)
 - Any path within the `.obsidian` directory
 - Any path within a folder starting with a dot (.)
 :::
 
 In the Macro Builder, **Browse** opens QuickAdd's picker of discovered scripts
 (both `.js` files and notes that contain a code block); it is not a native file
-picker. If you add a script manually, type a `.js` script's basename - for
+picker. If you add a script manually, type a `.js` script's basename. For
 `scripts/my-script.js`, enter `my-script` (or its vault path, if another `.js`
-file shares that name) - or, for a note, type its vault path
+file shares that name). For a note, type its vault path
 (e.g. `Scripts/my-script.md`). For a specific export, append a member expression
 such as `my-script::start` (or `Scripts/my-script.md::start`).
 
@@ -81,7 +81,7 @@ such as `my-script::start` (or `Scripts/my-script.md::start`).
 Write your script in a ` ```js ` code block inside any note; QuickAdd runs the
 **first** ` ```js ` (or ` ```javascript `) block in the note and ignores all
 prose and other code blocks. The block is a CommonJS module exactly like a `.js`
-file - it must assign `module.exports` / `exports.default` (a top-level `return`
+file: it must assign `module.exports` / `exports.default` (a top-level `return`
 the way [inline scripts](/docs/InlineScripts/) work will **not** export anything):
 
 ````markdown
@@ -103,7 +103,7 @@ capture format is copied into the output as text; to run code there, use an
 [inline script](/docs/InlineScripts/).
 
 :::note
-Only plain ` ```js ` fences are recognized - blocks nested inside callouts or
+Only plain ` ```js ` fences are recognized. Blocks nested inside callouts or
 blockquotes (`> ```js`) and `~~~` fences are not. To embed a literal ` ``` ` line
 inside the script body, open the block with four or more backticks.
 :::
@@ -160,10 +160,10 @@ The script is called with up to two arguments: `params` (always) and `settings`
 ```
 
 The `app` object provides access to the entire Obsidian API, including:
-- `app.vault` - File and folder operations ([Vault API](https://docs.obsidian.md/Reference/TypeScript+API/Vault))
-- `app.workspace` - Window and pane management ([Workspace API](https://docs.obsidian.md/Reference/TypeScript+API/Workspace))
-- `app.metadataCache` - File metadata and links ([MetadataCache API](https://docs.obsidian.md/Reference/TypeScript+API/MetadataCache))
-- `app.fileManager` - File operations and renaming ([FileManager API](https://docs.obsidian.md/Reference/TypeScript+API/FileManager))
+- `app.vault`: File and folder operations ([Vault API](https://docs.obsidian.md/Reference/TypeScript+API/Vault))
+- `app.workspace`: Window and pane management ([Workspace API](https://docs.obsidian.md/Reference/TypeScript+API/Workspace))
+- `app.metadataCache`: File metadata and links ([MetadataCache API](https://docs.obsidian.md/Reference/TypeScript+API/MetadataCache))
+- `app.fileManager`: File operations and renaming ([FileManager API](https://docs.obsidian.md/Reference/TypeScript+API/FileManager))
 
 ### The `settings` object {#settings-object}
 
@@ -176,7 +176,7 @@ or its parents, up to `module.exports`.
 ## Let users configure your script {#configurable-options}
 
 User scripts can define configurable options that users set through the QuickAdd
-UI. This makes your scripts flexible and reusable - a folder path, an API key,
+UI. A folder path, an API key,
 or an on/off toggle becomes a form field instead of a line you have to edit.
 
 ### The option types {#option-types}
@@ -263,8 +263,7 @@ options: {
 
 ### Complete example {#complete-example}
 
-Here's a comprehensive example showing all option types, and reading them back
-inside `start`:
+This example uses every option type and reads the values back inside `start`:
 
 ```javascript
 module.exports = {
@@ -342,7 +341,7 @@ async function start(params, settings) {
 
 ## Prompt, format, and run other choices {#using-the-quickadd-api}
 
-User scripts have full access to the [QuickAdd API](/docs/QuickAddAPI/) through `params.quickAddApi`. For complete API documentation, see the [QuickAdd API Reference](/docs/QuickAddAPI/). The sections below cover the calls you'll reach for most.
+User scripts have full access to the [QuickAdd API](/docs/QuickAddAPI/) through `params.quickAddApi`. For complete API documentation, see the [QuickAdd API reference](/docs/QuickAddAPI/). The sections below cover the calls you'll reach for most.
 
 ### Ask the user for input {#user-input}
 
@@ -381,7 +380,7 @@ Set variables that can be used in subsequent template operations:
 
 :::tip[Sharing functions and constants]
 Variables pass **data** between steps. To reuse the same **functions or
-constants** across scripts, put them in a shared module - see
+constants** across scripts, put them in a shared module. See
 [Sharing Code Between Scripts](#sharing-code-between-scripts).
 :::
 
@@ -507,7 +506,7 @@ try {
 }
 ```
 
-**Important:** Because cancellations now throw, you should only call `abort()` yourself when you want to provide a custom message or stop execution for a non-prompt reason.
+Cancelled prompts already throw, so call `abort()` yourself only to show a custom message or to stop for a reason that isn't a prompt.
 
 ```javascript
 module.exports = async (params) => {
@@ -578,19 +577,19 @@ path.
 :::caution[Desktop only]
 `require()` uses Obsidian's Electron/Node runtime, which exists only in the
 desktop app. On mobile there is no `require`, so this pattern does not work
-there - see [Cross-platform alternatives](#cross-platform-alternatives).
+there. See [Cross-platform alternatives](#cross-platform-alternatives).
 :::
 
 :::caution[require() runs code immediately]
 `require()` executes the target file with full Node/Electron access (filesystem,
-network, and more) the moment it loads - before any export is called. Only
+network, and more) the moment it loads, before any export is called. Only
 `require` modules you wrote or trust, exactly as you would any code you run on
 your machine.
 :::
 
 ### Create the shared module {#create-the-shared-module}
 
-Save a normal `.js` file in your vault. (It must be a real `.js` file - `require`
+Save a normal `.js` file in your vault. (It must be a real `.js` file: `require`
 loads from disk and cannot read a script written in a ` ```js ` note code block.)
 Export your helpers with `module.exports`:
 
@@ -607,7 +606,7 @@ The module must already exist on disk when the requiring script runs.
 ### Require it from your scripts {#require-it-from-your-scripts}
 
 Build the absolute path **at runtime** from the vault's base path, then `require`
-the module. Don't paste a literal absolute path - the vault lives at a different
+the module. Don't paste a literal absolute path. The vault lives at a different
 location on every machine and account, so a hardcoded path breaks the moment the
 vault is synced or opened elsewhere. Relative paths don't work either (the script
 has no `__dirname`), so always resolve against `getBasePath()`:
@@ -633,11 +632,11 @@ module.exports = async (params) => {
 
 :::note[Reload to pick up edits]
 A `require`'d module is cached the first time it loads. After you edit
-`shared-utils.js` the change is **not** picked up until you reload - run
+`shared-utils.js` the change is **not** picked up until you reload. Run
 **Reload app without saving** from the Command palette. (A regular user script is
 re-read on every run, but a module it `require`s is not.)
 
-Advanced: bust the cache from a script without reloading. Use `window.require` -
+Advanced: bust the cache from a script without reloading. Use `window.require`, because
 the `require` your script receives is a thin wrapper and has no `.cache`/`.resolve`:
 
 ```javascript
@@ -847,38 +846,28 @@ async function start(params, settings) {
 }
 ```
 
-### Open and navigate files {#opening-and-navigating-files}
+### Open files and jump to headings {#opening-and-navigating-files}
 
 ```javascript
 async function start(params, settings) {
     const { app, obsidian } = params;
-    
-    // Open file in active pane
-    const file = app.vault.getAbstractFileByPath("path/to/note.md");
-    if (file instanceof obsidian.TFile) {
-        await app.workspace.getLeaf().openFile(file);
-    }
-    
-    // Open in new pane
-    await app.workspace.getLeaf('split').openFile(file);
-    
-    // Open in new tab
-    await app.workspace.getLeaf('tab').openFile(file);
-    
-    // Open in new window
-    await app.workspace.getLeaf('window').openFile(file);
-    
-    // Navigate to specific heading
-    await app.workspace.openLinkText(
-        "note#heading", 
-        "",  // source path
-        true  // new leaf
-    );
-    
-    // Create and open a daily note
-    const { createDailyNote } = app.plugins.plugins["daily-notes"].instance;
-    const dailyNote = await createDailyNote(moment());
-    await app.workspace.getLeaf().openFile(dailyNote);
+
+    const file = app.vault.getAbstractFileByPath("Projects/Roadmap.md");
+    if (!(file instanceof obsidian.TFile)) return;
+
+    // Open in the active tab
+    await app.workspace.getLeaf().openFile(file);
+
+    // Open in a new tab, a split, or a new window
+    await app.workspace.getLeaf("tab").openFile(file);
+    await app.workspace.getLeaf("split").openFile(file);
+    await app.workspace.getLeaf("window").openFile(file);
+
+    // Open a note at a heading, in a new tab
+    await app.workspace.openLinkText("Roadmap#Next quarter", "", true);
+
+    // Run Obsidian's "Open today's daily note" command
+    app.commands.executeCommandById("daily-notes");
 }
 ```
 
@@ -1060,67 +1049,45 @@ async function searchAndReplace(params, settings) {
 }
 ```
 
-### Enhance the daily note {#daily-note-automation}
+### Carry unfinished tasks into today's daily note {#daily-note-automation}
+
+This reads the folder and date format from Obsidian's **Daily notes** core
+plugin, copies yesterday's open tasks, and appends them to today's note.
 
 ```javascript
-async function enhanceDailyNote(params, settings) {
+async function carryOverTasks(params) {
     const { app, obsidian } = params;
-    
-    // Get or create today's daily note
     const { moment } = window;
-    const dailyNotes = app.plugins.plugins["daily-notes"];
-    
-    if (!dailyNotes) {
-        throw new Error("Daily Notes plugin not enabled");
-    }
-    
-    const { createDailyNote, getDailyNote } = dailyNotes.instance;
-    const date = moment();
-    
-    let dailyNote = getDailyNote(date, dailyNotes.instance.options);
-    if (!dailyNote) {
-        dailyNote = await createDailyNote(date);
-    }
-    
-    // Add content to daily note
-    const content = await app.vault.read(dailyNote);
-    
-    // Add weather (example - would need actual API)
-    const weather = "☀️ Sunny, 22°C";
-    
-    // Add tasks from yesterday
-    const yesterday = moment().subtract(1, 'day');
-    const yesterdayNote = getDailyNote(yesterday, dailyNotes.instance.options);
-    
-    let unfinishedTasks = "";
-    if (yesterdayNote) {
-        const yesterdayContent = await app.vault.read(yesterdayNote);
-        const taskRegex = /- \[ \] .+/g;
-        const tasks = yesterdayContent.match(taskRegex);
-        if (tasks) {
-            unfinishedTasks = "\n## Carried Over Tasks\n" + tasks.join("\n");
-        }
-    }
-    
-    const enhanced = content + `
-## Weather
-${weather}
 
-${unfinishedTasks}
+    const options = app.internalPlugins.getPluginById("daily-notes")?.instance?.options;
+    if (!options) throw new Error("Turn on the Daily notes core plugin first.");
 
-## Notes
-- 
+    const pathFor = (day) =>
+        obsidian.normalizePath(
+            `${options.folder ?? ""}/${day.format(options.format || "YYYY-MM-DD")}.md`
+        );
 
-## Gratitude
-- 
-`;
-    
-    await app.vault.modify(dailyNote, enhanced);
-    await app.workspace.getLeaf().openFile(dailyNote);
-    
-    return dailyNote.path;
+    const yesterday = app.vault.getFileByPath(pathFor(moment().subtract(1, "day")));
+    if (!yesterday) return;
+
+    const openTasks = (await app.vault.read(yesterday)).match(/^- \[ \] .+$/gm) ?? [];
+    if (openTasks.length === 0) return;
+
+    const todayPath = pathFor(moment());
+    const today = app.vault.getFileByPath(todayPath) ?? (await app.vault.create(todayPath, ""));
+
+    await app.vault.process(today, (content) =>
+        `${content}\n\n## Carried over\n${openTasks.join("\n")}\n`
+    );
+    await app.workspace.getLeaf().openFile(today);
 }
+
+module.exports = carryOverTasks;
 ```
+
+`app.internalPlugins` is not part of Obsidian's public API, so check it still
+works after an Obsidian update. `vault.create` fails if the daily notes folder
+doesn't exist yet.
 
 ## Debugging tips {#debugging-tips}
 
@@ -1168,27 +1135,27 @@ ${unfinishedTasks}
 ## Example scripts {#example-scripts}
 
 For complete working examples, see:
-- <a href="/scripts/userScriptExample.js" download>Complete Example with All Options</a> - Demonstrates all option types and patterns
-- <a href="/scripts/movies.js" download>Movie Script</a> - Fetches movie data from OMDb API
-- <a href="/scripts/citationsManager.js" download>Citations Manager</a> - Integrates with Obsidian Citations plugin
-- [Book Finder](/docs/Examples/Macro_BookFinder/) - Searches for book information
-- [Migrate Dataview Properties](/docs/Examples/Macro_MigrateDataviewProperties/) - Migrates inline dataview properties to YAML frontmatter with configurable settings
+- <a href="/scripts/userScriptExample.js" download>Complete example with all options</a>: every option type
+- <a href="/scripts/movies.js" download>Movie script</a>: fetches movie data from the OMDb API
+- <a href="/scripts/citationsManager.js" download>Citations manager</a>: works with the Citations plugin
+- [Book Finder](/docs/Examples/Macro_BookFinder/): Searches for book information
+- [Migrate Dataview Properties](/docs/Examples/Macro_MigrateDataviewProperties/): Migrates inline dataview properties to YAML frontmatter with configurable settings
 
 ## Additional resources {#additional-resources}
 
 ### Obsidian API documentation {#obsidian-api-documentation}
 - [Official Obsidian API Reference](https://docs.obsidian.md/Reference/TypeScript+API)
 - [Plugin Development Guide](https://docs.obsidian.md/Plugins/Getting+started/Build+a+plugin)
-- [Vault Module](https://docs.obsidian.md/Reference/TypeScript+API/Vault) - File operations
-- [MetadataCache](https://docs.obsidian.md/Reference/TypeScript+API/MetadataCache) - File metadata and links
-- [Workspace](https://docs.obsidian.md/Reference/TypeScript+API/Workspace) - Panes and leaves
-- [Editor](https://docs.obsidian.md/Reference/TypeScript+API/Editor) - Text editing operations
+- [Vault Module](https://docs.obsidian.md/Reference/TypeScript+API/Vault): File operations
+- [MetadataCache](https://docs.obsidian.md/Reference/TypeScript+API/MetadataCache): File metadata and links
+- [Workspace](https://docs.obsidian.md/Reference/TypeScript+API/Workspace): Panes and leaves
+- [Editor](https://docs.obsidian.md/Reference/TypeScript+API/Editor): Text editing operations
 
 ### QuickAdd resources {#quickadd-resources}
-- [QuickAdd API Reference](/docs/QuickAddAPI/)
+- [QuickAdd API reference](/docs/QuickAddAPI/)
 - [Format Syntax Guide](/docs/FormatSyntax/)
 - [Macro Choice Documentation](/docs/Choices/MacroChoice/)
-- [Inline Scripts](/docs/InlineScripts/)
+- [Inline scripts](/docs/InlineScripts/)
 
 ## Troubleshooting {#troubleshooting}
 

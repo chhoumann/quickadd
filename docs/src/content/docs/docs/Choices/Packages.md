@@ -1,12 +1,12 @@
 ---
-title: Share QuickAdd Packages
+title: Share QuickAdd packages
 description: Bundle choices, macros, and scripts into a .quickadd.json file to move between vaults, with a capability review before importing
 slug: docs/Choices/Packages
 ---
 
 A package bundles choices, macros, and their supporting scripts into a single
 `.quickadd.json` file. Use one to move a workflow to another vault or share it
-with someone else - they import the file and get your choices without rebuilding
+with someone else. They import the file and get your choices without rebuilding
 anything by hand. Importing shows a full review of what the package can do first,
 so you always see the scripts and macros before they run.
 
@@ -65,7 +65,7 @@ to keep as it is.
 1. Open **Settings → QuickAdd** and click **Import package…**.
 2. Paste the full contents of a `.quickadd.json` file into the text box.
 3. QuickAdd analyses the JSON and shows a **review** of exactly what the package
-   will add and run before you commit - see [Review what a package can do](#review-what-a-package-can-do).
+   will add and run before you commit. See [Review what a package can do](#review-what-a-package-can-do).
 4. Under **Choices**, pick an action for each choice:
    - **Import** adds a choice that isn't in your vault yet. It is offered only
      for those (QuickAdd 2.30.0 or later; earlier versions also offer it for a
@@ -89,8 +89,8 @@ to keep as it is.
 
 :::note
 QuickAdd rebuilds your choice hierarchy from the stored parent IDs and path
-hints. If it cannot find the original parent - for example, the destination
-vault does not contain the same multi-choice folder - the imported choice lands
+hints. If it cannot find the original parent (for example, the destination
+vault does not contain the same multi-choice folder), the imported choice lands
 at the root and a warning is logged.
 :::
 
@@ -107,9 +107,9 @@ how much they can affect your vault:
 
 ![The Import QuickAdd package modal after pasting a package. The What this package can do callout lists a SCRIPT row for the Weekly review macro's user script, a COMMAND row, and an OVERWRITES row. Below it, the Choices list shows Reading, Weekly review, New book note, and Add to reading list, each set to Import](../Images/package-import-review.png)
 
-- **Runs custom JavaScript** - a user script, a script-mode condition, or an [inline `js quickadd` fence](/docs/InlineScripts/) written into a choice's settings, such as a Capture format. Each runs arbitrary code; open **View code** on a choice to read the code in its settings.
-- **Runs on startup** - a macro set to run automatically every time Obsidian launches, with no interaction.
-- **Adds commands** - choices that register a command in the palette / hotkeys.
+- **Runs custom JavaScript**: a user script, a script-mode condition, or an [inline `js quickadd` fence](/docs/InlineScripts/) written into a choice's settings, such as a Capture format. Each runs arbitrary code; open **View code** on a choice to read the code in its settings.
+- **Runs on startup**: a macro set to run automatically every time Obsidian launches, with no interaction.
+- **Adds commands**: choices that register a command in the palette / hotkeys.
 - **Overwrites existing choices or files**, **sends content to an AI provider**, **triggers other Obsidian commands**, and similar.
 
 Each row names the choice it comes from. Hover any badge for a plain-language
@@ -129,7 +129,7 @@ with a critical **can be run as code** capability row and counts toward the
 acknowledgement gate below, because it executes when something uses it: a
 user-script step runs a note's first `js` fence as its script, and
 [inline `js quickadd` fences](/docs/InlineScripts/) run whenever the file is
-used as a template - **including as an AI Assistant prompt template**, where the
+used as a template, **including as an AI Assistant prompt template**, where the
 fence runs on every AI call. Other files, such as a Base without code or an
 image, can't run, so you don't have to open them.
 

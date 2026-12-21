@@ -1,5 +1,5 @@
 ---
-title: Movie & Series Script
+title: Movie and series notes
 description: Insert a movie or TV show note from the OMDb API into your vault with a Macro choice and template, requires an API key
 slug: docs/Examples/Macro_MovieAndSeriesScript
 package: movie-notes
@@ -24,12 +24,12 @@ Imported the package above? The script, the `Movie.md` template and the **Add mo
 
 </details>
 
-This works by adding the movies [user script](/docs/UserScripts/) to a [Macro choice](/docs/Choices/MacroChoice/) that you run from the main menu. I have made a video which shows you how to do so - [click here](https://www.youtube.com/watch?v=gYK3VDQsZJo&t=1730s).
+This works by adding the movies [user script](/docs/UserScripts/) to a [Macro choice](/docs/Choices/MacroChoice/) that you run from the main menu. I made a [video that shows how](https://www.youtube.com/watch?v=gYK3VDQsZJo&t=1730s).
 You can find the script <a href="/scripts/movies.js" download>here</a>.
 
-1. Save the script (`movies.js`) to your vault. Make sure it is saved as a JavaScript file, meaning that it has the `.js` at the end. **Important:** Do not save scripts in the `.obsidian` directory - they will be ignored. Valid locations include folders like `/scripts/`, `/macros/`, or any custom folder in your vault.
+1. Save the script (`movies.js`) to your vault. Make sure it is saved as a JavaScript file, meaning that it has the `.js` at the end. **Important:** Do not save scripts in the `.obsidian` directory, because QuickAdd ignores them there. Valid locations include folders like `/scripts/`, `/macros/`, or any custom folder in your vault.
 2. Create a new template in your designated templates folder. Example template is provided below.
-3. In **Settings → QuickAdd**, click **New choice** → **Macro**. This is what activates the macro. The Macro Builder opens; click its name at the top to rename it - you decide what to call it. I named mine `🎬 Movie`.
+3. In **Settings → QuickAdd**, click **New choice** → **Macro**. This is what activates the macro. The Macro Builder opens; click its name at the top to rename it. I named mine `🎬 Movie`.
 4. Add the user script to the command list.
 5. Add a Template command to the macro. This will be what creates the note in your vault. Settings are as follows:
     1. Set the template path to the template you created.
@@ -82,7 +82,7 @@ cover: "{{VALUE:Poster}}"
 :::tip
 Keep the quotes around single-link and text values (for example `category` and `imdbId`).
 A bare `[[Movies]]` in front matter is read by Obsidian as a nested list rather than a link.
-The list fields (`cast`, `genre`, `director`) don't need quotes - QuickAdd writes them as
+The list fields (`cast`, `genre`, `director`) don't need quotes. QuickAdd writes them as
 real list properties for you.
 :::
 

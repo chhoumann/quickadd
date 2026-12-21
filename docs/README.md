@@ -1,43 +1,47 @@
 # QuickAdd docs
 
-The docs site (https://quickadd.obsidian.guide), built with [Astro Starlight](https://starlight.astro.build/).
+The docs site (https://quickadd.obsidian.guide), built with [Astro Starlight](https://starlight.astro.build/) and the shared `obsidian.guide` theme.
 
 ## Layout
 
 - `src/content/docs/docs/` - the documentation pages (markdown). Each page sets
   `slug:` explicitly to keep its historical URL, so renaming a file does not
   change its URL. If you do change a slug, add a 301 in `public/_redirects`.
-- `src/pages/index.astro` - the landing page (self-contained, zero client JS).
-- `astro.config.mjs` - Starlight config, including the sidebar. Markdown is
-  rendered by Sätteri with `headingAttributes` on, which supports the
-  `## Heading {#custom-id}` anchors.
+- `src/pages/index.astro` - the landing page (self-contained).
+- `astro.config.mjs` - the site config, including the sidebar. It calls
+  `createObsidianDocsConfig()` from the theme, then turns on Sätteri's
+  `headingAttributes` for the `## Heading {#custom-id}` anchors. Every page
+  must be in the sidebar, or the build fails.
+- `src/obsidian-guide-theme/` - the shared theme, copied from
+  `chhoumann/obsidian-guide` (`packages/obsidian-guide-theme`). Never edit it
+  here: change it there and re-run its `scripts/sync-theme.mjs` against this
+  directory.
+- `src/components/` - the "Get this workflow" package card, rendered above
+  pages that set `package:` in their frontmatter.
+- Screenshots ship as `name-light.png` and `name-dark.png`, embedded one after
+  the other. The site shows the one that matches its theme.
 - `public/` - static assets served as-is (`img/`, downloadable example
   `scripts/`, `_redirects`, `_headers`).
-
-Note on dependencies: `zod` is a direct dependency on purpose. This package
-lives inside the plugin repo, and under pnpm's isolated layout an import that
-isn't declared here (Astro's prerender bundle imports `zod/v4`) can resolve to
-the PARENT repo's node_modules (a different major of zod broke the build this
-way).
 
 ## Commands
 
 ```sh
 pnpm install
 pnpm dev      # local dev server
-pnpm build    # production build into build/
+pnpm check    # astro check
+pnpm build    # production build into dist/
 pnpm preview  # serve the production build
-python3 scripts/check-links.py  # verify internal links/anchors in build/
+python3 scripts/check-links.py  # verify internal links/anchors in dist/
 ```
 
 ## LLM and agent surface
 
 Built artifacts for AI tooling, all served from the same deployment:
 
-- `/llms.txt`, `/llms-small.txt`, `/llms-full.txt` - llms.txt-standard indexes
-  (via `starlight-llms-txt`).
+- `/llms.txt` and `/llms-full.txt` - llms.txt-standard index and full text,
+  in sidebar order (from the theme).
 - `<page-url>.md` - every docs page as raw markdown
-  (e.g. `/docs/FormatSyntax.md`); the "Copy Markdown" button uses these.
+  (e.g. `/docs/FormatSyntax.md`); the "Copy Markdown" menu uses these.
 - `/docs-index.json` - machine-readable page manifest (slug, title,
   description, headings, text).
 - `/mcp` - an MCP server (Streamable HTTP, stateless; `functions/mcp.ts` runs
@@ -48,7 +52,7 @@ Built artifacts for AI tooling, all served from the same deployment:
 ## Deployment
 
 Cloudflare Pages (GitHub integration) builds this directory and publishes
-`build/`. Build watch paths are set to `docs/*`, so only pushes that touch
+`dist/`, as set in `wrangler.toml`. Build watch paths are set to `docs/*`, so only pushes that touch
 `docs/` trigger a build; `src`-only commits, release PRs, and dependency bumps
 produce no Cloudflare check at all. Pull requests that change docs get preview
 deployments, except on `dependabot/*` and `release-run/*` branches.

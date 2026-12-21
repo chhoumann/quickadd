@@ -1,0 +1,4 @@
+/* Self-hosted variable fonts. Vite copies the WOFF2 files into the build, so
+ * no page ever requests a font CDN. */
+@import '@fontsource-variable/inter/opsz.css';
+@import '@fontsource-variable/jetbrains-mono/wght.css';

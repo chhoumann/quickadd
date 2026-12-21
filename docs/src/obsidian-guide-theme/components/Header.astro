@@ -1,0 +1,48 @@
+---
+import site from 'virtual:obsidian-guide/site';
+import OgIcon from './OgIcon.astro';
+import Search from './Search.astro';
+import SiteTitle from './SiteTitle.astro';
+import ThemeToggle from './ThemeToggle.astro';
+---
+
+<div class="og-header">
+	<div class="og-header-start"><SiteTitle /></div>
+	<div class="og-header-center print:hidden"><Search /></div>
+	<div class="og-header-end print:hidden">
+		<a class="og-icon-btn" href={site.repoUrl} aria-label={`${site.name} on GitHub`}>
+			<OgIcon name="github" />
+		</a>
+		<ThemeToggle />
+	</div>
+</div>
+
+<style>
+	.og-header {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		height: 100%;
+	}
+	.og-header-start {
+		flex: 1;
+		min-width: 0;
+	}
+	.og-header-end {
+		display: none;
+		align-items: center;
+		gap: 0.125rem;
+	}
+	@media (min-width: 50rem) {
+		.og-header {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) minmax(0, 22rem) minmax(0, 1fr);
+			gap: 1.5rem;
+		}
+		.og-header-end {
+			display: flex;
+			justify-content: flex-end;
+			margin-inline-end: -0.375rem;
+		}
+	}
+</style>

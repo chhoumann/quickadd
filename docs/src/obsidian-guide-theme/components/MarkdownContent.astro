@@ -1,0 +1,21 @@
+---
+import Default from '@astrojs/starlight/components/MarkdownContent.astro';
+---
+
+<Default><slot /></Default>
+
+<script>
+	// One listener for every code block's copy button (rendered by lib/code-bar.ts).
+	const timers = new WeakMap<Element, number>();
+	document.addEventListener('click', async (event) => {
+		const button = event.target instanceof Element ? event.target.closest('.og-code-copy') : null;
+		if (!(button instanceof HTMLElement) || button.dataset.code === undefined) return;
+		await navigator.clipboard.writeText(button.dataset.code);
+		button.toggleAttribute('data-copied', true);
+		window.clearTimeout(timers.get(button));
+		timers.set(
+			button,
+			window.setTimeout(() => button.removeAttribute('data-copied'), 1600),
+		);
+	});
+</script>

@@ -2,6 +2,8 @@
 title: Macros
 description: Chain Obsidian commands, user scripts, nested choices, AI steps, and conditionals into one automated command that shares data between steps
 slug: docs/Choices/MacroChoice
+sidebar:
+  label: "Macro choices"
 ---
 
 A macro chains several QuickAdd actions into one command you can run from the
@@ -14,7 +16,7 @@ next. Reach for a macro when a single choice isn't enough. Use it to:
 - Branch the workflow based on what you picked or what a script returns
 - Kick off a routine automatically when Obsidian starts
 
-Macros are QuickAdd's most capable - and most technical - choice type. You
+Macros are QuickAdd's most capable and most technical choice type. You
 don't need to be a programmer to start: the walkthrough below uses no code at
 all. The deeper sections assume you're comfortable with a little JavaScript.
 
@@ -32,10 +34,10 @@ gives you something to trigger.
 
 ### The pieces {#key-concepts}
 
-- **Macro choice** - the trigger that appears in the QuickAdd menu.
-- **Macro** - the actual sequence of commands that runs.
-- **Commands** - the individual steps (Obsidian commands, scripts, AI prompts, and more).
-- **Variables** - data that one command sets and a later command reads, all within a single run.
+- **Macro choice**: the trigger that appears in the QuickAdd menu.
+- **Macro**: the actual sequence of commands that runs.
+- **Commands**: the individual steps (Obsidian commands, scripts, AI prompts, and more).
+- **Variables**: data that one command sets and a later command reads, all within a single run.
 
 ## Set up your first macro {#creating-a-macro}
 
@@ -51,7 +53,8 @@ your cursor at the end, ready to type. Three commands, run as one.
    (Before QuickAdd 2.30.0, the builder is a dialog; click its name at the top
    to rename it.)
 
-![The Macro builder page, with the Commands and Behavior sections](../Images/choices/macro-builder.png)
+![The Macro builder page for an Open daily note macro. Its Commands are Daily notes: Open today's daily note, Wait for 100 ms, and Move cursor to file end, above the Capture, Template, open file, wait, and conditional buttons and the fields for adding Obsidian commands, editor commands, user scripts, and choices. The Behavior section holds One-page input override, Which day, Run on startup, Add to command palette, and Icon](../Images/choices/macro-builder-light.png)
+![The Macro builder page for an Open daily note macro. Its Commands are Daily notes: Open today's daily note, Wait for 100 ms, and Move cursor to file end, above the Capture, Template, open file, wait, and conditional buttons and the fields for adding Obsidian commands, editor commands, user scripts, and choices. The Behavior section holds One-page input override, Which day, Run on startup, Add to command palette, and Icon](../Images/choices/macro-builder-dark.png)
 
 ### Step 2: Build the macro {#step-2-build-your-macro}
 
@@ -66,7 +69,7 @@ your cursor at the end, ready to type. Three commands, run as one.
    `QuickAdd: Run` → `Open daily note`.
 
 Your daily note opens and the cursor sits at the end of the file, ready for the
-next line - all three steps in a single command. Assign the choice a hotkey (the ⚡
+next line. All three steps run from a single command. Assign the choice a hotkey (the ⚡
 icon, or Obsidian's Hotkeys settings) once it behaves the way you want.
 
 ## The commands you can add {#command-types}
@@ -79,10 +82,10 @@ order.
 | **Obsidian Command** | Run any Obsidian command, for example `Daily notes: Open today's daily note` or `Toggle reading view`. |
 | **Editor commands** | Manipulate text in the active editor: copy, cut, paste, [paste with format](#paste-with-format), select the line or a link on it, and move the cursor. See [Editor commands](#editor-commands). |
 | **User Script** | Run your own JavaScript to reach the Obsidian API, do complex work, or integrate with other plugins. See [Add a user script command](#add-a-user-script-command). |
-| **Nested Choice** | Run another QuickAdd choice - a template, capture, or another macro - so you can reuse existing work and build modular workflows. |
+| **Nested Choice** | Run another QuickAdd choice (a template, capture, or another macro), so one choice can reuse another. |
 | **Wait** | Pause for a set number of milliseconds, useful when a previous command needs time to finish. |
 | **AI Assistant** | Run an AI prompt to generate or process content. Available once you've configured an AI provider. |
-| **Open File** | Open an existing file at a formatted path. Supports all [format syntax](/docs/FormatSyntax/) (`{{DATE}}`, `{{VALUE}}`, and so on), with tab and split options. It opens in the default view mode with focus, and only opens files that already exist (it won't create one). |
+| **Open File** | Open an existing file at a formatted path. **File path** supports all [format syntax](/docs/FormatSyntax/) (`{{DATE}}`, `{{VALUE}}`, and so on). Click the step's gear to pick **Where to open** (tab, split, window, or sidebar), the **Split direction**, and whether to **Focus opened file** (on by default). It only opens files that already exist and won't create one. |
 | **Conditional** | Branch the run based on live data. See [Branch with a conditional](#conditional-commands). |
 
 ### Add a user script command {#add-a-user-script-command}
@@ -90,8 +93,8 @@ order.
 Macros don't contain JavaScript directly. Your code lives either in a `.js` file
 inside your vault **or** in a ` ```js ` code block inside a note, and the macro
 simply runs it. The note option is handy on mobile, where Obsidian cannot open
-`.js` files - see
-[User Scripts](/docs/UserScripts/#scripts-in-a-note-code-block).
+`.js` files. See
+[User scripts](/docs/UserScripts/#scripts-in-a-note-code-block).
 
 Create a script file such as `scripts/my-macro.js`, or a note such as
 `Scripts/my-macro.md` with your code in a ` ```js ` (or ` ```javascript `)
@@ -107,7 +110,7 @@ two ways to point it at your script:
   from Obsidian's index. Each entry shows its full path, and you can search by
   folder, so same-named scripts such as several `view.js` files are easy to
   tell apart.
-- **Type it in.** For a `.js` file, type its basename - for
+- **Type it in.** For a `.js` file, type its basename. For
   `scripts/my-macro.js`, enter `my-macro`; if two `.js` files share that name,
   use its vault path instead. For a note, type its vault path, for example
   `Scripts/my-macro.md`. Then click **Add**. To run a specific exported
@@ -122,11 +125,9 @@ Keep the script inside your vault, but **not** inside `.obsidian` or any folder
 whose name starts with a dot. Obsidian may exclude hidden folders from its file
 index, and QuickAdd builds the picker from Obsidian's indexed files, so a hidden
 script never shows up. Use a normal folder such as `scripts/`, or a visible
-underscore-prefixed folder such as `_quickadd/scripts/`. Full rules are in
-[User Scripts](/docs/UserScripts/#adding-scripts-to-macros).
+folder whose name starts with `_`, such as `_quickadd/scripts/`. Full rules are in
+[User scripts](/docs/UserScripts/#adding-scripts-to-macros).
 :::
-
-Good to know:
 
 - To **insert text into a note**, don't write it in a script. Use a **Template**
   or **Capture** choice and run it from the macro as a **Nested Choice**
@@ -141,17 +142,17 @@ Good to know:
 A conditional command lets your macro take one path or another without writing
 boilerplate JavaScript. Each conditional has:
 
-- **Condition mode** - compare a macro variable, or run a script that returns
+- **Condition mode**: compare a macro variable, or run a script that returns
   `true`/`false`.
-- **Variable comparisons** - test a variable with operators like equals,
+- **Variable comparisons**: test a variable with operators like equals,
   contains, less than, greater than, or a basic truthiness check. The value type
   (text, number, boolean) controls how the two sides are compared. A variable
   that nothing in the run has set counts as empty: **Is falsy** takes the Then
   branch, and every other operator takes the Else branch.
-- **Script mode** - point to a JavaScript file in your vault (with an optional
+- **Script mode**: point to a JavaScript file in your vault (with an optional
   exported function) that returns a boolean. The script gets the same parameters
   as any user script, including your macro variables and `params.abort`.
-- **Branch editors** - the commands that run when the condition passes
+- **Branch editors**: the commands that run when the condition passes
   (**Then**) or fails (**Else**). Each branch is a full command sequence, so you
   can nest more conditionals or reuse any command type.
 
@@ -199,11 +200,11 @@ older versions.
 
 ### The other editor commands {#other-editor-commands}
 
-- **Copy / Cut / Paste** - standard clipboard operations.
-- **Select active line** - select the whole line the cursor is on.
-- **Select link on active line** - find and select a link on the current line.
-- **Move cursor to file start / file end** - jump to the beginning or end of the file.
-- **Move cursor to line start / line end** - jump to the beginning or end of the current line.
+- **Copy / Cut / Paste**: standard clipboard operations.
+- **Select active line**: select the whole line the cursor is on.
+- **Select link on active line**: find and select a link on the current line.
+- **Move cursor to file start / file end**: jump to the beginning or end of the file.
+- **Move cursor to line start / line end**: jump to the beginning or end of the current line.
 
 ## User scripts {#user-scripts}
 
@@ -216,7 +217,7 @@ file or in a ` ```js ` code block inside a note. Scripts have access to:
 
 <a id="basic-script-structure"></a>
 
-The basic shape is an exported async function - QuickAdd calls it with a
+The basic shape is an exported async function. QuickAdd calls it with a
 `params` object that carries everything you need:
 
 ```javascript
@@ -240,11 +241,11 @@ module.exports = async (params) => {
 Everything else about writing scripts lives in the
 [User Scripts reference](/docs/UserScripts/):
 
-- [Where a script can live](/docs/UserScripts/#adding-scripts-to-macros) - `.js` file or note code block, and which folders QuickAdd's picker can see.
-- [Prompt the user](/docs/UserScripts/#user-input) - input prompts, suggesters, yes/no, and checkbox prompts via `quickAddApi`; the full method list is in the [QuickAdd API](/docs/QuickAddAPI/).
-- [Read the editor selection](/docs/QuickAddAPI/#getselection-string) - `quickAddApi.utility.getSelection()`.
-- [Reach into other plugins](/docs/UserScripts/#accessing-other-plugins) - talk to Templater, MetaEdit, or any plugin through `app.plugins.plugins`.
-- [Offer several actions from one script](/docs/UserScripts/#multiple-entry-points) - export more than one function and pick at run time.
+- [Where a script can live](/docs/UserScripts/#adding-scripts-to-macros): `.js` file or note code block, and which folders QuickAdd's picker can see.
+- [Prompt the user](/docs/UserScripts/#user-input): input prompts, suggesters, yes/no, and checkbox prompts via `quickAddApi`; the full method list is in the [QuickAdd API](/docs/QuickAddAPI/).
+- [Read the editor selection](/docs/QuickAddAPI/#getselection-string): `quickAddApi.utility.getSelection()`.
+- [Reach into other plugins](/docs/UserScripts/#accessing-other-plugins): talk to Templater, MetaEdit, or any plugin through `app.plugins.plugins`.
+- [Offer several actions from one script](/docs/UserScripts/#multiple-entry-points): export more than one function and pick at run time.
 - [Configurable settings](/docs/UserScripts/#configurable-options), [error handling and `abort()`](/docs/UserScripts/#error-handling-and-macro-control), and a shelf of [copy-paste recipes](/docs/UserScripts/#common-patterns--recipes).
 
 ## Pass data between commands: variables {#variables-and-data-flow}
@@ -253,8 +254,8 @@ Every command in a macro shares one temporary variable map for the current run.
 A user script can write `params.variables.bookTitle`, and a later Template or
 Capture command can read it back as `{{VALUE:bookTitle}}`.
 
-For the full rules - named `VALUE` prompts, empty values, AI Assistant output
-variables, and the `executeChoice` boundary - see
+For the full rules (named `VALUE` prompts, empty values, AI Assistant output
+variables, and the `executeChoice` boundary), see
 [Variables and data flow](/docs/VariablesDataFlow/).
 
 <a id="advanced-script-patterns"></a>
@@ -275,7 +276,7 @@ QuickAdd resolves it like this:
 - If exactly one script exports the member, QuickAdd uses it.
 - If no script exports the member, QuickAdd stops and shows an error.
   - Exception: if the macro has no user-script commands at all, QuickAdd can't
-    satisfy member access - it logs a warning and returns an empty result
+    satisfy member access. It logs a warning and returns an empty result
     instead of stopping the macro.
 - If several scripts export the member, QuickAdd stops and lists the conflicting
   script names instead of guessing.
@@ -294,7 +295,8 @@ commands share the same name, rename one before using the selector form.
 
 ## Macro settings {#macro-settings}
 
-![The Macro builder, including the Run on startup toggle](../Images/choices/macro-builder.png)
+![The same Macro builder page. Run on startup is in the Behavior section, below Which day](../Images/choices/macro-builder-light.png)
+![The same Macro builder page. Run on startup is in the Behavior section, below Which day](../Images/choices/macro-builder-dark.png)
 
 ### Which day {#date-origin}
 
@@ -408,9 +410,9 @@ module.exports = async (params) => {
 
 A macro stops early in three situations:
 
-1. **You cancel** - press Escape or click Cancel in any prompt.
-2. **A script errors** - an unhandled error is thrown in a user script.
-3. **A script aborts on purpose** - `params.abort()` is called.
+1. **You cancel**: press Escape or click Cancel in any prompt.
+2. **A script errors**: an unhandled error is thrown in a user script.
+3. **A script aborts on purpose**: `params.abort()` is called.
 
 When a macro stops:
 
@@ -504,16 +506,16 @@ Break a complex macro into smaller, reusable parts:
 
 ## Tips and tricks {#tips-and-tricks}
 
-1. **Test incrementally** - build the macro one command at a time, testing each.
-2. **Use `console.log`** - log values to the developer console while debugging.
-3. **Keep scripts in your vault** - so you can version and back them up.
-4. **Share macros** - export and import macro configurations with other users.
-5. **Combine with hotkeys** - assign a shortcut to a macro you run often.
+1. **Test incrementally**: build the macro one command at a time, testing each.
+2. **Use `console.log`**: log values to the developer console while debugging.
+3. **Keep scripts in your vault**, so you can version and back them up.
+4. **Share macros** with a [package](/docs/Choices/Packages/).
+5. **Combine with hotkeys**: assign a shortcut to a macro you run often.
 
 ## See also {#see-also}
 
-- [Template Choices](/docs/Choices/TemplateChoice/) - for creating new notes
-- [Capture Choices](/docs/Choices/CaptureChoice/) - for appending to existing notes
-- [Format Syntax](/docs/FormatSyntax/) - available placeholders
-- [QuickAdd API](/docs/QuickAddAPI/) - detailed API documentation
-- [Examples](/docs/Examples/Macro_BookFinder/) - pre-built macro examples
+- [Template choices](/docs/Choices/TemplateChoice/): for creating new notes
+- [Capture choices](/docs/Choices/CaptureChoice/): for appending to existing notes
+- [Format syntax](/docs/FormatSyntax/): available placeholders
+- [QuickAdd API](/docs/QuickAddAPI/): detailed API documentation
+- [Examples](/docs/Examples/Macro_BookFinder/): pre-built macro examples

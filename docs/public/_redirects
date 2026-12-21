@@ -43,3 +43,8 @@
 /markdown-page / 301
 /search /docs/ 301
 /sitemap.xml /sitemap-index.xml 301
+# Pages folded into another page.
+/docs/Examples/Capture_AddJournalEntry /docs/Examples/Capture_ToDailyNote/ 301
+/docs/Examples/Capture_AddJournalEntry/ /docs/Examples/Capture_ToDailyNote/ 301
+# The llms.txt files now come from the shared theme, which has no small variant.
+/llms-small.txt /llms.txt 301

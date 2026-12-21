@@ -10,11 +10,11 @@ like `{{VALUE:project}}` read them back. In a Macro, every step shares the same
 scratchpad in order, so an answer you give in one step is available to every
 step after it.
 
-This page is about those **run variables** - the temporary values that exist
+These are **run variables**: temporary values that exist
 only while a Template, Capture, or Macro run is executing. For saved, reusable
 snippets that persist across runs, see
-[Global Variables](/docs/GlobalVariables/) instead. The exact placeholder
-grammar lives in [Format Syntax](/docs/FormatSyntax/); this page is about how
+[Global variables](/docs/GlobalVariables/) instead. The exact placeholder
+grammar lives in [Format syntax](/docs/FormatSyntax/); this page is about how
 values move between steps.
 
 At a glance, here is what writes a run variable and what reads it back:
@@ -139,7 +139,7 @@ Later steps can then use:
 
 ## Sharing values with a script {#scripts-share-the-map}
 
-A user script in a Macro receives `params.variables` - the same scratchpad the
+A user script in a Macro receives `params.variables`, the same scratchpad the
 placeholders read from. Write to it, and later steps see your values:
 
 ```javascript
@@ -172,7 +172,7 @@ module.exports = async (QuickAdd) => {
 };
 ```
 
-That works because `QuickAdd` is just the local parameter name - it's the same
+That works because `QuickAdd` is only the local parameter name. It's the same
 object as `params`. New scripts should use `params` to match the rest of the
 docs.
 :::
@@ -187,7 +187,7 @@ prompt for. This does not do what it looks like:
 const value = "{{VALUE:project}}";
 ```
 
-While the inline script runs, that's just literal text - the placeholder hasn't
+While the inline script runs, that's literal text, because the placeholder hasn't
 been filled in yet. If the script needs input-aware logic, prompt inside the
 script, or read a variable an earlier step already set:
 
@@ -235,7 +235,7 @@ and shares the Macro's scratchpad with the steps after it.
 
 `quickAddApi.executeChoice(choiceName, variables)` is a **one-way trigger**. It
 passes the variables you give it into the target choice, waits for that choice
-to finish, and resolves with `undefined` - it does **not** hand the target
+to finish, and resolves with `undefined`. It does **not** hand the target
 choice's output back to the caller. After the target finishes, QuickAdd clears
 the temporary variables that execution used. So if you call it from a Macro
 script, don't expect your current `params.variables` to still be around

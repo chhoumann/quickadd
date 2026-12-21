@@ -2,21 +2,24 @@
 title: Template
 description: "Create or update a note from a template file: dynamic paths and file names, a destination folder, linking, and actions for existing notes"
 slug: docs/Choices/TemplateChoice
+sidebar:
+  label: "Template choices"
 ---
 
 A Template choice creates a **new note from a template file** or applies a
 template to an existing note. Press a hotkey, answer any prompts, and QuickAdd
-builds the note - filling in dates, your
+builds the note, filling in dates, your
 answers, and links as it goes. Use it to spin up a book note, a meeting note, or
 a project page from a layout you keep once and reuse everywhere.
 
-Templates use QuickAdd's own [format syntax](/docs/FormatSyntax/) - prompts,
-dates, and variables included - so no other plugin is required. If your
+Templates use QuickAdd's own [format syntax](/docs/FormatSyntax/), prompts,
+dates, and variables included, so no other plugin is required. If your
 templates come from the Templater plugin, see
 [Coming from Templater](/docs/ComingFromTemplater/) for the QuickAdd-native way
 to do each familiar job.
 
-![The QuickAdd Template builder page, showing the Name field and the Template, Location, Linking, and Behavior sections](../Images/choices/template-builder.png)
+![The Template builder page for a New meeting note choice. Template path is Templates/Meeting.md, File name is today's date followed by a title prompt labeled Meeting title, with the preview 2026-12-21 Example Title, and New note location is In a specific folder, set to Meetings](../Images/choices/template-builder-light.png)
+![The Template builder page for a New meeting note choice. Template path is Templates/Meeting.md, File name is today's date followed by a title prompt labeled Meeting title, with the preview 2026-12-21 Example Title, and New note location is In a specific folder, set to Meetings](../Images/choices/template-builder-dark.png)
 
 ## Set up your first template choice {#set-up}
 
@@ -55,8 +58,8 @@ Hotkeys settings) once it behaves the way you want.
 
 A bare token in frontmatter, like `Title: {{VALUE:fileName}}`, is not valid
 YAML, so Obsidian logs a console warning when it indexes the template file
-itself. The warning is cosmetic - QuickAdd reads the template as text and the
-created note is fine - but if you want a quiet console, wrap the token in
+itself. The warning is cosmetic (QuickAdd reads the template as text and the
+created note is fine), but if you want a quiet console, wrap the token in
 quotes:
 
 ```yaml
@@ -87,8 +90,8 @@ targets first. Choose an existing note to open it unchanged, or choose the
 
 :::tip[Where the command shows up]
 When a template folder is configured, the same entry also appears in **Run
-QuickAdd** - at the bottom by default, or move it to the top / hide it under
-[Settings → QuickAdd → Advanced](/docs/Settings/#choice-picker) (QuickAdd 2.30.0 or later; earlier versions show it on the main QuickAdd tab) - and it's scriptable
+QuickAdd**, at the bottom by default. Move it to the top or hide it under
+[Settings → QuickAdd → Advanced](/docs/Settings/#choice-picker) (QuickAdd 2.30.0 or later; earlier versions show it on the main QuickAdd tab). It's also scriptable
 via [`quickadd:run-template`](/docs/Advanced/CLI/#quickaddrun-template). Make a
 Template choice (below) when you need a fixed location, file-name format,
 linking, or a hotkey.
@@ -153,7 +156,7 @@ up-front form.
 ## Name the new note: File name {#optional}
 
 **File name** sets a format for the created file's name, using
-[format syntax](/docs/FormatSyntax/) - so file names can be dynamic too.
+[format syntax](/docs/FormatSyntax/), so file names can be dynamic too.
 
 ```text title="You configure"
 £ {{DATE}} {{NAME}}
@@ -263,21 +266,21 @@ if you want the picker.
 **New note location** is a dropdown that controls where the note is created.
 Pick one of four modes:
 
-- **Obsidian default** - use Obsidian's "Default location for new notes" setting.
-- **In a specific folder** - create the note in the folder(s) you configure
+- **Obsidian default**: use Obsidian's "Default location for new notes" setting.
+- **In a specific folder**: create the note in the folder(s) you configure
   below. One folder creates the note there; several folders open a suggester
   asking which to use. Drag a folder's handle, or focus the handle and press
   ArrowUp / ArrowDown, to change the suggester order. An **Include subfolders**
   toggle (shown only in this mode) lets the suggester offer the selected folders
   *and* their subfolders. In QuickAdd 2.30.0 or later, a folder you typed but
   didn't **Add** is added when you close the builder; earlier versions drop it.
-- **Same folder as current file** - create the note next to the currently active
+- **Same folder as current file**: create the note next to the currently active
   file (falls back to the vault root if no file is open).
-- **Ask for folder each time** - prompt you to pick any folder in the vault each
+- **Ask for folder each time**: prompt you to pick any folder in the vault each
   time the choice runs.
 
 Switching modes hides the fields that don't apply, but your configured folder
-list is kept - switching back restores it.
+list is kept, and switching back restores it.
 
 Folder paths support [format syntax](/docs/FormatSyntax/), including `{{VALUE}}`,
 named values such as `{{VALUE:client}}`, dates, and global variables:
@@ -292,18 +295,18 @@ the current year.
 ## Link to the new note: Link to created file {#link-to-created-file}
 
 **Link to created file** controls whether QuickAdd inserts a link to the note it
-just created - handy for leaving a trail in the note you were in. Three modes:
+just created. Use it to leave a trail in the note you were in. Three modes:
 
-- **Enabled (strict)** - require the configured link destination to be available
-- **Enabled (skip if unavailable)** - insert the link when possible and skip
+- **Enabled (strict)**: require the configured link destination to be available
+- **Enabled (skip if unavailable)**: insert the link when possible and skip
   silently when a current-note destination has no focused Markdown editor
-- **Disabled** - never append a link
+- **Disabled**: never append a link
 
 With either enabled mode, **Link destination** controls where the link is
 written:
 
-- **Current note** - insert the link into the active Markdown editor
-- **Specified note** - append the link to the bottom of an existing Markdown
+- **Current note**: insert the link into the active Markdown editor
+- **Specified note**: append the link to the bottom of an existing Markdown
   note, such as an index or MOC, without opening that note
 
 For **Current note**, strict mode keeps the legacy behavior and requires a
@@ -316,21 +319,21 @@ update properties, or remove duplicate links.
 
 For the **Current note** destination, **Link placement** chooses the spot:
 
-- **Replace selection** - replaces any selected text with the link (default)
-- **After selection** - preserves the selected text and places the link after it
-- **End of line** - places the link at the end of the current line
-- **New line** - places the link on a new line below the cursor
-- **In frontmatter property** - adds the link to a named frontmatter property
+- **Replace selection**: replaces any selected text with the link (default)
+- **After selection**: preserves the selected text and places the link after it
+- **End of line**: places the link at the end of the current line
+- **New line**: places the link on a new line below the cursor
+- **In frontmatter property**: adds the link to a named frontmatter property
 
 When **In frontmatter property** is selected, set the property name and choose
 how strictly QuickAdd should handle missing or non-list properties:
 
-- **Create or convert** (default) - create the property if it is missing, or
+- **Create or convert** (default): create the property if it is missing, or
   convert an existing scalar value into a list before appending the new link.
   Object values still throw an error.
-- **Create if missing** - create the property if it is missing. Existing
+- **Create if missing**: create the property if it is missing. Existing
   scalar/object values still throw an error.
-- **Require list** - append only to an existing list property. Empty/null
+- **Require list**: append only to an existing list property. Empty/null
   properties are treated as empty lists; missing properties and existing
   scalar/object values throw an error.
 
@@ -386,14 +389,14 @@ is a vault-path wikilink, ready to paste into another note.
 **Open** opens the created file. When enabled, additional file-opening controls
 appear (these are shared with the Capture choice):
 
-- **File opening location** - where to open the file: **Reuse current tab**,
+- **File opening location**: where to open the file: **Reuse current tab**,
   **New tab**, **Split pane**, **New window**, **Left sidebar**, or **Right
   sidebar**.
-- **Split direction** - shown only when the location is **Split pane**. Arrange
+- **Split direction**: shown only when the location is **Split pane**. Arrange
   the new pane as **Split right** or **Split down**.
-- **View mode** - how to display the opened file: **Source**, **Preview**,
+- **View mode**: how to display the opened file: **Source**, **Preview**,
   **Live Preview**, or **Default**.
-- **Focus new pane** - shown for every location except **Reuse current tab**.
+- **Focus new pane**: shown for every location except **Reuse current tab**.
   Focus the opened tab immediately after opening.
 
 Put [`{{CURSOR}}`](/docs/FormatSyntax/#cursor) in the template body to choose
@@ -427,11 +430,11 @@ With **Search existing notes before creating** enabled, this setting is called
 **If a new note's path already exists**. It applies to new-note creation.
 [Selecting an existing match](#search-existing) has its own action.
 
-- **If the target file already exists** - choose **Ask every time**, **Update
+- **If the target file already exists**: choose **Ask every time**, **Update
   existing file**, **Create another file**, or **Keep existing file**.
-- **Update action** - shown only when you choose **Update existing file**.
-- **New file naming** - shown only when you choose **Create another file**.
-- **Keep action** - shown only when you choose **Keep existing file**.
+- **Update action**: shown only when you choose **Update existing file**.
+- **New file naming**: shown only when you choose **Create another file**.
+- **Keep action**: shown only when you choose **Keep existing file**.
 
 ### Let QuickAdd ask each time {#ask-every-time}
 
@@ -449,17 +452,17 @@ already exists:
 
 These options modify the existing markdown, canvas, or base file:
 
-- **Append to bottom** - adds the template content to the end of the existing
+- **Append to bottom**: adds the template content to the end of the existing
   file, with exactly one blank line between the note and the template, however
   the note ends. An empty note gets the template with no blank line above it.
-- **Append to top** - adds the template content to the beginning of the existing
+- **Append to top**: adds the template content to the beginning of the existing
   file.
-- **Overwrite file** - replaces the existing file content with the template.
+- **Overwrite file**: replaces the existing file content with the template.
 
 :::note
 For markdown files, **Append to bottom** and **Append to top** handle template
 frontmatter the same way as
-[Apply Template to Note](/docs/ApplyTemplateToNote/): the template's frontmatter
+[Apply template to note](/docs/ApplyTemplateToNote/): the template's frontmatter
 properties are merged into the existing note instead of inserting a second `---`
 block. Missing or empty properties are filled from the template. If a property
 already contains one value, the note's value wins. Properties that can contain
@@ -473,17 +476,17 @@ them, because raw template text would break their structure.
 
 These options keep the existing file untouched and create a new file instead:
 
-- **Increment trailing number** - changes trailing digits only while preserving
+- **Increment trailing number**: changes trailing digits only while preserving
   zero padding when present. For example, `note009.md` becomes `note010.md`.
-- **Append duplicate suffix** - keeps the full base name and adds ` (1)`, ` (2)`,
+- **Append duplicate suffix**: keeps the full base name and adds ` (1)`, ` (2)`,
   and so on. For example, `note.md` becomes `note (1).md`.
 
 ### Keep the existing note {#keep-existing-file}
 
 These options leave the existing file unchanged:
 
-- **Open existing file** - opens the existing file, even when **Open** is off.
-- **Do nothing** - leaves the existing file closed, even when **Open** is on.
+- **Open existing file**: opens the existing file, even when **Open** is off.
+- **Do nothing**: leaves the existing file closed, even when **Open** is on.
 
 To open a note only on the run that creates it, such as a daily note created
 by a macro with [Run on startup](/docs/Choices/MacroChoice/#run-on-startup), turn **Open**

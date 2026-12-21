@@ -5,7 +5,7 @@ slug: docs/Advanced/CLI
 ---
 
 QuickAdd hooks into Obsidian's own command-line interface, so you can run a
-choice from a terminal, a shell script, or a scheduled job - no link-building or
+choice from a terminal, a shell script, or a scheduled job, with no link-building or
 extra plugins. Point the `obsidian` command at a vault and a choice, and it
 runs.
 
@@ -162,7 +162,7 @@ obsidian vault=dev quickadd:run-template \
 ```
 
 - `path=` is the template file (vault-relative). A leading slash is allowed and a missing `.md` extension is added, matching how Template choices resolve paths. If no file resolves there, the command returns `{"ok":false}` up front.
-- The new note's name comes from `{{VALUE}}` - pass it as `value-value=...`. A non-interactive run with an empty or missing name returns `missingFlags` instead of creating an unnamed note. The note is created in Obsidian's "Default location for new notes".
+- The new note's name comes from `{{VALUE}}`. Pass it as `value-value=...`. A non-interactive run with an empty or missing name returns `missingFlags` instead of creating an unnamed note. The note is created in Obsidian's "Default location for new notes".
 - The picker (interactive command) only lists templates inside your configured template folder(s); `path=` here is explicit, so any vault file resolves.
 - Like `quickadd:run`, name collisions on the target note still prompt (the file-exists choice is not a pre-collected input). Under `quickadd:interactive` that prompt is forwarded to you like any other.
 
@@ -285,7 +285,7 @@ as flags or selectors: `choice`, `id`, `vars`, `ui`, `verify` (on `quickadd` /
 `quickadd:run-template`, `quickadd:check`, and `quickadd:interactive`), `fields`
 (on `quickadd:check`), and `path` (on `quickadd:run-template`). If a choice has
 a variable named after one of these (for example `{{VALUE:verify}}`), pass it
-with the `value-` prefix or via `vars` instead - neither is ever treated as a
+with the `value-` prefix or via `vars` instead. Neither is ever treated as a
 flag. `date=` always sets the run's day, so a variable named `date` takes
 `value-date=<value>`:
 
@@ -336,10 +336,10 @@ already exists reports the same `effect`. If you are counting captures, writing 
 idempotency marker, or deciding whether to retry, key off `effect`, not `ok`.
 
 `effect` is present on every **success** payload (`ok:true`), and `unknown` is stated
-rather than omitted - a missing key reads as `false` in both `jq` and JavaScript, which
+rather than omitted, because a missing key reads as `false` in both `jq` and JavaScript, which
 would turn "QuickAdd did not look" into "nothing happened". A failed or cancelled run
 carries `error` instead and no `effect`, because there is no outcome to describe.
-`verified:false` still means only *"not confirmed - go look"*; it never means
+`verified:false` still means only *"not confirmed, go look"*; it never means
 *"confirmed that nothing changed"*.
 
 The `obsidian://quickadd` [x-callback](/docs/Advanced/TriggerQuickAddFromOutsideObsidian/)
@@ -347,7 +347,7 @@ success callback carries the same `effect` value.
 
 ## Answer run-time prompts from outside: `quickadd:interactive` {#interactive-runs-quickaddinteractive}
 
-Some choices prompt at *run time* for inputs that can't be gathered up front -
+Some choices prompt at *run time* for inputs that can't be gathered up front:
 a macro's `quickAddApi.suggester` over data it just fetched, an `inputPrompt`,
 `yesNoPrompt`, `checkboxPrompt`, and so on. `quickadd:interactive` runs a choice
 and **forwards those prompts to you over a local HTTP bridge**, so an external
@@ -364,13 +364,13 @@ background. `date=` sets the run's day as on
 [`quickadd:run`](#quickadd--quickaddrun); a day QuickAdd can't parse returns
 `{"ok":false}` before a session opens. Attach to the session and drive it:
 
-- `GET  http://127.0.0.1:<port>/poll?session=<id>&token=<token>` - long-polls for the next event: `{"kind":"prompt","requestId":…,"prompt":{…}}`, `{"kind":"done","result":…}`, `{"kind":"error","error":…}`, or a periodic `{"kind":"idle"}` keepalive (just poll again).
-- `POST http://127.0.0.1:<port>/reply?session=<id>&token=<token>` with body `{"requestId":…,"value":…}` to answer, or `{"requestId":…,"cancelled":true}` to cancel (which ends the run - except on an `info` panel, see below).
-- `POST http://127.0.0.1:<port>/abort?session=<id>&token=<token>` - end the run. Answers `{"ok":true,"interrupted":<n>}`, where `n` is how many pending prompts it rejected; `409` if the run had already finished (benign - poll for the terminal event); `404` for an unknown session or token, or for any method other than `POST`.
+- `GET  http://127.0.0.1:<port>/poll?session=<id>&token=<token>`: long-polls for the next event: `{"kind":"prompt","requestId":…,"prompt":{…}}`, `{"kind":"done","result":…}`, `{"kind":"error","error":…}`, or a periodic `{"kind":"idle"}` keepalive (just poll again).
+- `POST http://127.0.0.1:<port>/reply?session=<id>&token=<token>` with body `{"requestId":…,"value":…}` to answer, or `{"requestId":…,"cancelled":true}` to cancel (which ends the run, except on an `info` panel; see below).
+- `POST http://127.0.0.1:<port>/abort?session=<id>&token=<token>`: end the run. Answers `{"ok":true,"interrupted":<n>}`, where `n` is how many pending prompts it rejected; `409` if the run had already finished (benign: poll for the terminal event); `404` for an unknown session or token, or for any method other than `POST`.
 
-Prompts a Template or Capture run opens itself - the "file already exists" chooser,
+Prompts a Template or Capture run opens itself (the "file already exists" chooser,
 the folder picker, the note-discovery picker, the heading picker, the capture-target
-picker - are forwarded like any other. (The AI assistant's tool-confirmation dialog is
+picker) are forwarded like any other. (The AI assistant's tool-confirmation dialog is
 the one that is not: run such a choice at the desktop, or set tool confirmation to
 "never".)
 
@@ -405,11 +405,11 @@ run exactly as pressing Escape on the in-app dialog does.
 `info` is the exception, because the in-app dialog is: `GenericInfoDialog` resolves
 on every close path and has no way to abort anything, so the same choice run in
 Obsidian continues past the panel. Escape is the only gesture an info panel affords,
-so cancelling one just closes it and the run carries on - matching the app.
+so cancelling one just closes it and the run carries on, as it does in the app.
 
 To end a run deliberately, `POST /abort`. It rejects whatever the run is blocked on
 and makes its next prompt fail too, so the run unwinds and delivers its **real**
-outcome - usually `{"kind":"error","error":"Input cancelled by user"}`, but `done` if
+outcome: usually `{"kind":"error","error":"Input cancelled by user"}`, but `done` if
 it had nothing left to interrupt and simply finished. `/abort` never fabricates a
 terminal event; keep polling until one arrives. The `interrupted` count tells you
 whether it stopped anything.
@@ -439,8 +439,6 @@ optional fields), so they must stay legal here too.
 
 A `409` from `/reply` means nothing was waiting on that `requestId`.
 
-Good to know:
-
-- **Desktop only.** The bridge binds to `127.0.0.1`, is gated by the per-session `token`, rejects browser (`Origin`/`Referer`) and non-loopback `Host` requests, and the server is ephemeral - it starts on the first session and stops when the last one ends.
+- **Desktop only.** The bridge binds to `127.0.0.1`, is gated by the per-session `token`, rejects browser (`Origin`/`Referer`) and non-loopback `Host` requests, and the server is ephemeral: it starts on the first session and stops when the last one ends.
 - **Concurrency.** Each run gets its own `sessionId` + `token`; many can run at once without interfering.
 - If no client attaches within ~30s the run is aborted so a prompt can't hang forever.

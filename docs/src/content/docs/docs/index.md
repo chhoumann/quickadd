@@ -1,11 +1,11 @@
 ---
-title: Getting Started
+title: Getting started
 description: "Get started with QuickAdd: install it, pick between Template, Capture, Macro, and Multi choices, and build your first workflow"
 slug: docs
 ---
 
-QuickAdd turns your repetitive Obsidian actions - creating a note from a
-template, logging a line to your journal, running a script - into single
+QuickAdd turns repetitive Obsidian actions (creating a note from a
+template, logging a line to your journal, running a script) into single
 commands you trigger with a hotkey. Set a workflow up once, then run it in a
 keystroke from anywhere in your vault.
 
@@ -22,11 +22,11 @@ If you cannot use the plugin browser, follow the
 
 | If you want to... | Use this | Start here |
 | --- | --- | --- |
-| Create a new note from a reusable file | Template choice | [Template Choices](/docs/Choices/TemplateChoice/) |
-| Append text to a journal, log, task list, or existing file | Capture choice | [Capture Choices](/docs/Choices/CaptureChoice/) |
-| Run one or more Obsidian commands, scripts, or choices | Macro choice | [Macro Choices](/docs/Choices/MacroChoice/) |
-| Group choices into a nested menu | Multi choice | [Multi Choices](/docs/Choices/MultiChoice/) |
-| Share configured workflows across vaults | Package | [Share QuickAdd Packages](/docs/Choices/Packages/) |
+| Create a new note from a reusable file | Template choice | [Template choices](/docs/Choices/TemplateChoice/) |
+| Append text to a journal, log, task list, or existing file | Capture choice | [Capture choices](/docs/Choices/CaptureChoice/) |
+| Run one or more Obsidian commands, scripts, or choices | Macro choice | [Macro choices](/docs/Choices/MacroChoice/) |
+| Group choices into a nested menu | Multi choice | [Multi choices](/docs/Choices/MultiChoice/) |
+| Share configured workflows across vaults | Package | [Share QuickAdd packages](/docs/Choices/Packages/) |
 
 Most workflows start with either a Template choice or a Capture choice. Add a
 Macro choice when you need scripting, multiple steps, or data from another
@@ -34,17 +34,17 @@ plugin or API.
 
 ## First workflow
 
-Let's build a capture that adds a timestamped line to your daily journal. It
-takes about a minute.
+Build a capture that adds a timestamped line to your daily journal. It takes
+about a minute.
 
 1. Open **Settings → QuickAdd**, click **New choice**, and pick **Capture**. Its
    settings open right away, as a page of the settings window.
 2. Set **Name** to `Add to journal`. (Before QuickAdd 2.30.0, the settings open
    in a dialog; click the name at the top to rename it.)
-3. Set **Capture to** to `Journal/{{DATE}}.md` - the note today's entries land in.
+3. Set **Capture to** to `Journal/{{DATE}}.md`, the note today's entries land in.
 4. Turn on **Create file if it doesn't exist**, so the first capture of the day
    creates today's note instead of stopping with a "Target file missing" notice.
-5. In **Capture format**, enter `- {{DATE:HH:mm}} {{VALUE}}` - the shape
+5. In **Capture format**, enter `- {{DATE:HH:mm}} {{VALUE}}`, the shape
    of one entry. (Before QuickAdd 2.30.0, turn on the **Capture format**
    toggle first.)
 6. Close the settings. Open the command palette (Ctrl/Cmd+P), run
@@ -82,7 +82,7 @@ Good first examples:
 ### I want to automate with scripts
 
 Start with the [scripting overview](/docs/Advanced/ScriptingGuide/), then move to
-[User Scripts](/docs/UserScripts/) and the [QuickAdd API reference](/docs/QuickAddAPI/)
+[User scripts](/docs/UserScripts/) and the [QuickAdd API reference](/docs/QuickAddAPI/)
 when you need exact method details.
 
 ### I want to call QuickAdd from outside Obsidian

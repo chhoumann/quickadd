@@ -1,5 +1,5 @@
 ---
-title: AI Assistant Reference
+title: AI Assistant reference
 description: Configure AI providers, send prompt templates from macros or scripts, and use structured output, tool calling, and token budgets
 slug: docs/AIAssistant
 ---
@@ -7,8 +7,8 @@ slug: docs/AIAssistant
 QuickAdd's AI Assistant sends a prompt to an AI model and drops the reply back
 into your workflow. There are two ways to use it:
 
-- **From a Macro command** - no code. You pick a prompt template, and QuickAdd stores the model's reply as a variable that later steps can insert.
-- **From a User Script** - for structured output, tool calling, or custom control flow.
+- **From a Macro command**: no code. You pick a prompt template, and QuickAdd stores the model's reply as a variable that later steps can insert.
+- **From a User Script**: for structured output, tool calling, or custom control flow.
 
 By the end you have an AI step wired into a choice: generate a note title,
 summarize a selection, or answer a question from your vault.
@@ -40,17 +40,17 @@ Changes on these pages save as you make them. The settings pages need QuickAdd
 ![Setting up the AI Assistant: turning on AI features, opening the AI Assistant page, setting the prompt template folder, linking an OpenAI API key, testing the connection and syncing models, then choosing gpt-6-luna as the default model](./Images/AI_Assistant_Setup.gif)
 
 Prompt templates are Markdown notes in your prompt template folder. They can use
-QuickAdd [Format Syntax](/docs/FormatSyntax/), including values collected earlier
+QuickAdd [Format syntax](/docs/FormatSyntax/), including values collected earlier
 in the same macro.
 
 :::caution[Prompt templates can run code]
 A prompt template goes through the **full** QuickAdd format pass every time the
-AI command fires - including [inline scripts](/docs/InlineScripts/) (`js
+AI command fires, including [inline scripts](/docs/InlineScripts/) (`js
 quickadd` code fences), `{{MACRO:}}` and `{{TEMPLATE:}}`. That is the same
-trust model as a Template choice: a prompt template is not just text sent to
-the model, it is a note QuickAdd executes. Review prompt templates you did not
-write yourself - for example ones that arrive with an imported
-[package](/docs/Choices/Packages/) - exactly as you would review a script.
+trust model as a Template choice: QuickAdd executes a prompt template as a note
+before it sends the result to the model. Review prompt templates you did not
+write yourself (for example ones that arrive with an imported
+[package](/docs/Choices/Packages/)) exactly as you would review a script.
 :::
 
 After setup, add an **AI Assistant** command to a Macro. The command formats the
@@ -72,7 +72,7 @@ setting:
 
 - **Prompt template folder** is the folder QuickAdd reads prompt-template notes from. Read live on every run.
 - **Providers** is the list of model endpoints and model ids QuickAdd can use. Read live on every run.
-- **Default model** and **Default system prompt** are the starting values for **new** AI Assistant Macro commands: they are copied into a command when you add it. Editing a default later does not change commands you already created - edit each command instead. Setting the default model to **Ask me** makes new commands open a model picker at run time.
+- **Default model** and **Default system prompt** are the starting values for **new** AI Assistant Macro commands: they are copied into a command when you add it. Editing a default later does not change commands you already created. Edit each command instead. Setting the default model to **Ask me** makes new commands open a model picker at run time.
 - **Show assistant** controls QuickAdd's AI progress notices. Read live on every run.
 - **Confirm AI tool calls** controls script-agent tool confirmation. Read live on every run. See [Tool approval and safety](#tool-approval-and-safety).
 
@@ -91,8 +91,8 @@ Each AI Assistant Macro command holds its own:
 
 ### System prompts are sent as written {#system-prompt-is-literal}
 
-QuickAdd resolves [Format Syntax](/docs/FormatSyntax/) in the **prompt template**
-only. The system prompt - both the default and a command's own - goes to the
+QuickAdd resolves [Format syntax](/docs/FormatSyntax/) in the **prompt template**
+only. The system prompt (both the default and a command's own) goes to the
 model exactly as you typed it, so `{{DATE}}` in a system prompt arrives at the
 model as the eight characters `{{DATE}}`.
 
@@ -179,11 +179,11 @@ tokens. See [Model settings and token budgets](#model-settings-and-token-budgets
 
 ### One name, two providers {#provider-ids-and-duplicate-model-names}
 
-Every provider has a stable **ID** - a short slug like `openai` or `my-proxy`,
+Every provider has a stable **ID**: a short slug like `openai` or `my-proxy`,
 shown under the provider's **Name** on its settings page. The ID never changes, even if you rename the
 provider, and scripts use it to address a model on a specific provider.
 
-Two providers can serve models with the same name - for example, the official
+Two providers can serve models with the same name. For example, the official
 OpenAI provider and an OpenAI-compatible proxy can both list `gpt-6-luna`. Model
 dropdowns group models by provider so you always pick a specific provider's
 model, and QuickAdd remembers that choice. Reordering providers, renaming them,
@@ -226,7 +226,7 @@ exact model id and the model's context-window token count.
 Each provider has an **Auto-sync models** toggle. While it is on, QuickAdd
 imports new models and refreshed context limits from the provider's model source
 once a day and whenever you open the provider's page, so model lists stay current
-without plugin updates. Auto-sync only adds models and updates metadata - it
+without plugin updates. Auto-sync only adds models and updates metadata; it
 never removes models you have configured, and it does not add models the
 directory already marks as deprecated. Use **Sync now** to refresh on demand.
 The line under the toggle shows when the provider last synced, or why the last
@@ -298,8 +298,8 @@ Gemini and Anthropic requests use temperature and top P. QuickAdd does not send
 frequency or presence penalties to those providers.
 
 :::note[Fixed-sampling models are handled for you]
-Many current models use fixed sampling and reject these parameters outright -
-OpenAI reasoning models and Anthropic's current generation among them. When a
+Many current models use fixed sampling and reject these parameters outright,
+including OpenAI reasoning models and Anthropic's current generation. When a
 model is known to use fixed sampling, the parameters are not sent. When a
 provider rejects one anyway, QuickAdd retries the request once without sampling
 parameters and shows a notice explaining what happened. A sampling slider never
@@ -527,7 +527,7 @@ only (recommended)**:
 - **Always confirm every tool** asks for every tool.
 - **Never** defers to each tool's own `needsApproval`.
 
-:::caution[Tool arguments come from the model - treat them as untrusted]
+:::caution[Tool arguments come from the model, so treat them as untrusted]
 Tool handlers run with the same privileges as your script, and the model chooses
 tool names and arguments. Validate paths and values, never pass tool input to
 `quickAddApi.format()`, `eval`, a shell, or a network request without your own
@@ -553,7 +553,7 @@ the sparkles icon in the bar under the choice list.
 Open **Settings → QuickAdd → AI Assistant** > your provider, then click
 **Sync now**. Providers with **Auto-sync models** on pick up new
 models automatically once a day. You can also browse and import models, or add
-the model manually - the model name must exactly match what the provider expects.
+the model manually. The model name must exactly match what the provider expects.
 
 ### A local provider does not respond {#a-local-provider-does-not-respond}
 
