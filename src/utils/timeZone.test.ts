@@ -103,6 +103,9 @@ describe("rendering in a zone", () => {
 		expect(render("2026-07-08T22:30:00Z", "Asia/Kolkata")).toBe("2026-07-09 04:00:00 +05:30 GMT+5:30");
 		expect(render("2026-07-08T22:30:00Z", "+05:30")).toBe("2026-07-09 04:00:00 +05:30 UTC+05:30");
 		expect(render("2026-07-08T22:30:00Z", "-05:00")).toBe("2026-07-08 17:30:00 -05:00 UTC-05:00");
+		// Moment reads a bare number under 16 as hours, so 15 minutes must stay minutes.
+		expect(render("2026-07-08T22:30:00Z", "+00:15")).toBe("2026-07-08 22:45:00 +00:15 UTC+00:15");
+		expect(render("2026-07-08T22:30:00Z", "-00:05")).toBe("2026-07-08 22:25:00 -00:05 UTC-00:05");
 	});
 
 	it("keeps the wall clock across spring-forward and fall-back", () => {

@@ -63,6 +63,11 @@ export const ALL_FORMAT_SUGGEST_CONTEXTS: readonly FormatSuggestContext[] = [
 
 /** Every context whose value is fed to a formatter that produces a path. */
 const PATH_CONTEXTS: readonly FormatSuggestContext[] = ["captureTarget", "fileName"];
+
+/** A clock format for an example row: `:` is not allowed in file names on Windows or macOS. */
+function pathSafeTime(context: FormatSuggestContext): string {
+	return PATH_CONTEXTS.includes(context) ? "HH.mm" : "HH:mm";
+}
 const ALL: readonly FormatSuggestContext[] = ALL_FORMAT_SUGGEST_CONTEXTS;
 
 /**
@@ -269,7 +274,7 @@ const FORMAT_TOKEN_ENTRIES: readonly FormatTokenEntry[] = [
 		// Moment format strings are the one part of the syntax nobody guesses,
 		// so these show what they render to right now rather than a sample that
 		// would go stale in the source.
-		expansions: ({ formatDate }) => [
+		expansions: ({ formatDate, context }) => [
 			...["YYYY-MM-DD", "MMMM Do, YYYY", "ddd D MMM", "gggg-[W]ww"].map((fmt) =>
 				token(`{{DATE:${fmt}}}`, formatDate(fmt)),
 			),
@@ -282,7 +287,7 @@ const FORMAT_TOKEN_ENTRIES: readonly FormatTokenEntry[] = [
 				"{{DATE:dddd, MMMM Do, YYYY|case:lower}}",
 				"Lowercases the formatted date",
 			),
-			token("{{DATE:YYYY-MM-DD HH:mm|tz:UTC}}", "In UTC, or any time zone you name"),
+			token(`{{DATE:YYYY-MM-DD ${pathSafeTime(context)}|tz:UTC}}`, "In UTC, or any time zone you name"),
 		],
 	},
 	{
@@ -297,9 +302,12 @@ const FORMAT_TOKEN_ENTRIES: readonly FormatTokenEntry[] = [
 			"{{TIME:}}",
 			"The current time in a format you choose, like {{TIME:HH.mm}}",
 		),
-		expansions: () => [
+		expansions: ({ context }) => [
 			token("{{TIME:A|case:lower}}", "Lowercases formatted text, such as AM to am"),
-			token("{{TIME|tz:UTC}}", "The current time in UTC"),
+			token(
+				PATH_CONTEXTS.includes(context) ? "{{TIME:HH.mm|tz:UTC}}" : "{{TIME|tz:UTC}}",
+				"The current time in UTC",
+			),
 		],
 	},
 	{

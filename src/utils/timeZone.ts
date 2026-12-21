@@ -117,9 +117,17 @@ export function offsetAt(zone: TimeZone, ms: number): number {
 	return Math.round((wallClock - Math.floor(ms / 1000) * 1000) / MINUTE_MS);
 }
 
+/**
+ * Sets `m`'s offset in minutes. It goes in as "+00:15", not 15: Moment reads a
+ * bare number under 16 as hours.
+ */
+function setOffset(m: Moment, offsetMinutes: number): Moment {
+	return m.utcOffset(formatOffset(offsetMinutes));
+}
+
 /** The same instant, on `zone`'s clock. Mutates and returns `m`. */
 export function toTimeZone(m: Moment, zone: TimeZone): Moment {
-	return m.utcOffset(offsetAt(zone, m.valueOf()));
+	return setOffset(m, offsetAt(zone, m.valueOf()));
 }
 
 function zoneNames(zone: TimeZone, instant: Date, locale: string): { abbr: string; name: string } {
@@ -154,7 +162,7 @@ export function settleInTimeZone(m: Moment, zone: TimeZone): Moment {
 	// Two different answers mean the wall time falls in a gap. The offset from
 	// before the switch puts the instant just after it.
 	const instant = wallClock - (first === second ? first : Math.min(first, second)) * MINUTE_MS;
-	const settled = window.moment(instant).locale(m.locale()).utcOffset(offsetAt(zone, instant));
+	const settled = setOffset(window.moment(instant).locale(m.locale()), offsetAt(zone, instant));
 	const { abbr, name } = zoneNames(zone, settled.toDate(), settled.locale());
 	settled.zoneAbbr = () => abbr;
 	settled.zoneName = () => name;

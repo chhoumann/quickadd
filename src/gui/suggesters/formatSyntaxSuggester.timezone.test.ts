@@ -87,4 +87,12 @@ describe("|tz: example rows", () => {
 		expect(await suggestInserts("{{date")).toContain("{{DATE:YYYY-MM-DD HH:mm|tz:UTC}}");
 		expect(await suggestInserts("{{time")).toContain("{{TIME|tz:UTC}}");
 	});
+
+	it.each(["fileName", "captureTarget"] as const)("keeps the time zone examples free of ':' in a %s", async (context) => {
+		const inserts = [
+			...(await suggestInserts("{{date", { context })),
+			...(await suggestInserts("{{time", { context })),
+		].filter((insert) => insert.includes("|tz:"));
+		expect(inserts).toEqual(["{{DATE:YYYY-MM-DD HH.mm|tz:UTC}}", "{{TIME:HH.mm|tz:UTC}}"]);
+	});
 });
