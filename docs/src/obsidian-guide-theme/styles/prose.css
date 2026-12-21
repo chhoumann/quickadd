@@ -99,10 +99,19 @@
 	border-bottom-color: var(--og-line);
 }
 
+/* Blockquotes: V1 quiet unboxed editorial treatment with zero left border rail. */
 .sl-markdown-content blockquote:not(:where(.not-content *)) {
-	border-inline-start: 2px solid var(--og-line-strong);
-	padding-inline-start: 1rem;
-	color: var(--og-ink-2);
+	border: 0;
+	border-block: 1px solid var(--og-line);
+	padding: 0.875rem 0;
+	color: var(--og-ink-body);
+}
+
+.sl-markdown-content blockquote:not(:where(.not-content *)) > p:first-of-type::before {
+	content: '\201C';
+	color: var(--og-accent);
+	font-weight: 700;
+	margin-inline-end: 0.25rem;
 }
 
 /* Inline code and keycaps. */
@@ -205,16 +214,15 @@
 	overflow-wrap: normal;
 }
 
-/* Asides: hairline card, coloured icon, no splash. ------------------------ */
+/* Asides: V1 quiet hairline perimeter card with inline semantic glyph (zero left bar). */
 
 .starlight-aside {
 	--og-aside: var(--og-accent);
 	padding: 0.875rem 1rem;
-	border: 1px solid var(--og-line);
-	border-inline-start: 1px solid var(--og-line);
-	border-radius: var(--og-radius);
-	background-color: color-mix(in srgb, var(--og-aside) 4%, var(--og-surface));
-	box-shadow: inset 2px 0 0 var(--og-aside);
+	border: 1px solid color-mix(in srgb, var(--og-aside) 24%, var(--og-line));
+	border-radius: 9px;
+	background-color: var(--og-surface);
+	box-shadow: none;
 	max-width: var(--og-measure);
 }
 
@@ -222,30 +230,27 @@
 	--og-aside: var(--og-success);
 }
 .starlight-aside--caution {
-	--og-aside: #c98a14;
+	--og-aside: var(--og-caution);
 }
 .starlight-aside--danger {
-	--og-aside: #d64545;
-}
-:root[data-theme='dark'] .starlight-aside--caution {
-	--og-aside: #e3b04b;
-}
-:root[data-theme='dark'] .starlight-aside--danger {
-	--og-aside: #f07a7a;
+	--og-aside: var(--og-danger);
 }
 
 .starlight-aside__title {
-	gap: 0.5rem;
+	display: flex;
+	align-items: center;
+	gap: 0.4375rem;
 	color: var(--og-ink);
-	font-size: 0.875rem;
+	font-size: 0.84375rem;
 	font-weight: 600;
-	line-height: 1.4;
+	line-height: 1.35;
 }
 
 .starlight-aside__icon {
-	width: 1rem;
-	height: 1rem;
+	width: 0.9375rem;
+	height: 0.9375rem;
 	color: var(--og-aside);
+	flex-shrink: 0;
 }
 
 .starlight-aside__title + .starlight-aside__content {
@@ -254,11 +259,47 @@
 
 .starlight-aside__content {
 	color: var(--og-ink-body);
-	font-size: 0.9375rem;
+	font-size: 0.90625rem;
+	line-height: 1.58;
 }
 
 .sl-markdown-content .starlight-aside code:not(:where(.not-content *)) {
 	background-color: var(--og-well);
+}
+
+/* Pele Mermaid diagrams: build-time inline SVG themed via CSS variables. */
+.sl-markdown-content .og-mermaid {
+	margin-block: 1.25rem;
+	padding: 1.125rem 1rem;
+	border: 1px solid var(--og-line);
+	border-radius: 10px;
+	background-color: var(--og-surface);
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+}
+
+.sl-markdown-content .og-mermaid svg.pele {
+	display: block;
+	margin-inline: auto;
+	max-width: 100% !important;
+	height: auto !important;
+	--pele-bg: var(--og-surface);
+	--pele-fg: var(--og-ink);
+	--pele-muted: var(--og-ink-2);
+	--pele-line: var(--og-ink-2);
+	--pele-surface: var(--og-well);
+	--pele-surface-alt: var(--og-well-strong);
+	--pele-border: var(--og-line-strong);
+	--pele-accent: var(--og-accent);
+	--pele-font: var(--og-font-sans);
+	--pele-font-mono: var(--og-font-mono);
+	--pele-radius: 6px;
+}
+
+@media (max-width: 49.99rem) {
+	.sl-markdown-content .og-mermaid svg.pele {
+		max-width: none !important;
+	}
 }
 
 /* Steps (ordered lists inside <Steps>) and details blocks. */

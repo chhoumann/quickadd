@@ -32,6 +32,8 @@
 	--og-accent-line: rgb(165 139 255 / 0.36);
 
 	--og-success: #5fd49a;
+	--og-caution: #e3b04b;
+	--og-danger: #f07a7a;
 
 	--og-shadow-pop: 0 0 0 1px var(--og-line-strong), 0 12px 32px -8px rgb(0 0 0 / 0.6),
 		0 2px 6px rgb(0 0 0 / 0.4);
@@ -63,6 +65,8 @@
 	--og-accent-line: rgb(94 67 243 / 0.32);
 
 	--og-success: #16834f;
+	--og-caution: #b97a0d;
+	--og-danger: #cf3d3d;
 
 	--og-shadow-pop: 0 0 0 1px var(--og-line-strong), 0 12px 32px -10px rgb(17 17 19 / 0.18),
 		0 2px 6px rgb(17 17 19 / 0.06);

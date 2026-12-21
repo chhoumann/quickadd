@@ -205,6 +205,9 @@ importers:
       astro:
         specifier: ^7.5.1
         version: 7.5.1(@types/node@24.19.2)(yaml@2.9.1)
+      pele:
+        specifier: ^1.13.0
+        version: 1.13.0
       sharp:
         specifier: ^0.35.6
         version: 0.35.6(@types/node@24.19.2)
@@ -1697,6 +1700,10 @@ packages:
 
   path-browserify@1.0.1:
     resolution: {integrity: sha512-b7uo2UCUOYZcnF/3ID0lulOJi/bafxa1xPe7ZPsammBSpjSWQkjNxlt635YGS2MiR9GjvuXCtz2emr3jbsz98g==}
+
+  pele@1.13.0:
+    resolution: {integrity: sha512-Ie8UKY9x00MsuR3jO6AzUwzK2Z6MIV3Tf4EDdITiuk8Uaz8K7g0R082WqsqNaSU8DdgkrRvZThzhit83mi/uiw==}
+    engines: {node: '>=20'}
 
   piccolore@0.1.3:
     resolution: {integrity: sha512-o8bTeDWjE086iwKrROaDf31K0qC/BENdm15/uH9usSC/uZjJOKb2YGiVHfLY4GhwsERiPI1jmwI2XrA7ACOxVw==}
@@ -3846,6 +3853,8 @@ snapshots:
       is-hexadecimal: 2.0.1
 
   path-browserify@1.0.1: {}
+
+  pele@1.13.0: {}
 
   piccolore@0.1.3: {}
 

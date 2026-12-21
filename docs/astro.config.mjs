@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { satteri } from "@astrojs/markdown-satteri";
 import { defineConfig } from "astro/config";
 import { createObsidianDocsConfig } from "./src/obsidian-guide-theme/config/createObsidianDocsConfig.ts";
+import { renderMermaid } from "./src/obsidian-guide-theme/lib/mermaid.ts";
 import { wrapTables } from "./src/obsidian-guide-theme/lib/wrap-tables.ts";
 
 /**
@@ -69,6 +70,7 @@ function packageCardContent() {
 const config = createObsidianDocsConfig({
 	name: "QuickAdd",
 	slug: "quickadd",
+	icon: { src: "/img/quickadd-icon.png" },
 	tagline: "One hotkey to log a line, create a note from a template, or run a whole workflow in Obsidian.",
 	repoUrl: "https://github.com/chhoumann/quickadd",
 	siteUrl: "https://quickadd.obsidian.guide",
@@ -185,7 +187,11 @@ const config = createObsidianDocsConfig({
 // `## Heading {#custom-id}` anchors, kept from the Docusaurus site so inbound
 // links keep working. Same processor as the theme's, plus heading attributes.
 config.markdown = {
-	processor: satteri({ features: { headingAttributes: true }, hastPlugins: [wrapTables] }),
+	processor: satteri({
+		features: { headingAttributes: true },
+		mdastPlugins: [renderMermaid],
+		hastPlugins: [wrapTables],
+	}),
 };
 // Some screen-recording GIFs exceed sharp's default pixel safety limit
 // (frames x width x height). All images here are repo-authored.

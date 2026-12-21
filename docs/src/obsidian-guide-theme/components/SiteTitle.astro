@@ -1,64 +1,62 @@
 ---
 import site from 'virtual:obsidian-guide/site';
-import BrandMark from './BrandMark.astro';
+import { resolveSiteIcon } from '../lib/brand';
+
+const icon = resolveSiteIcon(site);
+const title = site.shortName ?? site.name;
 ---
 
-<div class="og-brand">
-	<a class="og-brand-hub" href="https://obsidian.guide/">
-		<BrandMark />
-		<span class="og-brand-hub-name">obsidian.guide</span>
-	</a>
-	<span class="og-brand-sep" aria-hidden="true">/</span>
-	<a class="og-brand-spoke" href="/" translate="no">{site.slug}</a>
-</div>
+<a class="og-brand" href="/" translate="no">
+	{
+		icon.kind === 'image' ? (
+			<img class="og-site-icon og-site-icon-img" src={icon.src} alt={icon.alt} width="20" height="20" />
+		) : (
+			<svg
+				class:list={['og-site-icon', `og-site-icon-${icon.mark.tone}`]}
+				viewBox={icon.mark.viewBox}
+				fill="none"
+				aria-hidden="true"
+				set:html={icon.mark.body}
+			/>
+		)
+	}
+	<span class="og-site-title">{title}</span>
+</a>
 
 <style>
 	.og-brand {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		min-width: 0;
-		font-size: 0.9375rem;
-		line-height: 1;
-		white-space: nowrap;
-	}
-	a {
 		display: inline-flex;
 		align-items: center;
-		min-height: 2.25rem;
-		text-decoration: none;
-	}
-	/* The shard's outline starts 3px into its box. Pull it onto the sidebar rail. */
-	.og-brand-hub {
 		gap: 0.5rem;
-		margin-inline-start: -3px;
-		color: var(--og-ink-2);
-		font-weight: 550;
-		letter-spacing: -0.012em;
-		transition: color 120ms ease;
+		max-width: 100%;
+		min-width: 0;
+		min-height: 2.25rem;
+		color: var(--og-ink);
+		font-size: 0.9375rem;
+		font-weight: 600;
+		letter-spacing: -0.015em;
+		line-height: 1;
+		text-decoration: none;
+		white-space: nowrap;
 	}
-	.og-brand-sep {
-		color: var(--og-line-strong);
-		font-weight: 300;
-		font-size: 1.125rem;
+	.og-site-icon {
+		flex-shrink: 0;
+		width: 1.25rem;
+		height: 1.25rem;
+		display: block;
 	}
-	.og-brand-spoke {
+	.og-site-icon-accent {
+		color: var(--og-accent);
+	}
+	.og-site-icon-neutral {
+		color: var(--og-ink);
+	}
+	.og-site-icon-img {
+		object-fit: contain;
+	}
+	.og-site-title {
 		min-width: 0;
 		overflow: hidden;
-		color: var(--og-ink);
-		font-weight: 600;
-		letter-spacing: -0.012em;
 		text-overflow: ellipsis;
-	}
-	@media (hover: hover) and (pointer: fine) {
-		.og-brand-hub:hover {
-			color: var(--og-ink);
-		}
-	}
-	@media (max-width: 30rem) {
-		.og-brand-hub-name,
-		.og-brand-sep {
-			display: none;
-		}
 	}
 </style>
