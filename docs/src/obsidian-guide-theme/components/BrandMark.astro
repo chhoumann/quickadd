@@ -1,21 +1,25 @@
 ---
-import { shardFacets, shardOutline } from '../lib/brand';
+import { brandMarks } from '../lib/brand';
 
 interface Props {
 	class?: string;
 }
+
+const hub = brandMarks.hub;
 ---
 
-<svg class:list={['og-brand-mark', Astro.props.class]} viewBox="0 0 20 20" fill="none" aria-hidden="true">
-	<path d={shardOutline} fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
-	<path d={shardFacets} stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" opacity="0.7" />
-</svg>
+<svg
+	class:list={['og-brand-mark', Astro.props.class]}
+	viewBox={hub.viewBox}
+	fill="none"
+	aria-hidden="true"
+	set:html={hub.body}
+/>
 
 <style>
 	.og-brand-mark {
 		flex-shrink: 0;
-		width: 1.25rem;
-		height: 1.25rem;
-		color: var(--og-accent);
+		width: 1.125rem;
+		height: 1.125rem;
 	}
 </style>

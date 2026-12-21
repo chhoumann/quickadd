@@ -9,12 +9,13 @@ Each docs site keeps a byte-identical copy at `docs/src/obsidian-guide-theme/`, 
 
 - Inter and JetBrains Mono, self-hosted through Fontsource. No font CDN, no cookies, no analytics.
 - Light and dark themes with no flash on load. The choice is kept in `localStorage` under Starlight's `starlight-theme` key.
-- A 56 px frosted top bar with the `obsidian.guide / <slug>` breadcrumb, search, GitHub, and the theme switch.
+- A 56 px frosted top bar with `[Plugin Icon] <Site Title>` on the left, search in the center, and the `obsidian.guide` compass mark, GitHub, and theme switch on the right.
 - Pagefind search in a custom dialog: opens instantly with <kbd>⌘K</kbd>, <kbd>Ctrl K</kbd>, or <kbd>/</kbd>, arrow keys to move, <kbd>Enter</kbd> to open, <kbd>Esc</kbd> to close. With an empty query it lists every page.
-- Code blocks with a file name or language bar and a labelled copy button that doesn't change width.
+- Starlight Expressive Code blocks with a file name or language bar and a labelled copy button that doesn't change width.
+- Build-time synchronous Mermaid diagram rendering via `pele` (` ```mermaid ` blocks compile to CSS-variable-themed inline SVG with zero client JS).
 - A **Copy Markdown** button next to each page title, with a menu for the raw `.md`, `llms.txt`, and `llms-full.txt`. Below 72rem it moves to the end of the "On this page" bar as a compact **Copy**, so it never takes a row of its own.
 - `/llms.txt`, `/llms-full.txt`, and `/<page>.md` for every page (`/index.md` for the home page), ordered like the sidebar. The build fails if a page is missing from the sidebar.
-- `/favicon.svg`, wide tables that scroll inside a frame on phones, and restyled asides, sidebar, table of contents, pagination, and footer.
+- Per-site icon and `/favicon.svg` (or custom raster favicon), wide tables that scroll inside a frame on phones, and V1 quiet-hairline asides and unboxed blockquotes.
 
 ## Layout
 
@@ -23,7 +24,7 @@ Each docs site keeps a byte-identical copy at `docs/src/obsidian-guide-theme/`, 
 | `config/createObsidianDocsConfig.ts` | `createObsidianDocsConfig(site)` returns the whole Astro config |
 | `components/` | Starlight overrides (`Head`, `Header`, `SiteTitle`, `Search`, `ThemeSelect`, `PageTitle`, `MobileTableOfContents`, `MarkdownContent`, `Pagination`, `Footer`, `MobileMenuFooter`) and the parts they share (`CopyForLlm`, `ThemeToggle`, `BrandMark`, `OgIcon`) |
 | `styles/` | `fonts.css`, `tokens.css`, `base.css`, `starlight-overrides.css`, `prose.css`, `code.css`, `mobile.css` |
-| `lib/` | `llms.ts` (Markdown and llms.txt builders), `code-bar.ts` (Expressive Code plugin), `wrap-tables.ts` (Sätteri hast plugin), `brand.ts` (logo geometry) |
+| `lib/` | `llms.ts` (Markdown and llms.txt builders), `code-bar.ts` (Expressive Code plugin), `mermaid.ts` (build-time `pele` Sätteri mdast plugin), `wrap-tables.ts` (Sätteri hast plugin), `brand.ts` (canonical M3 compass + per-site icons & favicons) |
 | `routes/` | Endpoints the config injects: `llms.txt`, `llms-full.txt`, `[...slug].md`, `favicon.svg` |
 | `scripts/sync-theme.mjs` | Copies the kit into a site, or checks a copy for drift |
 | `virtual.d.ts` | Types for `virtual:obsidian-guide/site` |
@@ -62,7 +63,8 @@ Commit the copy in the plugin repo. Never edit it there.
 		"@astrojs/starlight": "^0.43.3",
 		"@fontsource-variable/inter": "^5.3.2",
 		"@fontsource-variable/jetbrains-mono": "^5.3.1",
-		"astro": "^7.5.1"
+		"astro": "^7.5.1",
+		"pele": "^1.13.0"
 	},
 	"devDependencies": {
 		"@astrojs/check": "^0.9.12",
@@ -86,6 +88,7 @@ export default defineConfig(
 	createObsidianDocsConfig({
 		name: 'QuickAdd',
 		slug: 'quickadd',
+		icon: { src: '/img/quickadd-icon.png' },
 		tagline: 'One hotkey to log a line, create a note, or run a whole workflow.',
 		repoUrl: 'https://github.com/chhoumann/quickadd',
 		siteUrl: 'https://quickadd.obsidian.guide',

@@ -3,15 +3,21 @@ import { satteri } from '@astrojs/markdown-satteri';
 import starlight from '@astrojs/starlight';
 import type { StarlightUserConfig } from '@astrojs/starlight/types';
 import type { AstroIntegration, AstroUserConfig } from 'astro';
+import { resolveSiteIcon, type SiteIconConfig } from '../lib/brand';
 import { codeBar } from '../lib/code-bar';
+import { renderMermaid } from '../lib/mermaid';
 import { wrapTables } from '../lib/wrap-tables';
 
 /** Everything a docs spoke has to say about itself. */
 export interface ObsidianDocsSite {
 	/** Display name, e.g. "Auralite". */
 	name: string;
-	/** Subdomain and breadcrumb, e.g. "auralite" for auralite.obsidian.guide. */
+	/** Optional compact title shown in the top-left header; defaults to `name`. */
+	shortName?: string;
+	/** Subdomain identifier, e.g. "auralite" for auralite.obsidian.guide. */
 	slug: string;
+	/** Per-site icon and favicon: a built-in brand key or a custom public asset path. Defaults to matching `slug` or the hub mark. */
+	icon?: SiteIconConfig;
 	/** One sentence. Used for meta descriptions and llms.txt. */
 	tagline: string;
 	repoUrl: string;
@@ -68,8 +74,8 @@ function siteModule(site: ObsidianDocsSite): VitePlugin {
 	};
 }
 
-/** Adds /llms.txt, /llms-full.txt, /<page>.md and /favicon.svg. */
-function obsidianGuide(site: ObsidianDocsSite): AstroIntegration {
+/** Adds /llms.txt, /llms-full.txt, /<page>.md, and /favicon.svg (when using a built-in mark). */
+function obsidianGuide(site: ObsidianDocsSite, injectFaviconRoute: boolean): AstroIntegration {
 	return {
 		name: 'obsidian-guide-theme',
 		hooks: {
@@ -78,8 +84,10 @@ function obsidianGuide(site: ObsidianDocsSite): AstroIntegration {
 					['/llms.txt', 'llms.txt.ts'],
 					['/llms-full.txt', 'llms-full.txt.ts'],
 					['/[...slug].md', 'page.md.ts'],
-					['/favicon.svg', 'favicon.svg.ts'],
 				];
+				if (injectFaviconRoute) {
+					routes.push(['/favicon.svg', 'favicon.svg.ts']);
+				}
 				for (const [pattern, file] of routes) {
 					injectRoute({ pattern, entrypoint: kit(`routes/${file}`), prerender: true });
 				}
@@ -91,15 +99,18 @@ function obsidianGuide(site: ObsidianDocsSite): AstroIntegration {
 
 /** The full Astro config for an obsidian.guide docs spoke. */
 export function createObsidianDocsConfig(site: ObsidianDocsSite): AstroUserConfig {
+	const resolvedIcon = resolveSiteIcon(site);
+	const favicon = resolvedIcon.kind === 'image' ? resolvedIcon.favicon : '/favicon.svg';
+
 	return {
 		site: site.siteUrl,
 		redirects: site.redirects,
-		markdown: { processor: satteri({ hastPlugins: [wrapTables] }) },
+		markdown: { processor: satteri({ mdastPlugins: [renderMermaid], hastPlugins: [wrapTables] }) },
 		integrations: [
 			starlight({
 				title: site.name,
 				description: site.tagline,
-				favicon: '/favicon.svg',
+				favicon,
 				social: [{ icon: 'github', label: 'GitHub', href: site.repoUrl }],
 				editLink: site.editBaseUrl ? { baseUrl: site.editBaseUrl } : {},
 				sidebar: site.sidebar,
@@ -130,7 +141,7 @@ export function createObsidianDocsConfig(site: ObsidianDocsSite): AstroUserConfi
 					},
 				},
 			}),
-			obsidianGuide(site),
+			obsidianGuide(site, resolvedIcon.kind === 'mark'),
 		],
 	};
 }
