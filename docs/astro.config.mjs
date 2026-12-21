@@ -109,33 +109,33 @@ export default defineConfig({
 				},
 			],
 			sidebar: [
-				{ label: "Getting Started", slug: "docs" },
+				{ label: "Getting started", slug: "docs" },
 				{ label: "Coming from Templater", slug: "docs/ComingFromTemplater" },
 				{ label: "Settings", slug: "docs/Settings" },
 				{
-					label: "Core Concepts",
+					label: "Core concepts",
 					items: [
-						{ label: "Template Choices", slug: "docs/Choices/TemplateChoice" },
-						{ label: "Capture Choices", slug: "docs/Choices/CaptureChoice" },
-						{ label: "Macro Choices", slug: "docs/Choices/MacroChoice" },
-						{ label: "Multi Choices", slug: "docs/Choices/MultiChoice" },
-						{ label: "Share QuickAdd Packages", slug: "docs/Choices/Packages" },
+						{ label: "Template choices", slug: "docs/Choices/TemplateChoice" },
+						{ label: "Capture choices", slug: "docs/Choices/CaptureChoice" },
+						{ label: "Macro choices", slug: "docs/Choices/MacroChoice" },
+						{ label: "Multi choices", slug: "docs/Choices/MultiChoice" },
+						{ label: "Share QuickAdd packages", slug: "docs/Choices/Packages" },
 					],
 				},
 				{
 					label: "Features",
 					collapsed: true,
 					items: [
-						{ label: "Format Syntax", slug: "docs/FormatSyntax" },
+						{ label: "Format syntax", slug: "docs/FormatSyntax" },
 						{ label: "Variables and data flow", slug: "docs/VariablesDataFlow" },
-						{ label: "Controlling Prompts", slug: "docs/ControllingPrompts" },
-						{ label: "Apply Template to Note", slug: "docs/ApplyTemplateToNote" },
-						{ label: "Global Variables", slug: "docs/GlobalVariables" },
-						{ label: "Suggester System", slug: "docs/SuggesterSystem" },
-						{ label: "Inline Scripts", slug: "docs/InlineScripts" },
-						{ label: "AI Assistant Reference", slug: "docs/AIAssistant" },
+						{ label: "Controlling prompts", slug: "docs/ControllingPrompts" },
+						{ label: "Apply template to note", slug: "docs/ApplyTemplateToNote" },
+						{ label: "Global variables", slug: "docs/GlobalVariables" },
+						{ label: "Suggester system", slug: "docs/SuggesterSystem" },
+						{ label: "Inline scripts", slug: "docs/InlineScripts" },
+						{ label: "AI Assistant reference", slug: "docs/AIAssistant" },
 						{
-							label: "Template Property Types (Beta)",
+							label: "Template property types (beta)",
 							slug: "docs/TemplatePropertyTypes",
 						},
 					],
@@ -144,9 +144,9 @@ export default defineConfig({
 					label: "Examples",
 					collapsed: true,
 					items: [
-						{ label: "Examples Overview", slug: "docs/Examples" },
+						{ label: "Examples overview", slug: "docs/Examples" },
 						{
-							label: "Capture Examples",
+							label: "Capture examples",
 							// Group header already says the type, so labels drop
 							// the historical "Capture:"/"Macro:" title prefixes.
 							items: [
@@ -158,7 +158,7 @@ export default defineConfig({
 							],
 						},
 						{
-							label: "Template Examples",
+							label: "Template examples",
 							items: [
 								{ label: "Add an inbox item", slug: "docs/Examples/Template_AddAnInboxItem" },
 								{ label: "Meeting notes and project updates", slug: "docs/Examples/Template_MeetingNotes" },
@@ -167,10 +167,10 @@ export default defineConfig({
 							],
 						},
 						{
-							label: "Macro Examples",
+							label: "Macro examples",
 							items: [
 								{ label: "Book finder", slug: "docs/Examples/Macro_BookFinder" },
-								{ label: "Movie & series notes", slug: "docs/Examples/Macro_MovieAndSeriesScript" },
+								{ label: "Movie and series notes", slug: "docs/Examples/Macro_MovieAndSeriesScript" },
 								{ label: "Log a book to your daily journal", slug: "docs/Examples/Macro_LogBookToDailyJournal" },
 								{ label: "Capture to your inbox with GPS", slug: "docs/Examples/Macro_CaptureInboxGps" },
 								{ label: "Brain dump several entries in a row", slug: "docs/Examples/Macro_BrainDump" },
@@ -188,15 +188,15 @@ export default defineConfig({
 					label: "Advanced",
 					collapsed: true,
 					items: [
-						{ label: "API Overview", slug: "docs/Advanced/APIOverview" },
-						{ label: "QuickAdd API Reference", slug: "docs/QuickAddAPI" },
-						{ label: "Scripting Overview", slug: "docs/Advanced/ScriptingGuide" },
-						{ label: "User Scripts Reference", slug: "docs/UserScripts" },
+						{ label: "API overview", slug: "docs/Advanced/APIOverview" },
+						{ label: "QuickAdd API reference", slug: "docs/QuickAddAPI" },
+						{ label: "Scripting overview", slug: "docs/Advanced/ScriptingGuide" },
+						{ label: "User scripts reference", slug: "docs/UserScripts" },
 						{
-							label: "Scripts with Settings",
+							label: "Scripts with settings",
 							slug: "docs/Advanced/scriptsWithSettings",
 						},
-						{ label: "One-page Inputs", slug: "docs/Advanced/onePageInputs" },
+						{ label: "One-page inputs", slug: "docs/Advanced/onePageInputs" },
 						{ label: "Obsidian URI", slug: "docs/Advanced/ObsidianUri" },
 						{ label: "QuickAdd CLI", slug: "docs/Advanced/CLI" },
 						{
@@ -211,7 +211,7 @@ export default defineConfig({
 					collapsed: true,
 					items: [
 						{ label: "FAQ", slug: "docs/FAQ" },
-						{ label: "Manual Installation", slug: "docs/ManualInstallation" },
+						{ label: "Manual installation", slug: "docs/ManualInstallation" },
 						{
 							label: "Open QuickAdd from your desktop (AHK)",
 							slug: "docs/Misc/AHK_OpenQuickAddFromDesktop",

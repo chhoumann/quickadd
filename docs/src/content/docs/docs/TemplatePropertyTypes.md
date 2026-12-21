@@ -1,12 +1,12 @@
 ---
-title: Template Property Types (Beta)
+title: Template property types (beta)
 description: Write proper Obsidian property types from template frontmatter variables, with an optional beta string-to-type conversion
 slug: docs/TemplatePropertyTypes
 ---
 
 When a QuickAdd template or capture writes front matter, this feature makes sure
-each value lands as the *right* Obsidian property type - a real List, Number, or
-Checkbox - instead of a string that only looks right. You get clean, typed
+each value lands as the *right* Obsidian property type (a real List, Number, or
+Checkbox) instead of a string that only looks right. You get clean, typed
 front matter without hand-formatting YAML, so scripts can hand QuickAdd normal
 JavaScript values and templates stay readable.
 
@@ -22,7 +22,7 @@ what makes templates like the
 valid front matter out of the box: a returned array of links becomes a List of
 links instead of broken YAML.
 
-**Behind the beta toggle.** The setting below *additionally* converts **string**
+**Behind the beta toggle.** The setting below *also* converts **string**
 values into typed properties: a comma or bullet-list string becomes a List,
 `"42"` becomes a Number, `"true"` becomes a Checkbox, and so on. This is the
 beta part, because it changes a value's type based on its contents. It is
@@ -47,9 +47,9 @@ authors:
 When you want a specific input or type, [format syntax](/docs/FormatSyntax/)
 gives you one directly, with no beta toggle required:
 
-- [`{{VALUE:x|type:number}}` / `|type:slider` / `|type:checkbox` / `|type:text`](/docs/FormatSyntax/#value-property-types) - pick the right input widget; `|type:slider|min:0|max:100` is useful for bounded Number properties, and `|type:text` keeps a number-looking value (e.g. `0042`) a string.
-- [`{{VALUE:a,b,c|multi}}`](/docs/FormatSyntax/#value-multi) - a multi-select picker that writes a real List (also `|multi:linklist` for link lists).
-- [`{{VDATE:when,fmt|time}}`](/docs/FormatSyntax/#vdate-time) - a date **and time** picker for `Date & time` properties.
+- [`{{VALUE:x|type:number}}` / `|type:slider` / `|type:checkbox` / `|type:text`](/docs/FormatSyntax/#value-property-types): pick the right input widget; `|type:slider|min:0|max:100` is useful for bounded Number properties, and `|type:text` keeps a number-looking value (e.g. `0042`) a string.
+- [`{{VALUE:a,b,c|multi}}`](/docs/FormatSyntax/#value-multi): a multi-select picker that writes a real List (also `|multi:linklist` for link lists).
+- [`{{VDATE:when,fmt|time}}`](/docs/FormatSyntax/#vdate-time): a date **and time** picker for `Date & time` properties.
 :::
 
 Plain `{{VALUE}}` already round-trips numbers, booleans, and dates to the correct
@@ -169,9 +169,9 @@ way. Because this template wraps each placeholder in quotes, `published`,
 QuickAdd looks at the type you've assigned in Obsidian's *Properties* UI for
 each field and formats the value accordingly:
 
-- **`tags` / multi-select (`multitext`) / list** - strings such as `foo, bar` or bullet items become proper arrays.
+- **`tags` / multi-select (`multitext`) / list**: strings such as `foo, bar` or bullet items become proper arrays.
 - **Scalar types** (`text`, `number`, `date`, `datetime`, `checkbox`) stay as single values, even if the text contains commas or line breaks.
-- **Unknown type** - falls back to the v2.0 behaviour (it will still split obvious arrays like YAML lists or JSON arrays).
+- **Unknown type**: falls back to the v2.0 behaviour (it will still split obvious arrays like YAML lists or JSON arrays).
 
 This means you can safely type natural prose like `Hello, world` into a
 `description` prompt without QuickAdd turning it into a YAML list, while
@@ -291,5 +291,5 @@ description: This stays a single string, even with commas.
 
 This is a **beta feature**. It is designed to be safe and backward-compatible,
 but test it with your own templates before relying on it for important
-workflows - and when reporting an issue, include the template and the variable
+workflows. When you report an issue, include the template and the variable
 data that triggered it.

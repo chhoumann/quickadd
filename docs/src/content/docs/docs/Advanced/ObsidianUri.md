@@ -5,7 +5,7 @@ slug: docs/Advanced/ObsidianUri
 ---
 
 A special link, `obsidian://quickadd`, runs a QuickAdd choice from outside
-Obsidian - from an Apple Shortcut, a launcher, another app, or a Markdown link
+Obsidian: from an Apple Shortcut, a launcher, another app, or a Markdown link
 in a note. You give it the name of the choice to run and, optionally, the
 values to fill in, and QuickAdd runs it just as if you had triggered it
 yourself.
@@ -41,7 +41,7 @@ Values are used exactly as they are encoded in the link. If a format should
 ignore an accidental leading or trailing space for one placeholder, add `|trim`
 to it, for example `{{VALUE:log notes|trim}}`.
 
-Unnamed values - a bare `{{VALUE}}`/`{{NAME}}`, or `{{MVALUE}}` - cannot be
+Unnamed values (a bare `{{VALUE}}`/`{{NAME}}`, or `{{MVALUE}}`) cannot be
 filled from the link. QuickAdd prompts for them inside Obsidian as usual.
 
 ## Choose which vault: `vault=` {#vault-parameter}
@@ -82,10 +82,10 @@ Multi choices from the URI without a callback.)
 | `x-success`      | the choice completed successfully                                |
 | `x-error`        | the choice failed, was aborted, was not found, or is unsupported |
 | `x-cancel`       | you cancelled a prompt while the choice was running              |
-| `x-callback-url` | legacy shorthand - used only when none of the above are present; it then fires for **success and cancel** (never error) |
+| `x-callback-url` | legacy shorthand, used only when none of the above are present; it then fires for **success and cancel** (never error) |
 
 If you do not provide a slot, nothing opens for that outcome (there is no
-fallback - a cancel with no `x-cancel` opens nothing).
+fallback: a cancel with no `x-cancel` opens nothing).
 
 Only `shortcuts:` and `obsidian:` callback links are allowed. Any other scheme
 (such as `https:`, `file:`, or `javascript:`) is rejected and the choice does
@@ -95,7 +95,7 @@ not run.
 
 QuickAdd appends these query parameters to your callback link:
 
-- On `x-success`: `status=success`, `effect=<created|changed|unchanged>` (what the run did to the vault, as the [CLI reports it](/docs/Advanced/CLI/#verified-and-effect)), and - for Template/Capture - `path=<vault-relative path>` and `url=<obsidian://open…>` pointing at the affected note.
+- On `x-success`: `status=success`, `effect=<created|changed|unchanged>` (what the run did to the vault, as the [CLI reports it](/docs/Advanced/CLI/#verified-and-effect)), and, for Template/Capture, `path=<vault-relative path>` and `url=<obsidian://open…>` pointing at the affected note.
 - On `x-error`: `status=error` and a stable `errorCode` (one of `choice-not-found`, `unsupported-choice-type`, `execution-failed`, `execution-aborted`, `bad-callback-url`). The detailed error message stays in Obsidian's log and is never sent to the callback.
 - On `x-cancel`: `status=cancel`.
 
@@ -106,7 +106,7 @@ Your callback link is itself a value inside the `obsidian://` link, so it
 un-encoded, Obsidian's URI parser silently cuts the callback off before
 QuickAdd ever sees it.
 
-For example, this looks reasonable but is **broken** - the
+For example, this looks reasonable but is **broken**: the
 `=My%20Cool%20Shortcut` part is dropped, leaving `shortcuts://run-shortcut?name`:
 
 ```text
@@ -119,7 +119,7 @@ The **correct** form encodes the entire `x-success` value:
 obsidian://quickadd?choice=Daily%20log&x-success=shortcuts%3A%2F%2Frun-shortcut%3Fname%3DMy%2520Cool%2520Shortcut
 ```
 
-(Note the `%2520` - the spaces inside the shortcut name are encoded twice
+(Note the `%2520`: the spaces inside the shortcut name are encoded twice
 because the value is decoded once by Obsidian and once by Shortcuts.)
 
 ### Full example {#example}
@@ -132,7 +132,7 @@ obsidian://quickadd?vault=My%20Vault&choice=Daily%20log&value-contents=Lorem%20i
 ```
 
 On success QuickAdd opens your `x-success` link with these extra query
-parameters appended (shown here decoded - they are percent-encoded on the wire):
+parameters appended (shown here decoded; they are percent-encoded on the wire):
 
 - `status` = `success`
 - `effect` = `changed`
@@ -144,7 +144,7 @@ Your shortcut reads them from the link it was opened with.
 :::note[Mobile]
 QuickAdd opens callbacks with `window.open`, exactly like Obsidian's own
 x-callback support. Whether a custom scheme such as `shortcuts:` launches
-reliably on iOS is a platform behaviour shared with Obsidian core - verify on
+reliably on iOS is a platform behaviour shared with Obsidian core, so verify on
 your device.
 :::
 

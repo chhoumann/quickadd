@@ -5,7 +5,7 @@ slug: docs/Choices/MultiChoice
 ---
 
 A Multi is a **folder for your other choices**. Group related choices under one
-entry in the QuickAdd picker, then open it to see what's inside - handy once your
+entry in the QuickAdd picker, then open it to see what's inside. It helps once your
 picker grows past a handful of items. In the settings list, a Multi is the entry
 you can fold and unfold. Create one with **New folder** in **Settings →
 QuickAdd**.
@@ -17,13 +17,13 @@ QuickAdd**.
 To create a new choice inside a multi, unfold it and click its **Add choice**
 link. To move an existing choice in, **drag it in**. Make sure the multi is
 unfolded (as in the screenshot above), then grab the drag handle (⠿) at the
-right end of the choice's row - it appears when you hover the row - and drop
+right end of the choice's row (it appears when you hover the row) and drop
 the choice onto the rows under the multi. When it works, the choice appears
 indented under the multi.
 
 :::tip
-An empty multi shows a band that reads **Empty — add a choice or drag one
-here**. Drop your first choice onto that band; it highlights when the drop
+An empty multi shows an **Empty** band that asks you to add a choice or drag
+one in. Drop your first choice onto that band; it highlights when the drop
 will land inside the multi. Once one choice is inside, drop the rest among the
 nested rows.
 :::
@@ -31,7 +31,7 @@ nested rows.
 ## Set the search box hint: Placeholder text {#placeholder-text}
 
 Each multi can show its own hint in the choice picker's search box when you open
-it - useful for labeling a complex menu or a grouped workflow. Leave it empty and
+it, which helps label a complex menu or a grouped workflow. Leave it empty and
 the multi's name is used instead.
 
 Because [search reaches everything nested under the multi](#searching-nested-choices),
@@ -57,8 +57,6 @@ level's multis, not just the level you are looking at. A nested match shows its
 folder path (for example `Work / Meetings`) beneath the choice name. This also
 applies to the root picker opened by the **QuickAdd: Run** command or the ribbon
 icon.
-
-Good to know:
 
 - Browsing is unchanged: with an empty search box, you still see one level at a time.
 - The search also matches the folder path, so `work meeting` finds `New meeting` inside `Work / Meetings`.

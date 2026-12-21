@@ -1,5 +1,5 @@
 ---
-title: Book Finder Script
+title: Book finder
 description: Insert book details fetched from the Google Books API into your vault using a Macro choice and template, no API key required
 slug: docs/Examples/Macro_BookFinder
 package: book-finder
@@ -15,9 +15,9 @@ Imported the package above? The script, the template, and the **Add book note** 
 This works by adding the BookFinder [user script](/docs/UserScripts/) to a [Macro choice](/docs/Choices/MacroChoice/) that you run from the main menu.
 You can find the script <a href="/scripts/BookFinder.js" download>here</a>.
 
-1. Save the script (`BookFinder.js`) to your vault. Make sure it is saved as a JavaScript file, meaning that it has the `.js` at the end. **Important:** Do not save scripts in the `.obsidian` directory - they will be ignored. Valid locations include folders like `/scripts/`, `/macros/`, or any custom folder in your vault.
+1. Save the script (`BookFinder.js`) to your vault. Make sure it is saved as a JavaScript file, meaning that it has the `.js` at the end. **Important:** Do not save scripts in the `.obsidian` directory, because QuickAdd ignores them there. Valid locations include folders like `/scripts/`, `/macros/`, or any custom folder in your vault.
 2. Create a new template in your designated templates folder. Example template is provided below.
-3. In **Settings → QuickAdd**, click **New choice** → **Macro**. This is what activates the macro. The Macro Builder opens; click its name at the top to rename it - you decide what to name it. I named mine `Book`.
+3. In **Settings → QuickAdd**, click **New choice** → **Macro**. This is what activates the macro. The Macro Builder opens; click its name at the top to rename it. I named mine `Book`.
 4. Add the user script to the command list.
 5. Add a new Template step to the macro (the `Template` button in the command bar). This will be what creates the note in your vault. Settings are as follows:
     1. Set the template path to the template you created.

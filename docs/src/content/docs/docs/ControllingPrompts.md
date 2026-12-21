@@ -1,10 +1,10 @@
 ---
-title: Controlling Prompts
+title: Controlling prompts
 description: Everything you control about the questions QuickAdd asks - which ones appear, in what order, how they look, how to skip them, and which keys submit or cancel.
 slug: docs/ControllingPrompts
 ---
 
-When a choice runs, every placeholder that needs input becomes a prompt: `{{VALUE:title}}` in a file name, `{{VDATE:due,YYYY-MM-DD}}` in a template, the target file of a Capture, and so on. This page covers everything you control about those prompts - which ones appear, the order they come in, how each one looks, how to make one skippable, the keys that submit or cancel, and the one-page form that asks everything at once.
+When a choice runs, every placeholder that needs input becomes a prompt: `{{VALUE:title}}` in a file name, `{{VDATE:due,YYYY-MM-DD}}` in a template, the target file of a Capture, and so on. You control which ones appear, the order they come in, how each one looks, whether one can be skipped, the keys that submit or cancel, and the one-page form that asks everything at once.
 
 For the full syntax of each placeholder and flag, see [Format Syntax](/docs/FormatSyntax/). For the one-page form in depth, see [One-page Inputs](/docs/Advanced/onePageInputs/).
 
@@ -66,8 +66,6 @@ Each control is a flag you add to the placeholder. The most common ones:
 
 The full reference for every flag lives in [Format Syntax](/docs/FormatSyntax/).
 
-Good to know:
-
 - `|label:` works on `{{VALUE}}` placeholders, [`{{VDATE:...}}`](/docs/FormatSyntax/#vdate-label) dates, [`{{FIELD:...}}`](/docs/FormatSyntax/#field-label) suggestions, and [`{{FILE:...}}`](/docs/FormatSyntax/#file) pickers. It names the prompt: it titles a text or date prompt in place of the variable name, names the field in the one-page form, and becomes a pick list's placeholder. The variable name still identifies the answer for reuse. A FIELD label also titles the text prompt you get when the property has no values yet.
 - `|type:multiline` upgrades a single placeholder to the large text box and overrides the global **Use multi-line input prompt** setting. There is no reverse flag: with the global setting on, every plain text prompt is already multi-line.
 - `|type:` flags only work on single-value placeholders. A pick list ignores them.
@@ -85,7 +83,7 @@ An optional prompt gains a **Skip** button and treats an empty submission as the
 
 ![The date prompt for the due variable of an Add task to inbox Capture. "next fri" is typed, the calendar highlights Friday 2 October 2026, and the preview reads "📅 2026-10-02". Because the placeholder is optional, the prompt shows a hint and a Skip button next to Cancel and Ok](./Images/date-prompt.png)
 
-Skipping is an answer; pressing **Esc** still cancels the whole choice. If the same variable appears in several places, put `|optional` on every occurrence - that is the one spelling that behaves the same in both the sequential prompts and the one-page form.
+Skipping is an answer; pressing **Esc** still cancels the whole choice. If the same variable appears in several places, put `|optional` on every occurrence. That is the one spelling that behaves the same in both the sequential prompts and the one-page form.
 
 ## Keys that submit, skip, and cancel {#submit-keys}
 
@@ -98,7 +96,7 @@ Skipping is an answer; pressing **Esc** still cancels the whole choice. If the s
 | One-page input form | `Ctrl/Cmd+Enter` | `Tab` moves between fields |
 | Any optional prompt | | `Ctrl/Cmd+Shift+Enter` skips |
 
-`Esc` cancels the prompt and with it the whole run - nothing is created or captured by the cancelled choice. (In a macro, steps that already ran are not undone.) To get a notice when that happens, enable **Show input cancellation notifications** under [Settings → QuickAdd → Advanced](/docs/Settings/#advanced-notifications) (QuickAdd 2.30.0 or later; earlier versions show it on the main QuickAdd tab).
+`Esc` cancels the prompt and with it the whole run. Nothing is created or captured by the cancelled choice. (In a macro, steps that already ran are not undone.) To get a notice when that happens, enable **Show input cancellation notifications** under [Settings → QuickAdd → Advanced](/docs/Settings/#advanced-notifications) (QuickAdd 2.30.0 or later; earlier versions show it on the main QuickAdd tab).
 
 ## Peek at the note {#peek}
 
@@ -120,14 +118,14 @@ These triggers work in single-line and multi-line prompts, and in text and texta
 
 ## One form instead of many prompts {#one-form-instead-of-many-prompts}
 
-Rather than answering prompts one at a time, QuickAdd can collect everything in a single form before the choice runs. Every unanswered variable appears as the right widget - text, textarea, date with a calendar, dropdown, slider - with optional fields badged, and Template choices with a file name format get a live file name preview.
+Rather than answering prompts one at a time, QuickAdd can collect everything in a single form before the choice runs. Every unanswered variable appears as the right widget (text, textarea, date with a calendar, dropdown, slider), with optional fields badged, and Template choices with a file name format get a live file name preview.
 
 - Turn it on for everything with **One-page input for choices** under [Settings → Input](/docs/Settings/#input).
 - Template and Capture choices each have a **One-page input override** dropdown in their builder (**Follow global setting**, **Always**, **Never**), so you can flip the form on or off for one choice.
 - A few inputs still run as follow-up steps after the form, such as [`{{FIELD:...|multi}}`](/docs/FormatSyntax/#field-multi) pickers and Capture's insert-after heading picker.
 - Cancelling the form cancels the whole run, exactly like cancelling a sequential prompt.
 
-The full behavior - what is collected, date parsing, defaults, and script-declared inputs - is documented in [One-page Inputs](/docs/Advanced/onePageInputs/).
+The full behavior (what is collected, date parsing, defaults, and script-declared inputs) is documented in [One-page Inputs](/docs/Advanced/onePageInputs/).
 
 ## Style pickers with CSS {#style-pickers-with-css}
 

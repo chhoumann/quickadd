@@ -1,5 +1,5 @@
 ---
-title: "Capture: Canvas Capture"
+title: "Capture: Capture to Canvas cards"
 description: Capture formatted text into a selected Canvas card or a specific node in a .canvas file, with supported write positions and linking
 slug: docs/Examples/Capture_CanvasCapture
 package: canvas-capture

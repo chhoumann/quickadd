@@ -1,5 +1,5 @@
 ---
-title: "Capture: Fetch Tasks From Todoist"
+title: "Capture: Fetch tasks from Todoist"
 description: Import Todoist tasks into a note using a macro and user script, selecting from all tasks, a project, or a single section
 slug: docs/Examples/Capture_FetchTasksFromTodoist
 package: todoist-tasks
@@ -10,7 +10,7 @@ You end up with one QuickAdd command that pulls tasks from your Todoist account 
 ## Prerequisites
 
 - A Todoist API token. In Todoist, open **Settings → Integrations → Developer** and copy the **API token**. The script talks to the [Todoist API](https://developer.todoist.com/api/v1/) directly, so you don't need the Todoist plugin for Obsidian.
-- The <a href="/scripts/TodoistScript.js" download>Todoist Script</a>, saved in your vault as a `.js` file, for example `scripts/todoistTaskSync.js`. Don't save it inside the `.obsidian` folder - QuickAdd ignores scripts there.
+- The <a href="/scripts/TodoistScript.js" download>Todoist Script</a>, saved in your vault as a `.js` file, for example `scripts/todoistTaskSync.js`. Don't save it inside the `.obsidian` folder, because QuickAdd ignores scripts there.
 - A [macro](/docs/Choices/MacroChoice/) that runs the script, and a [Capture choice](/docs/Choices/CaptureChoice/) that writes its output to a note (set up below).
 
 ## How it works
@@ -39,7 +39,7 @@ Imported the package above? The script, the macro, and the Capture choice are al
 
 4. Add a [Capture choice](/docs/Choices/CaptureChoice/) with these settings:
     -   _Capture to:_ the path to the file where you want to store the tasks.
-    -   _Capture format:_ Enabled - and in the format, write `{{MACRO:Todoist}}` to be asked which export to run, or `{{MACRO:Todoist::GetAllTasksFromProject}}` (or any of the other exports) to run that one directly.
+    -   _Capture format:_ Enabled. In the format, write `{{MACRO:Todoist}}` to be asked which export to run, or `{{MACRO:Todoist::GetAllTasksFromProject}}` (or any of the other exports) to run that one directly.
 
 You can make one Capture choice per export, so each has its own command.
 

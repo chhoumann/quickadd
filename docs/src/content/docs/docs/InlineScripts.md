@@ -6,7 +6,7 @@ slug: docs/InlineScripts
 
 An inline script is a small block of JavaScript you drop straight into a
 [Template](/docs/Choices/TemplateChoice/) or
-[Capture](/docs/Choices/CaptureChoice/) choice - or an
+[Capture](/docs/Choices/CaptureChoice/) choice, or into an
 [AI Assistant prompt template](/docs/AIAssistant/#setup), which runs the same
 format pass. When the choice runs, QuickAdd
 runs your code and inserts whatever it returns, so you can compute the text
@@ -28,8 +28,6 @@ return `Input given: ${input}`;
 
 QuickAdd asks you for text, and inserts `Input given:` followed by whatever you
 typed.
-
-Good to know:
 
 - Label the block `js quickadd`, not plain `js`. A plain `js` block is inserted as an ordinary code snippet and never runs.
 - Write the code as the body of a function, not as `module.exports = ...`. That shape is for [user scripts](/docs/UserScripts/), which run from a macro.

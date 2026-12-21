@@ -1,11 +1,11 @@
 ---
-title: Apply Template to Note
+title: Apply template to note
 description: Apply a template to an existing note with insert, append, or replace modes, merging frontmatter and optionally moving the note to match
 slug: docs/ApplyTemplateToNote
 ---
 
-Created a note manually - with `Cmd/Ctrl+N`, the Quick Switcher, or by clicking
-a link to a file that didn't exist yet - and only then realized you forgot to
+Created a note manually (with `Cmd/Ctrl+N`, the Quick Switcher, or by clicking
+a link to a file that didn't exist yet) and only then realized you forgot to
 use your template? You don't need to delete the note and start over. QuickAdd
 can apply a template to a note you already have.
 
@@ -26,7 +26,7 @@ fills in the placeholders and merges the frontmatter for you.
    [Template choices](/docs/Choices/TemplateChoice/) first (including ones
    nested in Multi choices), followed by template files from your configured
    templates folder that aren't already covered by a choice.
-3. **Pick how to apply it** (skipped for empty notes - see
+3. **Pick how to apply it** (skipped for empty notes; see
    [Smart behaviors](#smart-behaviors)):
    - **Insert at cursor**: inserts the template at the cursor. Only offered when the note is open in the active editor.
    - **Insert at top**: inserts the template below the note's frontmatter, or at the very top if there is none.

@@ -1,5 +1,5 @@
 ---
-title: "Template - My Book Notes template"
+title: "Template: Book notes from Readwise"
 description: Pull a book's highlights from Readwise into a new note using a Template choice and a bundled highlight-fetching macro
 slug: docs/Examples/Template_AutomaticBookNotesFromReadwise
 package: readwise-book-notes
@@ -31,7 +31,7 @@ New to user scripts? See [how to add a script to a macro](/docs/UserScripts/#add
 
 - The note is named after the book you select, minus what a file name can't hold: `Dune: Part One` becomes `Dune - Part One`. The alias keeps the real title.
 - Running the choice opens a menu to choose a book, and the highlights are appended into the template where the macro placeholder sits.
-- Customize the template however you like, but keep `{{MACRO:Readwise::instaFetchBook}}` - that placeholder is what fetches the highlights and marks where they are inserted. If you named your macro something other than `Readwise`, replace `Readwise` in that placeholder with your macro's name.
+- Customize the template however you like, but keep `{{MACRO:Readwise::instaFetchBook}}`. That placeholder fetches the highlights and marks where they are inserted. If you named your macro something other than `Readwise`, replace `Readwise` in that placeholder with your macro's name.
 - The script fills in `{{VALUE:author}}` and `{{VALUE:Book Title}}` from the book you pick. If you use [one-page input](/docs/Advanced/onePageInputs/), set **One-page input override** to **Never** on the **Add Book Notes** choice (the package already does), or the form asks you for them before the script has a chance to.
 
 ## Script

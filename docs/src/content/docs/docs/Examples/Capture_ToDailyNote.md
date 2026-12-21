@@ -5,7 +5,7 @@ slug: docs/Examples/Capture_ToDailyNote
 package: daily-note-captures
 ---
 
-This cookbook gives you one QuickAdd choice that adds text to today's daily note - even when the note or the target heading doesn't exist yet.
+Build one QuickAdd choice that adds text to today's daily note, even when the note or the target heading doesn't exist yet.
 
 Every recipe starts from the same base Capture choice; you only change the **Capture format** and the target heading.
 

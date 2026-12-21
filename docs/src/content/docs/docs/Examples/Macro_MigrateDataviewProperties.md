@@ -1,17 +1,15 @@
 ---
-title: Migrate Dataview Properties to Frontmatter
+title: Migrate Dataview properties to frontmatter
 description: Migrate inline Dataview properties to YAML frontmatter with wikilink-aware comma handling and selective property lists
 slug: docs/Examples/Macro_MigrateDataviewProperties
 package: migrate-dataview-properties
 ---
 
-This script allows you to migrate inline Dataview properties to YAML frontmatter. It's particularly useful when transitioning from Dataview's inline syntax to native Obsidian properties, which offer better performance and broader compatibility.
+This macro moves inline Dataview fields (`Name:: value`) in the active note
+into YAML frontmatter, where Obsidian shows them as properties. Commas inside
+wikilinks stay put, so `[[Note, with comma]]` is one value.
 
-The script handles comma-separated values with special care for commas inside wikilinks, ensuring that links like `[[Note, with comma]]` are preserved correctly.
-
-## Use Case
-
-If you've been using Dataview's inline property syntax like this:
+Run it on a note like this:
 
 ```markdown
 Reference:: [[2025-10-12 - Sun Oct 12]]
@@ -19,7 +17,8 @@ Related:: [[Agentic Engineering|Agentic coding]], [[Note, with comma]]
 Tags:: #project, #important
 ```
 
-This script will migrate those properties to frontmatter:
+and the note ends up with this frontmatter, and the three inline lines are gone
+from the body:
 
 ```markdown
 ---
@@ -33,74 +32,49 @@ tags:
 ---
 ```
 
-The inline properties are removed from the body of the note after migration.
-
-**Note:** The `tags` property is automatically normalized to lowercase and `#` symbols are stripped, following Obsidian's frontmatter conventions for reserved property names.
+`Tags` becomes `tags` and loses its `#` signs, because that is how Obsidian
+stores tags in frontmatter.
 
 ## Installation
 
-Imported the package above? The script and the **Migrate Dataview properties** macro are already in place, set to migrate only `Reference, Related`; skip to [Configuration](#configuration) to pick your properties.
+Imported the package above? The script and the **Migrate Dataview properties**
+macro are already in place, set to migrate only `Reference, Related`. Skip to
+[Configuration](#configuration) to pick your properties.
 
-1. Save the script (`migrateDataviewToFrontmatter.js`) to your vault. Make sure it is saved as a JavaScript file, meaning that it has the `.js` at the end. **Important:** Do not save scripts in the `.obsidian` directory - they will be ignored. Valid locations include folders like `/scripts/`, `/macros/`, or any custom folder in your vault.
-2. In **Settings → QuickAdd**, click **New choice** → **Macro**. The Macro Builder opens; click its name at the top to rename it - I named mine `Migrate Properties`.
-3. Add the user script to the macro's command list.
-4. Click the cog ⚙ icon next to the script command to configure its settings (see Configuration below).
-
-You can download the script here: <a href="/scripts/migrateDataviewToFrontmatter.js" download>migrateDataviewToFrontmatter.js</a>
+1. Download <a href="/scripts/migrateDataviewToFrontmatter.js" download>migrateDataviewToFrontmatter.js</a> and save it in your vault, for example in `scripts/`. Keep the `.js` extension, and don't put it inside `.obsidian`, because QuickAdd ignores scripts there.
+2. In **Settings → QuickAdd**, click **New choice** → **Macro**. The Macro Builder opens. Click its name at the top to rename it, for example to `Migrate properties`.
+3. Add the script to the macro's command list.
+4. Click the gear next to the script command to set its options.
 
 ## Configuration
 
-The script offers two configuration options:
+**Migrate All Properties** (toggle, off by default) migrates every inline field
+in the note, whatever its name. Leave it off to migrate only the fields you
+list.
 
-### Migrate All Properties
-
-**Type:** Toggle (on/off)
-**Default:** Off
-
-When enabled, the script will migrate **all** inline properties found in the note, regardless of their names. When disabled, only the properties specified in "Properties to Migrate" will be migrated.
-
-### Properties to Migrate
-
-**Type:** Text input
-**Default:** `Reference, Related`
-
-A comma-separated list of property names to migrate (case-insensitive). This setting is ignored if "Migrate All Properties" is enabled.
-
-**Examples:**
-- `Reference, Related` - Migrates only Reference and Related properties
-- `Author, Title, Date, Tags` - Migrates these four properties
-- Leave empty with "Migrate All Properties" off to use the default (Reference, Related)
+**Properties to Migrate** (text, default `Reference, Related`) is a
+comma-separated list of field names. Names match case-insensitively. The list
+is ignored while **Migrate All Properties** is on, and an empty list falls back
+to `Reference, Related`.
 
 ## Usage
 
-1. Open a note that contains inline Dataview properties
-2. Run the macro (via command palette, QuickAdd menu, or hotkey)
-3. The script will:
-   - Add the properties to the note's frontmatter
-   - Remove the inline property lines from the note body
-   - Show a notification with the migrated property names
+Open a note with inline fields and run the macro from the command palette, the
+QuickAdd picker, or a hotkey. The script adds the fields to the frontmatter,
+removes the inline lines from the body, and shows a notice listing what it
+migrated.
 
-## Key Features
-
-- **Smart Wikilink Parsing**: Preserves commas inside wikilinks (e.g., `[[Note, with comma]]`)
-- **Comma-Separated Values**: Automatically handles multiple values separated by commas
-- **Single vs Multiple Values**: Stores single values as strings, multiple values as arrays
-- **Case-Insensitive Matching**: Property names are matched case-insensitively
-- **Selective Migration**: Choose to migrate all properties or only specific ones
-- **Reserved Property Handling**: Special handling for Obsidian reserved properties like `tags`
-- **Frontmatter Merging**: Merges with existing frontmatter values instead of overwriting (deduplicates)
-- **Clean Output**: Removes excessive blank lines after migration
+A field with one value becomes a text property. A field with several
+comma-separated values becomes a list. Extra blank lines left behind in the
+body are cleaned up.
 
 ## Examples
 
-### Example 1: Migrate Specific Properties
+### Migrate only some fields
 
-**Configuration:**
-- Migrate All Properties: Off
-- Properties to Migrate: `Reference, Related`
+With **Properties to Migrate** set to `Reference, Related`:
 
-**Input:**
-```markdown
+```markdown title="Before"
 # My Note
 
 Reference:: [[2025-10-12 - Sun Oct 12]]
@@ -109,8 +83,7 @@ Author:: John Doe
 Status:: In Progress
 ```
 
-**Output:**
-```markdown
+```markdown title="After"
 ---
 Reference: "[[2025-10-12 - Sun Oct 12]]"
 Related: "[[Agentic Engineering|Agentic coding]]"
@@ -122,16 +95,13 @@ Author:: John Doe
 Status:: In Progress
 ```
 
-Note: Only Reference and Related were migrated. Author and Status remain as inline properties.
+`Author` and `Status` weren't on the list, so they stay inline.
 
-### Example 2: Migrate All Properties
+### Migrate every field
 
-**Configuration:**
-- Migrate All Properties: On
-- Properties to Migrate: (ignored)
+With **Migrate All Properties** on:
 
-**Input:**
-```markdown
+```markdown title="Before"
 # Project Notes
 
 Reference:: [[Main Document]]
@@ -141,8 +111,7 @@ Status:: In Progress
 Priority:: High
 ```
 
-**Output:**
-```markdown
+```markdown title="After"
 ---
 Reference: "[[Main Document]]"
 Related:
@@ -156,53 +125,11 @@ Priority: "High"
 # Project Notes
 ```
 
-All inline properties are migrated to frontmatter.
+### Merge with frontmatter the note already has
 
-### Example 3: Handling Complex Wikilinks
+Existing values are kept, new ones are added, and duplicates are dropped:
 
-**Input:**
-```markdown
-Related:: [[Book Title, by Author]], [[Article, from Journal]], [[Simple Note]]
-```
-
-**Output:**
-```markdown
----
-Related:
-  - "[[Book Title, by Author]]"
-  - "[[Article, from Journal]]"
-  - "[[Simple Note]]"
----
-```
-
-Commas inside wikilinks are preserved correctly.
-
-### Example 4: Handling Tags Property
-
-**Input:**
-```markdown
-Tags:: #project, #work, #important
-```
-
-**Output:**
-```markdown
----
-tags:
-  - "project"
-  - "work"
-  - "important"
----
-```
-
-The `tags` property is special in Obsidian:
-- It's automatically normalized to lowercase (even if you write `Tags::` or `TAGS::`)
-- The `#` symbols are stripped from tag values
-- This follows Obsidian's frontmatter convention where tags don't use `#`
-
-### Example 5: Merging with Existing Frontmatter
-
-**Input:**
-```markdown
+```markdown title="Before"
 ---
 tags:
   - existing-tag
@@ -216,8 +143,7 @@ Reference:: [[New Reference]]
 Related:: [[Some Link]]
 ```
 
-**Output:**
-```markdown
+```markdown title="After"
 ---
 tags:
   - existing-tag
@@ -232,113 +158,46 @@ Related: "[[Some Link]]"
 # My Note
 ```
 
-The script **merges** values instead of overwriting:
-- Existing `tags` are preserved and new tags are added
-- Existing `Reference` value is kept and the new one is added
-- `Related` is added as a new property
-- All values are deduplicated
+A field name matches an existing property in any case, so `reference::` merges
+into `Reference`. Other reserved properties such as `aliases` and `cssclasses`
+are copied as written. See Obsidian's
+[Properties documentation](https://help.obsidian.md/Editing+and+formatting/Properties)
+for how Obsidian treats them.
 
-## Obsidian Reserved Properties
+## Before a bulk migration
 
-Obsidian has special handling for certain property names in frontmatter. The script automatically handles these:
+Try the macro on a copy of a note first, and commit your vault if you use Git.
+Start with a short property list before you turn on **Migrate All
+Properties**.
 
-### tags
-
-- **Must be lowercase**: `Tags::` is converted to `tags:` in frontmatter
-- **No hash symbols**: `#project` becomes `project`
-- **Why**: Obsidian's native tag system expects tags without `#` in frontmatter
-
-**Example:**
-```markdown
-# Inline format (with #)
-Tags:: #project, #important
-
-# Frontmatter format (without #)
----
-tags:
-  - project
-  - important
----
-```
-
-Other reserved properties (like `aliases`, `cssclass`) are preserved as-is but may have special behaviors in Obsidian. Always verify the [Obsidian documentation](https://help.obsidian.md/Editing+and+formatting/Properties) for the latest reserved property names.
-
-## Technical Details
-
-### Smart Comma Splitting
-
-The script uses a custom parser that tracks whether it's inside a wikilink when splitting comma-separated values:
-
-```javascript
-function parseCommaSeparatedWithWikilinks(value) {
-    let insideWikilink = false;
-
-    for (let i = 0; i < value.length; i++) {
-        if (char === '[' && nextChar === '[') {
-            insideWikilink = true;
-        }
-        if (char === ']' && prevChar === ']') {
-            insideWikilink = false;
-        }
-
-        // Only split on commas outside wikilinks
-        if (char === ',' && !insideWikilink) {
-            // Split here
-        }
-    }
-}
-```
-
-### How the write works (and a concurrency caveat)
-
-The script updates the frontmatter with `processFrontMatter`, then strips the migrated inline properties from the body inside an `app.vault.process` callback. Using `process` for the body rewrite (rather than a separate `read` + `modify`) means the body's read-and-rewrite happens in one callback, so it does not clobber an unrelated concurrent edit elsewhere in the body:
-
-```javascript
-// Update the frontmatter first
-await app.fileManager.processFrontMatter(activeFile, (frontmatter) => {
-    // Add properties to frontmatter
-});
-
-// Then strip the migrated inline properties from the body
-await app.vault.process(activeFile, (data) => {
-    const { cleanedContent } = parseInlineFieldsWithWikilinks(data, propertiesToMigrate, migrateAll);
-    return cleanedContent;
-});
-```
-
-These are still two separate steps. The frontmatter is written from the file as it was first read, while the body is re-scanned at rewrite time. If another device or window adds a *new* inline field to the same note in the brief window between the two steps, that field can be removed from the body without being captured in frontmatter. This is why the Tips above matter: avoid running a bulk migration on a note that is being edited or synced at the same time, and keep a backup.
-
-## Tips
-
-1. **Test on a Copy First**: Try the script on a copy of your note to ensure it works as expected
-2. **Use Version Control**: If you use Git, commit your vault before running bulk migrations
-3. **Migrate Gradually**: Start with specific properties before using "Migrate All"
-4. **Check Frontmatter Format**: After migration, verify that the frontmatter is formatted correctly
-5. **Tags Property**: Remember that `tags` must be lowercase in frontmatter and shouldn't have `#` symbols
-6. **Combine with Other Macros**: You can add additional steps to the macro, such as opening a specific note or running another script
+The script writes the frontmatter with `processFrontMatter`, then rewrites the
+body in a separate `app.vault.process` call. If another device or window adds
+a new inline field to the same note between those two steps, that field can be
+removed from the body without reaching the frontmatter. Don't run the macro on
+a note that is being edited or synced at the same moment.
 
 ## Troubleshooting
 
-**Properties not migrating:**
-- Check that the property names are spelled correctly in the settings
-- Ensure the inline properties use `::` syntax (two colons)
-- Verify that the properties aren't inside fenced/inline code or task checkboxes (these are intentionally skipped - see "Code blocks" below)
+### A field isn't migrated
 
-- Inline-field-shaped lines inside fenced code blocks (` ``` ` or `~~~`) and inline code spans (`` `...` ``) are detected and left untouched, so they are never migrated or removed. This holds for fences at the top level, inside blockquotes, and nested in a list item (for example a ` ``` ` fence whose opener sits on the same line as a `-` bullet).
-- 4-space *indented* code blocks are **not** detected. A line shaped like `name:: value` inside an indented code block can still be migrated and removed from the body. Distinguishing a genuine indented code block from ordinary indented list or paragraph text requires block context that a single-pass line scanner does not have, and a partial heuristic would either delete real indented code or silently skip a genuine inline field that is merely indented under a list (which Dataview *does* treat as a field). The script therefore favors migrating real fields over silently skipping them - so use a fenced code block (` ``` `) rather than 4-space indentation for any code you want to protect.
-- As a general safety net, prefer migrating a specific property list over "Migrate All Properties", and follow the Tips above - test on a copy and keep your vault under version control before a bulk migration.
+- Check the spelling in **Properties to Migrate**.
+- The field must use two colons: `Name:: value`.
+- Lines inside fenced code blocks (` ``` ` or `~~~`), inline code, and task checkboxes are skipped on purpose. That holds for fences at the top level, inside blockquotes, and inside list items.
 
-**Commas not handled correctly:**
-- Make sure wikilinks use proper `[[` and `]]` syntax
-- Check for unmatched brackets in your wikilinks
+### A line in an indented code block was migrated
 
-**How are existing frontmatter values handled:**
-- The script merges with existing frontmatter values instead of overwriting
-- If a property already exists in frontmatter, the new values are combined and deduplicated
-- Example: If frontmatter has `tags: [project]` and inline has `Tags:: #work`, result will be `tags: [project, work]`
+The script doesn't detect 4-space *indented* code blocks. Telling one apart
+from an indented list item needs more context than a line-by-line scan has, and
+Dataview does read an indented inline field under a list. Use a fenced code
+block for code you want to keep as it is.
 
-## Related Resources
+### Commas split a value
 
-- [QuickAdd API Reference](/docs/QuickAddAPI/)
-- [User Scripts Documentation](/docs/UserScripts/)
-- [processFrontMatter API](https://docs.obsidian.md/Reference/TypeScript+API/FileManager/processFrontMatter)
+Check that every wikilink opens with `[[` and closes with `]]`. An unmatched
+bracket makes the script treat the following commas as separators.
+
+## Related
+
+- [QuickAdd API reference](/docs/QuickAddAPI/)
+- [User scripts](/docs/UserScripts/)
+- [`processFrontMatter` in the Obsidian API](https://docs.obsidian.md/Reference/TypeScript+API/FileManager/processFrontMatter)

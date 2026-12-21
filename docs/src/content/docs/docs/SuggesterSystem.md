@@ -1,6 +1,6 @@
 ---
-title: Suggester System
-description: "Type # for tags or [[ for files, headings, and blocks right inside QuickAdd prompts, with keyboard navigation to pick fast"
+title: Suggester system
+description: "Type # for tags or [[ for files, headings, and blocks right inside QuickAdd prompts, and pick one with the arrow keys"
 slug: docs/SuggesterSystem
 ---
 

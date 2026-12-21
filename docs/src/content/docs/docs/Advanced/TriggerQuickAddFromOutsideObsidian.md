@@ -5,7 +5,7 @@ slug: docs/Advanced/TriggerQuickAddFromOutsideObsidian
 ---
 
 You can run a QuickAdd choice from a launcher, a phone shortcut, a script, a
-scheduled job, or a link in a note - without opening Obsidian and clicking
+scheduled job, or a link in a note, without opening Obsidian and clicking
 around, and without any extra plugins. There are two built-in ways in:
 
 - The `obsidian://quickadd` link, for anything that can open a URL.
@@ -29,7 +29,7 @@ obsidian vault="My Vault" quickadd:list
 
 ## Build the link {#native-uri-syntax}
 
-The shortcut and in-note recipes below all open the same link shape - the
+The shortcut and in-note recipes below all open the same link shape: the
 `vault` to run in, the `choice` to run, plus a `value-<name>` parameter for
 each named value you want to pass (everything URL-encoded). Scheduled jobs use
 the [CLI](#run-quickadd-on-a-schedule) instead of a link.
@@ -38,9 +38,9 @@ the [CLI](#run-quickadd-on-a-schedule) instead of a link.
 obsidian://quickadd?vault=My%20Vault&choice=Daily%20log&value-entry=Finished%20review
 ```
 
-The full link reference - the parameter breakdown, passing values, `|trim`,
+The full link reference (the parameter breakdown, passing values, `|trim`,
 which placeholders can't be filled from a link, and the opt-in callback links
-like `x-success` - is on [Open QuickAdd from a URI](/docs/Advanced/ObsidianUri/).
+like `x-success`) is on [Open QuickAdd from a URI](/docs/Advanced/ObsidianUri/).
 
 ## Trigger from a desktop shortcut {#desktop-shortcuts}
 
@@ -150,7 +150,7 @@ scheduler to run Obsidian's native CLI command:
 obsidian vault="My Vault" quickadd:run choice="Daily log" value-entry="Scheduled check"
 ```
 
-`quickadd:run` is non-interactive by default - a choice that still needs input
+`quickadd:run` is non-interactive by default: a choice that still needs input
 returns JSON with `missingFlags` instead of opening prompts, and
 `quickadd:check` tells you up front what to pass. Those semantics, the `ui`
 flag for runs that may prompt, and the rest of the commands are covered in the
