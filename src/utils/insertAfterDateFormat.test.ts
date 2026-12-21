@@ -40,10 +40,13 @@ describe("detectDateFormatFromAfter", () => {
 		);
 	});
 
-	it("preserves a non-trailing case-like segment in the sort format", () => {
+	it("keeps options out of the sort format, in any order", () => {
 		expect(
-			detectDateFormatFromAfter("{{DATE:YYYY|case:lower|MM}}"),
-		).toBe("YYYY|case:lower|MM");
+			detectDateFormatFromAfter("## {{DATE:YYYY-MM-DD|tz:UTC|startof:week}}"),
+		).toBe("YYYY-MM-DD");
+		expect(
+			detectDateFormatFromAfter("{{DATE:YYYY-MM-DD | HH:mm|case:lower|tz:+05:30}}"),
+		).toBe("YYYY-MM-DD | HH:mm");
 	});
 
 	it("detects plain DATE and VDATE formats (legacy behaviour)", () => {

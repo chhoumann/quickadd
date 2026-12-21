@@ -15,13 +15,17 @@ export const CREATE_IF_NOT_FOUND_CURSOR = "cursor";
 export const CREATE_IF_NOT_FOUND_ORDERED = "ordered";
 
 // == Format Syntax == //
-// DATE takes a start/end snap and a case transform, the case transform only as
-// the terminal option (`|startof:week|case:lower`). Other literal pipes render
-// verbatim ({{DATE:YYYY|MM}} -> 2023|06).
-export const DATE_REGEX = /{{DATE(\+-?[0-9]+)?(?:\|((?:startof|endof):[a-z]+))?(?:\|case:([a-z-]+))?}}/i;
-export const DATE_REGEX_FORMATTED = /{{DATE:((?:\[[^\]\n\r]*\]|\[(?![^\]\n\r]*\])|[^}\n\r+|[]|\|(?!(?:startof|endof):[a-z])(?!(?:case):[a-z-]+}}))*)(\+-?[0-9]+)?(?:\|((?:startof|endof):[a-z]+))?(?:\|case:([a-z-]+))?}}/i;
-export const TIME_REGEX = /{{TIME(?:\|case:([a-z-]+))?}}/i;
-export const TIME_REGEX_FORMATTED = /{{TIME:((?:\[[^\]\n\r]*\]|\[(?![^\]\n\r]*\])|[^}\n\r+|[]|\|(?!(?:case):[a-z-]+}}))*)(?:\|case:([a-z-]+))?}}/i;
+// DATE and TIME end in an option tail (`|startof:week|tz:UTC`, any order),
+// captured whole and read by parseDateTokenOptions. DATE's keys are startof,
+// endof, tz and case; TIME's are tz and case. `timezone` is captured only to
+// point at `tz`. A `|` that starts one of those keys always opens an option;
+// any other `|` is part of the format ({{DATE:YYYY|MM}} -> 2023|06), and a key
+// inside a [bracketed] Moment literal stays literal. An option value cannot
+// hold `|`, so the tail's parts cannot overlap.
+export const DATE_REGEX = /{{DATE(\+-?[0-9]+)?((?:\|(?:startof|endof|tz|timezone|case):[^|{}\n\r]*)*)}}/i;
+export const DATE_REGEX_FORMATTED = /{{DATE:((?:\[[^\]\n\r]*\]|\[(?![^\]\n\r]*\])|[^}\n\r+|[]|\|(?!(?:startof|endof|tz|timezone|case):))*)(\+-?[0-9]+)?((?:\|(?:startof|endof|tz|timezone|case):[^|{}\n\r]*)*)}}/i;
+export const TIME_REGEX = /{{TIME((?:\|(?:tz|timezone|case):[^|{}\n\r]*)*)}}/i;
+export const TIME_REGEX_FORMATTED = /{{TIME:((?:\[[^\]\n\r]*\]|\[(?![^\]\n\r]*\])|[^}\n\r+|[]|\|(?!(?:tz|timezone|case):))*)((?:\|(?:tz|timezone|case):[^|{}\n\r]*)*)}}/i;
 export const NAME_VALUE_REGEX = /{{(?:NAME|VALUE)(?!:)(?:\|[^\n\r}]*)?}}/i;
 export const VARIABLE_REGEX = /{{VALUE:([^\n\r}]*)}}/i;
 // Prefix used to namespace FIELD variable values in the variables map,

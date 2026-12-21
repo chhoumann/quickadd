@@ -11,17 +11,24 @@ import {
 	CASE_STYLE_SUGGESTIONS,
 	EXPANSION_MIN_PREFIX,
 	entriesForContext,
+	timeZoneSuggestions,
 } from "./formatTokenRegistry";
 
 
 const CASE_FRAGMENT_REGEX =
 	/^\{\{(VALUE|NAME|DATE|TIME|VDATE)([^\n\r}]*)\|case:([a-z-]*)$/i;
+const TIME_ZONE_FRAGMENT_REGEX = /^\{\{(?:DATE|TIME)([^\n\r}]*)\|tz:([^\n\r}|]*)$/i;
 /** An unfinished {{GLOBAL_VAR: token; the name is trimmed at runtime, so skip leading blanks. */
 const GLOBAL_VAR_NAME_FRAGMENT_REGEX = /^\{\{GLOBAL_VAR:[ \t]*([^\n\r}]*)$/i;
 const GLOBAL_VAR_PREFIX = "{{GLOBAL_VAR:";
 const DATE_TOKEN_TYPES = new Set(["DATE", "TIME", "VDATE"]);
 /** The `<folder>`-style fill-in-the-blank inside an example row. */
 const PLACEHOLDER_REGEX = /<[^<>\n\r]+>/;
+
+/** True when a date format's `[` literal is still open, so a `|` there is text. */
+function isInOpenMomentLiteral(tokenBody: string): boolean {
+	return tokenBody.lastIndexOf("[") > tokenBody.lastIndexOf("]");
+}
 
 export class FormatSyntaxSuggester extends TextInputSuggest<FormatTokenSuggestion> {
 	/** Start offset of the fragment the accepted suggestion replaces. */
@@ -70,10 +77,7 @@ export class FormatSyntaxSuggester extends TextInputSuggest<FormatTokenSuggestio
 		if (caseMatch) {
 			const tokenType = caseMatch[1]?.toUpperCase() ?? "";
 			const tokenBody = caseMatch[2] ?? "";
-			if (
-				DATE_TOKEN_TYPES.has(tokenType) &&
-				tokenBody.lastIndexOf("[") > tokenBody.lastIndexOf("]")
-			) {
+			if (DATE_TOKEN_TYPES.has(tokenType) && isInOpenMomentLiteral(tokenBody)) {
 				return [];
 			}
 
@@ -85,6 +89,16 @@ export class FormatSyntaxSuggester extends TextInputSuggest<FormatTokenSuggestio
 			return CASE_STYLE_SUGGESTIONS.filter((style) =>
 				style.insert.startsWith(normalizedFragment),
 			).map((style) => ({ ...style }));
+		}
+
+		// Complete a zone after |tz: inside {{DATE}} and {{TIME}}.
+		const timeZoneMatch = inputSegment.match(TIME_ZONE_FRAGMENT_REGEX);
+		if (timeZoneMatch) {
+			if (isInOpenMomentLiteral(timeZoneMatch[1] ?? "")) return [];
+			const fragment = timeZoneMatch[2] ?? "";
+			this.matchedQuery = fragment.trim();
+			this.replaceFrom = cursorPosition - fragment.length;
+			return timeZoneSuggestions(this.matchedQuery);
 		}
 
 		// Inside {{GLOBAL_VAR:, keep completing the variable name from the ones

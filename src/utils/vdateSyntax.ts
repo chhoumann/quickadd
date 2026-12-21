@@ -70,6 +70,11 @@ export function parseVDateOptions(
 			if (keyed.value.trim().toLowerCase() === "datetime") keyedDatetime = true;
 			continue;
 		}
+		if (keyed?.key === "tz" || keyed?.key === "timezone") {
+			// A date-only answer is stored as local midnight, so showing it in
+			// another zone would move it to the day before or after.
+			throw new Error("|tz: works on {{DATE}} and {{TIME}}, not on {{VDATE}}.");
+		}
 		if (keyed?.key === "startof" || keyed?.key === "endof") {
 			// |startof:<unit> / |endof:<unit> snap the resolved date. First wins; a
 			// bad unit throws. Never part of the default value.

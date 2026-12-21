@@ -1,6 +1,7 @@
 import type { SettingsProvider } from "../types/pluginContext";
 import { StubFormatter as FormatterStub } from "../../tests/helpers/formatters/stubFormatter";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import realMoment from "moment";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PromptContext } from "./formatter";
 import { RequirementCollector } from "src/preflight/RequirementCollector";
 import { buildValueVariableKey } from "src/utils/valueSyntax";
@@ -366,5 +367,32 @@ describe("Format Syntax documentation examples", () => {
 			);
 			await expect(collector.scanString(example), example).resolves.toBeUndefined();
 		}
+	});
+});
+
+describe("Format Syntax |tz: examples (#date-timezone)", () => {
+	// The docs table is written for 22:30 UTC on 2026-07-08, in English.
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date("2026-07-08T22:30:00Z"));
+		realMoment.locale("en");
+		(globalThis as any).window ??= globalThis;
+		(globalThis as any).window.moment = realMoment;
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it.each([
+		["{{DATE|tz:UTC}}", "2026-07-08"],
+		["{{DATE|tz:Asia/Tokyo}}", "2026-07-09"],
+		["{{TIME:HH:mm z|tz:America/New_York}}", "18:30 EDT"],
+		["{{DATE:YYYY-MM-DD HH:mm Z|tz:+05:30}}", "2026-07-09 04:00 +05:30"],
+		["{{DATE|tz:UTC}} {{TIME|tz:UTC}}", "2026-07-08 22:30"],
+		["{{TIME|tz:UTC}}", "22:30"],
+		["{{DATE:MMMM YYYY|case:lower|startof:month}}", "july 2026"],
+		["{{DATE:YYYY [|case:lower]}}", "2026 |case:lower"],
+	])("renders %s as documented", async (example, expected) => {
+		await expect(new DocsExampleFormatter().render(example)).resolves.toBe(expected);
 	});
 });

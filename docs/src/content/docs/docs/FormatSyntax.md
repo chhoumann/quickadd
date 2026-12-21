@@ -62,6 +62,7 @@ text. A Templater tag in the format itself can still use an answer, as in
 | [`{{DATE:MMMM Do}}`](#date-format) | Today, formatted your way: `July 8th` |
 | [`{{DATE+7}}`](#date) | Seven days from today |
 | [`{{DATE:YYYY-MM\|startof:week}}`](#date-snap) | The week's starting month, for weekly notes |
+| [`{{DATE:HH:mm\|tz:UTC}}`](#date-timezone) | The time in UTC or another time zone |
 | [`{{TIME}}`](#time) | The current time, like `14:05` |
 | [`{{DAILY}}`](#daily) | The daily note, like `Journal/2026-07-08` |
 | [`{{WEEKLY}}`](#periodic-notes) | This week's note, like `Weekly/2026-W28` |
@@ -165,9 +166,6 @@ On August 11, 2026 in the English locale, the first line becomes
 locale first, then QuickAdd applies the case transform. The transform is per
 placeholder and does not change the locale or a reused `VDATE` value.
 
-When combining a date snap and casing, put casing last:
-`{{DATE:MMMM YYYY|startof:month|case:lower}}`.
-
 ### Snap to the start or end of a week, month, or year {#date-snap}
 
 Add `|startof:<unit>` or `|endof:<unit>` to move the date to the boundary of a
@@ -210,8 +208,40 @@ Good to know:
 - Snaps are QuickAdd-only. Obsidian's **Open today's daily note** and **Insert template** garble them; see [above](#obsidian-date-placeholders).
 - The `+N` day offset is applied **before** the snap, so `{{DATE:YYYY-MM-DD+7|startof:week}}` means "the start of next week".
 - `endof:` snaps to the last moment of the period (`23:59:59.999`), so `{{DATE:YYYY-MM-DD HH:mm|endof:day}}` renders `... 23:59`.
-- `|startof:`, `|endof:`, and `|case:` are special pipe options in a date format. Any other literal `|` is kept as-is: `{{DATE:YYYY|MM}}` gives `2023|06`. Put a literal `|case:lower` inside square brackets.
+- `|startof:`, `|endof:`, [`|tz:`](#date-timezone), and `|case:` are options. They go after the format in any order, each once: `{{DATE:MMMM YYYY|case:lower|startof:month}}` works. Any other `|` is kept as-is: `{{DATE:YYYY|MM}}` gives `2023|06`. To print an option's name, put it inside square brackets: `{{DATE:YYYY [|case:lower]}}`.
 - An unknown unit (like `|startof:fortnight`) shows an error listing the valid units.
+
+### Show a date in another time zone: `|tz:` {#date-timezone}
+
+Add `|tz:<zone>` to a `DATE` or `TIME` placeholder to show it in that time
+zone instead of yours. It works with or without a format.
+
+| You write (at 22:30 UTC on 2026-07-08) | You get |
+| --- | --- |
+| `{{DATE\|tz:UTC}}` | `2026-07-08` |
+| `{{DATE\|tz:Asia/Tokyo}}` | `2026-07-09` |
+| `{{TIME:HH:mm z\|tz:America/New_York}}` | `18:30 EDT` |
+| `{{DATE:YYYY-MM-DD HH:mm Z\|tz:+05:30}}` | `2026-07-09 04:00 +05:30` |
+
+`<zone>` is one of:
+
+- `UTC`. `GMT` and `Z` mean the same.
+- An offset from UTC, like `+05:30`, `-05:00`, `+0200`, or `-05`.
+- An IANA time zone name, like `America/New_York`, `Europe/Copenhagen`, or `Asia/Tokyo`, in any case. A named zone follows its daylight saving time.
+
+Anything else stops the run with an error, so a typo never quietly writes your
+own time. That includes abbreviations like `EST` and `CET`: `EST` never
+switches to daylight saving time, so it would be an hour off all summer. It
+also includes `Etc/GMT+5`, whose sign is inverted (it means `-05:00`). Type
+`|tz:` in a format field to pick a zone from a list.
+
+Good to know:
+
+- The zone changes the clock, not the moment. QuickAdd works out the day and time as usual, including the choice's **Which day**, then shows that moment in the zone. So `{{DATE|tz:UTC}} {{TIME|tz:UTC}}` always agree.
+- `+N` days and snaps count in the zone: `{{DATE:YYYY-MM-DD|startof:week|tz:Asia/Tokyo}}` is the start of the week in Tokyo. A day offset keeps the clock time across a daylight saving switch, and a time the switch skips moves forward to the first time that exists.
+- In the format, `Z` prints the offset (`-04:00`), `z` the zone's short name (`EDT`), and `zz` its long name (`Eastern Daylight Time`), in Obsidian's language where it has them. With UTC both names are `UTC`, and with an offset they are like `UTC+05:30`.
+- `|tz:` doesn't work on `VDATE`. A picked date is stored as midnight on your clock, so another zone could move it to the day before or after.
+- Like snaps, `|tz:` works only when QuickAdd fills in the note (see [above](#obsidian-date-placeholders)).
 
 ### The current time: `{{TIME}}` {#time}
 
@@ -235,6 +265,9 @@ allowed in file names on Windows or macOS.
 Unlike `{{DATE}}`, `{{TIME}}` takes no `+N` offset. For a time other than "now",
 use `{{DATE:HH:mm}}` with an offset, or ask for one with
 [`{{VDATE:<name>, <format>|time}}`](#vdate).
+
+Add [`|tz:`](#date-timezone) for the time in another time zone:
+`{{TIME|tz:UTC}}` or `{{TIME:HH:mm z|tz:America/New_York}}`.
 
 ### The daily note: `{{DAILY}}` {#daily}
 

@@ -118,14 +118,14 @@ describe("DATE regex grammar (backward-compat + snap option)", () => {
 		const m = "{{DATE:gggg.MM.[Wk]w|startof:week}}".match(DATE_REGEX_FORMATTED);
 		expect(m?.[1]).toBe("gggg.MM.[Wk]w");
 		expect(m?.[2]).toBeUndefined(); // no offset
-		expect(m?.[3]).toBe("startof:week");
+		expect(m?.[3]).toBe("|startof:week");
 	});
 
 	it("parses offset + snap together (offset stays before the snap)", () => {
 		const m = "{{DATE:YYYY-MM-DD+7|startof:week}}".match(DATE_REGEX_FORMATTED);
 		expect(m?.[1]).toBe("YYYY-MM-DD");
 		expect(m?.[2]).toBe("+7");
-		expect(m?.[3]).toBe("startof:week");
+		expect(m?.[3]).toBe("|startof:week");
 	});
 
 	it("parses case after the format, offset, and optional snap", () => {
@@ -133,7 +133,7 @@ describe("DATE regex grammar (backward-compat + snap option)", () => {
 			DATE_REGEX_FORMATTED,
 		);
 		expect(simple?.[1]).toBe("dddd, MMMM Do, yyyy.");
-		expect(simple?.[4]).toBe("lower");
+		expect(simple?.[3]).toBe("|case:lower");
 
 		const composed =
 			"{{DATE:MMMM YYYY+7|startof:month|case:upper}}".match(
@@ -141,29 +141,27 @@ describe("DATE regex grammar (backward-compat + snap option)", () => {
 			);
 		expect(composed?.[1]).toBe("MMMM YYYY");
 		expect(composed?.[2]).toBe("+7");
-		expect(composed?.[3]).toBe("startof:month");
-		expect(composed?.[4]).toBe("upper");
+		expect(composed?.[3]).toBe("|startof:month|case:upper");
 	});
 
 	it("keeps a literal pipe in the format byte-identical (no snap keyword)", () => {
 		const m = "{{DATE:YYYY|MM}}".match(DATE_REGEX_FORMATTED);
 		expect(m?.[1]).toBe("YYYY|MM"); // whole thing stays the format
-		expect(m?.[3]).toBeUndefined(); // no snap option captured
+		expect(m?.[3]).toBe(""); // no option captured
 	});
 
 	it("keeps a bracketed case-like literal inside the moment format", () => {
 		const m = "{{DATE:YYYY[|case:lower]}}".match(DATE_REGEX_FORMATTED);
 		expect(m?.[1]).toBe("YYYY[|case:lower]");
-		expect(m?.[4]).toBeUndefined();
+		expect(m?.[3]).toBe("");
 	});
 
-	it("keeps non-trailing case-like text inside date and time formats", () => {
-		const date = "{{DATE:YYYY|case:lower|MM}}".match(DATE_REGEX_FORMATTED);
-		const time = "{{TIME:HH|case:lower|mm}}".match(TIME_REGEX_FORMATTED);
-		expect(date?.[1]).toBe("YYYY|case:lower|MM");
-		expect(date?.[4]).toBeUndefined();
-		expect(time?.[1]).toBe("HH|case:lower|mm");
-		expect(time?.[2]).toBeUndefined();
+	it("leaves an option followed by more format text literal", () => {
+		// `|case:` always opens an option, so format text cannot follow it.
+		// Bracket it to print it: {{DATE:YYYY[|case:lower]}}.
+		expect("{{DATE:YYYY|case:lower|MM}}".match(DATE_REGEX_FORMATTED)).toBeNull();
+		expect("{{TIME:HH|case:lower|mm}}".match(TIME_REGEX_FORMATTED)).toBeNull();
+		expect("{{DATE:YYYY|tz:UTC|MM}}".match(DATE_REGEX_FORMATTED)).toBeNull();
 	});
 
 	it("keeps an incomplete bracket literal usable while typing", () => {
@@ -181,13 +179,13 @@ describe("DATE regex grammar (backward-compat + snap option)", () => {
 			DATE_REGEX_FORMATTED,
 		);
 		expect(m?.[1]).toBe("[literal |startof: label ]YYYY-MM-DD");
-		expect(m?.[3]).toBe("startof:month");
+		expect(m?.[3]).toBe("|startof:month");
 	});
 
-	it("leaves a malformed double-snap token literal (no match, no throw)", () => {
+	it("captures a double snap whole, for the option parser to reject", () => {
 		expect(
-			"{{DATE:YYYY|startof:week|endof:month}}".match(DATE_REGEX_FORMATTED),
-		).toBeNull();
+			"{{DATE:YYYY|startof:week|endof:month}}".match(DATE_REGEX_FORMATTED)?.[3],
+		).toBe("|startof:week|endof:month");
 	});
 
 	it("does NOT support offset-before-colon (stays literal)", () => {
@@ -199,11 +197,11 @@ describe("DATE regex grammar (backward-compat + snap option)", () => {
 	});
 
 	it("parses bare {{DATE}} with and without a snap option", () => {
-		expect("{{DATE}}".match(DATE_REGEX)?.[2]).toBeUndefined();
-		expect("{{DATE|startof:month}}".match(DATE_REGEX)?.[2]).toBe("startof:month");
+		expect("{{DATE}}".match(DATE_REGEX)?.[2]).toBe("");
+		expect("{{DATE|startof:month}}".match(DATE_REGEX)?.[2]).toBe("|startof:month");
 		expect("{{DATE+1|endof:week}}".match(DATE_REGEX)?.[1]).toBe("+1");
-		expect("{{DATE+1|endof:week}}".match(DATE_REGEX)?.[2]).toBe("endof:week");
-		expect("{{DATE|case:upper}}".match(DATE_REGEX)?.[3]).toBe("upper");
+		expect("{{DATE+1|endof:week}}".match(DATE_REGEX)?.[2]).toBe("|endof:week");
+		expect("{{DATE|case:upper}}".match(DATE_REGEX)?.[2]).toBe("|case:upper");
 	});
 
 	it("matches snap tokens in LINEAR time on long malformed input (no ReDoS)", () => {

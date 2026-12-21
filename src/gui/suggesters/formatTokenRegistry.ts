@@ -30,6 +30,8 @@ import {
 	WEEKLY_SYNTAX_SUGGEST_REGEX,
 	YEARLY_SYNTAX_SUGGEST_REGEX,
 } from "../../constants";
+import { formatUtcOffset, offsetAt } from "../../utils/timeZone";
+import { rankMatches } from "./rankMatches";
 
 /**
  * Which format field the suggester is attached to. Every field runs a different
@@ -280,6 +282,7 @@ const FORMAT_TOKEN_ENTRIES: readonly FormatTokenEntry[] = [
 				"{{DATE:dddd, MMMM Do, YYYY|case:lower}}",
 				"Lowercases the formatted date",
 			),
+			token("{{DATE:YYYY-MM-DD HH:mm|tz:UTC}}", "In UTC, or any time zone you name"),
 		],
 	},
 	{
@@ -296,6 +299,7 @@ const FORMAT_TOKEN_ENTRIES: readonly FormatTokenEntry[] = [
 		),
 		expansions: () => [
 			token("{{TIME:A|case:lower}}", "Lowercases formatted text, such as AM to am"),
+			token("{{TIME|tz:UTC}}", "The current time in UTC"),
 		],
 	},
 	{
@@ -463,6 +467,30 @@ export const CASE_STYLE_SUGGESTIONS: readonly FormatTokenSuggestion[] = [
 	{ insert: "upper", description: "MY NOTE TITLE", caretOffset: 0, isFragment: true },
 	{ insert: "slug", description: "my-note-title, guarded against reserved file names", caretOffset: 0, isFragment: true },
 ];
+
+/**
+ * Zones completed after `|tz:` inside {{DATE}} and {{TIME}}: UTC, then the
+ * user's own zone, then every IANA zone the platform knows, each with its
+ * offset right now. The Etc/GMT±N zones are left out because their signs are
+ * inverted and `|tz:` rejects them.
+ */
+export function timeZoneSuggestions(query: string): FormatTokenSuggestion[] {
+	const now = Date.now();
+	const known =
+		typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+	const names = [
+		...new Set(["UTC", Intl.DateTimeFormat().resolvedOptions().timeZone, ...known]),
+	].filter((name) => name === "UTC" || (name.includes("/") && !/^etc\//i.test(name)));
+
+	return rankMatches(query, names, (name) => name, { limit: names.length }).map(({ item }) => ({
+		insert: item,
+		description: formatUtcOffset(
+			item === "UTC" ? 0 : offsetAt({ kind: "iana", name: item }, now),
+		),
+		caretOffset: 0,
+		isFragment: true,
+	}));
+}
 
 /** Entries offered in a given field, in display order. */
 export function entriesForContext(

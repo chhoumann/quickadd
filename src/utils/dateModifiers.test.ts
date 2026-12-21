@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
 	applyDateSnap,
 	normalizeDateUnit,
-	parseDateSnapSegment,
+	parseDateTokenOptions,
 } from "./dateModifiers";
 
 // `week` is locale-dependent (first day of week); pin to en (Sunday-first) so
@@ -45,32 +45,21 @@ describe("normalizeDateUnit", () => {
 	});
 });
 
-describe("parseDateSnapSegment", () => {
-	it("parses startof:/endof: segments", () => {
-		expect(parseDateSnapSegment("startof:week")).toEqual({
-			boundary: "start",
-			unit: "week",
+describe("parseDateTokenOptions", () => {
+	it("reads snaps in canonical units, with options in any order", () => {
+		expect(parseDateTokenOptions("|startof:isoweek|case:lower", "{{DATE}}")).toEqual({
+			snap: { boundary: "start", unit: "isoWeek" },
+			caseStyle: "lower",
 		});
-		expect(parseDateSnapSegment("endof:month")).toEqual({
-			boundary: "end",
-			unit: "month",
+		expect(parseDateTokenOptions("|case:upper|endof:Month", "{{DATE}}")).toEqual({
+			snap: { boundary: "end", unit: "month" },
+			caseStyle: "upper",
 		});
-		expect(parseDateSnapSegment("startof:isoweek")).toEqual({
-			boundary: "start",
-			unit: "isoWeek",
-		});
+		expect(parseDateTokenOptions("", "{{DATE}}")).toEqual({});
 	});
 
-	it("returns null for non-snap segments (so callers keep them literal)", () => {
-		expect(parseDateSnapSegment("optional")).toBeNull();
-		expect(parseDateSnapSegment("tomorrow")).toBeNull();
-		expect(parseDateSnapSegment("MM")).toBeNull();
-		// A typo'd key is not a snap — caller renders it literally.
-		expect(parseDateSnapSegment("starof:week")).toBeNull();
-	});
-
-	it("throws on a snap key with a bad unit", () => {
-		expect(() => parseDateSnapSegment("startof:fortnight")).toThrow();
+	it("throws on a snap with a bad unit", () => {
+		expect(() => parseDateTokenOptions("|startof:fortnight", "{{DATE}}")).toThrow('Unknown date unit "fortnight"');
 	});
 });
 

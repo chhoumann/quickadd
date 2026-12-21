@@ -1,3 +1,5 @@
+import { DATE_REGEX_FORMATTED } from "../constants";
+
 /**
  * Extract a moment date format from a `{{DATE:fmt}}` / `{{VDATE:name,fmt}}` token
  * in an ordered capture's "insert after" text, so an ordered date log can
@@ -5,14 +7,11 @@
  * literal-`+` format, or a multi-token heading — those can't be reliably
  * round-tripped, so the UI falls back to insertion + a warning.
  *
- * The DATE regex mirrors DATE_REGEX_FORMATTED: snap and case options are
- * excluded from the captured sort format, while any other literal `|` is
- * preserved ({{DATE:YYYY|MM}} -> "YYYY|MM").
+ * Options ({{DATE:YYYY-MM-DD|tz:UTC}}) are not part of the captured sort
+ * format, while any other literal `|` is ({{DATE:YYYY|MM}} -> "YYYY|MM").
  */
 export function detectDateFormatFromAfter(after: string): string | undefined {
-	const date = after.match(
-		/\{\{DATE:((?:\[[^\]\n\r]*\]|\[(?![^\]\n\r]*\])|[^}\n\r+|[]|\|(?!(?:startof|endof):[a-z])(?!(?:case):[a-z-]+\}\}))*)(?:\+-?\d+)?(?:\|(?:startof|endof):[a-z]+)?(?:\|case:[a-z-]+)?\}\}/i,
-	);
+	const date = after.match(DATE_REGEX_FORMATTED);
 	const dateFormat = date?.[1]?.trim();
 	if (dateFormat) return dateFormat;
 	// VDATE is {{VDATE:name,format}} or {{VDATE:name,format|default}} — drop the
