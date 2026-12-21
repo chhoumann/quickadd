@@ -2,6 +2,8 @@
 title: Migrate Dataview properties to frontmatter
 description: Migrate inline Dataview properties to YAML frontmatter with wikilink-aware comma handling and selective property lists
 slug: docs/Examples/Macro_MigrateDataviewProperties
+sidebar:
+  label: "Migrate Dataview properties"
 package: migrate-dataview-properties
 ---
 

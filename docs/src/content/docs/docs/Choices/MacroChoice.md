@@ -2,6 +2,8 @@
 title: Macros
 description: Chain Obsidian commands, user scripts, nested choices, AI steps, and conditionals into one automated command that shares data between steps
 slug: docs/Choices/MacroChoice
+sidebar:
+  label: "Macro choices"
 ---
 
 A macro chains several QuickAdd actions into one command you can run from the
@@ -92,7 +94,7 @@ Macros don't contain JavaScript directly. Your code lives either in a `.js` file
 inside your vault **or** in a ` ```js ` code block inside a note, and the macro
 simply runs it. The note option is handy on mobile, where Obsidian cannot open
 `.js` files. See
-[User Scripts](/docs/UserScripts/#scripts-in-a-note-code-block).
+[User scripts](/docs/UserScripts/#scripts-in-a-note-code-block).
 
 Create a script file such as `scripts/my-macro.js`, or a note such as
 `Scripts/my-macro.md` with your code in a ` ```js ` (or ` ```javascript `)
@@ -124,7 +126,7 @@ whose name starts with a dot. Obsidian may exclude hidden folders from its file
 index, and QuickAdd builds the picker from Obsidian's indexed files, so a hidden
 script never shows up. Use a normal folder such as `scripts/`, or a visible
 folder whose name starts with `_`, such as `_quickadd/scripts/`. Full rules are in
-[User Scripts](/docs/UserScripts/#adding-scripts-to-macros).
+[User scripts](/docs/UserScripts/#adding-scripts-to-macros).
 :::
 
 - To **insert text into a note**, don't write it in a script. Use a **Template**
@@ -512,8 +514,8 @@ Break a complex macro into smaller, reusable parts:
 
 ## See also {#see-also}
 
-- [Template Choices](/docs/Choices/TemplateChoice/): for creating new notes
-- [Capture Choices](/docs/Choices/CaptureChoice/): for appending to existing notes
-- [Format Syntax](/docs/FormatSyntax/): available placeholders
+- [Template choices](/docs/Choices/TemplateChoice/): for creating new notes
+- [Capture choices](/docs/Choices/CaptureChoice/): for appending to existing notes
+- [Format syntax](/docs/FormatSyntax/): available placeholders
 - [QuickAdd API](/docs/QuickAddAPI/): detailed API documentation
 - [Examples](/docs/Examples/Macro_BookFinder/): pre-built macro examples

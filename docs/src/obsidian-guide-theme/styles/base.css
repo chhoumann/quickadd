@@ -1,0 +1,171 @@
+/*
+ * Primitives shared by the hub and the docs spokes: page canvas, focus rings,
+ * keycaps, icon buttons and the pressable button. Load after tokens.css.
+ */
+
+html {
+	background-color: var(--og-canvas);
+	scrollbar-gutter: stable;
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+}
+
+body {
+	font-family: var(--og-font-sans);
+	font-optical-sizing: auto;
+	font-feature-settings: 'cv11', 'ss03';
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	text-rendering: optimizeLegibility;
+}
+
+::selection {
+	background-color: color-mix(in srgb, var(--og-accent) 24%, transparent);
+}
+
+:focus-visible {
+	outline: 2px solid var(--og-accent);
+	outline-offset: 2px;
+}
+
+a,
+button,
+summary,
+[role='button'],
+input,
+label {
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+}
+
+/* Keycaps: <kbd class="og-kbd">K</kbd> */
+.og-kbd {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 1.375rem;
+	height: 1.375rem;
+	padding-inline: 0.3125rem;
+	border: 1px solid var(--og-line-strong);
+	border-bottom-width: 1.5px;
+	border-radius: 5px;
+	background-color: var(--og-surface);
+	color: var(--og-ink-2);
+	font-family: var(--og-font-sans);
+	font-size: 0.75rem;
+	font-weight: 500;
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+/* Square ghost icon button used in the top bar. */
+.og-icon-btn {
+	display: inline-grid;
+	place-items: center;
+	width: 2.25rem;
+	height: 2.25rem;
+	border: 0;
+	border-radius: var(--og-radius);
+	background: transparent;
+	color: var(--og-ink-2);
+	cursor: pointer;
+	transition:
+		var(--og-press),
+		color 150ms ease,
+		background-color 150ms ease;
+}
+.og-icon-btn svg {
+	width: 1.125rem;
+	height: 1.125rem;
+}
+.og-icon-btn:active {
+	transform: scale(0.97);
+}
+@media (hover: hover) and (pointer: fine) {
+	.og-icon-btn:hover {
+		background-color: var(--og-well);
+		color: var(--og-ink);
+	}
+}
+@media (pointer: coarse) {
+	.og-icon-btn {
+		width: 2.75rem;
+		height: 2.75rem;
+	}
+}
+
+/* Small bordered button with a pressed state. */
+.og-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4375rem;
+	height: 2rem;
+	padding-inline: 0.6875rem;
+	border: 1px solid var(--og-line-strong);
+	border-radius: var(--og-radius);
+	background-color: var(--og-surface);
+	color: var(--og-ink);
+	font: 500 0.8125rem/1 var(--og-font-sans);
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		var(--og-press),
+		background-color 150ms ease,
+		border-color 150ms ease;
+}
+.og-btn svg {
+	flex-shrink: 0;
+	width: 0.9375rem;
+	height: 0.9375rem;
+	color: var(--og-ink-2);
+}
+.og-btn:active {
+	transform: scale(0.97);
+}
+@media (hover: hover) and (pointer: fine) {
+	.og-btn:hover {
+		background-color: var(--og-well);
+	}
+}
+
+/*
+ * Two labels stacked in one grid cell, so swapping "Copy" for "Copied" never
+ * changes the button's width.
+ */
+.og-swap {
+	display: inline-grid;
+}
+.og-swap > * {
+	grid-area: 1 / 1;
+	text-align: start;
+}
+.og-swap > :last-child,
+[data-copied] .og-swap > :first-child {
+	visibility: hidden;
+}
+[data-copied] .og-swap > :last-child {
+	visibility: visible;
+}
+
+.og-sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		transition-duration: 0.01ms !important;
+		animation-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}

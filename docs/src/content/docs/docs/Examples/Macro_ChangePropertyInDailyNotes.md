@@ -2,6 +2,8 @@
 title: "Macro: Change properties in your daily notes"
 description: Update a property in your daily note by picking it from a suggester and entering a new value, using Obsidian's frontmatter API
 slug: docs/Examples/Macro_ChangePropertyInDailyNotes
+sidebar:
+  label: "Change properties in daily notes"
 package: change-daily-property
 ---
 

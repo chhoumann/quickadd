@@ -1,0 +1,67 @@
+---
+import OgIcon from './OgIcon.astro';
+import Pagination from './Pagination.astro';
+
+const { editUrl } = Astro.locals.starlightRoute;
+---
+
+<footer class="og-footer print:hidden" data-pagefind-ignore>
+	<Pagination />
+	<div class="og-footer-meta">
+		{
+			editUrl && (
+				<a href={editUrl.href}>
+					<OgIcon name="pencil" />
+					Edit this page
+				</a>
+			)
+		}
+		<span class="og-footer-home">
+			Part of <a href="https://obsidian.guide/">obsidian.guide</a>
+		</span>
+	</div>
+</footer>
+
+<style>
+	.og-footer {
+		display: flex;
+		flex-direction: column;
+		gap: 1.75rem;
+		margin-top: 3.5rem;
+	}
+	.og-footer-meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem 1.5rem;
+		padding-top: 1.25rem;
+		border-top: 1px solid var(--og-line);
+		color: var(--og-ink-2);
+		font-size: 0.8125rem;
+	}
+	.og-footer a {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4375rem;
+		color: var(--og-ink-2);
+		text-decoration: none;
+		transition: color 120ms ease;
+	}
+	.og-footer-home a {
+		color: var(--og-ink);
+		font-weight: 500;
+	}
+	.og-footer a :global(svg) {
+		width: 0.875rem;
+		height: 0.875rem;
+	}
+	.og-footer-home {
+		margin-inline-start: auto;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.og-footer a:hover {
+			color: var(--og-ink);
+		}
+	}
+</style>

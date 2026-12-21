@@ -2,6 +2,8 @@
 title: Template
 description: "Create or update a note from a template file: dynamic paths and file names, a destination folder, linking, and actions for existing notes"
 slug: docs/Choices/TemplateChoice
+sidebar:
+  label: "Template choices"
 ---
 
 A Template choice creates a **new note from a template file** or applies a
@@ -460,7 +462,7 @@ These options modify the existing markdown, canvas, or base file:
 :::note
 For markdown files, **Append to bottom** and **Append to top** handle template
 frontmatter the same way as
-[Apply Template to Note](/docs/ApplyTemplateToNote/): the template's frontmatter
+[Apply template to note](/docs/ApplyTemplateToNote/): the template's frontmatter
 properties are merged into the existing note instead of inserting a second `---`
 block. Missing or empty properties are filled from the template. If a property
 already contains one value, the note's value wins. Properties that can contain

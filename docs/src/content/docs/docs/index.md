@@ -22,11 +22,11 @@ If you cannot use the plugin browser, follow the
 
 | If you want to... | Use this | Start here |
 | --- | --- | --- |
-| Create a new note from a reusable file | Template choice | [Template Choices](/docs/Choices/TemplateChoice/) |
-| Append text to a journal, log, task list, or existing file | Capture choice | [Capture Choices](/docs/Choices/CaptureChoice/) |
-| Run one or more Obsidian commands, scripts, or choices | Macro choice | [Macro Choices](/docs/Choices/MacroChoice/) |
-| Group choices into a nested menu | Multi choice | [Multi Choices](/docs/Choices/MultiChoice/) |
-| Share configured workflows across vaults | Package | [Share QuickAdd Packages](/docs/Choices/Packages/) |
+| Create a new note from a reusable file | Template choice | [Template choices](/docs/Choices/TemplateChoice/) |
+| Append text to a journal, log, task list, or existing file | Capture choice | [Capture choices](/docs/Choices/CaptureChoice/) |
+| Run one or more Obsidian commands, scripts, or choices | Macro choice | [Macro choices](/docs/Choices/MacroChoice/) |
+| Group choices into a nested menu | Multi choice | [Multi choices](/docs/Choices/MultiChoice/) |
+| Share configured workflows across vaults | Package | [Share QuickAdd packages](/docs/Choices/Packages/) |
 
 Most workflows start with either a Template choice or a Capture choice. Add a
 Macro choice when you need scripting, multiple steps, or data from another
@@ -82,7 +82,7 @@ Good first examples:
 ### I want to automate with scripts
 
 Start with the [scripting overview](/docs/Advanced/ScriptingGuide/), then move to
-[User Scripts](/docs/UserScripts/) and the [QuickAdd API reference](/docs/QuickAddAPI/)
+[User scripts](/docs/UserScripts/) and the [QuickAdd API reference](/docs/QuickAddAPI/)
 when you need exact method details.
 
 ### I want to call QuickAdd from outside Obsidian

@@ -58,10 +58,10 @@ one prompt.
 
 ## A good order to learn this in {#suggested-learning-order}
 
-1. [Macro Choices](/docs/Choices/MacroChoice/) for how macro steps are assembled.
-2. [User Scripts](/docs/UserScripts/) for complete scripting patterns.
-3. [Scripts with Settings](/docs/Advanced/scriptsWithSettings/) for configurable scripts.
-4. [QuickAdd API Reference](/docs/QuickAddAPI/) for exact method details.
+1. [Macro choices](/docs/Choices/MacroChoice/) for how macro steps are assembled.
+2. [User scripts](/docs/UserScripts/) for complete scripting patterns.
+3. [Scripts with settings](/docs/Advanced/scriptsWithSettings/) for configurable scripts.
+4. [QuickAdd API reference](/docs/QuickAddAPI/) for exact method details.
 
 ## Debugging {#debugging}
 

@@ -1,0 +1,9 @@
+import type { APIRoute } from 'astro';
+import { getCollection } from 'astro:content';
+import site from 'virtual:obsidian-guide/site';
+import { llmsTxt, sidebarSections } from '../lib/llms';
+
+export const GET: APIRoute = async () =>
+	new Response(llmsTxt(site, sidebarSections(await getCollection('docs'), site)), {
+		headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+	});

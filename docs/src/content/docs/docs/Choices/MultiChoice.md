@@ -2,6 +2,8 @@
 title: Multis
 description: Group choices into collapsible folders in the QuickAdd picker, with placeholder text, custom icons, and search across nested choices
 slug: docs/Choices/MultiChoice
+sidebar:
+  label: "Multi choices"
 ---
 
 A Multi is a **folder for your other choices**. Group related choices under one

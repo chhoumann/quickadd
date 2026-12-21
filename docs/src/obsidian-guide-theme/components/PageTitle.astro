@@ -1,0 +1,43 @@
+---
+import CopyForLlm from './CopyForLlm.astro';
+---
+
+<div class="og-title-row">
+	<h1 id="_top">{Astro.locals.starlightRoute.entry.data.title}</h1>
+	<CopyForLlm />
+</div>
+
+<style>
+	.og-title-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 1rem 1.5rem;
+	}
+	h1 {
+		flex: 1 1 18rem;
+		margin: 0;
+		color: var(--og-ink);
+		font-size: var(--sl-text-h1);
+		font-weight: 650;
+		line-height: 1.14;
+		letter-spacing: var(--og-tracking-display);
+		text-wrap: balance;
+	}
+	.og-title-row :global(.og-llm) {
+		margin-top: 0.25rem;
+	}
+	@media (max-width: 49.99rem) {
+		.og-title-row {
+			flex-direction: column;
+			gap: 0.875rem;
+		}
+		h1 {
+			flex: none;
+		}
+		.og-title-row :global(.og-llm) {
+			margin-top: 0;
+		}
+	}
+</style>

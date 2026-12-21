@@ -2,6 +2,8 @@
 title: "Capture: Capture to Canvas cards"
 description: Capture formatted text into a selected Canvas card or a specific node in a .canvas file, with supported write positions and linking
 slug: docs/Examples/Capture_CanvasCapture
+sidebar:
+  label: "Capture to Canvas cards"
 package: canvas-capture
 ---
 
@@ -96,6 +98,6 @@ file to link from.
 
 ## Related docs
 
-- [Capture Choices](/docs/Choices/CaptureChoice/)
-- [Format Syntax](/docs/FormatSyntax/)
+- [Capture choices](/docs/Choices/CaptureChoice/)
+- [Format syntax](/docs/FormatSyntax/)
 - [Template: Create an MOC Note with a Link Dashboard](/docs/Examples/Template_CreateMOCNoteWithLinkDashboard/)

@@ -14,7 +14,7 @@ through them one by one.
 ![The one-page Provide inputs form for a New meeting note Template choice. The file name preview reads 2026-12-21 Q1 planning. Below it are a Meeting title field, a Date field set to today with its calendar, an Attendees picker holding Priya Natarajan and Jonas Berg, and a Status dropdown set to Planned](../Images/one-page-input-form-dark.png)
 
 For a task-oriented overview of prompts in general, see
-[Controlling Prompts](/docs/ControllingPrompts/).
+[Controlling prompts](/docs/ControllingPrompts/).
 
 ## Turn it on {#enable}
 

@@ -1,0 +1,108 @@
+/* Phone and tablet chrome: menu button, navigation drawer, mobile TOC bar. */
+
+.sl-menu-button {
+	top: calc((var(--og-header-height) - var(--sl-menu-button-size)) / 2);
+	inset-inline-end: 0.375rem;
+	width: var(--sl-menu-button-size);
+	height: var(--sl-menu-button-size);
+	padding: 0.75rem;
+	border-radius: var(--og-radius);
+	background-color: transparent;
+	color: var(--og-ink);
+	box-shadow: none;
+	transition: var(--og-press);
+}
+
+.sl-menu-button:active {
+	transform: scale(0.97);
+}
+
+:root[data-theme='light'] .sl-menu-button,
+:root[data-theme='light'] .sl-menu-button:has(~ :popover-open),
+.sl-menu-button:has(~ :popover-open) {
+	background-color: transparent;
+	color: var(--og-ink);
+}
+
+.sl-menu-button svg {
+	width: 1.25rem;
+	height: 1.25rem;
+}
+
+@media (max-width: 49.99rem) {
+	:root[data-has-sidebar] .page > .header {
+		padding-inline-end: calc(var(--sl-menu-button-size) + 0.375rem);
+	}
+
+	.sidebar-content {
+		padding: 1.25rem 1.25rem 0;
+	}
+
+	.sidebar-content a {
+		min-height: 2.75rem;
+		font-size: 0.9375rem;
+	}
+
+	.sidebar-content summary {
+		min-height: 2.5rem;
+	}
+
+	.sidebar-content summary .large {
+		font-size: 0.875rem;
+	}
+
+	.sidebar-pane {
+		overscroll-behavior: contain;
+	}
+}
+
+/* Mobile "On this page" bar under the header. */
+mobile-starlight-toc nav {
+	border-top: 0;
+	background-color: var(--og-chrome);
+	-webkit-backdrop-filter: saturate(1.6) blur(14px);
+	backdrop-filter: saturate(1.6) blur(14px);
+}
+
+mobile-starlight-toc summary {
+	padding-inline: 1rem;
+	border-bottom: 1px solid var(--og-line);
+	font-size: 0.8125rem;
+}
+
+mobile-starlight-toc .toggle {
+	padding-block: 0.375rem;
+	border-color: var(--og-line-strong);
+	border-radius: var(--og-radius-sm);
+	background-color: var(--og-surface);
+	color: var(--og-ink-2);
+	font-weight: 500;
+}
+
+mobile-starlight-toc details[open] .toggle {
+	border-color: var(--og-accent-line);
+	color: var(--og-ink);
+}
+
+mobile-starlight-toc .display-current {
+	color: var(--og-ink);
+}
+
+mobile-starlight-toc .dropdown {
+	border-color: var(--og-line);
+	background-color: var(--og-surface);
+	box-shadow: var(--og-shadow-pop);
+}
+
+mobile-starlight-toc .dropdown a {
+	min-height: 2.75rem;
+	align-items: center;
+	border-top-color: var(--og-line);
+	color: var(--og-ink-body);
+}
+
+@media (max-width: 49.99rem) {
+	.content-panel:first-of-type {
+		padding-top: 1.75rem;
+	}
+}

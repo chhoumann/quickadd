@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Internal link + anchor checker for the built site in build/."""
+"""Internal link + anchor checker for the built site in dist/."""
 
 import re
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
 
-BUILD = Path(__file__).resolve().parent.parent / "build"
+BUILD = Path(__file__).resolve().parent.parent / "dist"
 
 
 class Collector(HTMLParser):

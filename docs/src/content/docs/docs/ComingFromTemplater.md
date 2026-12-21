@@ -70,7 +70,7 @@ You are asked for `topic` once; the answer becomes the file name and fills the b
 Keep one template file and use it both ways, with no parallel template sets:
 
 - **New notes**: point a Template choice at it, or include it inside a bigger template with [`{{TEMPLATE:Templates/Partial.md}}`](/docs/FormatSyntax/#template).
-- **Existing notes**: run **QuickAdd: Apply template to active note** (also in a file's right-click menu). You pick the template and where it goes: cursor, top, bottom, or replace. For the insert modes, the template's frontmatter is merged into the note's existing frontmatter, with the note's own values winning (replace overwrites the whole note, frontmatter included). See [Apply Template to Note](/docs/ApplyTemplateToNote/).
+- **Existing notes**: run **QuickAdd: Apply template to active note** (also in a file's right-click menu). You pick the template and where it goes: cursor, top, bottom, or replace. For the insert modes, the template's frontmatter is merged into the note's existing frontmatter, with the note's own values winning (replace overwrites the whole note, frontmatter included). See [Apply template to note](/docs/ApplyTemplateToNote/).
 
 A [Capture choice](/docs/Choices/CaptureChoice/) whose format is `{{TEMPLATE:Templates/Partial.md}}` also inserts that shared content into a target note. Prefer it for body-only snippets: a capture inserts the template text as-is, so a template that starts with its own `---` frontmatter block ends up as a literal second block instead of being merged. When the shared content carries frontmatter, use **Apply template to active note**.
 
@@ -120,7 +120,7 @@ That sharing spans [Macro choice](/docs/Choices/MacroChoice/) steps too. A class
 
 You type the task name once. Scripts join the same pool: anything a script assigns to `params.variables.task` is what `{{VALUE:task}}` resolves to in later steps. See the [scripting guide](/docs/Advanced/ScriptingGuide/).
 
-To gather every prompt on a single form up front instead of one dialog at a time, enable [one-page input](/docs/Advanced/onePageInputs/). See [Controlling Prompts](/docs/ControllingPrompts/) for everything about prompt order, labels, defaults, and skipping.
+To gather every prompt on a single form up front instead of one dialog at a time, enable [one-page input](/docs/Advanced/onePageInputs/). See [Controlling prompts](/docs/ControllingPrompts/) for everything about prompt order, labels, defaults, and skipping.
 
 ## Where the cursor lands
 

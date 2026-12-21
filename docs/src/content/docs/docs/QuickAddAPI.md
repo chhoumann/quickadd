@@ -2,6 +2,8 @@
 title: QuickAdd API
 description: "Full reference for the QuickAdd API: input prompts, suggesters, file operations, AI prompts and agents, and choice execution"
 slug: docs/QuickAddAPI
+sidebar:
+  label: "QuickAdd API reference"
 ---
 
 The QuickAdd API is a set of JavaScript methods you can call from
@@ -595,7 +597,7 @@ try {
 ```
 
 ### `applyTemplateToActiveFile(templatePath: string, options?: { mode?: "cursor" | "top" | "bottom" | "replace" }): Promise<TFile | null>`
-Applies a template to the active note without creating a new file. The template runs through the full QuickAdd format pipeline (`{{TITLE}}` and the unnamed `{{VALUE}}`/`{{NAME}}` resolve to the note's basename), and Templater syntax is processed. See [Apply Template to Note](/docs/ApplyTemplateToNote/) for the full behavior, including frontmatter merging.
+Applies a template to the active note without creating a new file. The template runs through the full QuickAdd format pipeline (`{{TITLE}}` and the unnamed `{{VALUE}}`/`{{NAME}}` resolve to the note's basename), and Templater syntax is processed. See [Apply template to note](/docs/ApplyTemplateToNote/) for the full behavior, including frontmatter merging.
 
 **Parameters:**
 - `templatePath`: Vault path to the template file
@@ -1269,7 +1271,7 @@ have yet.
 
 ## See also
 
-- [Macro Choices](/docs/Choices/MacroChoice/): Using scripts in macros
-- [Inline Scripts](/docs/InlineScripts/): Using scripts in templates
-- [Format Syntax](/docs/FormatSyntax/): Template variables
+- [Macro choices](/docs/Choices/MacroChoice/): Using scripts in macros
+- [Inline scripts](/docs/InlineScripts/): Using scripts in templates
+- [Format syntax](/docs/FormatSyntax/): Template variables
 - [Examples](/docs/Examples/Macro_BookFinder/): Practical implementations

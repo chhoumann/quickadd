@@ -19,7 +19,7 @@ If you use **Obsidian Sync**, also check **Settings → Sync** on each device:
 
 - Enable **Active community plugin list** and **Installed community plugin list** under **Vault configuration sync** if you want Obsidian Sync to install and enable QuickAdd for you.
 - If a macro runs a standalone `.js` user script, enable **Sync all other types**. Obsidian Sync skips `.js` files unless that setting is on (see [Sync settings](https://obsidian.md/help/sync/settings)). That is why a macro can arrive on the other device with its script missing: the configuration syncs, the script doesn't, and the macro fails.
-- Scripts kept in Markdown notes sync like any other note and sidestep the file-type toggle entirely. See [User Scripts](/docs/UserScripts/) for both script forms.
+- Scripts kept in Markdown notes sync like any other note and sidestep the file-type toggle entirely. See [User scripts](/docs/UserScripts/) for both script forms.
 
 With iCloud, Dropbox, Git, Syncthing, or any other file-sync tool, the file-type toggle doesn't apply. Make sure the tool syncs the whole `.obsidian` folder plus your script files. Before QuickAdd 2.30.0, also restart or re-enable QuickAdd on the other device.
 

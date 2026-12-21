@@ -649,7 +649,7 @@ Mix single-line and multi-line in one format:
 **Keyboard:** submit with **Ctrl/Cmd+Enter**; plain **Enter** adds a newline.
 **Tab** inserts a tab character (with a selection, it indents every touched
 line), and **Shift+Tab** moves focus out of the field. See
-[Controlling Prompts](/docs/ControllingPrompts/#submit-keys) for all prompt
+[Controlling prompts](/docs/ControllingPrompts/#submit-keys) for all prompt
 shortcuts.
 
 If `|type:` is present, shorthand defaults like `|Some value` are ignored; use
@@ -1143,7 +1143,7 @@ focuses a background pane.
 
 It works when creating a Markdown note from a Template, overwriting an existing
 note, or adding the template at the top or bottom. It also works in all
-[Apply Template to Note](/docs/ApplyTemplateToNote/) modes, Capture's **At cursor**
+[Apply template to note](/docs/ApplyTemplateToNote/) modes, Capture's **At cursor**
 and **New line above/below cursor**, and included `{{TEMPLATE:...}}` content.
 
 The first marker in the note body sets the position. Additional markers in the

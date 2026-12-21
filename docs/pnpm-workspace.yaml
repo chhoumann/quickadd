@@ -1,14 +1,21 @@
-# Same release-age policy as the plugin's pnpm-workspace.yaml.
+# The docs site is its own workspace root with its own lockfile, because
+# Cloudflare Pages builds it with docs/ as the root directory.
+
+# The supply-chain policy mirrors the plugin's pnpm-workspace.yaml.
 minimumReleaseAge: 10080
 
-allowBuilds:
-  esbuild: false
-
 overrides:
-  # expressive-code still asks for postcss-nested 6, which holds
-  # postcss-selector-parser below the GHSA-rj75-hqrm-r3gf fix (7.1.6).
-  postcss-nested: 9.0.0
-  # svgo 4.1.0 (and css-select 6.0.0) still ask for css-what ^7.0.0, which is
-  # affected by GHSA-9j36-46c5-8qff, GHSA-2xp8-p559-r942, and GHSA-4x64-245j-54h4
-  # (all fixed in 8.1.0).
+  # svgo 4.1.0 (through Astro) pins css-what 7, which GHSA-2xp8-p559-r942,
+  # GHSA-9j36-46c5-8qff and GHSA-4x64-245j-54h4 affect (fixed in 8.1.0). css-what
+  # 8 only became ESM-only, and svgo imports it as ESM. Drop this once svgo
+  # moves to css-what 8.1.
   css-what: ^8.1.0
+  # Starlight's code highlighter (@expressive-code/core) pins postcss-nested 6,
+  # whose postcss-selector-parser 6 is affected by GHSA-rj75-hqrm-r3gf (fixed in
+  # 7.1.6). postcss-nested 7 only drops Node 12-16. Drop this once
+  # expressive-code moves to postcss-nested 7.
+  postcss-nested: ^7.0.2
+  # Starlight 0.43.3 depends on @astrojs/markdown-satteri ^0.4, but
+  # @astrojs/mdx 8.2 (also through Starlight) wants ^0.5 as a peer. 8.1.x is
+  # the newest mdx that matches. Drop this once Starlight moves to satteri 0.5.
+  "@astrojs/mdx": ~8.1.6

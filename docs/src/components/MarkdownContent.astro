@@ -1,5 +1,8 @@
 ---
-import Default from "@astrojs/starlight/components/MarkdownContent.astro";
+// Wraps the shared theme's MarkdownContent (see packageCardContent() in
+// astro.config.mjs) to put the "Get this workflow" card above pages that set
+// `package:` in their frontmatter.
+import ThemeMarkdownContent from "../obsidian-guide-theme/components/MarkdownContent.astro";
 import PackageCard from "./PackageCard.astro";
 
 const { entry } = Astro.locals.starlightRoute;
@@ -7,4 +10,4 @@ const packageId = entry.data.package;
 ---
 
 {packageId && <PackageCard id={packageId} page={entry.id} />}
-<Default><slot /></Default>
+<ThemeMarkdownContent><slot /></ThemeMarkdownContent>

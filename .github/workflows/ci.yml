@@ -136,6 +136,8 @@ jobs:
                   cache-dependency-path: docs/pnpm-lock.yaml
             - name: Install dependencies
               run: pnpm install --frozen-lockfile
+            - name: Type-check site
+              run: pnpm run check
             - name: Build site
               run: pnpm run build
             - name: Check links and anchors

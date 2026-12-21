@@ -2,6 +2,8 @@
 title: User scripts
 description: "Write custom JavaScript for macros: script structure, configurable options, the params API, and file and metadata recipes"
 slug: docs/UserScripts
+sidebar:
+  label: "User scripts reference"
 ---
 
 A user script is a piece of JavaScript you write once and run from a
@@ -15,7 +17,7 @@ reading and lightly editing JavaScript.
 
 :::tip[New to scripting?]
 
-Start with the [Scripting Overview](/docs/Advanced/ScriptingGuide/) for the
+Start with the [Scripting overview](/docs/Advanced/ScriptingGuide/) for the
 decision path, then use this page as the detailed reference.
 
 :::
@@ -339,7 +341,7 @@ async function start(params, settings) {
 
 ## Prompt, format, and run other choices {#using-the-quickadd-api}
 
-User scripts have full access to the [QuickAdd API](/docs/QuickAddAPI/) through `params.quickAddApi`. For complete API documentation, see the [QuickAdd API Reference](/docs/QuickAddAPI/). The sections below cover the calls you'll reach for most.
+User scripts have full access to the [QuickAdd API](/docs/QuickAddAPI/) through `params.quickAddApi`. For complete API documentation, see the [QuickAdd API reference](/docs/QuickAddAPI/). The sections below cover the calls you'll reach for most.
 
 ### Ask the user for input {#user-input}
 
@@ -1150,10 +1152,10 @@ For complete working examples, see:
 - [Editor](https://docs.obsidian.md/Reference/TypeScript+API/Editor): Text editing operations
 
 ### QuickAdd resources {#quickadd-resources}
-- [QuickAdd API Reference](/docs/QuickAddAPI/)
+- [QuickAdd API reference](/docs/QuickAddAPI/)
 - [Format Syntax Guide](/docs/FormatSyntax/)
 - [Macro Choice Documentation](/docs/Choices/MacroChoice/)
-- [Inline Scripts](/docs/InlineScripts/)
+- [Inline scripts](/docs/InlineScripts/)
 
 ## Troubleshooting {#troubleshooting}
 

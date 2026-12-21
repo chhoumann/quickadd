@@ -12,8 +12,8 @@ task. For exact signatures and edge cases, see the
 Reach for the API when a workflow needs scripted input, file operations,
 formatting, model calls, or access from another plugin. If you only need to
 create a note or append text, start with
-[Template Choices](/docs/Choices/TemplateChoice/) or
-[Capture Choices](/docs/Choices/CaptureChoice/), then add the API when the workflow
+[Template choices](/docs/Choices/TemplateChoice/) or
+[Capture choices](/docs/Choices/CaptureChoice/), then add the API when the workflow
 needs logic.
 
 ## Where the API is available
@@ -29,7 +29,7 @@ needs logic.
 
 | Task | Method family | Reference |
 | --- | --- | --- |
-| Ask for text, selections, dates, or grouped inputs | User input methods | [QuickAdd API Reference](/docs/QuickAddAPI/#user-input-methods) |
+| Ask for text, selections, dates, or grouped inputs | User input methods | [QuickAdd API reference](/docs/QuickAddAPI/#user-input-methods) |
 | Run another choice from a script | Choice execution | [Choice Execution](/docs/QuickAddAPI/#choice-execution) |
 | Let the user pick a choice, or install a ready-made one | Choice execution, packages | [Choice Execution](/docs/QuickAddAPI/#choice-execution), [Packages](/docs/QuickAddAPI/#packages) |
 | Read selected text or clipboard content | Utility module | [Utility Module](/docs/QuickAddAPI/#utility-module) |

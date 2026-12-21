@@ -13,8 +13,8 @@ step after it.
 These are **run variables**: temporary values that exist
 only while a Template, Capture, or Macro run is executing. For saved, reusable
 snippets that persist across runs, see
-[Global Variables](/docs/GlobalVariables/) instead. The exact placeholder
-grammar lives in [Format Syntax](/docs/FormatSyntax/); this page is about how
+[Global variables](/docs/GlobalVariables/) instead. The exact placeholder
+grammar lives in [Format syntax](/docs/FormatSyntax/); this page is about how
 values move between steps.
 
 At a glance, here is what writes a run variable and what reads it back:

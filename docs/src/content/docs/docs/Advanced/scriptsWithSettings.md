@@ -2,6 +2,8 @@
 title: Scripts with user settings
 description: Give a user script configurable fields - text, secret, checkbox, dropdown, and format - so anyone can set it up from the QuickAdd UI without touching the code
 slug: docs/Advanced/scriptsWithSettings
+sidebar:
+  label: "Scripts with settings"
 ---
 
 A script with settings puts configurable fields right in QuickAdd's UI, so

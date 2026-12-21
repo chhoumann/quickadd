@@ -11,13 +11,13 @@ Settings are grouped here the way the QuickAdd settings tab groups them. Open th
 ![The Choices & packages section of QuickAdd settings. The choice list shows Add to journal, Add task to inbox, and New meeting note, the Projects and Reading folders expanded with their choices, then New person, Open daily note, and Weekly review. Hovering Add to journal shows its row actions. Below the list are the New folder and New choice buttons and the Export package… and Import package… buttons](./Images/settings-choices-and-packages-light.png)
 ![The Choices & packages section of QuickAdd settings. The choice list shows Add to journal, Add task to inbox, and New meeting note, the Projects and Reading folders expanded with their choices, then New person, Open daily note, and Weekly review. Hovering Add to journal shows its row actions. Below the list are the New folder and New choice buttons and the Export package… and Import package… buttons](./Images/settings-choices-and-packages-dark.png)
 
-- **Choices**: build and organize your QuickAdd choices. This is the main list you add to, reorder, and configure. Click the gear on a choice's row (on a phone, **⋮** → **Configure**) to open its settings as a page of this window; going back or closing Settings saves them (QuickAdd 2.30.0 or later; earlier versions open a dialog). See [Template Choices](/docs/Choices/TemplateChoice/), [Capture Choices](/docs/Choices/CaptureChoice/), [Macro Choices](/docs/Choices/MacroChoice/), and [Multi Choices](/docs/Choices/MultiChoice/).
-- **Packages**: share a set of choices with someone else, or bring theirs in. Use **Export package…** to bundle your choices into a file, and **Import package…** to add someone else's. See [Share QuickAdd Packages](/docs/Choices/Packages/).
+- **Choices**: build and organize your QuickAdd choices. This is the main list you add to, reorder, and configure. Click the gear on a choice's row (on a phone, **⋮** → **Configure**) to open its settings as a page of this window; going back or closing Settings saves them (QuickAdd 2.30.0 or later; earlier versions open a dialog). See [Template choices](/docs/Choices/TemplateChoice/), [Capture choices](/docs/Choices/CaptureChoice/), [Macro choices](/docs/Choices/MacroChoice/), and [Multi choices](/docs/Choices/MultiChoice/).
+- **Packages**: share a set of choices with someone else, or bring theirs in. Use **Export package…** to bundle your choices into a file, and **Import package…** to add someone else's. See [Share QuickAdd packages](/docs/Choices/Packages/).
 
 ## Input {#input}
 
-- **Use multi-line input prompt**: get a large text box for text prompts instead of a single line, so you can write several lines at once. Multi-line prompts submit with Ctrl/Cmd+Enter, and plain Enter adds a newline. See [Controlling Prompts](/docs/ControllingPrompts/#submit-keys).
-- **One-page input for choices**: answer all of a choice's questions in one form up front, instead of one prompt after another. Works with Template, Capture, and Macro choices. Each choice can [override this individually](/docs/Advanced/onePageInputs/#per-choice-override). See [One-page Inputs](/docs/Advanced/onePageInputs/) and [Controlling Prompts](/docs/ControllingPrompts/).
+- **Use multi-line input prompt**: get a large text box for text prompts instead of a single line, so you can write several lines at once. Multi-line prompts submit with Ctrl/Cmd+Enter, and plain Enter adds a newline. See [Controlling prompts](/docs/ControllingPrompts/#submit-keys).
+- **One-page input for choices**: answer all of a choice's questions in one form up front, instead of one prompt after another. Works with Template, Capture, and Macro choices. Each choice can [override this individually](/docs/Advanced/onePageInputs/#per-choice-override). See [One-page inputs](/docs/Advanced/onePageInputs/) and [Controlling prompts](/docs/ControllingPrompts/).
 
 ## Template folders {#template-folders}
 
@@ -67,7 +67,7 @@ The choice picker is the list you see when you run **QuickAdd: Run**.
 
 ### Global variables {#global-variables}
 
-- **Global variables**: define reusable snippets once and drop them in anywhere QuickAdd formatting is supported. These are vault-scoped. See [Global Variables](/docs/GlobalVariables/).
+- **Global variables**: define reusable snippets once and drop them in anywhere QuickAdd formatting is supported. These are vault-scoped. See [Global variables](/docs/GlobalVariables/).
 
 ### Obsidian URI {#obsidian-uri}
 

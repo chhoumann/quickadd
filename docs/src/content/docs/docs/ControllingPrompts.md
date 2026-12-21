@@ -6,7 +6,7 @@ slug: docs/ControllingPrompts
 
 When a choice runs, every placeholder that needs input becomes a prompt: `{{VALUE:title}}` in a file name, `{{VDATE:due,YYYY-MM-DD}}` in a template, the target file of a Capture, and so on. You control which ones appear, the order they come in, how each one looks, whether one can be skipped, the keys that submit or cancel, and the one-page form that asks everything at once.
 
-For the full syntax of each placeholder and flag, see [Format Syntax](/docs/FormatSyntax/). For the one-page form in depth, see [One-page Inputs](/docs/Advanced/onePageInputs/).
+For the full syntax of each placeholder and flag, see [Format syntax](/docs/FormatSyntax/). For the one-page form in depth, see [One-page inputs](/docs/Advanced/onePageInputs/).
 
 ## What QuickAdd asks you {#where-prompts-come-from}
 
@@ -64,7 +64,7 @@ Each control is a flag you add to the placeholder. The most common ones:
 | A pick list that also accepts custom text | [`\|custom`](/docs/FormatSyntax/#value-custom) | `{{VALUE:home,work\|custom}}` |
 | Several selections at once | [`\|multi`](/docs/FormatSyntax/#value-multi) | `{{VALUE:a,b,c\|multi}}` |
 
-The full reference for every flag lives in [Format Syntax](/docs/FormatSyntax/).
+The full reference for every flag lives in [Format syntax](/docs/FormatSyntax/).
 
 - `|label:` works on `{{VALUE}}` placeholders, [`{{VDATE:...}}`](/docs/FormatSyntax/#vdate-label) dates, [`{{FIELD:...}}`](/docs/FormatSyntax/#field-label) suggestions, and [`{{FILE:...}}`](/docs/FormatSyntax/#file) pickers. It names the prompt: it titles a text or date prompt in place of the variable name, names the field in the one-page form, and becomes a pick list's placeholder. The variable name still identifies the answer for reuse. A FIELD label also titles the text prompt you get when the property has no values yet.
 - `|type:multiline` upgrades a single placeholder to the large text box and overrides the global **Use multi-line input prompt** setting. There is no reverse flag: with the global setting on, every plain text prompt is already multi-line.
@@ -113,7 +113,7 @@ Single-line and multi-line text prompts, plus the one-page input form, can get o
 
 ## Autocomplete while you type {#autocomplete-inside-prompts}
 
-Inside a prompt, `#` searches your vault's tags and `[[` searches your files (headings, blocks, and relative paths work too). See [Suggester System](/docs/SuggesterSystem/) for all triggers and keys.
+Inside a prompt, `#` searches your vault's tags and `[[` searches your files (headings, blocks, and relative paths work too). See [Suggester system](/docs/SuggesterSystem/) for all triggers and keys.
 
 These triggers work in single-line and multi-line prompts, and in text and textarea fields on the one-page form. Field and pick-list widgets keep their own inline suggestions.
 
@@ -126,7 +126,7 @@ Rather than answering prompts one at a time, QuickAdd can collect everything in 
 - A few inputs still run as follow-up steps after the form, such as [`{{FIELD:...|multi}}`](/docs/FormatSyntax/#field-multi) pickers and Capture's insert-after heading picker.
 - Cancelling the form cancels the whole run, exactly like cancelling a sequential prompt.
 
-The full behavior (what is collected, date parsing, defaults, and script-declared inputs) is documented in [One-page Inputs](/docs/Advanced/onePageInputs/).
+The full behavior (what is collected, date parsing, defaults, and script-declared inputs) is documented in [One-page inputs](/docs/Advanced/onePageInputs/).
 
 ## Style pickers with CSS {#style-pickers-with-css}
 
@@ -151,4 +151,4 @@ A centered picker re-centers as you type, so the search box moves a little when 
 
 ## For script authors {#for-script-authors}
 
-User scripts can declare their inputs so they appear in the one-page form (`quickadd.inputs`), and can open a one-page form of their own at runtime with [`quickAddApi.requestInputs`](/docs/QuickAddAPI/). Both are covered in [One-page Inputs](/docs/Advanced/onePageInputs/#user-scripts-declare-inputs-optional).
+User scripts can declare their inputs so they appear in the one-page form (`quickadd.inputs`), and can open a one-page form of their own at runtime with [`quickAddApi.requestInputs`](/docs/QuickAddAPI/). Both are covered in [One-page inputs](/docs/Advanced/onePageInputs/#user-scripts-declare-inputs-optional).

@@ -2,6 +2,8 @@
 title: Capture
 description: "Capture to a note without opening it: add journal entries, update properties, save links, and capture to Canvas cards"
 slug: docs/Choices/CaptureChoice
+sidebar:
+  label: "Capture choices"
 ---
 
 A Capture choice adds text or updates a property **without opening the note**.
@@ -275,7 +277,7 @@ referenced template files too, so their prompts appear up front.
 A capture into the note body inserts included content as-is. If the referenced
 template starts with its own `---` frontmatter block and the target note already has one, you
 get a literal second block. Use
-[Apply Template to Note](/docs/ApplyTemplateToNote/) when frontmatter should
+[Apply template to note](/docs/ApplyTemplateToNote/) when frontmatter should
 merge.
 :::
 

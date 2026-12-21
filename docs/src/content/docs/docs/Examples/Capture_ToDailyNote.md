@@ -2,6 +2,8 @@
 title: "Capture: Add entries to your daily note"
 description: Cookbook of Capture recipes that add timestamped lines, tasks, quotes, callouts, and table rows to today's daily note
 slug: docs/Examples/Capture_ToDailyNote
+sidebar:
+  label: "Add entries to your daily note"
 package: daily-note-captures
 ---
 

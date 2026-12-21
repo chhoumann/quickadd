@@ -1,0 +1,64 @@
+---
+import site from 'virtual:obsidian-guide/site';
+import BrandMark from './BrandMark.astro';
+---
+
+<div class="og-brand">
+	<a class="og-brand-hub" href="https://obsidian.guide/">
+		<BrandMark />
+		<span class="og-brand-hub-name">obsidian.guide</span>
+	</a>
+	<span class="og-brand-sep" aria-hidden="true">/</span>
+	<a class="og-brand-spoke" href="/" translate="no">{site.slug}</a>
+</div>
+
+<style>
+	.og-brand {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-width: 0;
+		font-size: 0.9375rem;
+		line-height: 1;
+		white-space: nowrap;
+	}
+	a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.25rem;
+		text-decoration: none;
+	}
+	/* The shard's outline starts 3px into its box. Pull it onto the sidebar rail. */
+	.og-brand-hub {
+		gap: 0.5rem;
+		margin-inline-start: -3px;
+		color: var(--og-ink-2);
+		font-weight: 550;
+		letter-spacing: -0.012em;
+		transition: color 120ms ease;
+	}
+	.og-brand-sep {
+		color: var(--og-line-strong);
+		font-weight: 300;
+		font-size: 1.125rem;
+	}
+	.og-brand-spoke {
+		min-width: 0;
+		overflow: hidden;
+		color: var(--og-ink);
+		font-weight: 600;
+		letter-spacing: -0.012em;
+		text-overflow: ellipsis;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.og-brand-hub:hover {
+			color: var(--og-ink);
+		}
+	}
+	@media (max-width: 30rem) {
+		.og-brand-hub-name,
+		.og-brand-sep {
+			display: none;
+		}
+	}
+</style>

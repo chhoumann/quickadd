@@ -40,7 +40,7 @@ Changes on these pages save as you make them. The settings pages need QuickAdd
 ![Setting up the AI Assistant: turning on AI features, opening the AI Assistant page, setting the prompt template folder, linking an OpenAI API key, testing the connection and syncing models, then choosing gpt-6-luna as the default model](./Images/AI_Assistant_Setup.gif)
 
 Prompt templates are Markdown notes in your prompt template folder. They can use
-QuickAdd [Format Syntax](/docs/FormatSyntax/), including values collected earlier
+QuickAdd [Format syntax](/docs/FormatSyntax/), including values collected earlier
 in the same macro.
 
 :::caution[Prompt templates can run code]
@@ -91,7 +91,7 @@ Each AI Assistant Macro command holds its own:
 
 ### System prompts are sent as written {#system-prompt-is-literal}
 
-QuickAdd resolves [Format Syntax](/docs/FormatSyntax/) in the **prompt template**
+QuickAdd resolves [Format syntax](/docs/FormatSyntax/) in the **prompt template**
 only. The system prompt (both the default and a command's own) goes to the
 model exactly as you typed it, so `{{DATE}}` in a system prompt arrives at the
 model as the eight characters `{{DATE}}`.
