@@ -12,7 +12,7 @@ Each docs site keeps a byte-identical copy at `docs/src/obsidian-guide-theme/`, 
 - A 56 px frosted top bar with the `obsidian.guide / <slug>` breadcrumb, search, GitHub, and the theme switch.
 - Pagefind search in a custom dialog: opens instantly with <kbd>⌘K</kbd>, <kbd>Ctrl K</kbd>, or <kbd>/</kbd>, arrow keys to move, <kbd>Enter</kbd> to open, <kbd>Esc</kbd> to close. With an empty query it lists every page.
 - Code blocks with a file name or language bar and a labelled copy button that doesn't change width.
-- A **Copy Markdown** button next to each page title, with a menu for the raw `.md`, `llms.txt`, and `llms-full.txt`.
+- A **Copy Markdown** button next to each page title, with a menu for the raw `.md`, `llms.txt`, and `llms-full.txt`. Below 72rem it moves to the end of the "On this page" bar as a compact **Copy**, so it never takes a row of its own.
 - `/llms.txt`, `/llms-full.txt`, and `/<page>.md` for every page (`/index.md` for the home page), ordered like the sidebar. The build fails if a page is missing from the sidebar.
 - `/favicon.svg`, wide tables that scroll inside a frame on phones, and restyled asides, sidebar, table of contents, pagination, and footer.
 
@@ -21,12 +21,13 @@ Each docs site keeps a byte-identical copy at `docs/src/obsidian-guide-theme/`, 
 | Path | Contents |
 | --- | --- |
 | `config/createObsidianDocsConfig.ts` | `createObsidianDocsConfig(site)` returns the whole Astro config |
-| `components/` | Starlight overrides (`Head`, `Header`, `SiteTitle`, `Search`, `ThemeSelect`, `PageTitle`, `MarkdownContent`, `Pagination`, `Footer`, `MobileMenuFooter`) and the parts they share (`CopyForLlm`, `ThemeToggle`, `BrandMark`, `OgIcon`) |
+| `components/` | Starlight overrides (`Head`, `Header`, `SiteTitle`, `Search`, `ThemeSelect`, `PageTitle`, `MobileTableOfContents`, `MarkdownContent`, `Pagination`, `Footer`, `MobileMenuFooter`) and the parts they share (`CopyForLlm`, `ThemeToggle`, `BrandMark`, `OgIcon`) |
 | `styles/` | `fonts.css`, `tokens.css`, `base.css`, `starlight-overrides.css`, `prose.css`, `code.css`, `mobile.css` |
 | `lib/` | `llms.ts` (Markdown and llms.txt builders), `code-bar.ts` (Expressive Code plugin), `wrap-tables.ts` (Sätteri hast plugin), `brand.ts` (logo geometry) |
 | `routes/` | Endpoints the config injects: `llms.txt`, `llms-full.txt`, `[...slug].md`, `favicon.svg` |
 | `scripts/sync-theme.mjs` | Copies the kit into a site, or checks a copy for drift |
 | `virtual.d.ts` | Types for `virtual:obsidian-guide/site` |
+| `package.json` | The kit's dependencies, so `apps/tools` in this repo can install them. Not synced. |
 
 The hub imports `styles/fonts.css`, `styles/tokens.css`, `styles/base.css`, `components/BrandMark.astro`, `components/ThemeToggle.astro`, and `components/OgIcon.astro`. Those files must not depend on Starlight.
 

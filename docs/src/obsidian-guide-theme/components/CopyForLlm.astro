@@ -2,24 +2,43 @@
 import { markdownPath } from '../lib/llms';
 import OgIcon from './OgIcon.astro';
 
+interface Props {
+	/** Short "Copy" label, for the mobile table of contents bar. */
+	compact?: boolean;
+}
+
+const { compact = false } = Astro.props;
 const md = markdownPath(Astro.locals.starlightRoute.entry.id);
+// A page renders two of these (title row and mobile bar), one hidden by CSS.
+const menuId = compact ? 'og-llm-menu-bar' : 'og-llm-menu';
 ---
 
-<og-llm class="og-llm" data-md={md} data-pagefind-ignore>
+<og-llm class:list={['og-llm', { 'og-llm-compact': compact }]} data-md={md} data-pagefind-ignore>
 	<button type="button" class="og-btn og-llm-copy" data-copy>
 		<OgIcon name="copy" class="og-icon-copy" />
 		<OgIcon name="check" class="og-icon-done" />
-		<span class="og-swap"><span>Copy Markdown</span><span>Copied</span></span>
+		<span class="og-swap">
+			{
+				compact ? (
+					<span>
+						Copy<span class="og-sr-only"> Markdown</span>
+					</span>
+				) : (
+					<span>Copy Markdown</span>
+				)
+			}
+			<span>Copied</span>
+		</span>
 	</button>
 	<button
 		type="button"
 		class="og-btn og-llm-more"
-		popovertarget="og-llm-menu"
+		popovertarget={menuId}
 		aria-label="More ways to read this page"
 	>
 		<OgIcon name="chevronDown" />
 	</button>
-	<div id="og-llm-menu" class="og-llm-menu" popover>
+	<div id={menuId} class="og-llm-menu" popover>
 		<a href={md}><OgIcon name="file" />View as Markdown</a>
 		<a href="/llms.txt"><OgIcon name="list" />llms.txt</a>
 		<a href="/llms-full.txt"><OgIcon name="list" />llms-full.txt</a>
@@ -54,17 +73,16 @@ const md = markdownPath(Astro.locals.starlightRoute.entry.id);
 				timer = window.setTimeout(() => button.removeAttribute('data-copied'), 1600);
 			});
 
-			const place = () => {
-				const box = trigger.getBoundingClientRect();
-				menu.style.top = `${box.bottom + 6}px`;
-				menu.style.left = `${Math.max(8, box.right - menu.offsetWidth)}px`;
-			};
 			const close = () => menu.hidePopover();
-			menu.addEventListener('toggle', (event) => {
+			// Placed before it opens, so the first frame is already in place.
+			// Anchoring the right edge to the trigger's needs no menu width.
+			menu.addEventListener('beforetoggle', (event) => {
 				const open = (event as ToggleEvent).newState === 'open';
 				trigger.setAttribute('aria-expanded', String(open));
 				if (open) {
-					place();
+					const box = trigger.getBoundingClientRect();
+					menu.style.top = `${box.bottom + 6}px`;
+					menu.style.right = `${document.documentElement.clientWidth - box.right}px`;
 					window.addEventListener('scroll', close, { passive: true, once: true });
 					window.addEventListener('resize', close, { once: true });
 				}
@@ -139,5 +157,21 @@ const md = markdownPath(Astro.locals.starlightRoute.entry.id);
 		.og-llm-menu a {
 			min-height: 2.75rem;
 		}
+	}
+
+	/* In the 44px mobile bar: 36px tall, with the hit area grown to the bar's height. */
+	.og-llm-compact .og-btn {
+		position: relative;
+		height: 2.25rem;
+		touch-action: manipulation;
+	}
+	.og-llm-compact .og-btn::after {
+		content: '';
+		position: absolute;
+		inset: -0.25rem 0;
+	}
+	.og-llm-compact .og-llm-copy {
+		padding-inline: 0.625rem 0.5625rem;
+		gap: 0.375rem;
 	}
 </style>

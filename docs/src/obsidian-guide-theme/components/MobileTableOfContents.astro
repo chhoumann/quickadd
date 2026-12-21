@@ -1,0 +1,15 @@
+---
+import Default from '@astrojs/starlight/components/MobileTableOfContents.astro';
+import CopyForLlm from './CopyForLlm.astro';
+---
+
+<!--
+	Below 72rem Starlight swaps the right-hand table of contents for this bar.
+	The page's Copy Markdown control lives at the end of it, so it doesn't take
+	a row of its own under the title. PageTitle hides its copy while this bar
+	is showing. Styles are in styles/mobile.css.
+-->
+<div class="og-toc-bar">
+	<Default />
+	<CopyForLlm compact />
+</div>

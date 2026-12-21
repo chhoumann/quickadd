@@ -40,4 +40,10 @@ import CopyForLlm from './CopyForLlm.astro';
 			margin-top: 0;
 		}
 	}
+	/* The mobile table of contents bar carries the copy control instead. */
+	@media (max-width: 71.99rem) {
+		:global(:root[data-has-toc]) .og-title-row :global(.og-llm) {
+			display: none;
+		}
+	}
 </style>

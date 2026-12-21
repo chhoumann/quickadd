@@ -47,6 +47,7 @@ const components = Object.fromEntries(
 		'Search',
 		'ThemeSelect',
 		'PageTitle',
+		'MobileTableOfContents',
 		'MarkdownContent',
 		'Pagination',
 		'Footer',

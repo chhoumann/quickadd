@@ -5,7 +5,9 @@
 //   node scripts/sync-theme.mjs --check <spoke>/docs/src/obsidian-guide-theme
 //
 // The copy must be byte-identical to this directory. Edit the kit here, in
-// chhoumann/obsidian-guide, then sync it out.
+// chhoumann/obsidian-guide, then sync it out. package.json and node_modules
+// only exist so apps/tools can install the kit's dependencies in this repo,
+// so they stay behind.
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -27,12 +29,16 @@ if (dest === kit || dest.startsWith(`${kit}/`)) {
 	process.exit(2);
 }
 
+const repoOnly = new Set(['node_modules', 'package.json']);
+const synced = (path) => !repoOnly.has(relative(kit, path).split('/')[0]);
+
 /** Relative path to SHA-256 for every file under `dir`. */
 function digest(dir) {
 	const files = new Map();
 	const walk = (current) => {
 		for (const entry of readdirSync(current, { withFileTypes: true })) {
 			const path = join(current, entry.name);
+			if (current === dir && repoOnly.has(entry.name)) continue;
 			if (entry.isDirectory()) walk(path);
 			else files.set(relative(dir, path), createHash('sha256').update(readFileSync(path)).digest('hex'));
 		}
@@ -59,6 +65,6 @@ if (check) {
 	console.log(`${want.size} files match`);
 } else {
 	rmSync(dest, { recursive: true, force: true });
-	cpSync(kit, dest, { recursive: true });
+	cpSync(kit, dest, { recursive: true, filter: synced });
 	console.log(`Copied ${digest(dest).size} files to ${dest}`);
 }
