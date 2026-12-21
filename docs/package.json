@@ -11,9 +11,9 @@
     "preview": "astro preview"
   },
   "dependencies": {
-    "@astrojs/markdown-satteri": "^0.4.10",
-    "@astrojs/starlight": "^0.43.2",
-    "astro": "^7.4.14",
+    "@astrojs/markdown-satteri": "^0.5.0",
+    "@astrojs/starlight": "^0.43.3",
+    "astro": "^7.5.1",
     "sharp": "^0.35.6",
     "starlight-llms-txt": "^0.12.0"
   }
