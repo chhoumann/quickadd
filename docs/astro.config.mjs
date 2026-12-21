@@ -46,12 +46,18 @@ const markdownContent = fileURLToPath(
  * byte-identical. Starlight's import of it resolves to our wrapper instead,
  * which adds the "Get this workflow" package card and renders the theme's
  * component inside.
- * @returns {import("vite").Plugin}
+ * @returns {NonNullable<NonNullable<import("astro").AstroUserConfig["vite"]>["plugins"]>[number]}
  */
 function packageCardContent() {
 	return {
 		name: "quickadd:package-card-content",
 		enforce: "pre",
+		/**
+		 * @this {{ resolve: (source: string, importer?: string, options?: object) => Promise<{ id: string } | null> }}
+		 * @param {string} source
+		 * @param {string | undefined} importer
+		 * @param {object} options
+		 */
 		async resolveId(source, importer, options) {
 			if (importer === markdownContent || !source.endsWith("MarkdownContent.astro")) return null;
 			const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
