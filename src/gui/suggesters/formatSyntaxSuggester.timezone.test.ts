@@ -71,8 +71,9 @@ describe("|tz: zone completion", () => {
 		["{{DATE+x|tz:", "a malformed day offset"],
 		["{{DATEX|tz:", "a token that is not DATE"],
 		["{{TIME|startof:day|tz:", "TIME takes no snap"],
+		["{{TIME|tz:tokyo|startof:day}}", "TIME takes no snap after the zone"],
 	])("does not complete a zone in %s (%s)", async (typed) => {
-		const caret = typed.endsWith("}}") ? typed.indexOf("|tz:") + "|tz:Am".length : typed.length;
+		const caret = typed.endsWith("}}") ? typed.indexOf("|tz:") + "|tz:".length + 2 : typed.length;
 		expect(await rowsAt(typed, caret)).toEqual([]);
 	});
 });
@@ -140,6 +141,25 @@ describe("accepting a |tz: zone", () => {
 	it("stops at a space after the zone", () => {
 		const value = "{{DATE|tz:tok some text";
 		expect(acceptZone(value, value.indexOf(" some"), "Asia/Tokyo", value.length)).toBe("{{DATE|tz:Asia/Tokyo some text");
+	});
+
+	it("keeps text after an unclosed token when nothing is typed yet", () => {
+		const value = "Log {{DATE|tz: after meeting";
+		const caret = value.indexOf("|tz:") + "|tz:".length;
+		expect(acceptZone(value, caret, "UTC")).toBe("Log {{DATE|tz:UTC after meeting");
+	});
+
+	it("completes after a Markdown table's escaped \\| before tz:", () => {
+		const value = "| {{DATE\\|tz:tokyo}} |";
+		const caret = value.indexOf("tokyo") + "tokyo".length;
+		expect(rowsAt(value, caret)[0]?.insert).toBe("Asia/Tokyo");
+		expect(acceptZone(value, caret, "Asia/Tokyo")).toBe("| {{DATE\\|tz:Asia/Tokyo}} |");
+	});
+
+	it("keeps an escaped \\| option after the zone", () => {
+		const value = "| {{DATE\\|tz:tok\\|case:upper}} |";
+		const caret = value.indexOf("tok") + "tok".length;
+		expect(acceptZone(value, caret, "Asia/Tokyo")).toBe("| {{DATE\\|tz:Asia/Tokyo\\|case:upper}} |");
 	});
 
 	it("does nothing when the zone it was offered for is gone", () => {

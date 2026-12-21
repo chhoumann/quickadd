@@ -37,27 +37,37 @@ function isInOpenMomentLiteral(tokenBody: string): boolean {
 	return tokenBody.lastIndexOf("[") > tokenBody.lastIndexOf("]");
 }
 
+/** `\|` is a token's `|` written inside a Markdown table cell; the run reads it as `|`. */
+function unescapePipes(text: string): string {
+	return text.split("\\|").join("|");
+}
+
 /**
- * The zone a `|tz:` completion replaces, for the zone starting at `from`: its
- * leading spaces and one word, up to a space, `|`, brace or line break, so
- * text after the zone is never touched. Null when `from` no longer follows the
- * `|tz:` of a well-formed DATE or TIME token, or the token already has another
- * `|tz:`, which the run would reject.
+ * Where a `|tz:` completion's replacement ends, for the zone that starts at
+ * `from` after `lead` typed spaces: the end of the zone's own characters, so a
+ * space, `|`, `\|`, brace or line break after it, and everything beyond, is
+ * never replaced. Null when `from` no longer follows the `|tz:` of a DATE or
+ * TIME token that a zone would complete: a malformed token, options after the
+ * zone that the token kind does not take (TIME has no snap), or a second `|tz:`,
+ * which the run would reject.
  */
-function timeZoneSpan(value: string, from: number): { start: number; end: number } | null {
+function timeZoneEnd(value: string, from: number, lead: number): number | null {
 	const tokenStart = value.lastIndexOf("{{", from - 1);
-	if (tokenStart === -1) return null;
-	const prefix = value.slice(tokenStart, from);
+	if (tokenStart === -1 || !/^[ \t]*$/.test(value.slice(from, from + lead))) return null;
+	const prefix = unescapePipes(value.slice(tokenStart, from));
 	const body = TIME_ZONE_PREFIX_REGEX.exec(prefix)?.[1];
 	if (body === undefined || isInOpenMomentLiteral(body)) return null;
 	// A [bracketed] `|tz:` is format text, not a second zone.
 	if (/\|tz:/i.test(body.replace(/\[[^\]\n\r]*\]/g, ""))) return null;
-	if (!DATE_TIME_TOKENS.some((token) => token.test(`${prefix}UTC}}`))) return null;
 
-	const end = from + (/^[ \t]*[^\s|{}]*/.exec(value.slice(from))?.[0].length ?? 0);
-	const restOfToken = /^[^\n\r{}]*/.exec(value.slice(end))?.[0] ?? "";
-	if (/\|tz:/i.test(restOfToken)) return null;
-	return { start: from, end };
+	const end = from + lead + (/^[^\s|{}\\]*/.exec(value.slice(from + lead))?.[0].length ?? 0);
+	const after = value.slice(end);
+	if (/\|tz:/i.test(unescapePipes(/^[^\n\r{}]*/.exec(after)?.[0] ?? ""))) return null;
+	// Once the token is closed, everything after the zone is its options.
+	const closedRest = /^([^\n\r{}]*)\}\}/.exec(after)?.[1];
+	const options = closedRest === undefined ? "" : unescapePipes(closedRest);
+	if (!DATE_TIME_TOKENS.some((token) => token.test(`${prefix}UTC${options}}}`))) return null;
+	return end;
 }
 
 export class FormatSyntaxSuggester extends TextInputSuggest<FormatTokenSuggestion> {
@@ -67,6 +77,8 @@ export class FormatSyntaxSuggester extends TextInputSuggest<FormatTokenSuggestio
 	private completingGlobalVarName = false;
 	/** Whether the open list completes the zone after a `|tz:`. */
 	private completingTimeZone = false;
+	/** Spaces typed between `|tz:` and the zone, replaced along with it. */
+	private timeZoneLead = 0;
 	/** The letters typed after "{{", used to highlight what matched. */
 	private matchedQuery = "";
 	private readonly macroNames: string[];
@@ -129,9 +141,11 @@ export class FormatSyntaxSuggester extends TextInputSuggest<FormatTokenSuggestio
 		if (timeZoneMatch) {
 			const fragment = timeZoneMatch[1] ?? "";
 			const from = cursorPosition - fragment.length;
-			if (!timeZoneSpan(inputStr, from)) return [];
+			const lead = fragment.length - fragment.trimStart().length;
+			if (timeZoneEnd(inputStr, from, lead) === null) return [];
 			this.matchedQuery = fragment.trim();
 			this.replaceFrom = from;
+			this.timeZoneLead = lead;
 			this.completingTimeZone = true;
 			return timeZoneSuggestions(this.matchedQuery);
 		}
@@ -234,12 +248,12 @@ export class FormatSyntaxSuggester extends TextInputSuggest<FormatTokenSuggestio
 		if (this.completingTimeZone) {
 			// Checked against the text now, as for {{GLOBAL_VAR: below: the caret
 			// may have moved since the list was built. Only the zone is replaced.
-			const span = timeZoneSpan(this.inputEl.value, replaceStart);
-			if (!span) {
+			const end = timeZoneEnd(this.inputEl.value, replaceStart, this.timeZoneLead);
+			if (end === null) {
 				this.close();
 				return;
 			}
-			replaceEnd = span.end;
+			replaceEnd = end;
 		} else if (this.completingGlobalVarName) {
 			// Checked against the caret now, not when the list was built: the list
 			// is rebuilt on a debounce, so it can be a keystroke stale, and moving
