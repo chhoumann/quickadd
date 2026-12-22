@@ -1,6 +1,6 @@
 {
 	"schemaVersion": 1,
-	"quickAddVersion": "2.30.0",
+	"quickAddVersion": "2.34.0",
 	"createdAt": "2026-12-22T00:00:00.000Z",
 	"rootChoiceIds": [
 		"qa-pkg-daily-shutdown"
@@ -23,6 +23,111 @@
 							"type": "UserScript",
 							"path": "scripts/dailyShutdown.js",
 							"settings": {}
+						},
+						{
+							"id": "qa-pkg-daily-shutdown-if",
+							"name": "If tasks are moving",
+							"type": "Conditional",
+							"condition": {
+								"mode": "variable",
+								"variableName": "moved",
+								"operator": "greaterThan",
+								"valueType": "number",
+								"expectedValue": "0"
+							},
+							"thenCommands": [
+								{
+									"id": "qa-pkg-daily-shutdown-tomorrow-step",
+									"name": "Move tasks to tomorrow",
+									"type": "NestedChoice",
+									"choice": {
+										"id": "qa-pkg-daily-shutdown-tomorrow",
+										"name": "Move tasks to tomorrow",
+										"type": "Macro",
+										"command": false,
+										"runOnStartup": false,
+										"macro": {
+											"id": "qa-pkg-daily-shutdown-tomorrow-macro",
+											"name": "Move tasks to tomorrow",
+											"commands": [
+												{
+													"id": "qa-pkg-daily-shutdown-add-step",
+													"name": "Add to tomorrow's note",
+													"type": "NestedChoice",
+													"choice": {
+														"id": "qa-pkg-daily-shutdown-add",
+														"name": "Add to tomorrow's note",
+														"type": "Capture",
+														"command": false,
+														"appendLink": false,
+														"copyLinkToClipboard": false,
+														"captureTo": "{{DAILY}}",
+														"captureToActiveFile": false,
+														"captureToCanvasNodeId": "",
+														"activeFileWritePosition": "bottom",
+														"createFileIfItDoesntExist": {
+															"enabled": true,
+															"createWithTemplate": false,
+															"template": ""
+														},
+														"format": {
+															"enabled": true,
+															"format": "{{VALUE:tasks}}"
+														},
+														"insertAfter": {
+															"enabled": true,
+															"after": "## Tasks",
+															"insertAtEnd": true,
+															"considerSubsections": false,
+															"createIfNotFound": true,
+															"createIfNotFoundLocation": "bottom",
+															"inline": false,
+															"replaceExisting": false,
+															"blankLineAfterMatchMode": "auto",
+															"promptHeading": false
+														},
+														"insertBefore": {
+															"enabled": false,
+															"before": "",
+															"createIfNotFound": false,
+															"createIfNotFoundLocation": "top"
+														},
+														"newLineCapture": {
+															"enabled": false,
+															"direction": "below"
+														},
+														"prepend": false,
+														"task": false,
+														"openFile": false,
+														"fileOpening": {
+															"location": "tab",
+															"direction": "vertical",
+															"mode": "default",
+															"focus": true
+														},
+														"templater": {
+															"afterCapture": "none"
+														}
+													}
+												},
+												{
+													"id": "qa-pkg-daily-shutdown-mark",
+													"name": "dailyShutdown::markMoved",
+													"type": "UserScript",
+													"path": "scripts/dailyShutdown.js",
+													"settings": {}
+												}
+											]
+										},
+										"dateOrigin": {
+											"kind": "relative",
+											"offset": 1,
+											"unit": "days"
+										}
+									}
+								}
+							],
+							"elseCommands": []
 						},
 						{
 							"id": "qa-pkg-daily-shutdown-summary-step",
@@ -83,86 +188,6 @@
 									"afterCapture": "none"
 								}
 							}
-						},
-						{
-							"id": "qa-pkg-daily-shutdown-if",
-							"name": "If tasks are moving",
-							"type": "Conditional",
-							"condition": {
-								"mode": "variable",
-								"variableName": "moved",
-								"operator": "greaterThan",
-								"valueType": "number",
-								"expectedValue": "0"
-							},
-							"thenCommands": [
-								{
-									"id": "qa-pkg-daily-shutdown-tomorrow-step",
-									"name": "Move tasks to tomorrow",
-									"type": "NestedChoice",
-									"choice": {
-										"id": "qa-pkg-daily-shutdown-tomorrow",
-										"name": "Move tasks to tomorrow",
-										"type": "Capture",
-										"command": false,
-										"appendLink": false,
-										"copyLinkToClipboard": false,
-										"captureTo": "{{DAILY}}",
-										"captureToActiveFile": false,
-										"captureToCanvasNodeId": "",
-										"activeFileWritePosition": "bottom",
-										"createFileIfItDoesntExist": {
-											"enabled": true,
-											"createWithTemplate": false,
-											"template": ""
-										},
-										"format": {
-											"enabled": true,
-											"format": "{{VALUE:tasks}}"
-										},
-										"insertAfter": {
-											"enabled": true,
-											"after": "## Tasks",
-											"insertAtEnd": true,
-											"considerSubsections": false,
-											"createIfNotFound": true,
-											"createIfNotFoundLocation": "bottom",
-											"inline": false,
-											"replaceExisting": false,
-											"blankLineAfterMatchMode": "auto",
-											"promptHeading": false
-										},
-										"insertBefore": {
-											"enabled": false,
-											"before": "",
-											"createIfNotFound": false,
-											"createIfNotFoundLocation": "top"
-										},
-										"newLineCapture": {
-											"enabled": false,
-											"direction": "below"
-										},
-										"prepend": false,
-										"task": false,
-										"openFile": false,
-										"fileOpening": {
-											"location": "tab",
-											"direction": "vertical",
-											"mode": "default",
-											"focus": true
-										},
-										"templater": {
-											"afterCapture": "none"
-										},
-										"dateOrigin": {
-											"kind": "relative",
-											"offset": 1,
-											"unit": "days"
-										}
-									}
-								}
-							],
-							"elseCommands": []
 						},
 						{
 							"id": "qa-pkg-daily-shutdown-log-step",
@@ -238,7 +263,7 @@
 			"kind": "user-script",
 			"originalPath": "scripts/dailyShutdown.js",
 			"contentEncoding": "base64",
-			"content": "Ly8gQ2xvc2VzIHRoZSBkYXk6IGNvdW50cyB0aGUgdGFza3MgaW4gdG9kYXkncyBkYWlseSBub3RlLCBhc2tzIHdoYXQgbW92ZXMgdG8KLy8gdG9tb3Jyb3csIGFuZCBsZWF2ZXMgdGhlIGFuc3dlcnMgZm9yIHRoZSBDYXB0dXJlIHN0ZXBzIHRoYXQgcnVuIG5leHQuCi8vIERvY3M6IGh0dHBzOi8vcXVpY2thZGQub2JzaWRpYW4uZ3VpZGUvZG9jcy9FeGFtcGxlcy9NYWNyb19EYWlseVNodXRkb3duCmNvbnN0IE9QRU5fVEFTSyA9IC9eKFxzKlstKitdIClcWyBcXSAoLispJC87CmNvbnN0IERPTkVfVEFTSyA9IC9eXHMqWy0qK10gXFt4XF0gL2k7Cgptb2R1bGUuZXhwb3J0cyA9IGFzeW5jIGZ1bmN0aW9uIHN0YXJ0KHBhcmFtcykgewoJY29uc3QgeyBhcHAsIHF1aWNrQWRkQXBpLCB2YXJpYWJsZXMsIG9ic2lkaWFuLCBhYm9ydCB9ID0gcGFyYW1zOwoKCWNvbnN0IHBhdGggPSBvYnNpZGlhbi5ub3JtYWxpemVQYXRoKGF3YWl0IHF1aWNrQWRkQXBpLmZvcm1hdCgie3tEQUlMWX19IikpOwoJY29uc3Qgbm90ZSA9IGFwcC52YXVsdC5nZXRBYnN0cmFjdEZpbGVCeVBhdGgocGF0aCkgPz8gYXBwLnZhdWx0LmdldEFic3RyYWN0RmlsZUJ5UGF0aChgJHtwYXRofS5tZGApOwoJaWYgKCEobm90ZSBpbnN0YW5jZW9mIG9ic2lkaWFuLlRGaWxlKSkgYWJvcnQoYFRoZXJlIGlzIG5vIGRhaWx5IG5vdGUgYXQgJHtwYXRofSB5ZXQuYCk7CgoJY29uc3QgbGluZXMgPSAoYXdhaXQgYXBwLnZhdWx0LnJlYWQobm90ZSkpLnNwbGl0KCJcbiIpOwoJY29uc3QgZG9uZSA9IGxpbmVzLmZpbHRlcigobGluZSkgPT4gRE9ORV9UQVNLLnRlc3QobGluZSkpLmxlbmd0aDsKCWNvbnN0IG9wZW4gPSBsaW5lcy5tYXAoKGxpbmUpID0+IE9QRU5fVEFTSy5leGVjKGxpbmUpPy5bMl0udHJpbSgpKS5maWx0ZXIoQm9vbGVhbik7CgoJY29uc3QgYW5zd2VycyA9IGF3YWl0IHF1aWNrQWRkQXBpLnJlcXVlc3RJbnB1dHMoCgkJWwoJCQl7IGlkOiAiaGlnaGxpZ2h0IiwgbGFiZWw6ICJCZXN0IHBhcnQgb2YgdG9kYXkiLCB0eXBlOiAidGV4dCIgfSwKCQkJeyBpZDogImVuZXJneSIsIGxhYmVsOiAiRW5lcmd5IiwgdHlwZTogInNsaWRlciIsIGRlZmF1bHRWYWx1ZTogIjMiLCBzbGlkZXJDb25maWc6IHsgbWluOiAxLCBtYXg6IDUgfSB9LAoJCQkuLi4ob3Blbi5sZW5ndGggPT09IDAKCQkJCT8gW10KCQkJCTogWwoJCQkJCQl7CgkJCQkJCQlpZDogIm1vdmluZyIsCgkJCQkJCQlsYWJlbDogIk1vdmUgdG8gdG9tb3Jyb3ciLAoJCQkJCQkJdHlwZTogInN1Z2dlc3RlciIsCgkJCQkJCQlvcHRpb25zOiBvcGVuLAoJCQkJCQkJZGVmYXVsdFZhbHVlOiBvcGVuLAoJCQkJCQkJb3B0aW9uYWw6IHRydWUsCgkJCQkJCQlzdWdnZXN0ZXJDb25maWc6IHsgbXVsdGlTZWxlY3Q6IHRydWUsIHJldHVybkFycmF5OiB0cnVlLCBhbGxvd0N1c3RvbUlucHV0OiBmYWxzZSB9LAoJCQkJCQl9LAoJCQkJCV0pLAoJCV0sCgkJeyB0aXRsZTogIlNodXQgZG93biB0aGUgZGF5IiwgZGVzY3JpcHRpb246IGAke2RvbmV9IGRvbmUsICR7b3Blbi5sZW5ndGh9IHN0aWxsIG9wZW5gIH0sCgkpOwoKCWNvbnN0IG1vdmluZyA9IGFuc3dlcnMubW92aW5nID8/IFtdOwoJdmFyaWFibGVzLmRvbmUgPSBkb25lOwoJdmFyaWFibGVzLm1vdmVkID0gbW92aW5nLmxlbmd0aDsKCXZhcmlhYmxlcy50YXNrcyA9IG1vdmluZy5tYXAoKHRhc2spID0+IGAtIFsgXSAke3Rhc2t9YCkuam9pbigiXG4iKTsKCgkvLyBUdXJuIHdoYXQgbW92ZWQgaW50byBhIHBsYWluIGJ1bGxldCwgc28gaXQgaXNuJ3Qgb3BlbiBpbiB0d28gbm90ZXMgYW5kCgkvLyBydW5uaW5nIHRoZSBtYWNybyBhZ2FpbiBkb2Vzbid0IG1vdmUgaXQgdHdpY2UuCglhd2FpdCBhcHAudmF1bHQucHJvY2Vzcyhub3RlLCAodGV4dCkgPT4KCQl0ZXh0CgkJCS5zcGxpdCgiXG4iKQoJCQkubWFwKChsaW5lKSA9PiB7CgkJCQljb25zdCB0YXNrID0gT1BFTl9UQVNLLmV4ZWMobGluZSk7CgkJCQlyZXR1cm4gdGFzayAmJiBtb3ZpbmcuaW5jbHVkZXModGFza1syXS50cmltKCkpID8gYCR7dGFza1sxXX0ke3Rhc2tbMl19IChtb3ZlZCB0byB0b21vcnJvdylgIDogbGluZTsKCQkJfSkKCQkJLmpvaW4oIlxuIiksCgkpOwp9Owo="
+			"content": "Ly8gQ2xvc2VzIHRoZSBkYXk6IGNvdW50cyB0aGUgdGFza3MgaW4gdG9kYXkncyBkYWlseSBub3RlLCBhc2tzIHdoYXQgbW92ZXMgdG8KLy8gdG9tb3Jyb3csIGFuZCBsZWF2ZXMgdGhlIGFuc3dlcnMgZm9yIHRoZSBzdGVwcyB0aGF0IHJ1biBuZXh0LiBUaGUgbWFjcm8gcnVucwovLyB0aGlzIGZpbGUgdHdpY2U6IHRoZSBzZWNvbmQgdGltZSwgZGFpbHlTaHV0ZG93bjo6bWFya01vdmVkIG1hcmtzIHRoZSB0YXNrcwovLyB0aGF0IHJlYWNoZWQgdG9tb3Jyb3cncyBub3RlLgovLyBEb2NzOiBodHRwczovL3F1aWNrYWRkLm9ic2lkaWFuLmd1aWRlL2RvY3MvRXhhbXBsZXMvTWFjcm9fRGFpbHlTaHV0ZG93bgpjb25zdCBPUEVOX1RBU0sgPSAvXihccypbLSorXSApXFsgXF0gKyhcUy4qPylbIFx0XSokLzsKY29uc3QgRE9ORV9UQVNLID0gL15ccypbLSorXSBcW3hcXSAvaTsKCm1vZHVsZS5leHBvcnRzID0gYXN5bmMgZnVuY3Rpb24gc3RhcnQocGFyYW1zKSB7Cgljb25zdCB7IGFwcCwgcXVpY2tBZGRBcGksIHZhcmlhYmxlcywgYWJvcnQgfSA9IHBhcmFtczsKCgljb25zdCBwYXRoID0gYXdhaXQgZGFpbHlOb3RlUGF0aChwYXJhbXMpOwoJY29uc3Qgbm90ZSA9IGFwcC52YXVsdC5nZXRGaWxlQnlQYXRoKHBhdGgpOwoJaWYgKCFub3RlKSBhYm9ydChgVGhlcmUgaXMgbm8gZGFpbHkgbm90ZSBhdCAke3BhdGh9IHlldC5gKTsKCgljb25zdCB0ZXh0ID0gYXdhaXQgYXBwLnZhdWx0LnJlYWQobm90ZSk7Cgljb25zdCBkb25lID0gdGV4dC5zcGxpdCgiXG4iKS5maWx0ZXIoKGxpbmUpID0+IERPTkVfVEFTSy50ZXN0KGxpbmUpKS5sZW5ndGg7Cgljb25zdCBvcGVuID0gb3BlblRhc2tzKHRleHQpOwoKCWNvbnN0IGFuc3dlcnMgPSBhd2FpdCBxdWlja0FkZEFwaS5yZXF1ZXN0SW5wdXRzKAoJCVsKCQkJeyBpZDogImhpZ2hsaWdodCIsIGxhYmVsOiAiQmVzdCBwYXJ0IG9mIHRvZGF5IiwgdHlwZTogInRleHQiIH0sCgkJCXsgaWQ6ICJlbmVyZ3kiLCBsYWJlbDogIkVuZXJneSIsIHR5cGU6ICJzbGlkZXIiLCBkZWZhdWx0VmFsdWU6ICIzIiwgc2xpZGVyQ29uZmlnOiB7IG1pbjogMSwgbWF4OiA1IH0gfSwKCQkJLi4uKG9wZW4ubGVuZ3RoID09PSAwCgkJCQk/IFtdCgkJCQk6IFsKCQkJCQkJewoJCQkJCQkJaWQ6ICJtb3ZpbmciLAoJCQkJCQkJbGFiZWw6ICJNb3ZlIHRvIHRvbW9ycm93IiwKCQkJCQkJCXR5cGU6ICJzdWdnZXN0ZXIiLAoJCQkJCQkJb3B0aW9uczogb3BlbiwKCQkJCQkJCWRpc3BsYXlPcHRpb25zOiAodGFzaykgPT4gdGFzay50ZXh0LAoJCQkJCQkJZGVmYXVsdFZhbHVlOiBvcGVuLAoJCQkJCQkJb3B0aW9uYWw6IHRydWUsCgkJCQkJCQlzdWdnZXN0ZXJDb25maWc6IHsgbXVsdGlTZWxlY3Q6IHRydWUsIHJldHVybkFycmF5OiB0cnVlLCBhbGxvd0N1c3RvbUlucHV0OiBmYWxzZSB9LAoJCQkJCQl9LAoJCQkJCV0pLAoJCV0sCgkJeyB0aXRsZTogIlNodXQgZG93biB0aGUgZGF5IiwgZGVzY3JpcHRpb246IGAke2RvbmV9IGRvbmUsICR7b3Blbi5sZW5ndGh9IHN0aWxsIG9wZW5gIH0sCgkpOwoKCWNvbnN0IG1vdmluZyA9IGFuc3dlcnMubW92aW5nID8/IFtdOwoJdmFyaWFibGVzLnRvZGF5ID0gcGF0aDsKCXZhcmlhYmxlcy5kb25lID0gZG9uZTsKCXZhcmlhYmxlcy5tb3ZlZCA9IG1vdmluZy5sZW5ndGg7Cgl2YXJpYWJsZXMudGFza3MgPSBtb3ZpbmcubWFwKCh0YXNrKSA9PiBgLSBbIF0gJHt0YXNrLnRleHR9YCkuam9pbigiXG4iKTsKfTsKCi8vIFR1cm5zIHdoYXQgbW92ZWQgaW50byBhIHBsYWluIGJ1bGxldCwgc28gaXQgaXNuJ3Qgb3BlbiBpbiB0d28gbm90ZXMgYW5kCi8vIHJ1bm5pbmcgdGhlIG1hY3JvIGFnYWluIGRvZXNuJ3QgbW92ZSBpdCB0d2ljZS4gQSBDYXB0dXJlIHRoYXQgZmFpbHMgZG9lc24ndAovLyBzdG9wIHRoZSBtYWNybywgc28gdGhpcyBmaXJzdCBjaGVja3MgdGhhdCB0aGUgdGFza3MgYXJlIGluIHRvbW9ycm93J3Mgbm90ZS4KLy8gIk1vdmUgdGFza3MgdG8gdG9tb3Jyb3ciIGhhcyBXaGljaCBkYXkgc2V0IHRvIHRvbW9ycm93LCBzbyB7e0RBSUxZfX0gaXMKLy8gdG9tb3Jyb3cncyBub3RlIGhlcmUuCm1vZHVsZS5leHBvcnRzLm1hcmtNb3ZlZCA9IGFzeW5jIGZ1bmN0aW9uIG1hcmtNb3ZlZChwYXJhbXMpIHsKCWNvbnN0IHsgYXBwLCB2YXJpYWJsZXMsIGFib3J0IH0gPSBwYXJhbXM7CgoJY29uc3QgdG9tb3Jyb3cgPSBhcHAudmF1bHQuZ2V0RmlsZUJ5UGF0aChhd2FpdCBkYWlseU5vdGVQYXRoKHBhcmFtcykpOwoJY29uc3QgbGluZXMgPSB0b21vcnJvdyA/IChhd2FpdCBhcHAudmF1bHQucmVhZCh0b21vcnJvdykpLnNwbGl0KC9ccj9cbi8pIDogW107CglpZiAoIWBcbiR7bGluZXMuam9pbigiXG4iKX1cbmAuaW5jbHVkZXMoYFxuJHt2YXJpYWJsZXMudGFza3N9XG5gKSkgewoJCWFib3J0KCJUaGUgdGFza3MgZGlkbid0IHJlYWNoIHRvbW9ycm93J3Mgbm90ZSwgc28gdGhleSBhcmUgc3RpbGwgb3BlbiBpbiB0b2RheSdzLiIpOwoJfQoKCWF3YWl0IGFwcC52YXVsdC5wcm9jZXNzKGFwcC52YXVsdC5nZXRGaWxlQnlQYXRoKHZhcmlhYmxlcy50b2RheSksICh0ZXh0KSA9PiB7CgkJY29uc3QgbGluZXMgPSB0ZXh0LnNwbGl0KCJcbiIpOwoJCWZvciAoY29uc3QgdGFzayBvZiBvcGVuVGFza3ModGV4dCkpIHsKCQkJaWYgKHZhcmlhYmxlcy5tb3Zpbmcuc29tZSgobW92ZWQpID0+IG1vdmVkLnRleHQgPT09IHRhc2sudGV4dCAmJiBtb3ZlZC5udGggPT09IHRhc2subnRoKSkgewoJCQkJbGluZXNbdGFzay5saW5lXSA9IGAke3Rhc2suYnVsbGV0fSR7dGFzay50ZXh0fSAobW92ZWQgdG8gdG9tb3Jyb3cpYDsKCQkJfQoJCX0KCQlyZXR1cm4gbGluZXMuam9pbigiXG4iKTsKCX0pOwp9OwoKYXN5bmMgZnVuY3Rpb24gZGFpbHlOb3RlUGF0aCh7IHF1aWNrQWRkQXBpLCBvYnNpZGlhbiB9KSB7CglyZXR1cm4gYCR7b2JzaWRpYW4ubm9ybWFsaXplUGF0aChhd2FpdCBxdWlja0FkZEFwaS5mb3JtYXQoInt7REFJTFl9fSIpKX0ubWRgOwp9CgovLyBgbnRoYCB0ZWxscyB0YXNrcyB3aXRoIHRoZSBzYW1lIHRleHQgYXBhcnQ6IDEgZm9yIHRoZSBmaXJzdCwgMiBmb3IgdGhlIHNlY29uZC4KZnVuY3Rpb24gb3BlblRhc2tzKHRleHQpIHsKCWNvbnN0IHNlZW4gPSBuZXcgTWFwKCk7CglyZXR1cm4gdGV4dC5zcGxpdCgiXG4iKS5mbGF0TWFwKChjb250ZW50LCBsaW5lKSA9PiB7CgkJY29uc3QgbWF0Y2ggPSBPUEVOX1RBU0suZXhlYyhjb250ZW50KTsKCQlpZiAoIW1hdGNoKSByZXR1cm4gW107CgkJY29uc3QgbnRoID0gKHNlZW4uZ2V0KG1hdGNoWzJdKSA/PyAwKSArIDE7CgkJc2Vlbi5zZXQobWF0Y2hbMl0sIG50aCk7CgkJcmV0dXJuIFt7IGxpbmUsIGJ1bGxldDogbWF0Y2hbMV0sIHRleHQ6IG1hdGNoWzJdLCBudGggfV07Cgl9KTsKfQo="
 		},
 		{
 			"kind": "capture-template",

@@ -277,9 +277,14 @@ import Icon from "./Icon.astro";
 		button.addEventListener("click", async () => {
 			setPlaying(false);
 			try {
-				const res = await fetch(button.dataset.copy!);
-				if (!res.ok) throw new Error(`HTTP ${res.status}`);
-				await navigator.clipboard.writeText(await res.text());
+				const json = fetch(button.dataset.copy!).then(async (res) => {
+					if (!res.ok) throw new Error(`HTTP ${res.status}`);
+					return new Blob([await res.text()], { type: "text/plain" });
+				});
+				// Safari and Firefox only allow a clipboard write that starts with the click,
+				// so hand over the text as a promise where the browser takes one.
+				if (typeof ClipboardItem === "undefined") await navigator.clipboard.writeText(await (await json).text());
+				else await navigator.clipboard.write([new ClipboardItem({ "text/plain": json })]);
 				button.classList.add("isDone");
 				box.classList.add("isCopied");
 				label.textContent = "Copied";

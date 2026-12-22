@@ -166,11 +166,11 @@ export const demos: Demo[] = [
 		flow: [
 			{ kind: "script", label: "Script", detail: "reads today’s note" },
 			{ kind: "you", label: "You answer", detail: "one form" },
-			{ kind: "capture", label: "Capture", detail: "closes today" },
 			[
 				{ kind: "if", label: "If", detail: "tasks are moving" },
 				{ kind: "capture", label: "Capture", detail: "sets up tomorrow" },
 			],
+			{ kind: "capture", label: "Capture", detail: "closes today" },
 			{ kind: "capture", label: "Capture", detail: "logs the day" },
 		],
 		steps: [
@@ -189,17 +189,17 @@ export const demos: Demo[] = [
 				flow: [1],
 			},
 			{
-				id: "today",
-				title: "QuickAdd closes today",
-				text: "It adds a summary and marks what moved.",
-				alt: "The daily note with a new Shutdown section reading Finished 3, moved 2 to tomorrow, Energy 4 out of 5, and the best part of the day.",
-				flow: [2],
-			},
-			{
 				id: "tomorrow",
 				title: "QuickAdd sets up tomorrow",
 				text: "With nothing to move, it skips this step.",
 				alt: "The next day's daily note with Dentist at 09:30 followed by the two tasks that moved.",
+				flow: [2],
+			},
+			{
+				id: "today",
+				title: "QuickAdd closes today",
+				text: "It adds a summary below the day’s tasks.",
+				alt: "The daily note with a new Shutdown section reading Finished 3, moved 2 to tomorrow, Energy 4 out of 5, and the best part of the day.",
 				flow: [3],
 			},
 			{

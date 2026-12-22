@@ -1,6 +1,6 @@
 {
 	"schemaVersion": 1,
-	"quickAddVersion": "2.30.0",
+	"quickAddVersion": "2.34.0",
 	"createdAt": "2026-12-22T00:00:00.000Z",
 	"rootChoiceIds": [
 		"qa-pkg-daily-shutdown"
@@ -23,6 +23,111 @@
 							"type": "UserScript",
 							"path": "scripts/dailyShutdown.js",
 							"settings": {}
+						},
+						{
+							"id": "qa-pkg-daily-shutdown-if",
+							"name": "If tasks are moving",
+							"type": "Conditional",
+							"condition": {
+								"mode": "variable",
+								"variableName": "moved",
+								"operator": "greaterThan",
+								"valueType": "number",
+								"expectedValue": "0"
+							},
+							"thenCommands": [
+								{
+									"id": "qa-pkg-daily-shutdown-tomorrow-step",
+									"name": "Move tasks to tomorrow",
+									"type": "NestedChoice",
+									"choice": {
+										"id": "qa-pkg-daily-shutdown-tomorrow",
+										"name": "Move tasks to tomorrow",
+										"type": "Macro",
+										"command": false,
+										"runOnStartup": false,
+										"macro": {
+											"id": "qa-pkg-daily-shutdown-tomorrow-macro",
+											"name": "Move tasks to tomorrow",
+											"commands": [
+												{
+													"id": "qa-pkg-daily-shutdown-add-step",
+													"name": "Add to tomorrow's note",
+													"type": "NestedChoice",
+													"choice": {
+														"id": "qa-pkg-daily-shutdown-add",
+														"name": "Add to tomorrow's note",
+														"type": "Capture",
+														"command": false,
+														"appendLink": false,
+														"copyLinkToClipboard": false,
+														"captureTo": "{{DAILY}}",
+														"captureToActiveFile": false,
+														"captureToCanvasNodeId": "",
+														"activeFileWritePosition": "bottom",
+														"createFileIfItDoesntExist": {
+															"enabled": true,
+															"createWithTemplate": false,
+															"template": ""
+														},
+														"format": {
+															"enabled": true,
+															"format": "{{VALUE:tasks}}"
+														},
+														"insertAfter": {
+															"enabled": true,
+															"after": "## Tasks",
+															"insertAtEnd": true,
+															"considerSubsections": false,
+															"createIfNotFound": true,
+															"createIfNotFoundLocation": "bottom",
+															"inline": false,
+															"replaceExisting": false,
+															"blankLineAfterMatchMode": "auto",
+															"promptHeading": false
+														},
+														"insertBefore": {
+															"enabled": false,
+															"before": "",
+															"createIfNotFound": false,
+															"createIfNotFoundLocation": "top"
+														},
+														"newLineCapture": {
+															"enabled": false,
+															"direction": "below"
+														},
+														"prepend": false,
+														"task": false,
+														"openFile": false,
+														"fileOpening": {
+															"location": "tab",
+															"direction": "vertical",
+															"mode": "default",
+															"focus": true
+														},
+														"templater": {
+															"afterCapture": "none"
+														}
+													}
+												},
+												{
+													"id": "qa-pkg-daily-shutdown-mark",
+													"name": "dailyShutdown::markMoved",
+													"type": "UserScript",
+													"path": "scripts/dailyShutdown.js",
+													"settings": {}
+												}
+											]
+										},
+										"dateOrigin": {
+											"kind": "relative",
+											"offset": 1,
+											"unit": "days"
+										}
+									}
+								}
+							],
+							"elseCommands": []
 						},
 						{
 							"id": "qa-pkg-daily-shutdown-summary-step",
@@ -83,86 +188,6 @@
 									"afterCapture": "none"
 								}
 							}
-						},
-						{
-							"id": "qa-pkg-daily-shutdown-if",
-							"name": "If tasks are moving",
-							"type": "Conditional",
-							"condition": {
-								"mode": "variable",
-								"variableName": "moved",
-								"operator": "greaterThan",
-								"valueType": "number",
-								"expectedValue": "0"
-							},
-							"thenCommands": [
-								{
-									"id": "qa-pkg-daily-shutdown-tomorrow-step",
-									"name": "Move tasks to tomorrow",
-									"type": "NestedChoice",
-									"choice": {
-										"id": "qa-pkg-daily-shutdown-tomorrow",
-										"name": "Move tasks to tomorrow",
-										"type": "Capture",
-										"command": false,
-										"appendLink": false,
-										"copyLinkToClipboard": false,
-										"captureTo": "{{DAILY}}",
-										"captureToActiveFile": false,
-										"captureToCanvasNodeId": "",
-										"activeFileWritePosition": "bottom",
-										"createFileIfItDoesntExist": {
-											"enabled": true,
-											"createWithTemplate": false,
-											"template": ""
-										},
-										"format": {
-											"enabled": true,
-											"format": "{{VALUE:tasks}}"
-										},
-										"insertAfter": {
-											"enabled": true,
-											"after": "## Tasks",
-											"insertAtEnd": true,
-											"considerSubsections": false,
-											"createIfNotFound": true,
-											"createIfNotFoundLocation": "bottom",
-											"inline": false,
-											"replaceExisting": false,
-											"blankLineAfterMatchMode": "auto",
-											"promptHeading": false
-										},
-										"insertBefore": {
-											"enabled": false,
-											"before": "",
-											"createIfNotFound": false,
-											"createIfNotFoundLocation": "top"
-										},
-										"newLineCapture": {
-											"enabled": false,
-											"direction": "below"
-										},
-										"prepend": false,
-										"task": false,
-										"openFile": false,
-										"fileOpening": {
-											"location": "tab",
-											"direction": "vertical",
-											"mode": "default",
-											"focus": true
-										},
-										"templater": {
-											"afterCapture": "none"
-										},
-										"dateOrigin": {
-											"kind": "relative",
-											"offset": 1,
-											"unit": "days"
-										}
-									}
-								}
-							],
-							"elseCommands": []
 						},
 						{
 							"id": "qa-pkg-daily-shutdown-log-step",

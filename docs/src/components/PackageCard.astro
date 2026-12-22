@@ -179,7 +179,7 @@ function inline(text: string): string {
 			</li>
 			<li>
 				<p set:html={inline(pasteStep)} />
-				{olderReview && <p>Before QuickAdd 2.30.0, the other files ask for the same review.</p>}
+				{olderReview && <p set:html={inline("Before QuickAdd 2.30.0, open **View contents** for each other file, review it, and tick the acknowledgement box.")} />}
 				{scripts.length > 0 && <Pair {...pairs.script} />}
 			</li>
 			{scripts.length > 0 && (

@@ -39,12 +39,15 @@ Open **Shut down the day** in **Settings → QuickAdd** to see its steps:
 | Step | Type | What it does |
 | --- | --- | --- |
 | dailyShutdown | User script | Reads today's note, shows the form, and sets `done`, `moved`, `energy`, `highlight`, and `tasks` |
+| If tasks are moving | Conditional | Runs the next step only when `moved` is greater than 0 |
+| Move tasks to tomorrow | Macro | Writes `{{VALUE:tasks}}` under `## Tasks` in tomorrow's note, then marks those tasks in today's |
 | Close today's note | Capture | Writes the summary under `## Shutdown` in `{{DAILY}}` |
-| If tasks are moving | Conditional | Continues only when `moved` is greater than 0 |
-| Move tasks to tomorrow | Capture | Writes `{{VALUE:tasks}}` under `## Tasks` in tomorrow's note |
 | Add a row to the log | Capture | Adds a table row at the end of `Shutdown log.md` |
 
-Three ideas here are worth reusing:
+If the tasks can't be added to tomorrow's note, the macro stops there. Today's
+note stays as it was, so you can fix the problem and run it again.
+
+Four ideas here are worth reusing:
 
 - **A script hands values to the steps after it.** It sets
   `variables.done = 3`, and the captures read it back as `{{VALUE:done}}`. See
@@ -53,9 +56,13 @@ Three ideas here are worth reusing:
   [`requestInputs`](/docs/QuickAddAPI/#requestinputs) with a text field, a
   slider, and a pick list.
 - **The same path, a different day.** Both daily note captures use
-  [`{{DAILY}}`](/docs/FormatSyntax/#daily). The second has
+  [`{{DAILY}}`](/docs/FormatSyntax/#daily). **Move tasks to tomorrow** has
   [Which day](/docs/Choices/TemplateChoice/#date-origin) set to one day forward,
-  so it writes to tomorrow's note and creates it if needed.
+  so its capture writes to tomorrow's note and creates it if needed.
+- **Check before you change.** A capture that fails shows an error, but the macro
+  goes on to the next step. So **Move tasks to tomorrow** ends with a second
+  function from the same script, `dailyShutdown::markMoved`, which marks today's
+  tasks only once they are in tomorrow's note.
 
 ## Make it yours
 

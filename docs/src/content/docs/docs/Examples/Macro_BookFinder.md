@@ -37,7 +37,7 @@ To build it by hand:
    `.obsidian` or in other folders whose names start with a dot.
 2. Save the [template](#example-template) below as `Templates/Book.md`.
 3. In **Settings → QuickAdd**, click **New choice** → **Macro** and name it
-   `Add book note`.
+   `Add book note`. Turn on **Show in command palette** for it.
 4. In the **User scripts** box, type `BookFinder`, pick the script, and click
    **Add**.
 5. Click **Template** in the command bar to add a Template step. Open its cog:

@@ -18,8 +18,8 @@ const { light, dark, alt } = Astro.props as { light: ImageMetadata; dark: ImageM
 		outline: 1px solid var(--og-line-strong);
 		outline-offset: -1px;
 	}
-	:root[data-theme="light"] .pair.dark,
-	:root[data-theme="dark"] .pair.light {
+	:global(:root[data-theme="light"]) .pair.dark,
+	:global(:root[data-theme="dark"]) .pair.light {
 		display: none;
 	}
 </style>
