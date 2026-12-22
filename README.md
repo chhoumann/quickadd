@@ -29,8 +29,8 @@ Start small and add steps when you need them. These four go from one line to a f
 
 - **Simple:** [catch a thought](https://quickadd.obsidian.guide/docs/Examples/Capture_QuickInbox/) in your inbox note.
 - **Medium:** [start a meeting note](https://quickadd.obsidian.guide/docs/Examples/Template_MeetingNotes/) that is named, dated, and filed.
-- **Complex:** [look up a book](https://quickadd.obsidian.guide/docs/Examples/Macro_BookFinder/) online and get a note with its cover and details.
-- **Very complex:** [shut down the day](https://quickadd.obsidian.guide/docs/Examples/Macro_DailyShutdown/), which closes today's note, moves open tasks to tomorrow, and logs the numbers.
+- **Multi-step:** [look up a book](https://quickadd.obsidian.guide/docs/Examples/Macro_BookFinder/) online and get a note with its cover and details.
+- **Full workflow:** [shut down the day](https://quickadd.obsidian.guide/docs/Examples/Macro_DailyShutdown/), which closes today's note, moves open tasks to tomorrow, and logs the numbers.
 
 <p align="center"><a href="https://quickadd.obsidian.guide/docs/Examples/Macro_BookFinder/"><img src="docs/readme/book-note.png" alt="A book note QuickAdd created in Obsidian, with author, year, and page count properties and the cover" width="436"></a>&nbsp;<a href="https://quickadd.obsidian.guide/docs/Examples/Macro_DailyShutdown/"><img src="docs/readme/shutdown-form.png" alt="A QuickAdd form in Obsidian titled Shut down the day, asking for the best part of today, energy, and which tasks move to tomorrow" width="436"></a></p>
 

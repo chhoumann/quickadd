@@ -10,12 +10,8 @@ const alt = "Inbox.md in Obsidian. A new line has just been added: 2026-11-11 14
 <div class="act isDone" data-act>
 	<button class="actKey" type="button" aria-label="Press the hotkey again">
 		<Keycap />
-		<span class="actHint" aria-hidden="true">Press it</span>
 	</button>
-	<svg class="actStreaks" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true">
-		<defs><linearGradient id="streak"><stop stop-color="#a77cf8" stop-opacity="0" /><stop offset=".5" stop-color="#a77cf8" /><stop offset="1" stop-color="#8f5cf6" /></linearGradient></defs>
-		<path d="M0 30 100 18v24Z" /><path d="M22 11 92 7v7Z" /><path d="M30 50 88 46v7Z" />
-	</svg>
+	<i class="actStreak" aria-hidden="true"></i>
 	<div class="actNote">
 		{["light", "dark"].map((theme) => (
 			<div class={theme}>

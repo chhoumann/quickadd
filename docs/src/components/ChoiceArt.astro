@@ -7,35 +7,35 @@ const plus = "M-3 -11h6l-1.4 8h8l-1.2 6h-8l-1.4 8h-6l1.4 -8h-8l1.2 -6h8Z";
 <svg class="art" viewBox="0 0 264 150" fill="none" aria-hidden="true">
 	{kind === "template" && (
 		<g>
-			<path class="f2" d="M42 34h50l16 16v72H42Z" /><path class="f3" d="M92 34v16h16Z" />
-			<path class="ln" d="M54 62h30M54 76h42M54 90h36" stroke-dasharray="5 5" />
-			<path class="st" d="M116 72 152 79 116 86Z" />
-			<path class="f4" d="M160 26h54l18 18v80h-72Z" /><path class="f3" d="M214 26v18h18Z" />
-			<path class="li" d="M174 56h30M174 72h44M174 86h38M174 100h26" />
+			<path class="page" d="M42 34h50l16 16v72H42Z" /><path class="fold" d="M92 34v16h16Z" />
+			<path class="ink" d="M54 62h30M54 76h42M54 90h36" stroke-dasharray="5 5" />
+			<path class="accent" d="M116 72 152 79 116 86Z" />
+			<path class="accent" d="M160 26h54l18 18v80h-72Z" /><path class="fold" d="M214 26v18h18Z" />
+			<path class="lit" d="M174 56h30M174 72h44M174 86h38M174 100h26" />
 		</g>
 	)}
 	{kind === "capture" && (
 		<g>
-			<path class="f2" d="M128 22h72l18 18v90h-90Z" /><path class="f3" d="M200 22v18h18Z" />
-			<path class="ln" d="M142 52h48M142 66h60M142 80h40" />
-			<path class="st" d="M20 98 132 91v14ZM52 86l80 1v4ZM40 111l92-6v4Z" />
-			<path class="f4" d="M134 90h74l-3 16h-74Z" /><path class="li" d="M143 98h46" />
+			<path class="page" d="M128 22h72l18 18v90h-90Z" /><path class="fold" d="M200 22v18h18Z" />
+			<path class="ink" d="M142 52h48M142 66h60M142 80h40" />
+			<path class="accent" d="M20 98 132 91v14ZM52 86l80 1v4ZM40 111l92-6v4Z" />
+			<path class="accent" d="M134 90h74l-3 16h-74Z" /><path class="lit" d="M143 98h46" />
 		</g>
 	)}
 	{kind === "macro" && (
 		<g>
-			<path class="st" d="M66 71h30v8H66ZM136 71h30v8h-30Z" />
-			<path class="f2" d="M34 44h46l-10 62H24Z" /><path class="f4" d="M104 44h46l-10 62H94Z" /><path class="f1" d="M174 44h46l-10 62h-46Z" />
-			<path class="ln" d="M42 68h22M40 81h16" /><path class="li" d="M113 68h22M111 81h16" />
-			<path class="wh" transform="translate(192 75)" d={plus} />
+			<path class="accent" d="M66 71h30v8H66ZM136 71h30v8h-30Z" />
+			<path class="page" d="M34 44h46l-10 62H24Z" /><path class="accent" d="M104 44h46l-10 62H94Z" /><path class="deep" d="M174 44h46l-10 62h-46Z" />
+			<path class="ink" d="M42 68h22M40 81h16" /><path class="lit" d="M113 68h22M111 81h16" />
+			<path class="plus" transform="translate(192 75)" d={plus} />
 		</g>
 	)}
 	{kind === "multi" && (
 		<g>
 			<path class="wire" d="M92 75h30M122 75V34h26M122 75h26M122 75v41h26" />
-			<path class="f1" d="M48 48h50l-9 54H39Z" /><path class="wh" transform="translate(69 75)" d={plus} />
-			<path class="f2" d="M152 20h72l-4 26h-72Z" /><path class="f4" d="M152 62h72l-4 26h-72Z" /><path class="f2" d="M152 104h72l-4 26h-72Z" />
-			<path class="ln" d="M162 33h40M162 117h32" /><path class="li" d="M162 75h46" />
+			<path class="deep" d="M48 48h50l-9 54H39Z" /><path class="plus" transform="translate(69 75)" d={plus} />
+			<path class="page" d="M152 20h72l-4 26h-72Z" /><path class="accent" d="M152 62h72l-4 26h-72Z" /><path class="page" d="M152 104h72l-4 26h-72Z" />
+			<path class="ink" d="M162 33h40M162 117h32" /><path class="lit" d="M162 75h46" />
 		</g>
 	)}
 </svg>

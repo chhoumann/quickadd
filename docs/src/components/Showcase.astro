@@ -39,26 +39,6 @@ import Icon from "./Icon.astro";
 					role="tabpanel"
 					id={`panel-${demo.id}`}
 					aria-labelledby={`tab-${demo.id}`}>
-					<ol class="flow" aria-label="What runs, in order">
-						{demo.flow.map((part, i) => (
-							<li class:list={["flowPart", { isOn: demo.steps[0].flow.includes(i), fork: Array.isArray(part) }]}>
-								{Array.isArray(part) ? (
-									<>
-										<FlowNode node={part[0]} />
-										<svg class="forkOut" viewBox="0 0 48 64" aria-hidden="true"><path d="M0 32h8C26 32 20 18 40 18h8" /><path class="no" d="M0 32h8c18 0 12 22 32 22h8" /></svg>
-										<span class="forkLanes">
-											<FlowNode node={part[1]} />
-											<span class="forkSkip"><span>if not, skip</span></span>
-										</span>
-										<svg class="forkIn" viewBox="0 0 48 64" aria-hidden="true"><path d="M0 18h8c20 0 14 14 32 14h8" /><path class="no" d="M0 54h8c20 0 14-22 32-22h8" /></svg>
-									</>
-								) : (
-									<FlowNode node={part} />
-								)}
-							</li>
-						))}
-					</ol>
-
 					<div class="showStage">
 						{demo.steps.map((step, i) => (
 							<div class:list={["showShot", { isActive: i === 0 }]} aria-hidden={i === 0 ? undefined : "true"}>
@@ -111,7 +91,7 @@ import Icon from "./Icon.astro";
 						</div>
 						<div class="showGet">
 							<div class="showActions">
-								<button class="btn btnSolid" type="button" data-copy={`/packages/${demo.package}.quickadd.json`}>
+								<button class="btn btnSolid btnSmall" type="button" data-copy={`/packages/${demo.package}.quickadd.json`}>
 									<Icon name="copy" class="whenIdle" /><Icon name="check" class="whenDone" />
 									<span data-label>Copy this workflow</span>
 								</button>
@@ -122,6 +102,26 @@ import Icon from "./Icon.astro";
 							</p>
 						</div>
 					</div>
+
+					<ol class="flow" aria-label="What runs, in order">
+						{demo.flow.map((part, i) => (
+							<li class:list={["flowPart", { isOn: demo.steps[0].flow.includes(i), fork: Array.isArray(part) }]}>
+								{Array.isArray(part) ? (
+									<>
+										<FlowNode node={part[0]} />
+										<svg class="forkOut" viewBox="0 0 48 64" aria-hidden="true"><path d="M0 32h8C26 32 20 18 40 18h8" /><path class="no" d="M0 32h8c18 0 12 22 32 22h8" /></svg>
+										<span class="forkLanes">
+											<FlowNode node={part[1]} />
+											<span class="forkSkip"><span>if not, skip</span></span>
+										</span>
+										<svg class="forkIn" viewBox="0 0 48 64" aria-hidden="true"><path d="M0 18h8c20 0 14 14 32 14h8" /><path class="no" d="M0 54h8c20 0 14-22 32-22h8" /></svg>
+									</>
+								) : (
+									<FlowNode node={part} />
+								)}
+							</li>
+						))}
+					</ol>
 				</div>
 			))
 		}

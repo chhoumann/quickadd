@@ -2,9 +2,9 @@
 // QuickAdd landing page. Self-contained: it shares the theme choice with the
 // docs, and reads fine without JavaScript.
 import ChoiceArt from "../components/ChoiceArt.astro";
-import Crystal from "../components/Crystal.astro";
 import HeroDemo from "../components/HeroDemo.astro";
 import Icon from "../components/Icon.astro";
+import Keycap from "../components/Keycap.astro";
 import OgIcon from "../obsidian-guide-theme/components/OgIcon.astro";
 import Showcase from "../components/Showcase.astro";
 import "../styles/landing.css";
@@ -68,7 +68,8 @@ const packageCount = Object.keys(import.meta.glob("../../packages/*/package.json
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<title>{title}</title>
 		<meta name="description" content={description} />
-		<meta name="theme-color" content="#25107f" />
+		<meta name="theme-color" content="#f3f5f4" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#12181c" media="(prefers-color-scheme: dark)" />
 		<link rel="icon" href="/img/favicon.ico" />
 		<link rel="canonical" href="https://quickadd.obsidian.guide/" />
 		<meta property="og:title" content={title} />
@@ -103,11 +104,9 @@ const packageCount = Object.keys(import.meta.glob("../../packages/*/package.json
 		<a class="skip" href="#main">Skip to content</a>
 		<div class="hero">
 			<svg class="heroFacets" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-				<path d="M0 0h620L380 420 0 610Z" fill="#2b1391" />
-				<path d="M620 0h820v240L960 360 380 420Z" fill="#260f82" />
-				<path d="M1440 240v660H1120L960 360Z" fill="#1c0a68" />
-				<path d="m380 420 580-60 160 540H300Z" fill="#210d76" />
-				<path d="M0 610 380 420l-80 480H0Z" fill="#1c0a68" />
+				<path class="lit" d="M0 0h620L380 420 0 610Z" />
+				<path d="M1440 240v660H1120L960 360Z" />
+				<path class="lit" d="m380 420 580-60 160 540H300Z" />
 			</svg>
 
 			<header class="wrap nav">
@@ -134,7 +133,7 @@ const packageCount = Object.keys(import.meta.glob("../../packages/*/package.json
 						from a single keypress.
 					</p>
 					<div class="heroActions">
-						<a class="btn btnWhite" href={install}>Add to Obsidian <Icon name="arrow" /></a>
+						<a class="btn btnSolid" href={install}>Add to Obsidian <Icon name="arrow" /></a>
 						<a class="heroLink" href="/docs/">Read the guide</a>
 					</div>
 				</div>
@@ -220,7 +219,7 @@ const packageCount = Object.keys(import.meta.glob("../../packages/*/package.json
 
 		<section class="start">
 			<div class="wrap startBody">
-				<Crystal class="startCrystal" />
+				<Keycap class="startKey" />
 				<div>
 					<h2>Set up your first one in about a minute.</h2>
 					<ol>
@@ -229,7 +228,7 @@ const packageCount = Object.keys(import.meta.glob("../../packages/*/package.json
 						<li><strong>Click its <Icon name="zap" class="inlineZap" /> icon</strong>, then give it a hotkey in Settings → Hotkeys.</li>
 					</ol>
 					<div class="heroActions">
-						<a class="btn btnWhite" href="/docs/#first-workflow">Build your first workflow <Icon name="arrow" /></a>
+						<a class="btn btnSolid" href="/docs/#first-workflow">Build your first workflow <Icon name="arrow" /></a>
 						<a class="heroLink" href="/docs/ComingFromTemplater/">Coming from Templater?</a>
 					</div>
 				</div>

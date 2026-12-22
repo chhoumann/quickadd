@@ -1,57 +1,72 @@
 /*
- * QuickAdd's look on top of the shared obsidian.guide theme: the indigo of its
- * icon, Archivo for titles, and one content width. Inlined by astro.config.mjs,
+ * QuickAdd's look on top of the shared obsidian.guide theme: slate and teal,
+ * Archivo for titles, and one content width. Inlined by astro.config.mjs,
  * because the theme's own files stay identical across sites.
  */
 @font-face{font-family:Archivo;font-weight:100 900;font-stretch:62% 125%;font-display:swap;src:url(/fonts/ArchivoVariable.woff2) format("woff2")}
 
 :root:root {
 	--qa-display: Archivo, var(--og-font-sans);
-	/* Titles, prose, cards, code, and pictures share one right edge. */
-	--sl-content-width: 43.5rem;
 	--og-measure: 100%;
 }
 :root:root[data-theme="light"] {
-	--og-canvas: #fdfcff;
-	--og-chrome: rgb(253 252 255 / 0.82);
-	--og-sidebar: #f8f6fe;
-	--og-well: #f4f1fc;
-	--og-well-strong: #ebe6f9;
-	--og-ink: #17112e;
-	--og-ink-body: #322b4a;
-	--og-ink-2: #5f5878;
-	--og-line: rgb(33 13 118 / 0.11);
-	--og-line-strong: rgb(33 13 118 / 0.2);
-	--og-accent: #4d20d3;
-	--og-accent-strong: #3c14b4;
-	--og-accent-soft: rgb(77 32 211 / 0.08);
-	--og-accent-line: rgb(77 32 211 / 0.35);
+	--og-canvas: #fcfcfb;
+	--og-chrome: rgb(252 252 251 / 0.82);
+	--og-sidebar: #f7f8f8;
+	--og-well: #f1f4f4;
+	--og-well-strong: #e6ebeb;
+	--og-ink: #131b1f;
+	--og-ink-body: #2d383d;
+	--og-ink-2: #546167;
+	--og-ink-3: #647076;
+	--og-line: rgb(19 40 48 / 0.11);
+	--og-line-strong: rgb(19 40 48 / 0.2);
+	--og-accent: #0f766e;
+	--og-accent-strong: #0b5f59;
+	--og-accent-soft: rgb(13 148 136 / 0.1);
+	--og-accent-line: rgb(13 148 136 / 0.42);
 	--qa-on-accent: #fff;
-	--qa-json-bg: #f4f1fc;
-	--qa-json-string: #4d20d3;
+	--qa-json-bg: #f1f4f4;
+	--qa-json-string: #0f6d66;
 	--qa-json-literal: #a33d12;
 }
 :root:root[data-theme="dark"] {
-	--og-canvas: #0f0b1d;
-	--og-chrome: rgb(15 11 29 / 0.82);
-	--og-sidebar: #130e24;
-	--og-surface: #181329;
-	--og-raised: #1e1833;
-	--og-well: #1b152e;
-	--og-well-strong: #272040;
-	--og-ink: #f3f0fc;
-	--og-ink-body: #d3cde4;
-	--og-ink-2: #a49cbd;
-	--og-line: rgb(196 178 255 / 0.13);
-	--og-line-strong: rgb(196 178 255 / 0.24);
-	--og-accent: #b196ff;
-	--og-accent-strong: #c9b6ff;
-	--og-accent-soft: rgb(177 150 255 / 0.13);
-	--og-accent-line: rgb(177 150 255 / 0.42);
-	--qa-on-accent: #170b45;
-	--qa-json-bg: #0a0715;
-	--qa-json-string: #c0aaff;
+	--og-canvas: #0d1114;
+	--og-chrome: rgb(13 17 20 / 0.82);
+	--og-sidebar: #101519;
+	--og-surface: #151b1f;
+	--og-raised: #1a2125;
+	--og-well: #182024;
+	--og-well-strong: #242e34;
+	--og-ink: #eff3f4;
+	--og-ink-body: #cbd4d8;
+	--og-ink-2: #98a6ac;
+	--og-ink-3: #7f8d93;
+	--og-line: rgb(203 226 232 / 0.12);
+	--og-line-strong: rgb(203 226 232 / 0.22);
+	--og-accent: #42c7b6;
+	--og-accent-strong: #67d6c8;
+	--og-accent-soft: rgb(66 199 182 / 0.13);
+	--og-accent-line: rgb(66 199 182 / 0.42);
+	--qa-on-accent: #04211e;
+	--qa-json-bg: #0a0e10;
+	--qa-json-string: #74d5c8;
 	--qa-json-literal: #ffab8a;
+}
+@media (min-width: 50em) {
+	:root body {
+		font-size: 1.0625rem;
+	}
+}
+/* Titles, prose, cards, code, and pictures share one right edge. Starlight takes
+ * the gutters out of --sl-content-width, and the outline gets what is left. */
+.main-pane .sl-container {
+	max-width: 49rem;
+}
+@media (min-width: 72rem) {
+	:root:root[data-theme] {
+		--sl-content-width: min(53rem, 100vw - 28rem);
+	}
 }
 
 .content-panel h1 {
@@ -142,4 +157,12 @@
 }
 :root .sidebar-content .top-level > li + li {
 	margin-top: 0.75rem;
+}
+
+/* Method signatures in the page outline stop after two lines. */
+starlight-toc a > span {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
 }

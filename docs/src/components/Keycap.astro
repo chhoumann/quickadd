@@ -1,16 +1,17 @@
 ---
-/** A key cut like the QuickAdd crystal, in the icon's own facets. */
+/** A key cut in the same flat facets as the QuickAdd icon. */
+const { class: className } = Astro.props as { class?: string };
 ---
 
-<svg class="keycap" viewBox="0 0 132 128" fill="none" aria-hidden="true">
-	<path d="M14 26 4 104q-1 10 9 13l12 5h82l12-5q10-3 9-13L118 26Z" fill="#12054a" opacity=".55" />
+<svg class:list={["keycap", className]} viewBox="0 0 132 128" fill="none" aria-hidden="true">
+	<path class="keycapShade" d="M14 26 4 104q-1 10 9 13l12 5h82l12-5q10-3 9-13L118 26Z" />
 	<g class="keycapTop">
-		<path d="M14 14 4 92q-1 9 8 13l12 5 9-31 1-56Z" fill="#3a19bf" />
-		<path d="M14 14q1-9 10-9h84q9 0 10 9l-20 9H34Z" fill="#8f5cf6" />
-		<path d="m118 14 10 78q1 9-8 13l-12 5-10-31V23Z" fill="#d7c3fd" />
-		<path d="m33 79-9 31h84l-10-31Z" fill="#a77cf8" />
-		<path d="M98 23H34l-1 56h65Z" fill="#4a1bd2" />
-		<path d="M98 23H34l-.6 30Z" fill="#6a35ea" />
+		<path d="M14 14 4 92q-1 9 8 13l12 5 9-31 1-56Z" fill="#0b5953" />
+		<path d="M14 14q1-9 10-9h84q9 0 10 9l-20 9H34Z" fill="#35ad9f" />
+		<path d="m118 14 10 78q1 9-8 13l-12 5-10-31V23Z" fill="#b5e3dc" />
+		<path d="m33 79-9 31h84l-10-31Z" fill="#6cc9bc" />
+		<path d="M98 23H34l-1 56h65Z" fill="#0f766e" />
+		<path d="M98 23H34l-.6 30Z" fill="#0d9488" />
 		<path transform="translate(13.5 -9) scale(.118)" d="M449 303h36q17 0 14 17l-13 76h75q16 0 13 16l-6 36q-2 15-18 15h-75l-14 76q-3 15-18 15h-39q-18 0-15-17l13-74h-76q-18 0-15-17l6-35q3-15 18-15h77l14-78q3-15 23-15Z" fill="#fff" />
 	</g>
 </svg>

@@ -110,7 +110,7 @@ export const demos: Demo[] = [
 	},
 	{
 		id: "book",
-		level: "Complex",
+		level: "Multi-step",
 		tab: "Look up a book",
 		short: "Book",
 		outcome: "A book note you never had to fill in",
@@ -156,7 +156,7 @@ export const demos: Demo[] = [
 	},
 	{
 		id: "day",
-		level: "Very complex",
+		level: "Full workflow",
 		tab: "Shut down the day",
 		short: "Shutdown",
 		outcome: "Today closed, tomorrow set up, one row logged",

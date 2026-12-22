@@ -14,7 +14,7 @@ const manifests = import.meta.glob<{ choices: { choice: { type: string } }[] }>(
 	eager: true,
 	import: "default",
 });
-const LEVELS = ["Simple", "Medium", "Complex", "Very complex"];
+const LEVELS = ["Simple", "Medium", "Multi-step", "Full workflow"];
 // One landing page frame per starter workflow, and the 16:9 part of it to show:
 // left, top, and width in CSS px of the 960x560 capture.
 const thumbs: Record<string, [string, number, number, number]> = {
