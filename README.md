@@ -1,4 +1,4 @@
-<p align="center"><a href="https://quickadd.obsidian.guide"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/chhoumann/quickadd/850b05e5132ed5245313fb2d73d80d4cab57ffbe/docs/readme/hero-dark.svg"><img src="docs/readme/hero-light.svg" width="880" alt="QuickAdd. One hotkey from thought to note."></picture></a></p>
+<p align="center"><a href="https://quickadd.obsidian.guide"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/chhoumann/quickadd/8d04fcaf7ebf428003f4d9dd99f520c2b2625c03/docs/readme/hero-dark.svg"><img src="docs/readme/hero-light.svg" width="880" alt="QuickAdd. One hotkey from thought to note."></picture></a></p>
 
 <p align="center"><a href="https://community.obsidian.md/plugins/quickadd">Install</a>&nbsp;· <a href="https://quickadd.obsidian.guide/docs/">Documentation</a>&nbsp;· <a href="https://quickadd.obsidian.guide/docs/Examples/">Examples</a>&nbsp;· <a href="https://github.com/chhoumann/quickadd/discussions">Discussions</a>&nbsp;· <a href="https://github.com/chhoumann/quickadd/releases">Changelog</a></p>
 
