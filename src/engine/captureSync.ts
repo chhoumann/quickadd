@@ -50,7 +50,7 @@ async function backup(app: App, text: string): Promise<string> {
 		field.value = text;
 		field.readOnly = true;
 		field.rows = 8;
-		field.style.width = "100%";
+		field.addClass("qa-validated-input-full-width");
 		modal.open();
 		field.select();
 		return "Clipboard unavailable. Copy the text from the recovery dialog.";

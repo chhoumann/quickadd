@@ -63,6 +63,7 @@ const PROPER_NOUNS = new Set([
 	"QuickAdd",
 	"SecretStorage",
 	"Source",
+	"Sync", // Obsidian Sync
 	"Template",
 	"Templater",
 	"URI",
