@@ -39,6 +39,10 @@ export interface SectionOrdering {
 export default interface ICaptureChoice extends IChoice {
 	propertyCapture?: PropertyCapture;
 	captureTo: string;
+	waitForSync?: boolean;
+	syncTimeoutSeconds?: number;
+	syncFailureAction?: "abort" | "proceed";
+	copyToClipboardOnSyncFailure?: boolean;
 	captureToActiveFile: boolean;
 	captureToCanvasNodeId?: string;
 	activeFileWritePosition?: "cursor" | "top" | "bottom";

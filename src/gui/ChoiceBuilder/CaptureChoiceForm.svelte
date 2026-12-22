@@ -79,6 +79,40 @@ function onTemplaterAfterCaptureChange(value: boolean) {
 }
 </script>
 
+<SettingGroup heading="Sync">
+	<SettingItem name="Wait for Obsidian Sync" desc="Wait before checking the destination. Requires Obsidian Sync.">
+		{#snippet control()}
+			<Toggle checked={choice.waitForSync ?? false} onchange={(value) => (choice.waitForSync = value)} />
+		{/snippet}
+	</SettingItem>
+	{#if choice.waitForSync}
+		<SettingItem name="Timeout (seconds)">
+			{#snippet control()}
+				<input type="number" aria-label="Timeout (seconds)" min="1" step="1"
+					value={choice.syncTimeoutSeconds ?? 10}
+					onchange={(event) => {
+						const field = event.currentTarget;
+						choice.syncTimeoutSeconds = field.validity.valid && field.valueAsNumber >= 1 ? field.valueAsNumber : 10;
+						field.value = String(choice.syncTimeoutSeconds);
+					}} />
+			{/snippet}
+		</SettingItem>
+		<SettingItem name="If synchronization fails">
+			{#snippet control()}
+				<Dropdown value={choice.syncFailureAction ?? "abort"}
+					options={[{ value: "abort", label: "Abort" }, { value: "proceed", label: "Proceed anyway" }]}
+					onchange={(value) => (choice.syncFailureAction = value === "proceed" ? "proceed" : "abort")} />
+			{/snippet}
+		</SettingItem>
+		<SettingItem name="Copy to clipboard on failure" desc="Back up capture text even when proceeding. Replaces the clipboard, including any copied note link.">
+			{#snippet control()}
+				<Toggle checked={choice.copyToClipboardOnSyncFailure ?? true}
+					onchange={(value) => (choice.copyToClipboardOnSyncFailure = value)} />
+			{/snippet}
+		</SettingItem>
+	{/if}
+</SettingGroup>
+
 <SettingGroup heading="Location">
 	<CaptureTargetSetting bind:choice {app} {plugin} />
 

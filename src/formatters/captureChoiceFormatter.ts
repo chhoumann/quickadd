@@ -59,6 +59,19 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 	/** Expand format-template escapes once, before substitution, so captured backslashes remain literal. */
 	private linebreaksProcessed = false;
 
+	// Collect text answers once. Leave scripts, attachments and target-dependent
+	// formatting for the real capture pass after Sync.
+	public async collectSyncInput(input: string, eachLine = false): Promise<string> {
+		return this.withValueLines(eachLine, async () => {
+			let text = this.replaceTimeInString(this.replaceDateInString(input));
+			text = await this.replaceValueInString(text);
+			text = await this.replaceSelectedInString(text);
+			text = await this.replaceClipboardInString(text);
+			text = await this.replaceVariableInString(text);
+			return restoreUserText(text);
+		});
+	}
+
 	public setDestinationFile(file: TFile): void {
 		this.file = file;
 		this.sourcePath = file.path;

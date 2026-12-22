@@ -518,3 +518,22 @@ describe("CaptureChoiceForm", () => {
 		expect(container.textContent).not.toMatch(/not supported\s+for Canvas card capture/);
 	});
 });
+
+it("shows sync controls only when enabled", async () => {
+	const { container, props } = mountForm();
+	const timeout = () => container.querySelector<HTMLInputElement>('input[type="number"][aria-label="Timeout (seconds)"]');
+	expect(timeout()).toBeNull();
+	const toggle = (name: string) => fireEvent.click(settingItem(container, name).querySelector(".checkbox-container")!);
+	await toggle("Wait for Obsidian Sync");
+	expect(timeout()?.value).toBe("10");
+	await fireEvent.change(timeout()!, { target: { value: "20" } });
+	expect(props.choice.syncTimeoutSeconds).toBe(20);
+	const action = selectUnderSetting(container, "If synchronization fails");
+	expect(action.value).toBe("abort");
+	await fireEvent.change(action, { target: { value: "proceed" } });
+	await toggle("Copy to clipboard on failure");
+	expect(props.choice.syncFailureAction).toBe("proceed");
+	expect(props.choice.copyToClipboardOnSyncFailure).toBe(false);
+	await toggle("Wait for Obsidian Sync");
+	expect(timeout()).toBeNull();
+});

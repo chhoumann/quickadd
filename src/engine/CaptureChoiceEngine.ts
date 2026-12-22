@@ -118,6 +118,8 @@ import {
 	renderPeriodicNoteTemplate,
 } from "../utils/periodicNotes";
 
+import { checkCaptureSync } from "./captureSync";
+
 const DEFAULT_NOTICE_DURATION = 4000;
 
 const MULTI_SELECT_TOKEN_REGEX =
@@ -469,11 +471,16 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 	}
 
 	async run(): Promise<void> {
+		let backupAfterCapture: (() => Promise<void>) | undefined;
 		let contentCommitted = false;
 		try {
 			this.capturePropertyVars.clear();
 			const linkOptions = normalizeAppendLinkOptions(this.choice.appendLink);
 			this.configureFormatter(linkOptions);
+			if (this.choice.waitForSync) {
+				const text = await this.formatter.collectSyncInput(this.getCaptureContent(), this.choice.eachLine);
+				backupAfterCapture = await checkCaptureSync(this.app, this.choice, text);
+			}
 			const linkDestinationError = appendLinkDestinationError(this.app, linkOptions);
 			if (linkDestinationError) {
 				this.outcome.fail(linkDestinationError);
@@ -570,6 +577,7 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 			this.outcome.failure(failureReason(err));
 			reportError(err, `Error running capture choice "${this.choice.name}"`);
 		} finally {
+			await backupAfterCapture?.();
 			if (contentCommitted) {
 				this.formatter.consumeCreatedClipboardAttachmentPaths();
 			}

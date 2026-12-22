@@ -268,3 +268,27 @@ describe("Property Capture runs format Templater tags while keeping user text li
 		expect(templaterParseTemplate).not.toHaveBeenCalled();
 	});
 });
+
+describe("Capture sync failure", () => {
+	it.each([
+		["abort", true], ["abort", false], ["proceed", true], ["proceed", false],
+	] as const)("%s, copy %s", async (syncFailureAction, copyToClipboardOnSyncFailure) => {
+		const { app, plugin, executor, files } = setup({ answer: PAYLOAD, exists: false });
+		const writeText = vi.fn();
+		vi.stubGlobal("navigator", { clipboard: { writeText } });
+		try {
+			const choice = Object.assign(captureChoice("{{VALUE:answer}}"), {
+				waitForSync: true, syncFailureAction, copyToClipboardOnSyncFailure,
+			});
+			await new CaptureChoiceEngine(app, plugin, testFormatterRuntime(app, plugin), choice, executor).run();
+			expect(writeText).toHaveBeenCalledTimes(copyToClipboardOnSyncFailure ? 1 : 0);
+			if (copyToClipboardOnSyncFailure) expect(writeText).toHaveBeenCalledWith(PAYLOAD);
+			if (syncFailureAction === "abort") {
+				expect(app.vault.adapter.exists).not.toHaveBeenCalled();
+				expect(files.has(TARGET)).toBe(false);
+			} else expect(files.get(TARGET)).toContain(PAYLOAD);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+});
