@@ -1,10 +1,9 @@
 ---
-title: "Create a meeting note and start typing"
+title: Start a meeting note
 description: Create a meeting note or add a project update, then keep typing where you put the CURSOR marker.
 slug: docs/Examples/Template_MeetingNotes
-sidebar:
-  label: "Meeting notes and project updates"
 package: meeting-notes
+level: 2
 ---
 
 Create a dated meeting note, answer one question, and start typing under **Notes**. Then use the same `{{CURSOR}}` marker to add an update to an existing project note.
@@ -18,9 +17,13 @@ Imported the package above? Both templates and both choices are already set up, 
 Create folders named `Templates` and `Meetings` in your vault. In `Templates`, create a note named `Meeting` and paste this content:
 
 ```markdown title="Templates/Meeting.md"
+---
+date: {{DATE:YYYY-MM-DD}}
+attendees:
+tags:
+  - meeting
+---
 # {{VALUE:Meeting}}
-
-Date: {{DATE:YYYY-MM-DD}}
 
 ## Notes
 - {{CURSOR}}
@@ -29,7 +32,7 @@ Date: {{DATE:YYYY-MM-DD}}
 - [ ] 
 ```
 
-`{{VALUE:Meeting}}` asks for the meeting name. `{{DATE:YYYY-MM-DD}}` fills in today's date. `{{CURSOR}}` marks where you want to type after QuickAdd creates the note.
+`{{VALUE:Meeting}}` asks for the meeting name. `{{DATE:YYYY-MM-DD}}` fills in the `date` property. `{{CURSOR}}` marks where you want to type after QuickAdd creates the note.
 
 ## Configure the choice
 
@@ -48,24 +51,29 @@ Date: {{DATE:YYYY-MM-DD}}
 8. Set **File opening location** to **Reuse current tab** and **View mode** to **Live Preview**.
 9. Choose **Done** and close Settings.
 
-![The Template choice settings with Open enabled, File opening location set to Reuse current tab, and View mode set to Live Preview](../Images/examples/meeting-open-settings.png)
+![The Template choice settings with Open enabled, File opening location set to Reuse current tab, and View mode set to Live Preview](../Images/examples/meeting-open-settings-light.png)
+![The Template choice settings with Open enabled, File opening location set to Reuse current tab, and View mode set to Live Preview](../Images/examples/meeting-open-settings-dark.png)
 
 ## Run it and start typing
 
 1. Open Obsidian's command palette and run **QuickAdd: Run**.
 2. Choose **New meeting**.
-3. Enter `Website planning` for **Meeting** and choose **Ok**.
-4. Without clicking in the note, type `Agree on the first three pages.`
+3. Enter `Spring show kickoff` for **Meeting** and choose **Ok**.
+4. Without clicking in the note, type `Twelve pieces, one room. Maya picks the running order.`
 
-QuickAdd creates a note in `Meetings` with today's date in the file name. On September 20, 2026, that file is `Meetings/2026-09-20 Website planning.md`:
+QuickAdd creates a note in `Meetings` with today's date in the file name. On 11 November 2026, that file is `Meetings/2026-11-11 Spring show kickoff.md`:
 
 ```markdown
-# Website planning
-
-Date: 2026-09-20
+---
+date: 2026-11-11
+attendees:
+tags:
+  - meeting
+---
+# Spring show kickoff
 
 ## Notes
-- Agree on the first three pages.
+- Twelve pieces, one room. Maya picks the running order.
 
 ## Next steps
 - [ ]
@@ -73,7 +81,8 @@ Date: 2026-09-20
 
 The marker is gone, and your sentence appears in the first bullet under **Notes**. QuickAdd uses your meeting name in both the file name and the heading without asking twice.
 
-![A meeting note created in Obsidian, with the title and date filled in and the first sentence typed under Notes](../Images/examples/meeting-result.png)
+![A meeting note created in Obsidian, with the date and tags properties filled in and the first sentence typed under Notes](../Images/examples/meeting-note-light.png)
+![A meeting note created in Obsidian, with the date and tags properties filled in and the first sentence typed under Notes](../Images/examples/meeting-note-dark.png)
 
 To start in **Next steps** instead, remove the marker from **Notes** and change the checklist line to `- [ ] {{CURSOR}}`. The first marker in the note body sets the cursor position. QuickAdd removes any additional markers.
 

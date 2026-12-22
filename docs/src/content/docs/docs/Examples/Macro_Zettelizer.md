@@ -1,8 +1,9 @@
 ---
-title: Zettelizer
+title: Split a note into Zettels
 description: Create a linked note from each heading of a chosen level in your active file, naming it after the heading text
 slug: docs/Examples/Macro_Zettelizer
 package: zettelizer
+level: 3
 ---
 
 This macro turns the headings of your active note into separate linked notes. For each heading of the level you choose, it creates a new note named after the heading text and links back to that heading, so one big note becomes several small, linked ones.

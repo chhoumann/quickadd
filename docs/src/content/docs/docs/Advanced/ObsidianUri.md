@@ -1,9 +1,7 @@
 ---
-title: Open QuickAdd from a URI
+title: Obsidian URI
 description: "Trigger QuickAdd choices with the obsidian://quickadd URI, pass named values, and get the created note's path back via x-callback-url"
 slug: docs/Advanced/ObsidianUri
-sidebar:
-  label: "Obsidian URI"
 ---
 
 A special link, `obsidian://quickadd`, runs a QuickAdd choice from outside

@@ -1,5 +1,5 @@
 ---
-title: Suggester system
+title: Link and tag suggestions
 description: "Type # for tags or [[ for files, headings, and blocks right inside QuickAdd prompts, and pick one with the arrow keys"
 slug: docs/SuggesterSystem
 ---
@@ -9,7 +9,8 @@ tag from memory. Start typing a trigger like `[[` and QuickAdd shows a
 searchable list of matches, exactly like Obsidian's own link and tag
 autocomplete. Pick one, and QuickAdd drops it in where you were typing.
 
-![The QuickAdd suggester listing files after typing two square brackets](./Images/suggester-file-search.png)
+![The QuickAdd suggester listing files after typing two square brackets](./Images/suggester-file-search-light.png)
+![The QuickAdd suggester listing files after typing two square brackets](./Images/suggester-file-search-dark.png)
 
 ## What you can search for {#special-search-modes}
 

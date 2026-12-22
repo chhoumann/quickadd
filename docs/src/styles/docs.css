@@ -1,0 +1,226 @@
+/*
+ * QuickAdd's look on top of the shared obsidian.guide theme: slate and teal,
+ * Archivo for titles, and one content width. Inlined by astro.config.mjs,
+ * because the theme's own files stay identical across sites.
+ */
+@font-face{font-family:Archivo;font-weight:100 900;font-stretch:62% 125%;font-display:swap;src:url(/fonts/ArchivoVariable.woff2) format("woff2")}
+
+:root:root {
+	--qa-display: Archivo, var(--og-font-sans);
+	--og-measure: 100%;
+}
+:root:root[data-theme="light"] {
+	--og-canvas: #fcfcfb;
+	--og-chrome: rgb(252 252 251 / 0.82);
+	--og-sidebar: #f7f8f8;
+	--og-well: #f1f4f4;
+	--og-well-strong: #e6ebeb;
+	--og-ink: #131b1f;
+	--og-ink-body: #2d383d;
+	--og-ink-2: #546167;
+	--og-ink-3: #647076;
+	--og-line: rgb(19 40 48 / 0.11);
+	--og-line-strong: rgb(19 40 48 / 0.2);
+	--og-accent: #13796f;
+	--og-accent-strong: #0c6159;
+	--og-accent-soft: rgb(17 146 135 / 0.1);
+	--og-accent-line: rgb(17 146 135 / 0.42);
+	--qa-on-accent: #fff;
+	--qa-json-bg: #f1f4f4;
+	--qa-json-string: #13796f;
+	--qa-json-literal: #a33d12;
+}
+:root:root[data-theme="dark"] {
+	--og-canvas: #0d1114;
+	--og-chrome: rgb(13 17 20 / 0.82);
+	--og-sidebar: #101519;
+	--og-surface: #151b1f;
+	--og-raised: #1a2125;
+	--og-well: #182024;
+	--og-well-strong: #242e34;
+	--og-ink: #eff3f4;
+	--og-ink-body: #cbd4d8;
+	--og-ink-2: #98a6ac;
+	--og-ink-3: #7f8d93;
+	--og-line: rgb(203 226 232 / 0.12);
+	--og-line-strong: rgb(203 226 232 / 0.22);
+	--og-accent: #40c4b6;
+	--og-accent-strong: #80d7cb;
+	--og-accent-soft: rgb(64 196 182 / 0.13);
+	--og-accent-line: rgb(64 196 182 / 0.42);
+	--qa-on-accent: #04211e;
+	--qa-json-bg: #0a0e10;
+	--qa-json-string: #80d7cb;
+	--qa-json-literal: #ffab8a;
+}
+@media (min-width: 50em) {
+	:root body {
+		font-size: 1.0625rem;
+	}
+}
+/* Titles, prose, cards, code, and pictures share one right edge. Starlight takes
+ * the gutters out of --sl-content-width, and the outline gets what is left. */
+.main-pane .sl-container {
+	max-width: 49rem;
+}
+@media (min-width: 72rem) {
+	:root:root[data-theme] {
+		--sl-content-width: min(53rem, 100vw - 28rem);
+	}
+}
+
+.content-panel h1 {
+	font-family: var(--qa-display);
+	font-stretch: 112%;
+	font-weight: 640;
+	letter-spacing: -0.025em;
+	line-height: 1.08;
+	text-wrap: balance;
+}
+
+/*
+ * Screenshots ship as -light/-dark pairs captured at 2x. Show the one that
+ * matches the theme (Astro keeps the file name in the optimized URL).
+ */
+:root[data-theme="light"] .sl-markdown-content img[src*="-dark."],
+:root[data-theme="dark"] .sl-markdown-content img[src*="-light."] {
+	display: none;
+}
+/* The frame is drawn inside the picture, so its edge lines up with the text. */
+.sl-markdown-content img {
+	border-radius: 10px;
+	outline: 1px solid var(--og-line-strong);
+	outline-offset: -1px;
+}
+.sl-markdown-content img:is([src*="one-page-input-form-"], [src*="date-prompt-"]) {
+	max-width: min(100%, 35rem);
+}
+
+/* Wide settings captures: phones show the marked side at a readable size. */
+@media (max-width: 40rem) {
+	:is(.sl-markdown-content, .pkg) img:is([src*="2a-settings-"], [src*="2b-packages-"]) {
+		width: 100%;
+		aspect-ratio: 2;
+		object-fit: cover;
+		object-position: left;
+	}
+	:is(.sl-markdown-content, .pkg) img[src*="2b-packages-"] {
+		object-position: right;
+	}
+}
+
+/* Letters in the text that match the marks in a screenshot. */
+.mark {
+	display: inline-grid;
+	place-items: center;
+	width: 1.375rem;
+	height: 1.375rem;
+	border-radius: 50%;
+	background: #d63f14;
+	color: #fff;
+	font-size: 0.8125rem;
+	font-weight: 700;
+	line-height: 1;
+	vertical-align: 0.0625rem;
+}
+
+/* The page's own copy button says what it copies, and steps back on pages that
+ * offer a package, where "Copy package" is the main action. */
+.og-llm-compact .og-llm-copy .og-swap > span:first-child {
+	font-size: 0;
+}
+.og-llm-compact .og-llm-copy .og-swap > span:first-child::before {
+	content: "Copy page";
+	font-size: 0.8125rem;
+}
+:root:has(.pkg) .og-llm .og-btn {
+	border-color: transparent;
+	background-color: transparent;
+	color: var(--og-ink-2);
+}
+
+/* Groups inside a sidebar group. */
+:root .sidebar-content ul ul details > summary {
+	min-height: 1.875rem;
+	padding-inline-start: 0.875rem;
+}
+:root .sidebar-content ul ul summary .large {
+	color: var(--og-ink-2);
+	font-size: 0.875rem;
+	font-weight: 500;
+}
+:root .sidebar-content ul ul details[open] > summary .large {
+	color: var(--og-ink);
+}
+:root .sidebar-content ul ul details > ul {
+	margin: 0 0 0.375rem 0.875rem;
+}
+:root .sidebar-content .top-level > li + li {
+	margin-top: 0.75rem;
+}
+
+/* Method signatures in the page outline stop after two lines. */
+starlight-toc a > span {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+}
+
+/* The icon's dark facets and speed lines need an edge against the dark slate. */
+:root[data-theme="dark"] .og-site-icon-img {
+	filter: drop-shadow(0 0 0.5px #cdb8ff) drop-shadow(0 0 0.5px #cdb8ff);
+}
+
+/* Tables on phones: every column fits. Three or more become one block per row,
+ * with each column's heading beside its value (src/label-cells.ts). */
+@media (max-width: 40rem) {
+	:root .sl-markdown-content .og-table :is(th, td code) {
+		white-space: normal;
+	}
+	:root .sl-markdown-content .og-table td code {
+		overflow-wrap: anywhere;
+	}
+	/* Room for a short placeholder on one line. */
+	:root .sl-markdown-content .og-table td:first-child:has(code) {
+		min-width: 10rem;
+	}
+	:root .sl-markdown-content .og-table table:has(th:nth-child(3)) {
+		min-width: 0;
+		&, tbody, tr {
+			display: block;
+		}
+		tbody, tr, td {
+			margin: 0;
+		}
+		thead {
+			display: none;
+		}
+		tr {
+			padding-block: 0.625rem;
+		}
+		tr + tr {
+			border-top: 1px solid var(--og-line-strong);
+		}
+		td {
+			display: flow-root;
+			padding: 0.1875rem 0.875rem 0.1875rem 7.375rem;
+			border: 0;
+		}
+		td:first-child {
+			padding-inline-start: 7.375rem;
+			font-weight: 600;
+		}
+		td::before {
+			content: attr(data-label);
+			float: left;
+			width: 6rem;
+			margin-inline-start: -6.5rem;
+			color: var(--og-ink-2);
+			font-size: 0.8125rem;
+			font-weight: 500;
+			line-height: 1.3125rem;
+			overflow-wrap: break-word;
+		}
+	}
+}

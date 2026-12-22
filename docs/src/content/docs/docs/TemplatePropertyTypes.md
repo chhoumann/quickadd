@@ -1,32 +1,31 @@
 ---
-title: Template property types (beta)
-description: Write proper Obsidian property types from template frontmatter variables, with an optional beta string-to-type conversion
+title: Template property types
+description: Write proper Obsidian property types from template frontmatter variables, and optionally convert text into typed properties
 slug: docs/TemplatePropertyTypes
 ---
 
-When a QuickAdd template or capture writes front matter, this feature makes sure
-each value lands as the *right* Obsidian property type (a real List, Number, or
-Checkbox) instead of a string that only looks right. You get clean, typed
-front matter without hand-formatting YAML, so scripts can hand QuickAdd normal
-JavaScript values and templates stay readable.
+When a template or capture writes front matter, QuickAdd can store each value as
+the right Obsidian property type: a List, a Number, or a Checkbox instead of
+text that only looks like one.
 
 ## What gets converted {#overview}
 
-There are two layers, and only the second one is a beta toggle.
+| Value | Becomes a typed property | Setting |
+| --- | --- | --- |
+| A list or object from a script | Always | None |
+| A number, checkbox value, or date you type for a plain `{{VALUE}}` | Always | None |
+| Other text, such as `"a, b, c"` | When string conversion is on | [String conversion (beta)](#enabling-the-string-conversion-beta) |
 
-**Always on, no setting required.** When a script provides a **list (array)**
-or **object** value for a front matter field, QuickAdd writes it as a real
-Obsidian List or object property through Obsidian's own YAML serializer. This is
-what makes templates like the
-[Movie & Series script](/docs/Examples/Macro_MovieAndSeriesScript/) produce
-valid front matter out of the box: a returned array of links becomes a List of
-links instead of broken YAML.
+**Lists and objects are always handled.** When a script provides an array or an
+object, QuickAdd writes it as a real property through Obsidian's own YAML
+serializer. That is how the
+[Movie and series notes](/docs/Examples/Macro_MovieAndSeriesScript/) example
+turns an array of links into a List of links.
 
-**Behind the beta toggle.** The setting below *also* converts **string**
-values into typed properties: a comma or bullet-list string becomes a List,
-`"42"` becomes a Number, `"true"` becomes a Checkbox, and so on. This is the
-beta part, because it changes a value's type based on its contents. It is
-disabled by default.
+**Only string conversion is in beta.** It looks at the text itself: a comma or
+bullet-list string becomes a List, `"42"` becomes a Number, and `"true"` becomes
+a Checkbox. It is off by default, because it changes a value's type based on
+what the value looks like.
 
 Here is what the string conversion does to a comma-separated author list:
 
@@ -45,35 +44,30 @@ authors:
 
 :::tip[Prefer explicit format-syntax options]
 When you want a specific input or type, [format syntax](/docs/FormatSyntax/)
-gives you one directly, with no beta toggle required:
+gives you one directly, with no setting to turn on:
 
 - [`{{VALUE:x|type:number}}` / `|type:slider` / `|type:checkbox` / `|type:text`](/docs/FormatSyntax/#value-property-types): pick the right input widget; `|type:slider|min:0|max:100` is useful for bounded Number properties, and `|type:text` keeps a number-looking value (e.g. `0042`) a string.
 - [`{{VALUE:a,b,c|multi}}`](/docs/FormatSyntax/#value-multi): a multi-select picker that writes a real List (also `|multi:linklist` for link lists).
 - [`{{VDATE:when,fmt|time}}`](/docs/FormatSyntax/#vdate-time): a date **and time** picker for `Date & time` properties.
 :::
 
-Plain `{{VALUE}}` already round-trips numbers, booleans, and dates to the correct
-type without any setting. The beta string conversion below mainly adds
-comma/bullet-string to List for properties typed as a list.
+In practice, string conversion mostly matters for turning comma or bullet text
+into a List.
 
 ## Turn on string conversion (beta) {#enabling-the-string-conversion-beta}
 
-List and object handling needs no setting. To *also* convert **string** values
-into typed properties, enable the beta toggle:
+To convert text values too:
 
 1. Open **Settings → QuickAdd → Advanced** (QuickAdd 2.30.0 or later; earlier versions show it on the main QuickAdd tab).
 2. Toggle **"Convert string front matter variables to typed properties (Beta)"**.
-
-String conversion is **disabled by default** for safety.
 
 ## Walkthrough {#basic-usage}
 
 ### 1. Set structured data in a script {#1-set-structured-data-in-scripts}
 
-Instead of manually formatting data as strings, use native JavaScript types:
+Use native JavaScript types instead of building strings:
 
 ```javascript
-// ✅ NEW: Use native data structures
 QuickAdd.variables.authors = ["John Doe", "Jane Smith", "Bob Wilson"];
 QuickAdd.variables.tags = ["research", "ai", "papers"];
 QuickAdd.variables.metadata = {
@@ -84,9 +78,6 @@ QuickAdd.variables.metadata = {
 QuickAdd.variables.published = true;
 QuickAdd.variables.year = 2023;
 QuickAdd.variables.notes = null;
-
-// ❌ OLD: Manual string formatting (no longer needed)
-// QuickAdd.variables.authors = "John Doe, Jane Smith, Bob Wilson";
 ```
 
 ### 2. Use them in a template {#2-use-in-templates}
@@ -109,7 +100,7 @@ notes: "{{VALUE:notes}}"
 Content here...
 ```
 
-### 3. Get perfect property types {#3-get-perfect-property-types}
+### 3. Read the result {#3-get-perfect-property-types}
 
 With [string conversion](#enabling-the-string-conversion-beta) turned on, the
 result is properly formatted as Obsidian property types:
@@ -145,7 +136,8 @@ In Obsidian's Properties view, `authors` is a List, `tags` are tags,
 `published` is a Checkbox, and `year` is a Number. `notes` is empty. Obsidian
 has no property type for nested objects, so `metadata` shows as raw JSON:
 
-![The Properties panel of the resulting My Research Paper note: title as text, authors as a list of three names, tags as research, ai, and papers, metadata as raw JSON, published as a ticked checkbox, year as the number 2023, and notes as Empty](./Images/template-property-types-result.png)
+![The Properties panel of the resulting My Research Paper note: title as text, authors as a list of three names, tags as research, ai, and papers, metadata as raw JSON, published as a ticked checkbox, year as the number 2023, and notes as Empty](./Images/template-property-types-result-light.png)
+![The Properties panel of the resulting My Research Paper note: title as text, authors as a list of three names, tags as research, ai, and papers, metadata as raw JSON, published as a ticked checkbox, year as the number 2023, and notes as Empty](./Images/template-property-types-result-dark.png)
 
 With string conversion off, the lists and the `metadata` object come out the same
 way. Because this template wraps each placeholder in quotes, `published`,
@@ -171,7 +163,7 @@ each field and formats the value accordingly:
 
 - **`tags` / multi-select (`multitext`) / list**: strings such as `foo, bar` or bullet items become proper arrays.
 - **Scalar types** (`text`, `number`, `date`, `datetime`, `checkbox`) stay as single values, even if the text contains commas or line breaks.
-- **Unknown type**: falls back to the v2.0 behaviour (it will still split obvious arrays like YAML lists or JSON arrays).
+- **Unknown type**: only obvious arrays, such as YAML lists or JSON arrays, are split.
 
 This means you can safely type natural prose like `Hello, world` into a
 `description` prompt without QuickAdd turning it into a YAML list, while
@@ -289,7 +281,6 @@ description: This stays a single string, even with commas.
 
 ## Feedback and support {#feedback--support}
 
-This is a **beta feature**. It is designed to be safe and backward-compatible,
-but test it with your own templates before relying on it for important
-workflows. When you report an issue, include the template and the variable
-data that triggered it.
+Try string conversion on your own templates before you rely on it. If it guesses
+a type wrong, [open an issue](https://github.com/chhoumann/quickadd/issues) with
+the template and the value that triggered it.

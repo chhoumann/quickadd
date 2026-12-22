@@ -1,16 +1,15 @@
-![poster]({{VALUE:Poster}})
+---
+authors: {{VALUE:authors}}
+published: {{VALUE:year}}
+pages: {{VALUE:pages}}
+status: To read
+---
+# {{VALUE:title}}
 
-**Author**:: {{VALUE:authors}}
-**Title**:: {{VALUE:title}}
-**Category**::{{VALUE:categories}}
-**Status**:: 📥
+![cover|85]({{VALUE:Poster}})
 
-**Related Books**
-### Core Questions for Me
+## Notes
+- {{CURSOR}}
 
-### Actions
-
-### My Notes
-
-## Details
+## About
 {{VALUE:description}}

@@ -1,5 +1,5 @@
 ---
-title: AI Assistant reference
+title: AI Assistant
 description: Configure AI providers, send prompt templates from macros or scripts, and use structured output, tool calling, and token budgets
 slug: docs/AIAssistant
 ---

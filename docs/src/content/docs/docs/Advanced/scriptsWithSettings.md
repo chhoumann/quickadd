@@ -1,9 +1,7 @@
 ---
-title: Scripts with user settings
+title: Scripts with settings
 description: Give a user script configurable fields - text, secret, checkbox, dropdown, and format - so anyone can set it up from the QuickAdd UI without touching the code
 slug: docs/Advanced/scriptsWithSettings
-sidebar:
-  label: "Scripts with settings"
 ---
 
 A script with settings puts configurable fields right in QuickAdd's UI, so
@@ -70,7 +68,8 @@ module.exports = {
 This script's settings menu shows a text field, a secret API-key field, a
 checkbox, a dropdown, and a format field, one per entry in `options`:
 
-![Settings menu for the script](../Images/script_with_settings.png)
+![Settings menu for the script](../Images/script_with_settings-light.png)
+![Settings menu for the script](../Images/script_with_settings-dark.png)
 
 How the pieces fit together:
 

@@ -1,8 +1,9 @@
 ---
-// Wraps the shared theme's MarkdownContent (see packageCardContent() in
+// Wraps the shared theme's MarkdownContent (see siteContent() in
 // astro.config.mjs) to put the "Get this workflow" card above pages that set
-// `package:` in their frontmatter.
+// `package:` in their frontmatter, and to lay out the examples overview.
 import ThemeMarkdownContent from "../obsidian-guide-theme/components/MarkdownContent.astro";
+import ExamplesIndex from "./ExamplesIndex.astro";
 import PackageCard from "./PackageCard.astro";
 
 const { entry } = Astro.locals.starlightRoute;
@@ -10,4 +11,22 @@ const packageId = entry.data.package;
 ---
 
 {packageId && <PackageCard id={packageId} page={entry.id} />}
-<ThemeMarkdownContent><slot /></ThemeMarkdownContent>
+{
+	entry.id === "docs/Examples" ? (
+		<ExamplesIndex body={entry.body ?? ""} />
+	) : (
+		<ThemeMarkdownContent><slot /></ThemeMarkdownContent>
+	)
+}
+<script>
+	// Start with the current page in view when its group sits far down the list.
+	const link = document.querySelector<HTMLElement>('.sidebar-content [aria-current="page"]');
+	const pane = link?.closest<HTMLElement>(".sidebar-pane");
+	if (link && pane) {
+		const box = link.getBoundingClientRect();
+		const view = pane.getBoundingClientRect();
+		if (box.bottom > view.bottom - 48 || box.top < view.top + 48) {
+			pane.scrollTop += box.top - view.top - view.height / 3;
+		}
+	}
+</script>

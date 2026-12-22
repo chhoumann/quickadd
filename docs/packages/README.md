@@ -45,7 +45,7 @@ script's `settings` object and tell the reader where to paste it in
 2. Create `docs/packages/<id>/package.json`, paste the `choices` and
    `rootChoiceIds`, and rename every choice id to the `qa-pkg-<id>` namespace.
    Set `quickAddVersion` to the plugin version the workflow needs: the card
-   shows it as "Needs QuickAdd X or later". If the package leans on import
+   shows it as "You need QuickAdd X or later". If the package leans on import
    behaviour that is merged but unreleased, name the next minor release
    (releases are cut from Conventional Commits); the test suite allows at most
    one minor above `manifest.json`.

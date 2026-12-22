@@ -1,0 +1,73 @@
+{
+	"schemaVersion": 1,
+	"quickAddVersion": "2.29.0",
+	"createdAt": "2026-12-22T00:00:00.000Z",
+	"rootChoiceIds": [
+		"qa-pkg-inbox-capture"
+	],
+	"choices": [
+		{
+			"choice": {
+				"id": "qa-pkg-inbox-capture",
+				"name": "Quick capture",
+				"type": "Capture",
+				"command": true,
+				"appendLink": false,
+				"copyLinkToClipboard": false,
+				"captureTo": "Inbox.md",
+				"captureToActiveFile": false,
+				"captureToCanvasNodeId": "",
+				"activeFileWritePosition": "bottom",
+				"createFileIfItDoesntExist": {
+					"enabled": true,
+					"createWithTemplate": false,
+					"template": ""
+				},
+				"format": {
+					"enabled": true,
+					"format": "- {{DATE:YYYY-MM-DD HH:mm}} {{VALUE}}"
+				},
+				"insertAfter": {
+					"enabled": false,
+					"after": "",
+					"insertAtEnd": true,
+					"considerSubsections": false,
+					"createIfNotFound": true,
+					"createIfNotFoundLocation": "bottom",
+					"inline": false,
+					"replaceExisting": false,
+					"blankLineAfterMatchMode": "auto",
+					"promptHeading": false
+				},
+				"insertBefore": {
+					"enabled": false,
+					"before": "",
+					"createIfNotFound": false,
+					"createIfNotFoundLocation": "top"
+				},
+				"newLineCapture": {
+					"enabled": false,
+					"direction": "below"
+				},
+				"prepend": true,
+				"task": false,
+				"openFile": false,
+				"fileOpening": {
+					"location": "tab",
+					"direction": "vertical",
+					"mode": "default",
+					"focus": true
+				},
+				"templater": {
+					"afterCapture": "none"
+				},
+				"useSelectionAsCaptureValue": false
+			},
+			"pathHint": [
+				"Quick capture"
+			],
+			"parentChoiceId": null
+		}
+	],
+	"assets": []
+}

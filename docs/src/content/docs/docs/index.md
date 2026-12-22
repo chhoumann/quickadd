@@ -4,33 +4,35 @@ description: "Get started with QuickAdd: install it, pick between Template, Capt
 slug: docs
 ---
 
-QuickAdd turns repetitive Obsidian actions (creating a note from a
-template, logging a line to your journal, running a script) into single
-commands you trigger with a hotkey. Set a workflow up once, then run it in a
-keystroke from anywhere in your vault.
+QuickAdd puts the things you do over and over in Obsidian on a hotkey: logging a
+line, creating a note from a template, or running several steps in a row.
 
-New here? Build your [first workflow](#first-workflow) below in about a minute.
+There are two quick ways in:
+
+- **Build one yourself.** Your [first workflow](#first-workflow) takes about a minute.
+- **Import one that works.** Pick an [example](/docs/Examples/), copy it, and
+  [paste it in](/docs/Choices/Packages/#install-an-example).
 
 ## Install QuickAdd
 
-Install QuickAdd from Obsidian's Community plugins browser, then enable it.
+1. In Obsidian, open **Settings → Community plugins** and click **Browse**.
+2. Search for **QuickAdd**, then install and enable it.
 
-If you cannot use the plugin browser, follow the
-[manual installation guide](/docs/ManualInstallation/).
+No plugin browser? Follow [manual installation](/docs/ManualInstallation/).
 
 ## Choose the right choice type
 
-| If you want to... | Use this | Start here |
-| --- | --- | --- |
-| Create a new note from a reusable file | Template choice | [Template choices](/docs/Choices/TemplateChoice/) |
-| Append text to a journal, log, task list, or existing file | Capture choice | [Capture choices](/docs/Choices/CaptureChoice/) |
-| Run one or more Obsidian commands, scripts, or choices | Macro choice | [Macro choices](/docs/Choices/MacroChoice/) |
-| Group choices into a nested menu | Multi choice | [Multi choices](/docs/Choices/MultiChoice/) |
-| Share configured workflows across vaults | Package | [Share QuickAdd packages](/docs/Choices/Packages/) |
+A **choice** is one workflow you have set up. There are four types:
 
-Most workflows start with either a Template choice or a Capture choice. Add a
-Macro choice when you need scripting, multiple steps, or data from another
-plugin or API.
+| You want to | Use a |
+| --- | --- |
+| Create a note from a template | [Template](/docs/Choices/TemplateChoice/) |
+| Add text to a note without opening it | [Capture](/docs/Choices/CaptureChoice/) |
+| Run several steps in a row | [Macro](/docs/Choices/MacroChoice/) |
+| Group choices in a folder | [Multi](/docs/Choices/MultiChoice/) |
+
+Not sure? Start with a Capture or a Template. You can put either one inside a
+Macro later.
 
 ## First workflow
 
@@ -59,33 +61,20 @@ Once it works the way you want, click the ⚡ icon next to the choice to add it
 to the command palette, then give it a hotkey in Obsidian's **Settings →
 Hotkeys**.
 
-The `{{DATE}}` and `{{VALUE}}` above are [format syntax](/docs/FormatSyntax/):
-placeholders QuickAdd fills in each time you run the choice. There are
-placeholders for dates, your answers, links, clipboard content, and more. When a
-prompt asks you for text, the [suggester system](/docs/SuggesterSystem/) lets you
-type `[[` or `#` to pull in a file, tag, or heading from your vault.
+`{{DATE}}` and `{{VALUE}}` are placeholders that QuickAdd fills in on every run.
+There are more for links, the clipboard, and lists, all in
+[format syntax](/docs/FormatSyntax/). While you type an entry, `[[` and `#`
+[suggest notes and tags](/docs/SuggesterSystem/) from your vault.
 
-## Common paths
+<a id="common-paths"></a>
+<a id="i-want-examples-first"></a>
+<a id="i-want-to-automate-with-scripts"></a>
+<a id="i-want-to-call-quickadd-from-outside-obsidian"></a>
 
-### I want examples first
+## Where to go next
 
-Use the [examples overview](/docs/Examples/) to pick a complete workflow by choice
-type, difficulty, prerequisites, and outcome.
-
-Good first examples:
-
-- [Capture: Add entries to your daily note](/docs/Examples/Capture_ToDailyNote/)
-- [Template: Add an Inbox Item](/docs/Examples/Template_AddAnInboxItem/)
-- [Macro: Book Finder](/docs/Examples/Macro_BookFinder/)
-- [Capture: Canvas Capture](/docs/Examples/Capture_CanvasCapture/)
-
-### I want to automate with scripts
-
-Start with the [scripting overview](/docs/Advanced/ScriptingGuide/), then move to
-[User scripts](/docs/UserScripts/) and the [QuickAdd API reference](/docs/QuickAddAPI/)
-when you need exact method details.
-
-### I want to call QuickAdd from outside Obsidian
-
-Use [Obsidian URI](/docs/Advanced/ObsidianUri/) for URI-triggered workflows, or the
-[QuickAdd CLI](/docs/Advanced/CLI/) for shell scripts and external automation.
+- **More workflows to copy:** [All examples](/docs/Examples/)
+- **Everything placeholders can do:** [Format syntax](/docs/FormatSyntax/)
+- **Your own JavaScript:** [Scripting overview](/docs/Advanced/ScriptingGuide/)
+- **Shortcuts, launchers, and schedules:** [Trigger QuickAdd from outside Obsidian](/docs/Advanced/TriggerQuickAddFromOutsideObsidian/)
+- **Moving over from Templater:** [Coming from Templater](/docs/ComingFromTemplater/)

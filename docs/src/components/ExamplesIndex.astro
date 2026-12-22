@@ -1,0 +1,201 @@
+---
+/**
+ * The examples overview as rows. The page's Markdown stays the source: each
+ * `- [Name](url): outcome. Needs X.` line becomes a row, and the example's own
+ * page and package add its level and choice type.
+ */
+import { getCollection } from "astro:content";
+import Icon from "./Icon.astro";
+import Meter from "./Meter.astro";
+
+const { body } = Astro.props as { body: string };
+const pages = new Map((await getCollection("docs")).map((page) => [`/${page.id}/`, page.data]));
+const manifests = import.meta.glob<{ choices: { choice: { type: string } }[] }>("../../packages/*/package.json", {
+	eager: true,
+	import: "default",
+});
+const LEVELS = ["Simple", "Medium", "Multi-step", "Full workflow"];
+// One landing page frame per starter workflow, and the 16:9 part of it to show:
+// left, top, and width in CSS px of the 960x560 capture.
+const thumbs: Record<string, [string, number, number, number]> = {
+	"/docs/Examples/Capture_QuickInbox/": ["inbox-read", 236, 84, 540],
+	"/docs/Examples/Template_MeetingNotes/": ["meeting-write", 236, 244, 560],
+	"/docs/Examples/Macro_BookFinder/": ["book-write", 236, 238, 560],
+	"/docs/Examples/Macro_DailyShutdown/": ["day-form", 201, 70, 558],
+};
+const crop = ([, x, y, w]: [string, number, number, number]) =>
+	`width:${(960 / w) * 100}%;left:${(-x / w) * 100}%;top:${(-y / ((w * 9) / 16)) * 100}%`;
+
+// Headings this page used to have, so links to them still land in the right place.
+const oldIds: Record<string, string[]> = {
+	"good-first-workflows": ["pick-by-goal"],
+	"every-day": ["capture-information-faster", "create-structured-notes"],
+	"books-movies-and-tasks": ["run-scripted-workflows"],
+};
+
+const [intro, ...sections] = body.split(/^## /m);
+const inline = (text: string) =>
+	text.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2">$1</a>');
+const rowsOf = (text: string) =>
+	[...text.matchAll(/^- \[(.+?)\]\((.+?)\): (.+?)\.(?: Needs (.+?)\.)?$/gm)].map(([, name, href, outcome, needs]) => {
+		const page = pages.get(href);
+		if (!page?.package || !page.level) throw new Error(`${href} needs "package" and "level" in its frontmatter`);
+		const type = manifests[`../../packages/${page.package}/package.json`].choices[0].choice.type;
+		return { name, href, outcome, needs, level: page.level, type: type === "Multi" ? "Capture" : type };
+	});
+const groups = sections.map((section) => {
+	const [title, ...rest] = section.split("\n");
+	return { title, id: title.toLowerCase().replace(/[^a-z ]/g, "").replace(/ /g, "-"), rows: rowsOf(rest.join("\n")) };
+});
+---
+
+<div class="sl-markdown-content ex">
+	<p set:html={inline(intro.trim())} />
+	{
+		groups.map((group, g) => (
+			<section>
+				{(oldIds[group.id] ?? []).map((id) => <a id={id} />)}
+				<h2 id={group.id}>{group.title}</h2>
+				<ul class:list={["not-content", g === 0 ? "exCards" : "exRows"]}>
+					{group.rows.map((row) => (
+						<li>
+							<a href={row.href}>
+								{g === 0 ? (
+									<span class="exThumb">
+										{["light", "dark"].map((theme) => (
+											<img class={theme} src={`/img/home/${thumbs[row.href][0]}-${theme}.webp`} style={crop(thumbs[row.href])} alt="" width="960" height="560" loading="lazy" decoding="async" />
+										))}
+									</span>
+								) : (
+									<span class="exIcon" title={row.type}><Icon name={row.type.toLowerCase()} /></span>
+								)}
+								<span class="exText">
+									<span class="exName">{row.name}</span>
+									<span class="exOutcome">{row.outcome[0].toUpperCase() + row.outcome.slice(1)}</span>
+								</span>
+								<span class="exSide">
+									{row.needs && <span class="exNeeds">Needs {row.needs}</span>}
+									<Meter level={row.level} label={LEVELS[row.level - 1]} />
+								</span>
+							</a>
+						</li>
+					))}
+				</ul>
+			</section>
+		))
+	}
+</div>
+
+<style>
+	.ex ul {
+		list-style: none;
+		margin: 1rem 0 0;
+		padding: 0;
+	}
+	.ex section {
+		margin-top: 2.75rem;
+	}
+	.ex a:hover .exName {
+		text-decoration: underline;
+		text-decoration-thickness: 1px;
+		text-underline-offset: 0.2em;
+	}
+	.ex li a {
+		color: var(--og-ink);
+		text-decoration: none;
+	}
+	.exName {
+		display: block;
+		font-weight: 600;
+		line-height: 1.35;
+	}
+	.exOutcome {
+		display: block;
+		font-size: 0.9375rem;
+		line-height: 1.4;
+		color: var(--og-ink-2);
+	}
+	.exSide {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+	}
+	.exNeeds {
+		padding: 0.125rem 0.5rem;
+		border-radius: 5px;
+		background: var(--og-well);
+		font-size: 0.8125rem;
+		line-height: 1.4;
+		color: var(--og-ink-body);
+		white-space: nowrap;
+	}
+	.exRows {
+		border-bottom: 1px solid var(--og-line);
+	}
+	.exRows a {
+		display: grid;
+		grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 0.875rem;
+		padding-block: 0.6875rem;
+		border-top: 1px solid var(--og-line);
+	}
+	.exIcon {
+		display: grid;
+		place-items: center;
+		width: 2.25rem;
+		height: 2.25rem;
+		border-radius: 7px;
+		background: var(--og-accent-soft);
+		color: var(--og-accent);
+	}
+	.exIcon :global(.icon) {
+		width: 1.125rem;
+		height: 1.125rem;
+	}
+	.exCards {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 1.5rem 1.25rem;
+	}
+	.exCards a {
+		display: grid;
+		gap: 0.5rem;
+	}
+	.exThumb {
+		display: block;
+		aspect-ratio: 16 / 9;
+		border-radius: 9px;
+		overflow: hidden;
+		position: relative;
+		background: var(--og-well);
+	}
+	.exThumb::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		border: 1px solid var(--og-line-strong);
+		border-radius: inherit;
+	}
+	.exThumb img {
+		position: absolute;
+		max-width: none;
+		height: auto;
+		border-radius: 0;
+	}
+	:root[data-theme="light"] .exThumb .dark,
+	:root[data-theme="dark"] .exThumb .light {
+		display: none;
+	}
+	@media (max-width: 40rem) {
+		.exCards {
+			grid-template-columns: 1fr;
+		}
+		.exRows a {
+			grid-template-columns: 2.25rem minmax(0, 1fr);
+		}
+		.exRows .exSide {
+			grid-column: 2;
+		}
+	}
+</style>

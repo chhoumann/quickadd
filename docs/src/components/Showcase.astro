@@ -1,0 +1,304 @@
+---
+/** The landing page's four workflows, played as real Obsidian captures. */
+import { demos } from "../landing/demos";
+import FlowNode from "./FlowNode.astro";
+import Icon from "./Icon.astro";
+---
+
+<section class="show" data-show aria-label="QuickAdd in Obsidian">
+	<div class="showTabs" role="tablist" aria-label="Example workflows">
+		{
+			demos.map((demo, d) => (
+				<button
+					class="showTab"
+					type="button"
+					role="tab"
+					id={`tab-${demo.id}`}
+					aria-controls={`panel-${demo.id}`}
+					aria-selected={d === 0 ? "true" : "false"}
+					tabindex={d === 0 ? undefined : -1}>
+					<span class="meter" aria-hidden="true">
+						{demos.map((_, i) => <i class:list={{ on: i <= d }} />)}
+					</span>
+					<span class="showLevel">{demo.level}</span>
+					<span class="showTabName">
+						<span class="wide">{demo.tab}</span>
+						<span class="narrow">{demo.short}</span>
+					</span>
+				</button>
+			))
+		}
+	</div>
+
+	<div class="showPanels">
+		{
+			demos.map((demo, d) => (
+				<div
+					class:list={["showPanel", { isActive: d === 0 }]}
+					style={`--phone:390/${demo.phoneHeight}`}
+					role="tabpanel"
+					id={`panel-${demo.id}`}
+					aria-labelledby={`tab-${demo.id}`}>
+					<div class="showStage">
+						{demo.steps.map((step, i) => (
+							<div class:list={["showShot", { isActive: i === 0 }]} aria-hidden={i === 0 ? undefined : "true"}>
+								{["light", "dark"].map((theme) => (
+									<picture class={theme}>
+										<source
+											media="(max-width: 44rem)"
+											srcset={`/img/home/m-${demo.id}-${step.id}-${theme}.webp`}
+											width="390"
+											height={demo.phoneHeight}
+										/>
+										<img
+											src={`/img/home/${demo.id}-${step.id}-${theme}.webp`}
+											alt={step.alt}
+											width="960"
+											height="560"
+											loading="lazy"
+											decoding="async"
+										/>
+									</picture>
+								))}
+							</div>
+						))}
+					</div>
+
+					<div class="showSide">
+						<h3 class="showTitle">{demo.outcome}</h3>
+						<ol class="showSteps">
+							{demo.steps.map((step, i) => (
+								<li class:list={{ isActive: i === 0 }}>
+									<button class="showStep" type="button" aria-current={i === 0 ? "step" : undefined}>
+										<span class="showNum">{i + 1}</span>
+										<span class="showStepText">
+											<span class="showStepTitle">{step.title}</span>
+											<span class="showStepBody"><span>{step.text}</span></span>
+										</span>
+									</button>
+								</li>
+							))}
+						</ol>
+						<div class="showControls" role="group" aria-label="Steps">
+							<button type="button" data-prev aria-label="Previous step"><Icon name="prev" /></button>
+							<button type="button" data-play aria-label="Play">
+								<Icon name="pause" class="whenPlaying" /><Icon name="play" class="whenPaused" />
+							</button>
+							<button type="button" data-next aria-label="Next step"><Icon name="next" /></button>
+							<span class="showBars" aria-hidden="true">
+								{demo.steps.map((_, i) => <i class:list={{ isActive: i === 0 }} />)}
+							</span>
+						</div>
+						<div class="showGet">
+							<div class="showActions">
+								<button class="btn btnSolid btnSmall" type="button" data-copy={`/packages/${demo.package}.quickadd.json`}>
+									<Icon name="copy" class="whenIdle" /><Icon name="check" class="whenDone" />
+									<span data-label>Copy this workflow</span>
+								</button>
+								<a class="link" href={demo.href}>How it’s built</a>
+							</div>
+							<p data-status role="status">
+								Then paste it in <strong>Settings → QuickAdd → Import package…</strong>
+							</p>
+						</div>
+					</div>
+
+					<ol class="flow" aria-label="What runs, in order">
+						{demo.flow.map((part, i) => (
+							<li class:list={["flowPart", { isOn: demo.steps[0].flow.includes(i), fork: Array.isArray(part) }]}>
+								{Array.isArray(part) ? (
+									<>
+										<FlowNode node={part[0]} />
+										<svg class="forkOut" viewBox="0 0 48 64" preserveAspectRatio="none" aria-hidden="true"><path class="no" d="M8 32c18 0 12 22 32 22h8" /><path d="M0 32h8C26 32 20 18 40 18h8" /></svg>
+										<span class="forkLanes">
+											<FlowNode node={part[1]} />
+											<span class="forkSkip"><span>if not, skip</span></span>
+										</span>
+										<svg class="forkIn" viewBox="0 0 48 64" preserveAspectRatio="none" aria-hidden="true"><path class="no" d="M0 54h8c20 0 14-22 32-22" /><path d="M0 18h8c20 0 14 14 32 14h8" /></svg>
+									</>
+								) : (
+									<FlowNode node={part} />
+								)}
+							</li>
+						))}
+					</ol>
+				</div>
+			))
+		}
+	</div>
+</section>
+
+<script>
+	const show = document.querySelector<HTMLElement>("[data-show]")!;
+	const tabs = [...show.querySelectorAll<HTMLButtonElement>("[role=tab]")];
+	const panels = [...show.querySelectorAll<HTMLElement>("[role=tabpanel]")];
+	const root = document.documentElement;
+	const flows = JSON.parse(document.getElementById("demo-flows")!.textContent!) as number[][][];
+	const STEP_MS = 3800;
+	const calm = matchMedia("(prefers-reduced-motion: reduce)");
+	const phone = matchMedia("(max-width: 44rem)");
+
+	let demo = 0;
+	let step = 0;
+	let playing = false;
+	let visible = false;
+	let hovering = false;
+	let elapsed = 0;
+	let last = 0;
+
+	const shotsOf = (d: number) => [...panels[d].querySelectorAll<HTMLElement>(".showShot")];
+	const imageOf = (shot: HTMLElement, theme = root.dataset.theme) =>
+		shot.querySelector<HTMLImageElement>(theme === "dark" ? ".dark img" : ".light img")!;
+	async function load(image: HTMLImageElement) {
+		image.loading = "eager";
+		await image.decode().catch(() => undefined);
+	}
+
+	/** Switch to a step. The previous frame stays underneath until the new one has decoded. */
+	async function go(nextStep: number) {
+		step = nextStep;
+		elapsed = 0;
+		show.style.setProperty("--progress", "0");
+		const d = demo;
+		const panel = panels[d];
+		const shots = shotsOf(d);
+		const mark = (selector: string, on: (i: number) => boolean, done: (i: number) => boolean) =>
+			panel.querySelectorAll(selector).forEach((el, i) => {
+				el.classList.toggle("isOn", on(i));
+				el.classList.toggle("isActive", on(i));
+				el.classList.toggle("isDone", done(i));
+			});
+		const now = flows[d][step];
+		mark(".flowPart", (i) => now.includes(i), (i) => !now.includes(i) && i < Math.max(...now));
+		mark(".showSteps > li", (i) => i === step, (i) => i < step);
+		mark(".showBars > i", (i) => i === step, (i) => i < step);
+		panel.querySelectorAll(".showStep").forEach((button, i) => {
+			if (i === step) button.setAttribute("aria-current", "step");
+			else button.removeAttribute("aria-current");
+		});
+		panel.querySelector<HTMLButtonElement>("[data-prev]")!.disabled = step === 0;
+		panel.querySelector<HTMLButtonElement>("[data-next]")!.disabled = step === shots.length - 1;
+		await load(imageOf(shots[nextStep]));
+		if (demo !== d || step !== nextStep) return;
+		shots.forEach((shot, i) => {
+			shot.classList.toggle("isUnder", shot.classList.contains("isActive") && i !== nextStep);
+			shot.classList.toggle("isActive", i === nextStep);
+			if (i === nextStep) shot.removeAttribute("aria-hidden");
+			else shot.setAttribute("aria-hidden", "true");
+		});
+		if (shots[nextStep + 1]) void load(imageOf(shots[nextStep + 1]));
+	}
+
+	function setPlaying(on: boolean) {
+		playing = on;
+		show.classList.toggle("isPlaying", on);
+		for (const button of show.querySelectorAll("[data-play]")) {
+			button.setAttribute("aria-label", on ? "Pause" : "Play");
+		}
+	}
+	const pick = (i: number) => {
+		setPlaying(false);
+		void go(i);
+	};
+
+	function open(d: number, focus = false) {
+		demo = d;
+		tabs.forEach((tab, i) => {
+			tab.setAttribute("aria-selected", String(i === d));
+			tab.tabIndex = i === d ? 0 : -1;
+		});
+		panels.forEach((panel, i) => panel.classList.toggle("isActive", i === d));
+		if (focus) tabs[d].focus();
+		void go(0);
+		setPlaying(!calm.matches && !phone.matches);
+	}
+
+	tabs.forEach((tab, i) => {
+		tab.addEventListener("click", () => open(i));
+		tab.addEventListener("pointerenter", () => void load(imageOf(shotsOf(i)[0])), { once: true });
+		tab.addEventListener("keydown", (event) => {
+			const move = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+			if (!move) return;
+			event.preventDefault();
+			open((i + move + tabs.length) % tabs.length, true);
+		});
+	});
+	for (const panel of panels) {
+		panel.querySelectorAll(".showStep").forEach((button, i) => button.addEventListener("click", () => pick(i)));
+		panel.querySelector("[data-prev]")!.addEventListener("click", () => pick(step - 1));
+		panel.querySelector("[data-next]")!.addEventListener("click", () => pick(step + 1));
+		panel.querySelector("[data-play]")!.addEventListener("click", () => {
+			if (!playing && step === shotsOf(demo).length - 1) void go(0);
+			setPlaying(!playing);
+		});
+		// Reading a frame or a step holds it.
+		for (const area of panel.querySelectorAll(".showStage, .showSteps")) {
+			area.addEventListener("pointerenter", (event) => (hovering = (event as PointerEvent).pointerType === "mouse"));
+			area.addEventListener("pointerleave", () => (hovering = false));
+		}
+	}
+
+	// One clock drives the playback: it plays the open workflow once and stops on its last frame.
+	new IntersectionObserver(([entry]) => (visible = entry.isIntersecting), { threshold: 0.35 }).observe(
+		show.querySelector(".showPanels")!,
+	);
+	const tick = (now: number) => {
+		const delta = Math.min(now - last, 100);
+		last = now;
+		if (playing && visible && !hovering) {
+			elapsed += delta;
+			show.style.setProperty("--progress", String(Math.min(elapsed / STEP_MS, 1)));
+			if (elapsed >= STEP_MS) {
+				elapsed = 0;
+				if (step < shotsOf(demo).length - 1) void go(step + 1);
+				else setPlaying(false);
+			}
+		}
+		requestAnimationFrame(tick);
+	};
+	requestAnimationFrame(tick);
+	void go(0);
+	setPlaying(!calm.matches && !phone.matches);
+
+	// Swap themes only once the open frame has loaded in the new one, so it never blanks.
+	document.addEventListener("quickadd:theme", (event) => {
+		const { theme, apply } = (event as CustomEvent<{ theme: string; apply: () => void }>).detail;
+		event.preventDefault();
+		const ready = load(imageOf(shotsOf(demo)[step], theme));
+		void Promise.race([ready, new Promise((resolve) => setTimeout(resolve, 500))]).then(apply);
+	});
+
+	for (const button of show.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
+		const label = button.querySelector<HTMLElement>("[data-label]")!;
+		const box = button.closest<HTMLElement>(".showGet")!;
+		const status = box.querySelector<HTMLElement>("[data-status]")!;
+		const idle = label.textContent;
+		let timer: ReturnType<typeof setTimeout>;
+		button.addEventListener("click", async () => {
+			setPlaying(false);
+			try {
+				const json = fetch(button.dataset.copy!).then(async (res) => {
+					if (!res.ok) throw new Error(`HTTP ${res.status}`);
+					return new Blob([await res.text()], { type: "text/plain" });
+				});
+				// Safari and Firefox only allow a clipboard write that starts with the click,
+				// so hand over the text as a promise where the browser takes one.
+				if (typeof ClipboardItem === "undefined") await navigator.clipboard.writeText(await (await json).text());
+				else await navigator.clipboard.write([new ClipboardItem({ "text/plain": json })]);
+				button.classList.add("isDone");
+				box.classList.add("isCopied");
+				label.textContent = "Copied";
+				status.innerHTML = "Now paste it in <strong>Settings → QuickAdd → Import package…</strong>";
+			} catch {
+				status.textContent = "Copying was blocked. Open “How it’s built” to copy it there.";
+			}
+			clearTimeout(timer);
+			timer = setTimeout(() => {
+				button.classList.remove("isDone");
+				label.textContent = idle;
+			}, 2500);
+		});
+	}
+</script>
+
+<script is:inline type="application/json" id="demo-flows" set:html={JSON.stringify(demos.map((demo) => demo.steps.map((step) => step.flow)))} />

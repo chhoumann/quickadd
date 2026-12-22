@@ -1,10 +1,9 @@
 ---
-title: "Macro: Add location long-lat from address"
+title: Add coordinates from an address
 description: Macro and user script that geocode an address into a location latitude-longitude property on the active note, for the Map View plugin
 slug: docs/Examples/Macro_AddLocationLongLatFromAddress
-sidebar:
-  label: "Add location from an address"
 package: location-from-address
+level: 3
 ---
 
 This macro asks you for an address, looks up its coordinates, and sets a `location` property on the note you have open. The value has the form `lat,lng`, for example `location: 48.8582599,2.2945006`. That is the front matter format the [Obsidian Map View plugin](https://github.com/esm7/obsidian-map-view) recommends and writes itself, so Map View places the note on its map.

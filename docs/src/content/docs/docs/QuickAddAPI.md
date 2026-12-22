@@ -2,8 +2,6 @@
 title: QuickAdd API
 description: "Full reference for the QuickAdd API: input prompts, suggesters, file operations, AI prompts and agents, and choice execution"
 slug: docs/QuickAddAPI
-sidebar:
-  label: "QuickAdd API reference"
 ---
 
 The QuickAdd API is a set of JavaScript methods you can call from

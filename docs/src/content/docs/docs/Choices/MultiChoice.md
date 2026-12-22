@@ -1,9 +1,7 @@
 ---
-title: Multis
+title: Multi choices
 description: Group choices into collapsible folders in the QuickAdd picker, with placeholder text, custom icons, and search across nested choices
 slug: docs/Choices/MultiChoice
-sidebar:
-  label: "Multi choices"
 ---
 
 A Multi is a **folder for your other choices**. Group related choices under one
@@ -12,7 +10,8 @@ picker grows past a handful of items. In the settings list, a Multi is the entry
 you can fold and unfold. Create one with **New folder** in **Settings →
 QuickAdd**.
 
-![The QuickAdd choice list with a Journal folder unfolded, showing two choices nested inside it](../Images/choices/multi-choice-list.png)
+![The QuickAdd choice list with a Journal folder unfolded, showing Add to journal and Evening reflection inside it](../Images/choices/multi-choice-list-light.png)
+![The QuickAdd choice list with a Journal folder unfolded, showing Add to journal and Evening reflection inside it](../Images/choices/multi-choice-list-dark.png)
 
 ## Put choices inside a multi {#add-choices}
 
@@ -43,7 +42,8 @@ To set it, click the gear on the multi's row to open its settings page, fill
 in **Placeholder**, and go back. (Before QuickAdd 2.30.0, the gear opens the
 **Edit folder** dialog; click **Save**.)
 
-![A folder's settings page with Name, Placeholder, and Icon settings](../Images/choices/multi-choice.png)
+![A folder's settings page with Name, Placeholder, and Icon settings](../Images/choices/multi-choice-light.png)
+![A folder's settings page with Name, Placeholder, and Icon settings](../Images/choices/multi-choice-dark.png)
 
 ## Change a choice's icon {#icons}
 

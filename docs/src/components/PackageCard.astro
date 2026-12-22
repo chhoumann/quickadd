@@ -3,11 +3,21 @@
  * "Get this workflow" card for an example page that ships a package.
  *
  * Rendered by MarkdownContent.astro when a page sets `package: <id>` in its
- * frontmatter. Everything it shows (counts, choice names, file paths, the
- * after-import steps) comes from `docs/packages/<id>/package.json`, the same
- * manifest that builds the downloadable `/packages/<id>.quickadd.json`, so the
- * card cannot drift from the file the reader copies.
+ * frontmatter. Everything it lists comes from `docs/packages/<id>/package.json`,
+ * the same manifest that builds the downloadable `/packages/<id>.quickadd.json`,
+ * so the card cannot drift from the file the reader copies.
  */
+import scriptDark from "../content/docs/docs/Images/import/4b-script-dark.png";
+import scriptLight from "../content/docs/docs/Images/import/4b-script-light.png";
+import confirmDark from "../content/docs/docs/Images/import/4c-confirm-dark.png";
+import confirmLight from "../content/docs/docs/Images/import/4c-confirm-light.png";
+import packagesDark from "../content/docs/docs/Images/import/2b-packages-dark.png";
+import packagesLight from "../content/docs/docs/Images/import/2b-packages-light.png";
+import settingsDark from "../content/docs/docs/Images/import/2a-settings-dark.png";
+import settingsLight from "../content/docs/docs/Images/import/2a-settings-light.png";
+import Icon from "./Icon.astro";
+import Pair from "./ImagePair.astro";
+
 interface Props {
 	id: string;
 	page: string;
@@ -15,12 +25,11 @@ interface Props {
 
 interface Manifest {
 	quickAddVersion: string;
-	rootChoiceIds: string[];
 	choices: Array<{
 		choice: { id: string; name: string; type: string; command?: boolean };
 		parentChoiceId: string | null;
 	}>;
-	assets: Array<{ kind: string; originalPath: string }>;
+	assets: Array<{ originalPath: string }>;
 	install?: { requires?: string[]; afterImport?: string[] };
 }
 
@@ -37,12 +46,33 @@ if (!manifest) {
 	);
 }
 
-const packageUrl = `/packages/${id}.quickadd.json`;
-const choices = manifest.choices.map((entry) => entry.choice);
-const folders = choices.filter((choice) => choice.type === "Multi");
-const runnable = choices.filter((choice) => choice.type !== "Multi");
-const scripts = manifest.assets.filter((asset) => /\.js$/i.test(asset.originalPath));
-const templates = manifest.assets.filter((asset) => !/\.js$/i.test(asset.originalPath));
+const file = `${id}.quickadd.json`;
+const isScript = (path: string) => /\.js$/i.test(path);
+const scripts = manifest.assets.filter((asset) => isScript(asset.originalPath));
+
+// A folder's choices follow it, as in QuickAdd's own list.
+const contents: Array<{ icon: string; name: string; kind: string }> = [];
+const addChildrenOf = (parentId: string | null) => {
+	for (const { choice, parentChoiceId } of manifest.choices) {
+		if (parentChoiceId !== parentId) continue;
+		const folder = choice.type === "Multi";
+		contents.push({
+			icon: choice.type.toLowerCase(),
+			name: choice.name,
+			kind: folder ? "Folder" : choice.type,
+		});
+		if (folder) addChildrenOf(choice.id);
+	}
+};
+addChildrenOf(null);
+for (const { originalPath } of manifest.assets) {
+	contents.push({
+		icon: isScript(originalPath) ? "script" : "template",
+		name: originalPath,
+		kind: isScript(originalPath) ? "Script" : "File",
+	});
+}
+
 // `quickAddVersion` is the version the package was verified against (see
 // docs/packages/README.md), so it doubles as the minimum the reader needs.
 const requires = [
@@ -51,76 +81,28 @@ const requires = [
 ];
 const afterImport = manifest.install?.afterImport ?? [];
 
-const plural = (count: number, noun: string, pluralNoun = `${noun}s`) =>
-	`${count} ${count === 1 ? noun : pluralNoun}`;
-const joinList = (parts: string[]) =>
-	parts.length <= 1
-		? parts.join("")
-		: `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
-
-const includes = joinList(
-	[
-		runnable.length > 0 ? plural(runnable.length, "choice") : "",
-		folders.length > 0 ? plural(folders.length, "folder") : "",
-		scripts.length > 0 ? plural(scripts.length, "script") : "",
-		templates.length > 0 ? plural(templates.length, "template") : "",
-	].filter(Boolean),
-);
-
-// Pre-order listing for "What's inside": a folder's choices follow it,
-// indented, so a reader sees the recipes a folder package installs.
-const listed: Array<{ choice: Manifest["choices"][number]["choice"]; depth: number }> = [];
-const listChildrenOf = (parentId: string | null, depth: number) => {
-	for (const entry of manifest.choices) {
-		if (entry.parentChoiceId !== parentId) continue;
-		listed.push({ choice: entry.choice, depth });
-		if (entry.choice.type === "Multi") listChildrenOf(entry.choice.id, depth + 1);
-	}
-};
-listChildrenOf(null, 0);
-// Repeating "also in the command palette" after every choice is noise when it
-// applies to all of them; say it once below the list instead. A single choice
-// keeps its suffix, which reads as one fact rather than a pattern. A folder
-// with its command off sits in the same list, so "every choice" must not be
-// claimed over it; name the kind instead when the runnable choices share one.
-const kindNoun: Record<string, string> = {
-	Capture: "capture",
-	Template: "template",
-	Macro: "macro",
-};
-const commandNote = (() => {
-	if (runnable.length < 2 || !runnable.every((choice) => choice.command)) return "";
-	if (folders.every((folder) => folder.command)) {
-		return "Every choice is also in the command palette.";
-	}
-	const kinds = new Set(runnable.map((choice) => choice.type));
-	const noun = kinds.size === 1 ? kindNoun[runnable[0].type] : undefined;
-	return noun ? `Every ${noun} is also in the command palette.` : "";
-})();
-const everyChoiceIsCommand = commandNote !== "";
-
 // The import screen asks you to open each bundled file that can run before you
 // acknowledge it. In these packages that is exactly the scripts;
 // tests/examplePackages.test.ts fails if a template ever needs review too.
-// Before 2.30.0 the import screen also asked for any file that is not a note,
-// such as a .base, so readers on an older version get that step too.
-const olderAlsoReviewed = templates.filter((asset) => !/\.md$/i.test(asset.originalPath));
-const olderNote = olderAlsoReviewed.length === 0
-	? ""
-	: ` Before QuickAdd 2.30.0, the import screen also marks ${joinList(
-			olderAlsoReviewed.map((asset) => `\`${asset.originalPath}\``),
-		)} as **Executable**: open ${olderAlsoReviewed.length === 1 ? "it" : "each one"} with **View contents** and tick the acknowledgement.`;
-const pasteStep = (() => {
-	const lead = "Paste the package and review the choices and files it adds.";
-	if (scripts.length === 0) return `${lead}${olderNote} Click **Import package**.`;
-	const one = scripts.length === 1;
-	return `${lead} Under **Files**, open **View contents** on ${
-		one ? "the file" : "each file"
-	} marked **Executable** to read it. If you trust ${one ? "it" : "them"}, tick the acknowledgement.${olderNote} Then click **Import package**.`;
-})();
+const pasteStep =
+	scripts.length === 0
+		? "Paste, look over what it adds, and click **Import package**."
+		: `Paste, and scroll to **Files**. Click **View contents** ((E)) on ${
+				scripts.length === 1 ? "the script" : "each script"
+			} to read it.`;
+// Before 2.30.0 it also asked for any file that is not a note, such as a .base.
+const olderReview = manifest.assets.some(({ originalPath }) => !/\.(js|md)$/i.test(originalPath));
+
+const pairs = {
+	settings: { light: settingsLight, dark: settingsDark, alt: "Obsidian's settings, with QuickAdd marked B in the sidebar." },
+	packages: { light: packagesLight, dark: packagesDark, alt: "QuickAdd's settings, with the Import package button marked C." },
+	script: { light: scriptLight, dark: scriptDark, alt: "The Files section of the import screen, with View contents marked E under the script." },
+	confirm: { light: confirmLight, dark: confirmDark, alt: "The script marked Reviewed, the trust box ticked and marked F, and the Import package button marked G." },
+};
 
 /**
- * Minimal inline Markdown for manifest strings: `code`, **strong**, [links](url).
+ * Minimal inline Markdown for manifest strings: `code`, **strong**, [links](url),
+ * and ((A)) for a letter that matches a mark in a picture.
  * A link target is either site-relative (`/docs/...`) or `https://`; both
  * navigate like every other link in the docs (tests/examplePackages.test.ts
  * rejects other targets, and quotes, so the href needs no further escaping).
@@ -130,6 +112,7 @@ function inline(text: string): string {
 		.replace(/&/g, "&amp;")
 		.replace(/</g, "&lt;")
 		.replace(/>/g, "&gt;")
+		.replace(/\(\(([A-Z])\)\)/g, '<b class="mark">$1</b>')
 		.replace(/`([^`]+)`/g, "<code>$1</code>")
 		.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
 		.replace(/\[([^\]]+)\]\(((?:\/(?!\/)|https:\/\/)[^)\s"]+)\)/g, '<a href="$2">$1</a>');
@@ -137,430 +120,466 @@ function inline(text: string): string {
 ---
 
 <aside
-	class="qa-package not-content"
+	class="pkg not-content"
 	data-package-card
 	data-package-id={id}
-	data-package-url={packageUrl}
+	data-package-url={`/packages/${file}`}
 	data-pagefind-ignore
-	aria-labelledby={`qa-package-${id}-title`}
+	aria-labelledby={`pkg-${id}-title`}
 >
-	<div class="qa-package__head">
-		<svg class="qa-package__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-			<path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"></path>
-			<path d="M3.3 8.2 12 13l8.7-4.8"></path>
-			<path d="M12 13v9"></path>
-		</svg>
-		<div class="qa-package__text">
-			<p class="qa-package__eyebrow">QuickAdd package</p>
-			<h2 id={`qa-package-${id}-title`} class="qa-package__title">Get this workflow</h2>
-			<p class="qa-package__summary">
-				Includes {includes}.
-				<span class="qa-package__requires" set:html={`Needs ${inline(joinList(requires))}.`} />
-			</p>
+	<div class="pkgHead">
+		<h2 id={`pkg-${id}-title`}>Get this workflow</h2>
+		<p>Copy the package, paste it into QuickAdd, and it’s set up.</p>
+		<div class="pkgActions">
+			<button type="button" class="pkgCopy" data-copy-package>
+				<Icon name="copy" class="idle" /><Icon name="check" class="done" />
+				<span data-label>Copy package</span>
+			</button>
+			<button type="button" class="pkgView" data-view-json aria-expanded="false" aria-controls={`pkg-${id}-json`}>
+				<span data-label>View JSON</span>
+				<svg class="icon chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+			</button>
 		</div>
+		<!-- Always in the DOM, so assistive tech knows the live region before its first message. -->
+		<p class="pkgStatus" data-status role="status"></p>
 	</div>
 
-	<div class="qa-package__actions">
-		<button type="button" class="qa-package__copy" data-copy-package>
-			<svg class="qa-package__copy-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-icon="copy">
-				<rect width="13" height="13" x="9" y="9" rx="2" ry="2"></rect>
-				<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-			</svg>
-			<svg class="qa-package__copy-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-icon="check">
-				<path d="M20 6 9 17l-5-5"></path>
-			</svg>
-			<span data-label>Copy package</span>
-		</button>
-		<a class="qa-package__link" href={packageUrl} target="_blank" rel="noopener">View JSON</a>
+	<div class="pkgInside">
+		<h3>What’s inside</h3>
+		<ul>
+			{contents.map((item) => (
+				<li>
+					<Icon name={item.icon} />
+					<span class="pkgName">{item.name}</span>
+					<span class="pkgKind">{item.kind}</span>
+				</li>
+			))}
+		</ul>
+		<p class="pkgNeeds"><strong>You need</strong> <Fragment set:html={requires.map(inline).join(", ")} />.</p>
 	</div>
 
-	<!--
-		Always in the DOM (never display: none) so assistive tech sees the live
-		region before its first message; an empty paragraph has no height.
-	-->
-	<p id={`qa-package-${id}-status`} class="qa-package__status" data-status role="status" aria-live="polite"></p>
+	<div class="pkgJson" id={`pkg-${id}-json`} data-json hidden>
+		<div class="pkgJsonBar">
+			<span>{file}</span>
+			<a href={`/packages/${file}`} download>Download</a>
+		</div>
+		<pre data-json-text tabindex="0" aria-label="Package JSON">Loading…</pre>
+	</div>
 
-	<textarea
-		class="qa-package__fallback"
-		data-fallback
-		hidden
-		readonly
-		rows="4"
-		aria-label="Package JSON"
-		aria-describedby={`qa-package-${id}-status`}
-		spellcheck="false"
-	></textarea>
-
-	<details class="qa-package__guide" data-guide>
+	<details class="pkgGuide" data-guide>
 		<summary>
-			<svg class="qa-package__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-				<path d="m9 6 6 6-6 6"></path>
-			</svg>
-			How to install
+			How to import it
+			<svg class="icon chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
 		</summary>
-		<div class="qa-package__guide-body">
-			<ol class="qa-package__steps">
-				<li>Click <strong>Copy package</strong> above.</li>
-				<li set:html={inline("In Obsidian, open **Settings → QuickAdd**, scroll to **Packages**, and click **Import package…**")} />
-				<li set:html={inline(pasteStep)} />
-			</ol>
-
-			{afterImport.length > 0 && (
-				<>
-					<h3 class="qa-package__subhead">After importing</h3>
-					<ul class="qa-package__list">
-						{afterImport.map((line) => <li set:html={inline(line)} />)}
-					</ul>
-				</>
+		<ol class="pkgSteps">
+			<li>
+				<p set:html={inline("In Obsidian's settings, pick **QuickAdd** ((B)) and click **Import package…** ((C))")} />
+				<Pair {...pairs.settings} />
+				<Pair {...pairs.packages} />
+			</li>
+			<li>
+				<p set:html={inline(pasteStep)} />
+				{olderReview && <p set:html={inline("Before QuickAdd 2.30.0, open **View contents** for each other file, review it, and tick the acknowledgement box.")} />}
+				{scripts.length > 0 && <Pair {...pairs.script} />}
+			</li>
+			{scripts.length > 0 && (
+				<li>
+					<p set:html={inline("If you trust it, tick the box ((F)) and click **Import package** ((G)).")} />
+					<Pair {...pairs.confirm} />
+				</li>
 			)}
-
-			<h3 class="qa-package__subhead">What's inside</h3>
-			<ul class="qa-package__list qa-package__inside">
-				{listed.map(({ choice, depth }) => (
-					<li class:list={{ "qa-package__nested": depth > 0 }} style={`--qa-depth: ${depth}`}>
-						<span class="qa-package__kind">{choice.type === "Multi" ? "Folder" : choice.type}</span>
-						<span>
-							<strong>{choice.name}</strong>
-							{choice.command && !everyChoiceIsCommand && (
-								<span class="qa-package__muted"> · also in the command palette</span>
-							)}
-						</span>
-					</li>
-				))}
-				{manifest.assets.map((asset) => (
-					<li>
-						<span class="qa-package__kind">File</span>
-						<code>{asset.originalPath}</code>
-					</li>
-				))}
-			</ul>
-			{everyChoiceIsCommand && <p class="qa-package__note">{commandNote}</p>}
-
-			<p class="qa-package__fine">
-				The import screen lists everything before it writes anything, and you can
-				change where files go. Importing again later offers <strong>Overwrite</strong> for
-				the choices you already have; choose <strong>Skip</strong> to keep settings you
-				changed. <a href="/docs/Choices/Packages/#install-an-example">Full installation guide</a>.
-			</p>
-		</div>
+			{afterImport.length > 0 && (
+				<li>
+					<h3>After importing</h3>
+					<ul>{afterImport.map((line) => <li set:html={inline(line)} />)}</ul>
+				</li>
+			)}
+		</ol>
+		<p class="pkgMore">
+			Importing again later replaces these choices unless you pick <strong>Skip</strong>.{" "}
+			<a href="/docs/Choices/Packages/#install-an-example">Full import guide</a>
+		</p>
 	</details>
 </aside>
 
 <style>
-	.qa-package {
-		--qa-card-border: color-mix(in srgb, var(--sl-color-accent) 28%, var(--sl-color-gray-5));
-		--qa-card-bg: color-mix(in srgb, var(--sl-color-accent-low) 30%, var(--sl-color-bg));
+	.pkg {
+		--pad: 1.25rem;
 		margin-bottom: 2rem;
-		padding: 1.125rem 1.25rem 1rem;
-		border: 1px solid var(--qa-card-border);
-		border-radius: 0.75rem;
-		background: var(--qa-card-bg);
-		font-size: var(--sl-text-sm);
+		border: 1px solid var(--og-line-strong);
+		border-radius: 12px;
+		background: var(--og-surface);
+		color: var(--og-ink-body);
+		font-size: 0.9375rem;
 		line-height: 1.55;
-		color: var(--sl-color-gray-2);
+		overflow: hidden;
 	}
-	:root[data-theme='light'] .qa-package {
-		--qa-card-bg: color-mix(in srgb, var(--sl-color-accent-low) 45%, var(--sl-color-bg));
-	}
-
-	/* Header: icon + eyebrow/title/summary */
-	.qa-package__head {
-		display: flex;
-		gap: 0.875rem;
-		align-items: flex-start;
-	}
-	.qa-package__icon {
-		flex: none;
-		width: 1.75rem;
-		height: 1.75rem;
-		margin-top: 0.2rem;
-		color: var(--sl-color-text-accent);
-	}
-	.qa-package__text {
-		min-width: 0;
-	}
-	.qa-package__eyebrow {
+	.pkg :is(p, h2, h3, ul, ol, pre) {
 		margin: 0;
-		font-size: var(--sl-text-xs);
+		padding: 0;
+	}
+	.pkg :is(ul, ol) {
+		list-style: none;
+	}
+	.pkg strong {
 		font-weight: 600;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: var(--sl-color-text-accent);
+		color: var(--og-ink);
 	}
-	.qa-package__title {
-		margin: 0.1rem 0 0;
-		font-size: var(--sl-text-lg);
-		font-weight: 600;
-		line-height: 1.25;
-		letter-spacing: -0.01em;
-		color: var(--sl-color-white);
-	}
-	.qa-package__summary {
-		margin: 0.35rem 0 0;
-	}
-	.qa-package__requires {
-		display: block;
-		margin-top: 0.15rem;
-		color: var(--sl-color-gray-3);
-	}
-
-	/* Actions */
-	.qa-package__actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem 1rem;
-		margin-top: 0.875rem;
-	}
-	.qa-package__copy {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.45rem;
-		padding: 0.5rem 1rem;
-		border: 1px solid var(--sl-color-text-accent);
-		border-radius: 999rem;
-		background: var(--sl-color-text-accent);
-		color: var(--sl-color-black);
-		font: inherit;
-		font-weight: 600;
+	.pkg h2 {
+		font-family: var(--qa-display);
+		font-stretch: 110%;
+		font-size: 1.375rem;
+		font-weight: 640;
 		line-height: 1.2;
-		cursor: pointer;
-		outline-offset: 0.2rem;
-		transition: filter 120ms ease;
+		letter-spacing: -0.015em;
+		color: var(--og-ink);
 	}
-	.qa-package__copy:hover {
-		filter: brightness(1.08);
+	.pkg h3 {
+		font-size: 0.9375rem;
+		font-weight: 600;
+		color: var(--og-ink);
 	}
-	.qa-package__copy:active {
-		filter: brightness(0.95);
-	}
-	.qa-package__copy-icon {
-		width: 1rem;
-		height: 1rem;
-	}
-	.qa-package__copy [data-icon='check'],
-	.qa-package[data-copied] .qa-package__copy [data-icon='copy'] {
-		display: none;
-	}
-	.qa-package[data-copied] .qa-package__copy [data-icon='check'] {
-		display: block;
-	}
-	.qa-package__link {
-		color: var(--sl-color-white);
+	.pkg a {
+		color: var(--og-accent);
+		font-weight: 500;
 		text-decoration: underline;
-		text-decoration-color: var(--sl-color-gray-4);
-		text-underline-offset: 0.2em;
+		text-decoration-color: var(--og-accent-line);
+		text-underline-offset: 0.22em;
 	}
-	.qa-package__link:hover {
+	.pkg a:hover {
 		text-decoration-color: currentColor;
 	}
-	.qa-package__status {
-		margin: 0.5rem 0 0;
-		color: var(--sl-color-gray-3);
+	.pkg :global(code) {
+		padding: 0.0625rem 0.25rem;
+		border-radius: 4px;
+		background: var(--og-well-strong);
+		color: var(--og-ink);
+		font-family: var(--og-font-mono);
+		font-size: 0.875em;
+		overflow-wrap: anywhere;
 	}
-	.qa-package__status:empty {
-		margin-top: 0;
+	.pkg :global(.icon) {
+		flex: none;
+		width: 1.0625rem;
+		height: 1.0625rem;
 	}
 
-	/* Clipboard fallback */
-	.qa-package__fallback {
-		width: 100%;
-		margin-top: 0.75rem;
-		padding: 0.5rem 0.625rem;
-		border: 1px solid var(--sl-color-gray-5);
-		border-radius: 0.5rem;
-		background: var(--sl-color-bg);
-		color: var(--sl-color-white);
-		font-family: var(--sl-font-mono);
-		font-size: var(--sl-text-xs);
-		resize: vertical;
+	/* Copy, or look first */
+	.pkgHead {
+		padding: var(--pad);
 	}
-	.qa-package__fallback[hidden] {
+	.pkgHead h2 + p {
+		margin-top: 0.25rem;
+	}
+	.pkgActions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.625rem;
+		margin-top: 1rem;
+	}
+	.pkgActions button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5rem;
+		min-height: 2.75rem;
+		padding: 0 1.125rem;
+		border: 1px solid transparent;
+		border-radius: 8px;
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+		transition: background-color 120ms, border-color 120ms;
+	}
+	.pkgCopy {
+		min-width: 10.25rem;
+		background: var(--og-accent);
+		color: var(--qa-on-accent);
+	}
+	.pkgCopy:hover {
+		background: var(--og-accent-strong);
+	}
+	.pkgCopy :global(.done),
+	.pkg[data-copied] .pkgCopy :global(.idle) {
 		display: none;
 	}
-
-	/* Install guide */
-	.qa-package__guide {
-		margin-top: 0.875rem;
-		border-top: 1px solid color-mix(in srgb, var(--qa-card-border) 70%, transparent);
-		padding-top: 0.5rem;
+	.pkg[data-copied] .pkgCopy :global(.done) {
+		display: block;
 	}
-	.qa-package__guide summary {
+	.pkgView {
+		background: transparent;
+		border-color: var(--og-line-strong) !important;
+		color: var(--og-ink);
+	}
+	.pkgView:hover {
+		background: var(--og-well);
+	}
+	.chevron {
+		color: var(--og-ink-2);
+		transition: transform 150ms var(--og-ease-out);
+	}
+	:is([aria-expanded="true"], details[open] > summary) > .chevron {
+		transform: rotate(180deg);
+	}
+	.pkgStatus:not(:empty) {
+		margin-top: 0.75rem !important;
+		color: var(--og-ink);
+	}
+
+	/* The package itself */
+	.pkgJson {
+		position: relative;
+		border-top: 1px solid var(--og-line);
+		background: var(--qa-json-bg);
+	}
+	/* The text fades out at the bottom, so no line is cut in half. */
+	.pkgJson::after {
+		content: "";
+		position: absolute;
+		inset: auto 0 0;
+		height: 3.5rem;
+		background: linear-gradient(transparent, var(--qa-json-bg));
+		pointer-events: none;
+	}
+	.pkgJson[hidden] {
+		display: none;
+	}
+	.pkgJsonBar {
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 0.625rem var(--pad);
+		border-bottom: 1px solid var(--og-line);
+		font-size: 0.875rem;
+	}
+	.pkgJsonBar span {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.pkgJson pre {
+		max-height: 22rem;
+		overflow: auto;
+		overscroll-behavior: contain;
+		padding: 0.875rem var(--pad) 3rem;
+		font-family: var(--og-font-mono);
+		font-size: 0.8125rem;
+		line-height: 1.65;
+		tab-size: 2;
+		color: var(--og-ink-2);
+	}
+	.pkgJson pre:focus-visible {
+		outline-offset: -2px;
+	}
+	.pkgJson :global(.k) {
+		color: var(--og-ink);
+	}
+	.pkgJson :global(.s) {
+		color: var(--qa-json-string);
+	}
+	.pkgJson :global(.n) {
+		color: var(--qa-json-literal);
+	}
+	/* Encoded files are one very long line. Shown short, still copied whole. */
+	.pkgJson :global(.b) {
+		display: inline-block;
+		max-width: min(24rem, 55vw);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		vertical-align: bottom;
+	}
+
+	/* Contents */
+	.pkgInside {
+		padding: 1rem var(--pad) 1.125rem;
+		border-top: 1px solid var(--og-line);
+	}
+	.pkgInside ul {
+		margin-top: 0.5rem;
+	}
+	.pkgInside li {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 0.75rem;
+		padding-block: 0.375rem;
+	}
+	.pkgInside li :global(.icon) {
+		color: var(--og-accent);
+	}
+	.pkgName {
+		font-weight: 550;
+		color: var(--og-ink);
+		overflow-wrap: anywhere;
+	}
+	.pkgKind {
+		color: var(--og-ink-2);
+	}
+	.pkg .pkgNeeds {
+		margin-top: 0.625rem;
+		text-wrap: pretty;
+	}
+
+	/* Import steps */
+	.pkgGuide {
+		border-top: 1px solid var(--og-line);
+	}
+	.pkgGuide summary {
 		display: flex;
 		align-items: center;
-		gap: 0.35rem;
-		padding: 0.25rem 0;
+		justify-content: space-between;
+		min-height: 3.25rem;
+		padding-inline: var(--pad);
 		font-weight: 600;
-		color: var(--sl-color-white);
+		color: var(--og-ink);
 		cursor: pointer;
 		list-style: none;
-		user-select: none;
 	}
-	.qa-package__guide summary::-webkit-details-marker {
+	.pkgGuide summary::-webkit-details-marker {
 		display: none;
 	}
-	.qa-package__chevron {
-		width: 1rem;
-		height: 1rem;
-		color: var(--sl-color-gray-3);
-		transition: transform 150ms ease;
+	.pkgGuide summary:hover {
+		background: var(--og-well);
 	}
-	.qa-package__guide[open] .qa-package__chevron {
-		transform: rotate(90deg);
+	.pkgGuide summary:focus-visible {
+		outline-offset: -2px;
 	}
-	.qa-package__guide-body {
-		padding: 0.25rem 0 0.25rem;
-	}
-	.qa-package__steps,
-	.qa-package__list {
-		margin: 0.25rem 0 0;
-		padding-inline-start: 1.5rem;
-	}
-	.qa-package__steps li + li,
-	.qa-package__list li + li {
-		margin-top: 0.3rem;
-	}
-	.qa-package__subhead {
-		margin: 0.875rem 0 0;
-		font-size: var(--sl-text-sm);
-		font-weight: 600;
-		color: var(--sl-color-white);
-	}
-	.qa-package__inside {
-		list-style: none;
-		padding-inline-start: 0;
-	}
-	.qa-package__inside li {
+	.pkg .pkgSteps {
 		display: grid;
-		grid-template-columns: 4.5rem minmax(0, 1fr);
-		column-gap: 0.5rem;
-		align-items: baseline;
-		justify-items: start;
+		gap: 1.5rem;
+		padding: 0.5rem var(--pad) 0;
+		counter-reset: step;
 	}
-	/* A folder's choices sit under it, indented one step per level. */
-	.qa-package__nested {
-		margin-inline-start: calc(var(--qa-depth, 0) * 1.25rem);
+	.pkgSteps > li {
+		position: relative;
+		padding-left: 2.25rem;
+		counter-increment: step;
 	}
-	.qa-package__kind {
-		font-size: var(--sl-text-xs);
-		font-weight: 600;
-		letter-spacing: 0.03em;
-		text-transform: uppercase;
-		color: var(--sl-color-gray-3);
+	.pkgSteps > li::before {
+		content: counter(step);
+		position: absolute;
+		left: 0;
+		top: 0;
+		width: 1.5rem;
+		height: 1.5rem;
+		border-radius: 50%;
+		background: var(--og-accent-soft);
+		color: var(--og-accent);
+		font-size: 0.8125rem;
+		font-weight: 650;
+		line-height: 1.5rem;
+		text-align: center;
 	}
-	.qa-package__muted {
-		color: var(--sl-color-gray-3);
+	.pkgSteps ul {
+		display: grid;
+		gap: 0.375rem;
+		margin-top: 0.25rem;
 	}
-	.qa-package__note {
-		margin: 0.4rem 0 0;
-		color: var(--sl-color-gray-3);
-	}
-	.qa-package code {
-		overflow-wrap: anywhere;
-		font-size: 0.9em;
-		padding: 0.05rem 0.3rem;
-		border-radius: 0.3rem;
-		background: color-mix(in srgb, var(--sl-color-gray-5) 55%, var(--sl-color-bg));
-		border: 1px solid color-mix(in srgb, var(--sl-color-gray-5) 80%, var(--sl-color-bg));
-	}
-	.qa-package strong {
-		color: var(--sl-color-white);
-	}
-	.qa-package a {
-		color: var(--sl-color-white);
-	}
-	.qa-package__fine {
-		margin: 0.875rem 0 0;
-		font-size: var(--sl-text-xs);
-		color: var(--sl-color-gray-3);
+	.pkg .pkgMore {
+		margin-top: 1.5rem;
+		padding: 0.875rem var(--pad) 1rem;
+		border-top: 1px solid var(--og-line);
 	}
 
 	@media (max-width: 30rem) {
-		.qa-package {
-			padding: 1rem;
+		.pkg {
+			--pad: 1rem;
 		}
-		.qa-package__copy {
+		.pkgActions button {
 			flex: 1 1 auto;
-			justify-content: center;
+			min-width: 0;
+		}
+		.pkgSteps > li {
+			padding-left: 0;
+		}
+		.pkgSteps > li::before {
+			position: static;
+			display: block;
+			margin-bottom: 0.375rem;
 		}
 	}
 </style>
 
 <script>
-	const COPY_LABEL = "Copy package";
+	/** JSON as highlighted HTML. Base64 file contents get a class that shows them short. */
+	const highlight = (json: string) =>
+		json
+			.replace(/&/g, "&amp;")
+			.replace(/</g, "&lt;")
+			.replace(/("(?:\\.|[^"\\])*")(\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?/g, (match, text, colon) => {
+				if (colon) return `<span class="k">${text}</span>${colon}`;
+				if (!text) return `<span class="n">${match}</span>`;
+				return `<span class="${text.length > 160 && /^"[\w+/=]+"$/.test(text) ? "s b" : "s"}">${text}</span>`;
+			});
 
 	for (const card of document.querySelectorAll<HTMLElement>("[data-package-card]")) {
-		const url = card.dataset.packageUrl ?? "";
-		const button = card.querySelector<HTMLButtonElement>("[data-copy-package]");
-		const label = button?.querySelector<HTMLElement>("[data-label]");
-		const status = card.querySelector<HTMLElement>("[data-status]");
-		const guide = card.querySelector<HTMLDetailsElement>("[data-guide]");
-		const fallback = card.querySelector<HTMLTextAreaElement>("[data-fallback]");
-		if (!button || !label || !status || !guide || !fallback) continue;
+		const find = <T extends HTMLElement>(selector: string) => card.querySelector<T>(selector)!;
+		const copy = find<HTMLButtonElement>("[data-copy-package]");
+		const label = find("[data-copy-package] [data-label]");
+		const view = find<HTMLButtonElement>("[data-view-json]");
+		const viewLabel = find("[data-view-json] [data-label]");
+		const panel = find("[data-json]");
+		const pre = find("[data-json-text]");
+		const status = find("[data-status]");
+		const guide = find<HTMLDetailsElement>("[data-guide]");
 
 		let json: Promise<string> | undefined;
 		const load = () =>
-			(json ??= fetch(url).then((res) => {
-				if (!res.ok) throw new Error(`HTTP ${res.status}`);
-				return res.text();
-			}).catch((error) => {
-				json = undefined;
-				throw error;
-			}));
-		// Warm the fetch so the clipboard write happens as close to the click
-		// as possible: some browsers only allow it inside a fresh user gesture.
+			(json ??= fetch(card.dataset.packageUrl!)
+				.then((res) => {
+					if (!res.ok) throw new Error(`HTTP ${res.status}`);
+					return res.text();
+				})
+				.catch((error) => {
+					json = undefined;
+					throw error;
+				}));
+		// Some browsers only allow a clipboard write right after the click, so have the text ready.
 		const warm = () => void load().catch(() => undefined);
-		button.addEventListener("pointerenter", warm, { once: true });
-		button.addEventListener("focus", warm, { once: true });
+		copy.addEventListener("pointerenter", warm, { once: true });
+		copy.addEventListener("focus", warm, { once: true });
 
-		let resetTimer: ReturnType<typeof setTimeout> | undefined;
-		let busy = false;
-		const showCopied = () => {
-			card.dataset.copied = "";
-			label.textContent = "Copied!";
-			clearTimeout(resetTimer);
-			resetTimer = setTimeout(() => {
-				delete card.dataset.copied;
-				label.textContent = COPY_LABEL;
-			}, 2500);
-		};
-		button.addEventListener("click", async () => {
-			if (busy) return;
-			busy = true;
-			// Start every attempt from a clean slate so an old failure message or
-			// fallback field cannot outlive a later success.
-			delete card.dataset.copied;
-			label.textContent = COPY_LABEL;
-			fallback.hidden = true;
-			status.textContent = "Loading package…";
+		const setOpen = async (open: boolean) => {
+			view.setAttribute("aria-expanded", String(open));
+			viewLabel.textContent = open ? "Hide JSON" : "View JSON";
+			panel.hidden = !open;
+			if (!open || pre.dataset.ready) return;
 			try {
-				let text = "";
-				try {
-					text = await load();
-				} catch {
-					status.textContent =
-						"Couldn't load the package. Check your connection and try again, or open View JSON.";
-					return;
-				}
-				try {
-					await navigator.clipboard.writeText(text);
-					showCopied();
-					status.textContent =
-						"Package copied. In Obsidian, open Settings → QuickAdd → Packages and click Import package… (steps below).";
-					guide.open = true;
-				} catch {
-					// Clipboard access can be blocked (permissions, insecure context,
-					// some mobile browsers). Show the JSON so it can be copied by hand.
-					status.textContent =
-						"Automatic copying was blocked. Copy the package from the field below, then continue from step 2 under How to install.";
-					fallback.value = text;
-					fallback.hidden = false;
-					guide.open = true;
-					fallback.focus();
-					fallback.select();
-				}
-			} finally {
-				busy = false;
+				pre.innerHTML = highlight(await load());
+				pre.dataset.ready = "";
+			} catch {
+				pre.textContent = "Couldn't load the package. Check your connection and try again.";
+			}
+		};
+		view.addEventListener("click", () => void setOpen(view.getAttribute("aria-expanded") === "false"));
+
+		let timer: ReturnType<typeof setTimeout>;
+		copy.addEventListener("click", async () => {
+			status.textContent = "";
+			let text: string;
+			try {
+				text = await load();
+			} catch {
+				status.textContent = "Couldn't load the package. Check your connection and try again.";
+				return;
+			}
+			guide.open = true;
+			try {
+				await navigator.clipboard.writeText(text);
+				card.dataset.copied = "";
+				label.textContent = "Copied";
+				status.textContent = "Copied. Next, open Settings → QuickAdd in Obsidian and click Import package…";
+				clearTimeout(timer);
+				timer = setTimeout(() => {
+					delete card.dataset.copied;
+					label.textContent = "Copy package";
+				}, 2500);
+			} catch {
+				// Permissions, an insecure context, and some mobile browsers block the
+				// clipboard. Open the JSON with everything selected instead.
+				await setOpen(true);
+				getSelection()?.selectAllChildren(pre);
+				pre.focus();
+				status.textContent = "Your browser blocked copying. The package is selected below, ready to copy.";
 			}
 		});
 	}

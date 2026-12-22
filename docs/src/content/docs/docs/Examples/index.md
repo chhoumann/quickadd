@@ -1,55 +1,41 @@
 ---
-title: Examples
-description: Browse ready-made QuickAdd workflows for captures, templates, and macros, with setup difficulty, prerequisites, and what each creates
+title: All examples
+description: Ready-made QuickAdd workflows for daily notes, meetings, books, tasks, and tidying your vault, each one a package you can copy and import
 slug: docs/Examples
 ---
 
-Use these examples when you want to copy a working pattern instead of starting
-from a blank choice. Every workflow below ships as a package: on its page,
-check what the **Get this workflow** card says it needs, click **Copy
-package**, import it in Obsidian, and follow **After importing** under **How
-to install** in the card. See
-[Install an example from the docs](/docs/Choices/Packages/#install-an-example)
-for the full walkthrough.
+Every workflow is a package. Open one, click **Copy package**, and paste it into QuickAdd. The [import guide](/docs/Choices/Packages/#install-an-example) shows each click.
 
-| Workflow | Choice type | Setup | Prerequisites | What it creates |
-| --- | --- | --- | --- | --- |
-| [Capture to Your Daily Note](/docs/Examples/Capture_ToDailyNote/) | Capture | Beginner | Daily note path | Timestamped entries, tasks, quotes, callouts, and table rows |
-| [Capture to Inbox with GPS](/docs/Examples/Macro_CaptureInboxGps/) | Macro | Intermediate | Obsidian mobile 1.11+ for GPS | A timestamped inbox line with coordinates |
-| [Brain dump](/docs/Examples/Macro_BrainDump/) | Macro and Capture | Beginner | QuickAdd 2.29.0 or later | Several inbox lines in one go, one per entry |
-| [Add a Task to a Kanban Board](/docs/Examples/Capture_AddTaskToKanbanBoard/) | Capture | Beginner | Obsidian Kanban plugin | A task in a board section |
-| [Fetch Tasks from Todoist](/docs/Examples/Capture_FetchTasksFromTodoist/) | Capture and Macro | Intermediate | Todoist API token | Imported Todoist tasks |
-| [Canvas Capture](/docs/Examples/Capture_CanvasCapture/) | Capture | Intermediate | An Obsidian Canvas file | Text added to a selected or targeted card |
-| [Add an Inbox Item](/docs/Examples/Template_AddAnInboxItem/) | Template | Beginner | Inbox folder or note | A new inbox note |
-| [Meeting notes and project updates](/docs/Examples/Template_MeetingNotes/) | Template | Beginner | QuickAdd 2.27.0 or later | Dated notes and updates, ready to type in |
-| [Create an MOC Note with a Link Dashboard](/docs/Examples/Template_CreateMOCNoteWithLinkDashboard/) | Template | Intermediate | Base template file | A note with an embedded Base dashboard |
-| [Automatic Book Notes from Readwise](/docs/Examples/Template_AutomaticBookNotesFromReadwise/) | Template and Macro | Advanced | Readwise account and access token | Book notes with highlights |
-| [Book Finder](/docs/Examples/Macro_BookFinder/) | Macro | Intermediate | Book lookup script | A populated book note |
-| [Movie and Series Script](/docs/Examples/Macro_MovieAndSeriesScript/) | Macro | Intermediate | OMDb API key | Media notes with metadata |
-| [Move Notes with a Tag](/docs/Examples/Macro_MoveNotesWithATagToAFolder/) | Macro | Intermediate | Tagged notes | Notes moved into a target folder |
-| [Zettelizer](/docs/Examples/Macro_Zettelizer/) | Macro | Intermediate | Headings in an existing note | New notes split from headings |
-| [Toggl Manager](/docs/Examples/Macro_TogglManager/) | Macro | Advanced | Toggl Track account and integration plugin | Preset time entries |
+## Good first workflows
 
-## Pick by goal
+- [Catch a thought in your inbox](/docs/Examples/Capture_QuickInbox/): one hotkey adds a timestamped line.
+- [Start a meeting note](/docs/Examples/Template_MeetingNotes/): a dated note, filed and ready to type in.
+- [Look up a book](/docs/Examples/Macro_BookFinder/): a note with author, year, pages, and cover. Needs internet.
+- [Shut down the day](/docs/Examples/Macro_DailyShutdown/): today closed, tomorrow set up, one row logged. Needs Daily notes.
 
-### Capture information faster
+## Every day
 
-Start with [Capture to Your Daily Note](/docs/Examples/Capture_ToDailyNote/) for daily-note
-captures. Use [Capture to Inbox with GPS](/docs/Examples/Macro_CaptureInboxGps/) when the
-line should also store device coordinates. Use [Brain dump](/docs/Examples/Macro_BrainDump/)
-to type several entries in a row without reopening the Capture. Move to
-[Canvas Capture](/docs/Examples/Capture_CanvasCapture/) when your target is a Canvas card
-instead of a Markdown note.
+- [Add entries to your daily note](/docs/Examples/Capture_ToDailyNote/): timestamped lines, tasks, quotes, and callouts. Needs Daily notes.
+- [Brain dump](/docs/Examples/Macro_BrainDump/): one inbox line per entry until you press Esc.
+- [Create an inbox note](/docs/Examples/Template_AddAnInboxItem/): a new note per thought, named with the time.
+- [Capture to your inbox with GPS](/docs/Examples/Macro_CaptureInboxGps/): a line that remembers where you were. Needs a phone.
 
-### Create structured notes
+## Books, movies, and tasks
 
-Start with [Add an Inbox Item](/docs/Examples/Template_AddAnInboxItem/) for a small template.
-Try [meeting notes and project updates](/docs/Examples/Template_MeetingNotes/)
-to create a dated note or add a section, then start typing where you put the cursor marker.
-Use [Create an MOC Note with a Link Dashboard](/docs/Examples/Template_CreateMOCNoteWithLinkDashboard/)
-when you want a generated note to include a live Base dashboard.
+- [Book notes from Readwise](/docs/Examples/Template_AutomaticBookNotesFromReadwise/): a note with your highlights. Needs Readwise.
+- [Log a book to your daily note](/docs/Examples/Macro_LogBookToDailyJournal/): the book as a property in today's note. Needs Daily notes.
+- [Movie and series notes](/docs/Examples/Macro_MovieAndSeriesScript/): a note with cast, genre, and poster. Needs a free OMDb key.
+- [Add a task to a Kanban board](/docs/Examples/Capture_AddTaskToKanbanBoard/): a card in the lane you choose. Needs Kanban.
+- [Fetch tasks from Todoist](/docs/Examples/Capture_FetchTasksFromTodoist/): your Todoist tasks in a note. Needs Todoist.
+- [Start Toggl timers](/docs/Examples/Macro_TogglManager/): a timer from your own menu of presets. Needs Toggl Track.
 
-### Run scripted workflows
+## Organize your vault
 
-Start with [Book Finder](/docs/Examples/Macro_BookFinder/) to see the common macro pattern:
-prompt for input, call a script, write a note, and open the result.
+- [Create an MOC dashboard note](/docs/Examples/Template_CreateMOCNoteWithLinkDashboard/): a map note with a live list of links. Needs Bases.
+- [Insert a related notes Base](/docs/Examples/Capture_InsertBaseTemplateIntoActiveFile/): a Base added to the open note. Needs Bases.
+- [Capture to Canvas cards](/docs/Examples/Capture_CanvasCapture/): text added to a card. Needs a canvas.
+- [Split a note into Zettels](/docs/Examples/Macro_Zettelizer/): one linked note per heading.
+- [Move notes with a tag to a folder](/docs/Examples/Macro_MoveNotesWithATagToAFolder/): tagged notes gathered in one place.
+- [Change properties in daily notes](/docs/Examples/Macro_ChangePropertyInDailyNotes/): a property set from a menu. Needs Daily notes.
+- [Migrate Dataview properties](/docs/Examples/Macro_MigrateDataviewProperties/): inline fields turned into Obsidian properties.
+- [Add coordinates from an address](/docs/Examples/Macro_AddLocationLongLatFromAddress/): latitude and longitude in the note. Needs internet.

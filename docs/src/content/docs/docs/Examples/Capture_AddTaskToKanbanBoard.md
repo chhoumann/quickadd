@@ -1,10 +1,9 @@
 ---
-title: "Capture: Add a task to a Kanban board"
+title: Add a task to a Kanban board
 description: Add a task to a chosen lane on an Obsidian Kanban board by capturing after the lane heading, with optional date formatting
 slug: docs/Examples/Capture_AddTaskToKanbanBoard
-sidebar:
-  label: "Add a task to a Kanban board"
 package: kanban-task
+level: 1
 ---
 
 You end up with one QuickAdd command that drops whatever you type onto a Kanban board as a card in the lane you choose, without opening the board first.
@@ -48,4 +47,5 @@ Kanban recognizes a date written as `@{YYYY-MM-DD}` on a card. Set **Capture for
 
 Read more about [format syntax here](/docs/FormatSyntax/).
 
-![A Capture choice that adds a task to a board](../Images/examples/capture-add-task.png)
+![A Capture choice that adds a task to a board](../Images/examples/capture-add-task-light.png)
+![A Capture choice that adds a task to a board](../Images/examples/capture-add-task-dark.png)
