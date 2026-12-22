@@ -1,9 +1,7 @@
 ---
-title: "Template: Book notes from Readwise"
+title: Book notes from Readwise
 description: Pull a book's highlights from Readwise into a new note using a Template choice and a bundled highlight-fetching macro
 slug: docs/Examples/Template_AutomaticBookNotesFromReadwise
-sidebar:
-  label: "Automatic book notes from Readwise"
 package: readwise-book-notes
 ---
 

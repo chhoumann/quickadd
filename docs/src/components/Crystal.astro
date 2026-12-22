@@ -1,0 +1,50 @@
+---
+/**
+ * The QuickAdd icon as vectors, traced from `public/img/quickadd-icon.png`, for
+ * places where it is large. `streaks` stretches its speed lines to the left.
+ */
+interface Props {
+	class?: string;
+	streaks?: number;
+}
+const { class: className, streaks = 0 } = Astro.props;
+const id = `cr${Math.random().toString(36).slice(2, 8)}`;
+const lines = [
+	{ y: 484, x: 66, w: 11 },
+	{ y: 527, x: 144, w: 9 },
+	{ y: 574, x: 26, w: 11 },
+];
+---
+
+<svg class={className} viewBox={`${-streaks} 0 ${834 + streaks} 940`} fill="none" aria-hidden="true">
+	<defs>
+		<linearGradient id={`${id}a`} x1="300" y1="380" x2="520" y2="40" gradientUnits="userSpaceOnUse"><stop stop-color="#6a35ea" /><stop offset="1" stop-color="#4a1bcb" /></linearGradient>
+		<linearGradient id={`${id}b`} x1="500" y1="60" x2="700" y2="500" gradientUnits="userSpaceOnUse"><stop stop-color="#dcc6fd" /><stop offset=".55" stop-color="#c6a6fb" /><stop offset="1" stop-color="#b085f8" /></linearGradient>
+		<linearGradient id={`${id}c`} x1="480" y1="280" x2="430" y2="900" gradientUnits="userSpaceOnUse"><stop stop-color="#2c0f9f" /><stop offset=".5" stop-color="#3d13bd" /><stop offset="1" stop-color="#4a1bd2" /></linearGradient>
+		<linearGradient id={`${id}d`} x1="700" y1="560" x2="480" y2="900" gradientUnits="userSpaceOnUse"><stop stop-color="#a77cf8" /><stop offset="1" stop-color="#8f58f4" /></linearGradient>
+		<linearGradient id={`${id}s`} x1={-streaks} y1="0" x2="368" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="var(--streak, #1d0a85)" stop-opacity={streaks ? 0 : 1} /><stop offset=".55" stop-color="var(--streak, #1d0a85)" /><stop offset="1" stop-color="var(--facet-dark, #1d0a85)" /></linearGradient>
+	</defs>
+	<g class="crystalStreaks" fill={`url(#${id}s)`}>
+		{lines.map((l, i) => {
+			const x = streaks ? -streaks * [0.92, 0.55, 1][i] : l.x;
+			return <path d={`M372 ${l.y - 18}V${l.y + 16}L${x} ${l.y + l.w / 2}q-6 -${l.w / 2} 0 -${l.w}Z`} />;
+		})}
+	</g>
+	<g stroke-linejoin="round" stroke-width="10">
+		<path d="M283 241 210 437l158 3v-22Z" class="crystalDark" />
+		<path d="M163 613 368 610l33 306Z" class="crystalDark" />
+		<path d="M288 237 515 29 484 258 368 416Z" fill={`url(#${id}a)`} stroke={`url(#${id}a)`} />
+		<path d="M532 25q14 2 24 16l160 214q13 18 9 36l-72 234L489 258Z" fill={`url(#${id}b)`} stroke={`url(#${id}b)`} />
+		<path d="m731 298 73 280-146-48Z" fill="#f1eafe" stroke="#f1eafe" />
+		<path d="M657 534 803 583 618 824 410 922Z" fill={`url(#${id}d)`} stroke={`url(#${id}d)`} />
+		<path d="M486 262 652 530 407 922 370 610V423Z" fill={`url(#${id}c)`} stroke={`url(#${id}c)`} />
+	</g>
+	<path d="M449 403h36q17 0 14 17l-13 76h75q16 0 13 16l-6 36q-2 15-18 15h-75l-14 76q-3 15-18 15h-39q-18 0-15-17l13-74h-76q-18 0-15-17l6-35q3-15 18-15h77l14-78q3-15 23-15Z" fill="#fff" />
+</svg>
+
+<style>
+	.crystalDark {
+		fill: var(--facet-dark, #1d0a85);
+		stroke: var(--facet-dark, #1d0a85);
+	}
+</style>

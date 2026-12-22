@@ -1,9 +1,9 @@
 ---
-title: Template
+title: Template choices
 description: "Create or update a note from a template file: dynamic paths and file names, a destination folder, linking, and actions for existing notes"
 slug: docs/Choices/TemplateChoice
 sidebar:
-  label: "Template choices"
+  label: Template
 ---
 
 A Template choice creates a **new note from a template file** or applies a

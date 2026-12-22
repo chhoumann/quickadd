@@ -1,9 +1,9 @@
 ---
-title: Capture
+title: Capture choices
 description: "Capture to a note without opening it: add journal entries, update properties, save links, and capture to Canvas cards"
 slug: docs/Choices/CaptureChoice
 sidebar:
-  label: "Capture choices"
+  label: Capture
 ---
 
 A Capture choice adds text or updates a property **without opening the note**.

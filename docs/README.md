@@ -7,7 +7,15 @@ The docs site (https://quickadd.obsidian.guide), built with [Astro Starlight](ht
 - `src/content/docs/docs/` - the documentation pages (markdown). Each page sets
   `slug:` explicitly to keep its historical URL, so renaming a file does not
   change its URL. If you do change a slug, add a 301 in `public/_redirects`.
-- `src/pages/index.astro` - the landing page (self-contained).
+- `src/pages/index.astro` - the landing page. Its four playable workflows are
+  described in `src/landing/demos.ts`; their frames in `public/img/home/` are
+  captures of the packages in `packages/`, 960x640 CSS px at 2x, one light and
+  one dark per step.
+- `src/styles/docs.css` - QuickAdd's colors, title font, and content width on
+  top of the shared theme. `astro.config.mjs` inlines it.
+- `readme/` - pictures for the repository's `README.md`. The dark `<source>`
+  there needs an absolute URL: Obsidian's plugin browser only resolves relative
+  paths on `<img>`.
 - `astro.config.mjs` - the site config, including the sidebar. It calls
   `createObsidianDocsConfig()` from the theme, then turns on Sätteri's
   `headingAttributes` for the `## Heading {#custom-id}` anchors. Every page

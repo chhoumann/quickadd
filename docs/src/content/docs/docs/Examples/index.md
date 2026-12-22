@@ -1,55 +1,54 @@
 ---
-title: Examples
-description: Browse ready-made QuickAdd workflows for captures, templates, and macros, with setup difficulty, prerequisites, and what each creates
+title: All examples
+description: Ready-made QuickAdd workflows for daily notes, meetings, books, tasks, and tidying your vault, each one a package you can copy and import
 slug: docs/Examples
 ---
 
-Use these examples when you want to copy a working pattern instead of starting
-from a blank choice. Every workflow below ships as a package: on its page,
-check what the **Get this workflow** card says it needs, click **Copy
-package**, import it in Obsidian, and follow **After importing** under **How
-to install** in the card. See
-[Install an example from the docs](/docs/Choices/Packages/#install-an-example)
-for the full walkthrough.
+Every workflow here is a package. Open its page, click **Copy package**, and
+paste it into QuickAdd. The
+[import guide](/docs/Choices/Packages/#install-an-example) shows each click.
 
-| Workflow | Choice type | Setup | Prerequisites | What it creates |
-| --- | --- | --- | --- | --- |
-| [Capture to Your Daily Note](/docs/Examples/Capture_ToDailyNote/) | Capture | Beginner | Daily note path | Timestamped entries, tasks, quotes, callouts, and table rows |
-| [Capture to Inbox with GPS](/docs/Examples/Macro_CaptureInboxGps/) | Macro | Intermediate | Obsidian mobile 1.11+ for GPS | A timestamped inbox line with coordinates |
-| [Brain dump](/docs/Examples/Macro_BrainDump/) | Macro and Capture | Beginner | QuickAdd 2.29.0 or later | Several inbox lines in one go, one per entry |
-| [Add a Task to a Kanban Board](/docs/Examples/Capture_AddTaskToKanbanBoard/) | Capture | Beginner | Obsidian Kanban plugin | A task in a board section |
-| [Fetch Tasks from Todoist](/docs/Examples/Capture_FetchTasksFromTodoist/) | Capture and Macro | Intermediate | Todoist API token | Imported Todoist tasks |
-| [Canvas Capture](/docs/Examples/Capture_CanvasCapture/) | Capture | Intermediate | An Obsidian Canvas file | Text added to a selected or targeted card |
-| [Add an Inbox Item](/docs/Examples/Template_AddAnInboxItem/) | Template | Beginner | Inbox folder or note | A new inbox note |
-| [Meeting notes and project updates](/docs/Examples/Template_MeetingNotes/) | Template | Beginner | QuickAdd 2.27.0 or later | Dated notes and updates, ready to type in |
-| [Create an MOC Note with a Link Dashboard](/docs/Examples/Template_CreateMOCNoteWithLinkDashboard/) | Template | Intermediate | Base template file | A note with an embedded Base dashboard |
-| [Automatic Book Notes from Readwise](/docs/Examples/Template_AutomaticBookNotesFromReadwise/) | Template and Macro | Advanced | Readwise account and access token | Book notes with highlights |
-| [Book Finder](/docs/Examples/Macro_BookFinder/) | Macro | Intermediate | Book lookup script | A populated book note |
-| [Movie and Series Script](/docs/Examples/Macro_MovieAndSeriesScript/) | Macro | Intermediate | OMDb API key | Media notes with metadata |
-| [Move Notes with a Tag](/docs/Examples/Macro_MoveNotesWithATagToAFolder/) | Macro | Intermediate | Tagged notes | Notes moved into a target folder |
-| [Zettelizer](/docs/Examples/Macro_Zettelizer/) | Macro | Intermediate | Headings in an existing note | New notes split from headings |
-| [Toggl Manager](/docs/Examples/Macro_TogglManager/) | Macro | Advanced | Toggl Track account and integration plugin | Preset time entries |
+**New to QuickAdd?** Start with one of these:
 
-## Pick by goal
+- [Catch a thought in your inbox](/docs/Examples/Capture_QuickInbox/): one hotkey, one line.
+- [Create a meeting note and start typing](/docs/Examples/Template_MeetingNotes/): a dated note from a template.
+- [Look up a book](/docs/Examples/Macro_BookFinder/): a script and a template working together.
+- [Shut down the day](/docs/Examples/Macro_DailyShutdown/): a full routine across three notes.
 
-### Capture information faster
+<a id="pick-by-goal"></a>
+<a id="capture-information-faster"></a>
 
-Start with [Capture to Your Daily Note](/docs/Examples/Capture_ToDailyNote/) for daily-note
-captures. Use [Capture to Inbox with GPS](/docs/Examples/Macro_CaptureInboxGps/) when the
-line should also store device coordinates. Use [Brain dump](/docs/Examples/Macro_BrainDump/)
-to type several entries in a row without reopening the Capture. Move to
-[Canvas Capture](/docs/Examples/Capture_CanvasCapture/) when your target is a Canvas card
-instead of a Markdown note.
+## Every day
 
-### Create structured notes
+- [Catch a thought in your inbox](/docs/Examples/Capture_QuickInbox/): a timestamped line in one note.
+- [Add entries to your daily note](/docs/Examples/Capture_ToDailyNote/): timestamped lines, tasks, quotes, and callouts. Needs the Daily notes core plugin.
+- [Brain dump several entries in a row](/docs/Examples/Macro_BrainDump/): one inbox line per entry until you press Esc.
+- [Create an inbox note](/docs/Examples/Template_AddAnInboxItem/): a new note per thought, named with the time.
+- [Capture to your inbox with GPS](/docs/Examples/Macro_CaptureInboxGps/): a line with your coordinates. Needs Obsidian mobile 1.11 or later.
+- [Create a meeting note and start typing](/docs/Examples/Template_MeetingNotes/): a dated note with the cursor in place.
+- [Shut down the day](/docs/Examples/Macro_DailyShutdown/): today closed, tomorrow set up, a row in a log. Needs the Daily notes core plugin.
 
-Start with [Add an Inbox Item](/docs/Examples/Template_AddAnInboxItem/) for a small template.
-Try [meeting notes and project updates](/docs/Examples/Template_MeetingNotes/)
-to create a dated note or add a section, then start typing where you put the cursor marker.
-Use [Create an MOC Note with a Link Dashboard](/docs/Examples/Template_CreateMOCNoteWithLinkDashboard/)
-when you want a generated note to include a live Base dashboard.
+<a id="run-scripted-workflows"></a>
 
-### Run scripted workflows
+## Books, movies, and tasks
 
-Start with [Book Finder](/docs/Examples/Macro_BookFinder/) to see the common macro pattern:
-prompt for input, call a script, write a note, and open the result.
+- [Look up a book](/docs/Examples/Macro_BookFinder/): a book note with author, year, pages, and cover. Needs an internet connection.
+- [Book notes from Readwise](/docs/Examples/Template_AutomaticBookNotesFromReadwise/): a note with your highlights. Needs a Readwise account.
+- [Log a book to your daily journal](/docs/Examples/Macro_LogBookToDailyJournal/): a property in today's note. Needs the Daily notes core plugin.
+- [Movie and series notes](/docs/Examples/Macro_MovieAndSeriesScript/): a note with cast, genre, and poster. Needs a free OMDb API key.
+- [Add a task to a Kanban board](/docs/Examples/Capture_AddTaskToKanbanBoard/): a card in the lane you choose. Needs the Kanban plugin.
+- [Fetch tasks from Todoist](/docs/Examples/Capture_FetchTasksFromTodoist/): your Todoist tasks in a note. Needs a Todoist account.
+- [Start Toggl timers](/docs/Examples/Macro_TogglManager/): a timer from a menu of presets. Needs a Toggl account and the Toggl plugin.
+
+<a id="create-structured-notes"></a>
+
+## Organize your vault
+
+- [Create an MOC note with a link dashboard](/docs/Examples/Template_CreateMOCNoteWithLinkDashboard/): a map note with a live list of links. Needs the Bases core plugin.
+- [Insert a related notes Base into an MOC note](/docs/Examples/Capture_InsertBaseTemplateIntoActiveFile/): a Base added to the open note. Needs the Bases core plugin.
+- [Capture to Canvas cards](/docs/Examples/Capture_CanvasCapture/): text added to a card. Needs a canvas file.
+- [Split a note into Zettels](/docs/Examples/Macro_Zettelizer/): one linked note per heading.
+- [Move notes with a tag to a folder](/docs/Examples/Macro_MoveNotesWithATagToAFolder/): tagged notes gathered in one place.
+- [Change properties in your daily notes](/docs/Examples/Macro_ChangePropertyInDailyNotes/): a property set from a menu. Needs the Daily notes core plugin.
+- [Migrate Dataview properties to frontmatter](/docs/Examples/Macro_MigrateDataviewProperties/): inline fields moved to properties.
+- [Add coordinates from an address](/docs/Examples/Macro_AddLocationLongLatFromAddress/): latitude and longitude in the note. Needs an internet connection.

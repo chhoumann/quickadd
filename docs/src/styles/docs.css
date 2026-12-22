@@ -1,0 +1,78 @@
+/*
+ * QuickAdd's look on top of the shared obsidian.guide theme: the indigo of its
+ * icon, Archivo for titles, and one content width. Inlined by astro.config.mjs,
+ * because the theme's own files stay identical across sites.
+ */
+@font-face{font-family:Archivo;font-weight:100 900;font-stretch:62% 125%;font-display:swap;src:url(/fonts/ArchivoVariable.woff2) format("woff2")}
+
+:root:root {
+	--qa-display: Archivo, var(--og-font-sans);
+	/* Titles, prose, cards, code, and pictures share one right edge. */
+	--sl-content-width: 43.5rem;
+	--og-measure: 100%;
+}
+:root:root[data-theme="light"] {
+	--og-canvas: #fdfcff;
+	--og-chrome: rgb(253 252 255 / 0.82);
+	--og-sidebar: #f8f6fe;
+	--og-well: #f4f1fc;
+	--og-well-strong: #ebe6f9;
+	--og-ink: #17112e;
+	--og-ink-body: #322b4a;
+	--og-ink-2: #5f5878;
+	--og-line: rgb(33 13 118 / 0.11);
+	--og-line-strong: rgb(33 13 118 / 0.2);
+	--og-accent: #4d20d3;
+	--og-accent-strong: #3c14b4;
+	--og-accent-soft: rgb(77 32 211 / 0.08);
+	--og-accent-line: rgb(77 32 211 / 0.35);
+	--qa-on-accent: #fff;
+	--qa-json-string: #4d20d3;
+	--qa-json-literal: #a33d12;
+}
+:root:root[data-theme="dark"] {
+	--og-canvas: #0f0b1d;
+	--og-chrome: rgb(15 11 29 / 0.82);
+	--og-sidebar: #130e24;
+	--og-surface: #181329;
+	--og-raised: #1e1833;
+	--og-well: #1b152e;
+	--og-well-strong: #272040;
+	--og-ink: #f3f0fc;
+	--og-ink-body: #d3cde4;
+	--og-ink-2: #a49cbd;
+	--og-line: rgb(196 178 255 / 0.13);
+	--og-line-strong: rgb(196 178 255 / 0.24);
+	--og-accent: #b196ff;
+	--og-accent-strong: #c9b6ff;
+	--og-accent-soft: rgb(177 150 255 / 0.13);
+	--og-accent-line: rgb(177 150 255 / 0.42);
+	--qa-on-accent: #170b45;
+	--qa-json-string: #c0aaff;
+	--qa-json-literal: #ffab8a;
+}
+
+.content-panel h1 {
+	font-family: var(--qa-display);
+	font-stretch: 112%;
+	font-weight: 640;
+	letter-spacing: -0.025em;
+	line-height: 1.08;
+	text-wrap: balance;
+}
+
+/*
+ * Screenshots ship as -light/-dark pairs captured at 2x. Show the one that
+ * matches the theme (Astro keeps the file name in the optimized URL).
+ */
+:root[data-theme="light"] .sl-markdown-content img[src*="-dark."],
+:root[data-theme="dark"] .sl-markdown-content img[src*="-light."] {
+	display: none;
+}
+.sl-markdown-content img {
+	border-radius: 10px;
+	box-shadow: 0 0 0 1px var(--og-line-strong);
+}
+.sl-markdown-content img:is([src*="one-page-input-form-"], [src*="date-prompt-"], [src*="/2-paste-"], [src*="/3-review-"], [src*="/4-run-"]) {
+	max-width: min(100%, 35rem);
+}

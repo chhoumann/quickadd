@@ -78,73 +78,82 @@ const config = createObsidianDocsConfig({
 	sidebar: [
 		{
 			label: "Start here",
-			items: ["docs", "docs/ComingFromTemplater", "docs/Settings", "docs/ManualInstallation"],
+			items: ["docs", "docs/Choices/Packages", "docs/ComingFromTemplater", "docs/ManualInstallation"],
 		},
 		{
-			label: "Choices",
+			label: "The four choice types",
 			items: [
 				"docs/Choices/TemplateChoice",
 				"docs/Choices/CaptureChoice",
 				"docs/Choices/MacroChoice",
 				"docs/Choices/MultiChoice",
-				"docs/Choices/Packages",
 			],
 		},
 		{
-			label: "Features",
+			label: "Placeholders and prompts",
 			items: [
 				"docs/FormatSyntax",
-				"docs/VariablesDataFlow",
 				"docs/ControllingPrompts",
 				"docs/Advanced/onePageInputs",
-				"docs/ApplyTemplateToNote",
-				"docs/GlobalVariables",
 				"docs/SuggesterSystem",
-				"docs/InlineScripts",
-				"docs/AIAssistant",
-				"docs/TemplatePropertyTypes",
+				"docs/GlobalVariables",
 			],
 		},
 		{
-			label: "Capture examples",
+			label: "Settings and features",
+			items: [
+				"docs/Settings",
+				"docs/ApplyTemplateToNote",
+				"docs/TemplatePropertyTypes",
+				"docs/AIAssistant",
+				"docs/FAQ",
+			],
+		},
+		// The three example groups follow the sections of the examples overview.
+		{
+			label: "Examples",
 			items: [
 				"docs/Examples",
+				"docs/Examples/Capture_QuickInbox",
 				"docs/Examples/Capture_ToDailyNote",
-				"docs/Examples/Capture_AddTaskToKanbanBoard",
-				"docs/Examples/Capture_FetchTasksFromTodoist",
-				"docs/Examples/Capture_InsertBaseTemplateIntoActiveFile",
-				"docs/Examples/Capture_CanvasCapture",
-			],
-		},
-		{
-			label: "Template examples",
-			items: [
+				"docs/Examples/Macro_BrainDump",
 				"docs/Examples/Template_AddAnInboxItem",
+				"docs/Examples/Macro_CaptureInboxGps",
 				"docs/Examples/Template_MeetingNotes",
-				"docs/Examples/Template_CreateMOCNoteWithLinkDashboard",
-				"docs/Examples/Template_AutomaticBookNotesFromReadwise",
+				"docs/Examples/Macro_DailyShutdown",
 			],
 		},
 		{
-			label: "Macro examples",
+			label: "Examples: media and tasks",
 			items: [
 				"docs/Examples/Macro_BookFinder",
-				"docs/Examples/Macro_MovieAndSeriesScript",
+				"docs/Examples/Template_AutomaticBookNotesFromReadwise",
 				"docs/Examples/Macro_LogBookToDailyJournal",
-				"docs/Examples/Macro_CaptureInboxGps",
-				"docs/Examples/Macro_BrainDump",
-				"docs/Examples/Macro_ChangePropertyInDailyNotes",
-				"docs/Examples/Macro_MoveNotesWithATagToAFolder",
-				"docs/Examples/Macro_Zettelizer",
-				"docs/Examples/Macro_AddLocationLongLatFromAddress",
+				"docs/Examples/Macro_MovieAndSeriesScript",
+				"docs/Examples/Capture_AddTaskToKanbanBoard",
+				"docs/Examples/Capture_FetchTasksFromTodoist",
 				"docs/Examples/Macro_TogglManager",
+			],
+		},
+		{
+			label: "Examples: tidy your vault",
+			items: [
+				"docs/Examples/Template_CreateMOCNoteWithLinkDashboard",
+				"docs/Examples/Capture_InsertBaseTemplateIntoActiveFile",
+				"docs/Examples/Capture_CanvasCapture",
+				"docs/Examples/Macro_Zettelizer",
+				"docs/Examples/Macro_MoveNotesWithATagToAFolder",
+				"docs/Examples/Macro_ChangePropertyInDailyNotes",
 				"docs/Examples/Macro_MigrateDataviewProperties",
+				"docs/Examples/Macro_AddLocationLongLatFromAddress",
 			],
 		},
 		{
 			label: "Scripting and API",
 			items: [
 				"docs/Advanced/ScriptingGuide",
+				"docs/VariablesDataFlow",
+				"docs/InlineScripts",
 				"docs/UserScripts",
 				"docs/Advanced/scriptsWithSettings",
 				"docs/Advanced/APIOverview",
@@ -161,22 +170,9 @@ const config = createObsidianDocsConfig({
 				"docs/Misc/AHK_OpenQuickAddFromDesktop",
 			],
 		},
-		{ label: "Help", items: ["docs/FAQ"] },
 	],
 	head: [
-		{
-			// Screenshots get a hairline frame. The ones that ship as a -light/-dark
-			// pair (captured at 2x) show only the one that matches the site theme
-			// (Astro keeps the file name in the optimized URL), at about the size
-			// the UI has in Obsidian.
-			tag: "style",
-			content: [
-				":root[data-theme='light'] .sl-markdown-content img[src*='-dark.'],:root[data-theme='dark'] .sl-markdown-content img[src*='-light.']{display:none}",
-				".sl-markdown-content img{border-radius:12px;box-shadow:0 0 0 1px var(--og-line-strong)}",
-				".sl-markdown-content img:is([src*='-light.'],[src*='-dark.']){max-width:min(100%,46rem)}",
-				".sl-markdown-content img:is([src*='one-page-input-form-'],[src*='date-prompt-']){max-width:min(100%,35rem)}",
-			].join(""),
-		},
+		{ tag: "style", content: readFileSync(new URL("./src/styles/docs.css", import.meta.url), "utf8") },
 		{
 			tag: "meta",
 			attrs: { property: "og:image", content: "https://quickadd.obsidian.guide/img/quickadd-logo.png" },

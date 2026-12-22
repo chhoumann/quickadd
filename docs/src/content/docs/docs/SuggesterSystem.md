@@ -1,5 +1,5 @@
 ---
-title: Suggester system
+title: Link and tag suggestions
 description: "Type # for tags or [[ for files, headings, and blocks right inside QuickAdd prompts, and pick one with the arrow keys"
 slug: docs/SuggesterSystem
 ---

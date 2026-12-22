@@ -1,9 +1,7 @@
 ---
-title: "Macro: Capture to your inbox with GPS"
+title: Capture to your inbox with GPS
 description: Append a timestamped inbox line with device GPS coordinates, for offline capture on Obsidian mobile 1.11+
 slug: docs/Examples/Macro_CaptureInboxGps
-sidebar:
-  label: "Capture to your inbox with GPS"
 package: capture-inbox-gps
 ---
 

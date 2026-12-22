@@ -1,9 +1,7 @@
 ---
-title: "Macro: Move notes with a tag to a folder"
+title: Move notes with a tag to a folder
 description: Move every note carrying a chosen tag to a target folder, matching both frontmatter and inline tags, via a macro script
 slug: docs/Examples/Macro_MoveNotesWithATagToAFolder
-sidebar:
-  label: "Move notes with a tag to a folder"
 package: move-tagged-notes
 ---
 

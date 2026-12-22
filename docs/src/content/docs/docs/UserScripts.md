@@ -1138,7 +1138,7 @@ For complete working examples, see:
 - <a href="/scripts/userScriptExample.js" download>Complete example with all options</a>: every option type
 - <a href="/scripts/movies.js" download>Movie script</a>: fetches movie data from the OMDb API
 - <a href="/scripts/citationsManager.js" download>Citations manager</a>: works with the Citations plugin
-- [Book Finder](/docs/Examples/Macro_BookFinder/): Searches for book information
+- [Look up a book](/docs/Examples/Macro_BookFinder/): Searches for book information
 - [Migrate Dataview Properties](/docs/Examples/Macro_MigrateDataviewProperties/): Migrates inline dataview properties to YAML frontmatter with configurable settings
 
 ## Additional resources {#additional-resources}

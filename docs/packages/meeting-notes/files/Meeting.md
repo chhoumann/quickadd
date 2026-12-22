@@ -1,6 +1,10 @@
+---
+date: {{DATE:YYYY-MM-DD}}
+attendees:
+tags:
+  - meeting
+---
 # {{VALUE:Meeting}}
-
-Date: {{DATE:YYYY-MM-DD}}
 
 ## Notes
 - {{CURSOR}}

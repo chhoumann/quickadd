@@ -1,64 +1,79 @@
-const notice = (msg) => new Notice(msg, 5000);
-const log = (msg) => console.log(msg);
+// Looks a book up on Open Library, lets you pick the right edition, and hands
+// its details to the Template step that runs next. No API key needed.
+// Docs: https://quickadd.obsidian.guide/docs/Examples/Macro_BookFinder
+const OPEN_LIBRARY = "https://openlibrary.org";
+const COVERS = "https://covers.openlibrary.org/b/id";
+const FIELDS = "key,title,author_name,first_publish_year,number_of_pages_median,cover_i,subject";
 
-const GOOGLE_BOOKS_API_URL = "https://www.googleapis.com/books/v1/volumes";
-const GOOGLE_BOOKS_TITLE_TERM = "intitle:"
+module.exports = async function start(params) {
+	const { quickAddApi, variables, obsidian } = params;
 
-let QuickAdd;
+	const fail = (message) => {
+		new obsidian.Notice(message, 8000);
+		throw new Error(message);
+	};
+	const getJson = async (url) => {
+		const response = await obsidian.requestUrl({ url, throw: false }).catch(() => null);
+		if (response?.status !== 200) fail("Couldn't reach Open Library. Check your connection, or try again in a few minutes.");
+		return response.json;
+	};
 
-module.exports =  async function start(params) {
-  QuickAdd = params;
+	// Prefill the prompt from the clipboard when it looks like a title, not when it
+	// holds something long or multi-line such as a pasted article or a package.
+	const clipboard = String((await quickAddApi.utility.getClipboard().catch(() => "")) ?? "").trim();
+	const prefill = clipboard.length <= 120 && !clipboard.includes("\n") ? clipboard : "";
+	const query = await quickAddApi.inputPrompt("Find a book", "Title, author, or ISBN", prefill);
+	if (!query?.trim()) fail("No title entered.");
 
-  // Prefill the prompt from the clipboard when it looks like a title, not when it
-  // holds something long or multi-line such as a pasted article or a package.
-  const clipBoardContents = String((await QuickAdd.quickAddApi.utility.getClipboard().catch(() => "")) ?? "").trim();
-  const prefill = clipBoardContents.length <= 120 && !clipBoardContents.includes("\n") ? clipBoardContents : "";
-  const title = await QuickAdd.quickAddApi.inputPrompt(
-    "Enter Book title: ", prefill, prefill // prefill is added once as the placeholder and once as the default value
-  );
-  if (!title) {
-    notice("No title entered.");
-    throw new Error("No title entered.");
-  }
+	const results = await getJson(
+		`${OPEN_LIBRARY}/search.json?q=${encodeURIComponent(query.trim())}&limit=8&fields=${FIELDS}`,
+	);
+	const books = results.docs ?? [];
+	if (books.length === 0) fail(`No results found for: ${query}`);
 
-  const encodedTitle = encodeURIComponent(GOOGLE_BOOKS_TITLE_TERM + title);
-  const finalURL = GOOGLE_BOOKS_API_URL + "?q=" + encodedTitle + "&maxResults=10";
-  const response = await fetch(finalURL);
-  // A proxy or outage can answer with an HTML page rather than JSON, even with a 2xx status.
-  const bookDesc = await response.json().catch(() => null);
+	const book = await quickAddApi.suggester(
+		(result) => `${result.title} ${authorsOf(result).join(", ")}`,
+		books,
+		"Pick the right one",
+		false,
+		{ renderItem: renderBook },
+	);
+	const details = await getJson(`${OPEN_LIBRARY}${book.key}.json`);
 
-  // Keyless requests share a per-network daily quota, so a 429 here is not "no results".
-  if (!response.ok || !bookDesc || bookDesc.error) {
-    const reason = bookDesc?.error?.message ?? (response.ok ? "the response was not JSON" : `HTTP ${response.status}`);
-    notice("Google Books request failed: " + reason);
-    throw new Error("Google Books request failed: " + reason);
-  }
+	// QuickAdd treats an undefined variable as "not answered yet" and would prompt
+	// for it, so everything Open Library may leave out falls back to an empty value.
+	Object.assign(variables, {
+		title: book.title,
+		authors: authorsOf(book),
+		year: book.first_publish_year ?? "",
+		pages: book.number_of_pages_median ?? "",
+		categories: (book.subject ?? []).slice(0, 5),
+		description: descriptionOf(details),
+		Poster: book.cover_i ? `${COVERS}/${book.cover_i}-M.jpg` : "",
+		fileName: book.title.replace(/[\\/:*?"<>|#^[\]]/g, "").trim(),
+	});
+};
 
-  // The Google Books API omits `items` entirely when a title yields no matches.
-  if (!bookDesc.items || bookDesc.items.length === 0) {
-    notice("No results found for: " + title);
-    throw new Error("No results found for: " + title);
-  }
-
-  // In an ideal world we would popup a picker that shows the user: Book Title, Author(s) and cover. They would select the correct version from there
-  const book = bookDesc.items[0];
-  const volumeInfo = book.volumeInfo;
-
-  // Authors, categories, description and cover are all optional in the API.
-  // QuickAdd treats an undefined variable as "not answered yet" and would prompt
-  // for it, so fall back to an empty value instead.
-  QuickAdd.variables = {
-    ...book,
-    title: volumeInfo.title,
-    // How to get mutiple authors or categories out with commas between them
-    authors: volumeInfo.authors ?? "",
-    categories: volumeInfo.categories ?? "",
-    description: volumeInfo.description ?? "",
-    fileName: replaceIllegalFileNameCharactersInString(volumeInfo.title),
-    Poster: volumeInfo.imageLinks?.smallThumbnail ?? ""
-  };
+function authorsOf(book) {
+	return book.author_name ?? [];
 }
 
-function replaceIllegalFileNameCharactersInString(string) {
-  return string.replace(/[\\,#%&\{\}\/*<>?$\'\":@]*/g, "");
+// Open Library descriptions are a string or `{ value }`, often with source
+// links after a dashed line.
+function descriptionOf(details) {
+	const text = details.description?.value ?? details.description ?? "";
+	return text.split(/\r?\n-{3,}/)[0].trim();
+}
+
+function renderBook(book, el) {
+	el.style.cssText = "display:flex;align-items:center;gap:12px";
+	const cover = el.createDiv();
+	cover.style.cssText =
+		"flex:none;width:32px;height:48px;border-radius:3px;background:var(--background-modifier-border) center/cover";
+	if (book.cover_i) cover.style.backgroundImage = `url(${COVERS}/${book.cover_i}-M.jpg)`;
+	const text = el.createDiv();
+	text.createDiv({ text: book.title });
+	text.createEl("small", {
+		text: [authorsOf(book).slice(0, 2).join(", "), book.first_publish_year].filter(Boolean).join(" · "),
+	}).style.color = "var(--text-muted)";
 }

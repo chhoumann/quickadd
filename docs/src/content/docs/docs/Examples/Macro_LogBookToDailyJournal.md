@@ -1,9 +1,7 @@
 ---
-title: "Macro: Log book to daily journal"
+title: Log a book to your daily journal
 description: Log the book you are reading to your daily journal note's Book property with an input prompt and Obsidian's frontmatter API
 slug: docs/Examples/Macro_LogBookToDailyJournal
-sidebar:
-  label: "Log a book to your daily journal"
 package: log-book
 ---
 

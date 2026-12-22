@@ -12,7 +12,7 @@ Settings are grouped here the way the QuickAdd settings tab groups them. Open th
 ![The Choices & packages section of QuickAdd settings. The choice list shows Add to journal, Add task to inbox, and New meeting note, the Projects and Reading folders expanded with their choices, then New person, Open daily note, and Weekly review. Hovering Add to journal shows its row actions. Below the list are the New folder and New choice buttons and the Export package… and Import package… buttons](./Images/settings-choices-and-packages-dark.png)
 
 - **Choices**: build and organize your QuickAdd choices. This is the main list you add to, reorder, and configure. Click the gear on a choice's row (on a phone, **⋮** → **Configure**) to open its settings as a page of this window; going back or closing Settings saves them (QuickAdd 2.30.0 or later; earlier versions open a dialog). See [Template choices](/docs/Choices/TemplateChoice/), [Capture choices](/docs/Choices/CaptureChoice/), [Macro choices](/docs/Choices/MacroChoice/), and [Multi choices](/docs/Choices/MultiChoice/).
-- **Packages**: share a set of choices with someone else, or bring theirs in. Use **Export package…** to bundle your choices into a file, and **Import package…** to add someone else's. See [Share QuickAdd packages](/docs/Choices/Packages/).
+- **Packages**: share a set of choices with someone else, or bring theirs in. Use **Export package…** to bundle your choices into a file, and **Import package…** to add someone else's. See [Import and share packages](/docs/Choices/Packages/).
 
 ## Input {#input}
 
@@ -63,7 +63,7 @@ The choice picker is the list you see when you run **QuickAdd: Run**.
 
 ### Properties {#properties}
 
-- **Convert string front matter variables to typed properties (Beta)**: turn text values into real Obsidian property types so front matter reads correctly. List and object values from scripts are **always** written as proper properties (a list value becomes a List property), so templates produce valid front matter without this toggle. Turning it on **also** converts string values: a comma or bullet-list string becomes a List, `"42"` becomes a Number, `"true"` becomes a Checkbox, and so on. Off by default, because the string conversion is a beta heuristic that can have edge cases. See [Template Property Types (Beta)](/docs/TemplatePropertyTypes/).
+- **Convert string front matter variables to typed properties (Beta)**: also turn text values into typed properties. A comma or bullet-list string becomes a List, `"42"` becomes a Number, and `"true"` becomes a Checkbox. Off by default, because it guesses from the text and can have edge cases. Lists and objects from scripts are written as proper properties with or without it. See [Template property types](/docs/TemplatePropertyTypes/).
 
 ### Global variables {#global-variables}
 

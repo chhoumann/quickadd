@@ -1,72 +1,78 @@
 ---
-title: Share QuickAdd packages
-description: Bundle choices, macros, and scripts into a .quickadd.json file to move between vaults, with a capability review before importing
+title: Import and share packages
+description: Import a ready-made QuickAdd workflow in four steps with pictures, review what it does first, and export your own choices to share
 slug: docs/Choices/Packages
 ---
 
-A package bundles choices, macros, and their supporting scripts into a single
-`.quickadd.json` file. Use one to move a workflow to another vault or share it
-with someone else. They import the file and get your choices without rebuilding
-anything by hand. Importing shows a full review of what the package can do first,
-so you always see the scripts and macros before they run.
+A package is a whole QuickAdd workflow in one piece of text: its choices,
+macros, scripts, and templates. Paste one in and it is set up. Nothing is
+written until you have seen what it adds.
 
-## Export a package {#export-a-package}
-
-1. Open **Settings → QuickAdd** and scroll to the choices list.
-2. Click **Export package…** in the Packages setting.
-3. Use the filter to find the choices you want to share, then tick their
-   checkboxes. Any dependent choices or scripts are added automatically.
-4. Review the summary panel to confirm how many choices and assets are included.
-5. Choose **Copy JSON** (puts the package on your clipboard), or click **Save**
-   in the **Save to file** row to write it to the path shown there. When saving,
-   QuickAdd creates any missing folders inside your vault automatically.
-
-![The Export QuickAdd package modal with the Reading folder, its two choices, and the Weekly review macro ticked. The package summary shows 2 selected choices, 4 total packaged, 2 auto-included, 1 script embedded, and 1 template embedded. Below it are the Save to file row with its Save button, then the Cancel and Copy JSON buttons](../Images/package-export.png)
-
-:::caution
-If a referenced script is missing from your vault, the exporter finishes with a
-warning so you can locate or recreate the file before you share the package.
-:::
-
-## Install an example from the docs {#install-an-example}
+## Import an example in four steps {#install-an-example}
 
 Every [example](/docs/Examples/) page has a **Get this workflow** card at the
-top. It installs a ready-made copy of that workflow, so you can try it without
-building it by hand:
+top.
 
-1. On the example's page, check what the **Get this workflow** card says the
-   package needs, such as another plugin or an API token, then click **Copy
-   package**. If your browser blocks copying, the card shows the package in a
-   text field; copy it from there, or open **View JSON**.
-2. In Obsidian, open **Settings → QuickAdd**, scroll to **Packages**, and click
-   **Import package…**.
-3. Paste. QuickAdd shows the review described below. If any file under
-   **Files** is marked **Executable**, open **View contents** on each one. If
-   you trust the package, tick the acknowledgement, then click **Import
-   package**.
-4. Back on the example's page, expand **How to install** in the card and follow
-   **After importing** to finish setup and run the workflow.
+### 1. Copy the package
 
-Don't see **Import package…**? Update QuickAdd, then reopen its settings.
+Click **Copy package** on the card. Check **You need** on the same card, in case
+the workflow uses another plugin or an API key.
 
-The packages never contain keys or tokens. Where a workflow needs one, **After
-importing** says where to paste it. QuickAdd's secret fields store it in
-Obsidian's secret storage rather than in `data.json`; a token you enter in
-another plugin's settings, such as Toggl Track integration, is that plugin's to
-keep.
+### 2. Open the import screen
+
+In Obsidian's settings, pick **QuickAdd** (**1**) and click **Import
+package…** (**2**).
+
+![Obsidian settings. QuickAdd is marked 1 in the sidebar, and the Import package button in the Packages row is marked 2](../Images/import/1-open-light.png)
+![Obsidian settings. QuickAdd is marked 1 in the sidebar, and the Import package button in the Packages row is marked 2](../Images/import/1-open-dark.png)
+
+Don't see **Import package…**? Update QuickAdd, then open its settings again.
+
+### 3. Paste
+
+Paste into the box. QuickAdd lists what the package can do and which choices it
+adds.
+
+![The import screen with a pasted package. What this package can do lists a script and a command, and Choices lists Brain dump and Brain dump entry, each set to Import](../Images/import/2-paste-light.png)
+![The import screen with a pasted package. What this package can do lists a script and a command, and Choices lists Brain dump and Brain dump entry, each set to Import](../Images/import/2-paste-dark.png)
+
+### 4. Review and import
+
+If the package has a script, scroll down to **Files**. Click **View contents** to
+read it (**1**), tick the box if you trust it (**2**), and click **Import
+package** (**3**). Without a script, you can import right away.
+
+![The bottom of the import screen. The script brainDump.js is open and marked Reviewed, the trust box is ticked, and the Import package button is enabled](../Images/import/3-review-light.png)
+![The bottom of the import screen. The script brainDump.js is open and marked Reviewed, the trust box is ticked, and the Import package button is enabled](../Images/import/3-review-dark.png)
+
+That's it. The new command is in the command palette straight away:
+
+![The command palette with brain typed in and QuickAdd: Brain dump at the top](../Images/import/4-run-light.png)
+![The command palette with brain typed in and QuickAdd: Brain dump at the top](../Images/import/4-run-dark.png)
+
+Some workflows need one more thing, such as a folder name or an API key. The
+card lists it under **How to import it**, in **After importing**. Packages never
+contain keys or tokens. QuickAdd's own secret fields keep yours in Obsidian's
+secret storage rather than in `data.json`.
+
+:::tip[Your browser blocked copying?]
+The card opens the package with everything selected, so you can copy it from
+there. **View JSON** shows the same text at any time.
+:::
+
+### Import a newer version later {#import-again}
 
 Importing the same package again offers **Overwrite** for the choices you
-imported before. Overwriting replaces those choices, including settings you
-changed; review any file overwrites too. Choose **Skip** for anything you want
-to keep as it is.
+already have. Overwriting replaces your changes to them. Pick **Skip** for
+anything you want to keep.
 
-## Import a package {#import-a-package}
+## Choose what to import {#import-a-package}
 
-1. Open **Settings → QuickAdd** and click **Import package…**.
-2. Paste the full contents of a `.quickadd.json` file into the text box.
-3. QuickAdd analyses the JSON and shows a **review** of exactly what the package
-   will add and run before you commit. See [Review what a package can do](#review-what-a-package-can-do).
-4. Under **Choices**, pick an action for each choice:
+A package you got from someone else imports the same way: paste the whole
+contents of its `.quickadd.json` file. Before you click **Import package**, you
+can change what happens to each part.
+
+1. Under **Choices**, pick an action for each choice:
    - **Import** adds a choice that isn't in your vault yet. It is offered only
      for those (QuickAdd 2.30.0 or later; earlier versions also offer it for a
      choice you already have, and it replaces that choice).
@@ -76,12 +82,12 @@ to keep as it is.
      added yourself.
    - **Duplicate** copies the choice with new IDs so you can keep both versions.
    - **Skip** leaves the choice untouched.
-5. Under **Files**, each bundled file is grouped as **Added** or **Will
+2. Under **Files**, each bundled file is grouped as **Added** or **Will
    overwrite**. Choose **Write**, **Overwrite**, or **Skip** per file, and adjust
    the destination path if you want it saved elsewhere (templates default to your
    QuickAdd template folder when one is set). QuickAdd updates the imported
    choices to reference the new locations.
-6. If the package runs code, tick the acknowledgement, then click **Import
+3. If the package runs code, tick the acknowledgement, then click **Import
    package**. The choices list updates immediately and a notice summarises what
    changed. The package's commands are in the command palette right away, with
    no reload. Importing doesn't run a startup macro; it first runs the next time
@@ -141,8 +147,6 @@ code** on each choice with JavaScript in its settings, then ticked the
 acknowledgement. The text beside the button says what is left, and reviewed
 files and choices are marked.
 
-![The Files section of the import modal. Under Added, the bundled script weekly-review.js is marked EXECUTABLE and Reviewed, with its contents expanded and its destination set to Scripts/weekly-review.js. Under Will overwrite, Book.md goes to Templates/Book.md. The acknowledgement checkbox is ticked, so the Import package button is enabled](../Images/package-import-files.png)
-
 :::caution
 If a referenced script is **not** bundled, QuickAdd warns that it will run from
 whatever file already exists at that path after import.
@@ -174,6 +178,24 @@ to force one mode for every choice or bundled file. `choices=import` never
 replaces a choice: if any of the package's choices is already in your vault,
 the import is refused and nothing changes (QuickAdd 2.30.0 or later). Choose
 `overwrite`, `duplicate`, or `skip` for those instead.
+
+## Share your own workflow {#export-a-package}
+
+1. Open **Settings → QuickAdd** and scroll to the choices list.
+2. Click **Export package…** in the Packages setting.
+3. Use the filter to find the choices you want to share, then tick their
+   checkboxes. Any dependent choices or scripts are added automatically.
+4. Review the summary panel to confirm how many choices and assets are included.
+5. Choose **Copy JSON** (puts the package on your clipboard), or click **Save**
+   in the **Save to file** row to write it to the path shown there. When saving,
+   QuickAdd creates any missing folders inside your vault automatically.
+
+![The Export QuickAdd package modal with the Reading folder, its two choices, and the Weekly review macro ticked. The package summary shows 2 selected choices, 4 total packaged, 2 auto-included, 1 script embedded, and 1 template embedded. Below it are the Save to file row with its Save button, then the Cancel and Copy JSON buttons](../Images/package-export.png)
+
+:::caution
+If a referenced script is missing from your vault, the exporter finishes with a
+warning so you can locate or recreate the file before you share the package.
+:::
 
 ## Check version compatibility {#version-compatibility}
 

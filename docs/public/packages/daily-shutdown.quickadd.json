@@ -1,0 +1,250 @@
+{
+	"schemaVersion": 1,
+	"quickAddVersion": "2.30.0",
+	"createdAt": "2026-12-22T00:00:00.000Z",
+	"rootChoiceIds": [
+		"qa-pkg-daily-shutdown"
+	],
+	"choices": [
+		{
+			"choice": {
+				"id": "qa-pkg-daily-shutdown",
+				"name": "Shut down the day",
+				"type": "Macro",
+				"command": true,
+				"runOnStartup": false,
+				"macro": {
+					"id": "qa-pkg-daily-shutdown-macro",
+					"name": "Shut down the day",
+					"commands": [
+						{
+							"id": "qa-pkg-daily-shutdown-script",
+							"name": "dailyShutdown",
+							"type": "UserScript",
+							"path": "scripts/dailyShutdown.js",
+							"settings": {}
+						},
+						{
+							"id": "qa-pkg-daily-shutdown-summary-step",
+							"name": "Close today's note",
+							"type": "NestedChoice",
+							"choice": {
+								"id": "qa-pkg-daily-shutdown-summary",
+								"name": "Close today's note",
+								"type": "Capture",
+								"command": false,
+								"appendLink": false,
+								"copyLinkToClipboard": false,
+								"captureTo": "{{DAILY}}",
+								"captureToActiveFile": false,
+								"captureToCanvasNodeId": "",
+								"activeFileWritePosition": "bottom",
+								"createFileIfItDoesntExist": {
+									"enabled": true,
+									"createWithTemplate": false,
+									"template": ""
+								},
+								"format": {
+									"enabled": true,
+									"format": "Finished {{VALUE:done}}, moved {{VALUE:moved}} to tomorrow. Energy {{VALUE:energy}}/5.\n\n**Best part:** {{VALUE:highlight}}"
+								},
+								"insertAfter": {
+									"enabled": true,
+									"after": "## Shutdown",
+									"insertAtEnd": true,
+									"considerSubsections": false,
+									"createIfNotFound": true,
+									"createIfNotFoundLocation": "bottom",
+									"inline": false,
+									"replaceExisting": false,
+									"blankLineAfterMatchMode": "auto",
+									"promptHeading": false
+								},
+								"insertBefore": {
+									"enabled": false,
+									"before": "",
+									"createIfNotFound": false,
+									"createIfNotFoundLocation": "top"
+								},
+								"newLineCapture": {
+									"enabled": false,
+									"direction": "below"
+								},
+								"prepend": false,
+								"task": false,
+								"openFile": false,
+								"fileOpening": {
+									"location": "tab",
+									"direction": "vertical",
+									"mode": "default",
+									"focus": true
+								},
+								"templater": {
+									"afterCapture": "none"
+								}
+							}
+						},
+						{
+							"id": "qa-pkg-daily-shutdown-if",
+							"name": "If tasks are moving",
+							"type": "Conditional",
+							"condition": {
+								"mode": "variable",
+								"variableName": "moved",
+								"operator": "greaterThan",
+								"valueType": "number",
+								"expectedValue": "0"
+							},
+							"thenCommands": [
+								{
+									"id": "qa-pkg-daily-shutdown-tomorrow-step",
+									"name": "Move tasks to tomorrow",
+									"type": "NestedChoice",
+									"choice": {
+										"id": "qa-pkg-daily-shutdown-tomorrow",
+										"name": "Move tasks to tomorrow",
+										"type": "Capture",
+										"command": false,
+										"appendLink": false,
+										"copyLinkToClipboard": false,
+										"captureTo": "{{DAILY}}",
+										"captureToActiveFile": false,
+										"captureToCanvasNodeId": "",
+										"activeFileWritePosition": "bottom",
+										"createFileIfItDoesntExist": {
+											"enabled": true,
+											"createWithTemplate": false,
+											"template": ""
+										},
+										"format": {
+											"enabled": true,
+											"format": "{{VALUE:tasks}}"
+										},
+										"insertAfter": {
+											"enabled": true,
+											"after": "## Tasks",
+											"insertAtEnd": true,
+											"considerSubsections": false,
+											"createIfNotFound": true,
+											"createIfNotFoundLocation": "bottom",
+											"inline": false,
+											"replaceExisting": false,
+											"blankLineAfterMatchMode": "auto",
+											"promptHeading": false
+										},
+										"insertBefore": {
+											"enabled": false,
+											"before": "",
+											"createIfNotFound": false,
+											"createIfNotFoundLocation": "top"
+										},
+										"newLineCapture": {
+											"enabled": false,
+											"direction": "below"
+										},
+										"prepend": false,
+										"task": false,
+										"openFile": false,
+										"fileOpening": {
+											"location": "tab",
+											"direction": "vertical",
+											"mode": "default",
+											"focus": true
+										},
+										"templater": {
+											"afterCapture": "none"
+										},
+										"dateOrigin": {
+											"kind": "relative",
+											"offset": 1,
+											"unit": "days"
+										}
+									}
+								}
+							],
+							"elseCommands": []
+						},
+						{
+							"id": "qa-pkg-daily-shutdown-log-step",
+							"name": "Add a row to the log",
+							"type": "NestedChoice",
+							"choice": {
+								"id": "qa-pkg-daily-shutdown-log",
+								"name": "Add a row to the log",
+								"type": "Capture",
+								"command": false,
+								"appendLink": false,
+								"copyLinkToClipboard": false,
+								"captureTo": "Shutdown log.md",
+								"captureToActiveFile": false,
+								"captureToCanvasNodeId": "",
+								"activeFileWritePosition": "bottom",
+								"createFileIfItDoesntExist": {
+									"enabled": true,
+									"createWithTemplate": true,
+									"template": "Templates/Shutdown log.md"
+								},
+								"format": {
+									"enabled": true,
+									"format": "| {{DAILY|link}} | {{VALUE:done}} | {{VALUE:moved}} | {{VALUE:energy}} |"
+								},
+								"insertAfter": {
+									"enabled": false,
+									"after": "",
+									"insertAtEnd": true,
+									"considerSubsections": false,
+									"createIfNotFound": true,
+									"createIfNotFoundLocation": "bottom",
+									"inline": false,
+									"replaceExisting": false,
+									"blankLineAfterMatchMode": "auto",
+									"promptHeading": false
+								},
+								"insertBefore": {
+									"enabled": false,
+									"before": "",
+									"createIfNotFound": false,
+									"createIfNotFoundLocation": "top"
+								},
+								"newLineCapture": {
+									"enabled": false,
+									"direction": "below"
+								},
+								"prepend": true,
+								"task": false,
+								"openFile": false,
+								"fileOpening": {
+									"location": "tab",
+									"direction": "vertical",
+									"mode": "default",
+									"focus": true
+								},
+								"templater": {
+									"afterCapture": "none"
+								}
+							}
+						}
+					]
+				}
+			},
+			"pathHint": [
+				"Shut down the day"
+			],
+			"parentChoiceId": null
+		}
+	],
+	"assets": [
+		{
+			"kind": "user-script",
+			"originalPath": "scripts/dailyShutdown.js",
+			"contentEncoding": "base64",
+			"content": "Ly8gQ2xvc2VzIHRoZSBkYXk6IGNvdW50cyB0aGUgdGFza3MgaW4gdG9kYXkncyBkYWlseSBub3RlLCBhc2tzIHdoYXQgbW92ZXMgdG8KLy8gdG9tb3Jyb3csIGFuZCBsZWF2ZXMgdGhlIGFuc3dlcnMgZm9yIHRoZSBDYXB0dXJlIHN0ZXBzIHRoYXQgcnVuIG5leHQuCi8vIERvY3M6IGh0dHBzOi8vcXVpY2thZGQub2JzaWRpYW4uZ3VpZGUvZG9jcy9FeGFtcGxlcy9NYWNyb19EYWlseVNodXRkb3duCmNvbnN0IE9QRU5fVEFTSyA9IC9eKFxzKlstKitdIClcWyBcXSAoLispJC87CmNvbnN0IERPTkVfVEFTSyA9IC9eXHMqWy0qK10gXFt4XF0gL2k7Cgptb2R1bGUuZXhwb3J0cyA9IGFzeW5jIGZ1bmN0aW9uIHN0YXJ0KHBhcmFtcykgewoJY29uc3QgeyBhcHAsIHF1aWNrQWRkQXBpLCB2YXJpYWJsZXMsIG9ic2lkaWFuLCBhYm9ydCB9ID0gcGFyYW1zOwoKCWNvbnN0IHBhdGggPSBvYnNpZGlhbi5ub3JtYWxpemVQYXRoKGF3YWl0IHF1aWNrQWRkQXBpLmZvcm1hdCgie3tEQUlMWX19IikpOwoJY29uc3Qgbm90ZSA9IGFwcC52YXVsdC5nZXRBYnN0cmFjdEZpbGVCeVBhdGgocGF0aCkgPz8gYXBwLnZhdWx0LmdldEFic3RyYWN0RmlsZUJ5UGF0aChgJHtwYXRofS5tZGApOwoJaWYgKCEobm90ZSBpbnN0YW5jZW9mIG9ic2lkaWFuLlRGaWxlKSkgYWJvcnQoYFRoZXJlIGlzIG5vIGRhaWx5IG5vdGUgYXQgJHtwYXRofSB5ZXQuYCk7CgoJY29uc3QgbGluZXMgPSAoYXdhaXQgYXBwLnZhdWx0LnJlYWQobm90ZSkpLnNwbGl0KCJcbiIpOwoJY29uc3QgZG9uZSA9IGxpbmVzLmZpbHRlcigobGluZSkgPT4gRE9ORV9UQVNLLnRlc3QobGluZSkpLmxlbmd0aDsKCWNvbnN0IG9wZW4gPSBsaW5lcy5tYXAoKGxpbmUpID0+IE9QRU5fVEFTSy5leGVjKGxpbmUpPy5bMl0udHJpbSgpKS5maWx0ZXIoQm9vbGVhbik7CgoJY29uc3QgYW5zd2VycyA9IGF3YWl0IHF1aWNrQWRkQXBpLnJlcXVlc3RJbnB1dHMoCgkJWwoJCQl7IGlkOiAiaGlnaGxpZ2h0IiwgbGFiZWw6ICJCZXN0IHBhcnQgb2YgdG9kYXkiLCB0eXBlOiAidGV4dCIgfSwKCQkJeyBpZDogImVuZXJneSIsIGxhYmVsOiAiRW5lcmd5IiwgdHlwZTogInNsaWRlciIsIGRlZmF1bHRWYWx1ZTogIjMiLCBzbGlkZXJDb25maWc6IHsgbWluOiAxLCBtYXg6IDUgfSB9LAoJCQkuLi4ob3Blbi5sZW5ndGggPT09IDAKCQkJCT8gW10KCQkJCTogWwoJCQkJCQl7CgkJCQkJCQlpZDogIm1vdmluZyIsCgkJCQkJCQlsYWJlbDogIk1vdmUgdG8gdG9tb3Jyb3ciLAoJCQkJCQkJdHlwZTogInN1Z2dlc3RlciIsCgkJCQkJCQlvcHRpb25zOiBvcGVuLAoJCQkJCQkJZGVmYXVsdFZhbHVlOiBvcGVuLAoJCQkJCQkJb3B0aW9uYWw6IHRydWUsCgkJCQkJCQlzdWdnZXN0ZXJDb25maWc6IHsgbXVsdGlTZWxlY3Q6IHRydWUsIHJldHVybkFycmF5OiB0cnVlLCBhbGxvd0N1c3RvbUlucHV0OiBmYWxzZSB9LAoJCQkJCQl9LAoJCQkJCV0pLAoJCV0sCgkJeyB0aXRsZTogIlNodXQgZG93biB0aGUgZGF5IiwgZGVzY3JpcHRpb246IGAke2RvbmV9IGRvbmUsICR7b3Blbi5sZW5ndGh9IHN0aWxsIG9wZW5gIH0sCgkpOwoKCWNvbnN0IG1vdmluZyA9IGFuc3dlcnMubW92aW5nID8/IFtdOwoJdmFyaWFibGVzLmRvbmUgPSBkb25lOwoJdmFyaWFibGVzLm1vdmVkID0gbW92aW5nLmxlbmd0aDsKCXZhcmlhYmxlcy50YXNrcyA9IG1vdmluZy5tYXAoKHRhc2spID0+IGAtIFsgXSAke3Rhc2t9YCkuam9pbigiXG4iKTsKCgkvLyBUdXJuIHdoYXQgbW92ZWQgaW50byBhIHBsYWluIGJ1bGxldCwgc28gaXQgaXNuJ3Qgb3BlbiBpbiB0d28gbm90ZXMgYW5kCgkvLyBydW5uaW5nIHRoZSBtYWNybyBhZ2FpbiBkb2Vzbid0IG1vdmUgaXQgdHdpY2UuCglhd2FpdCBhcHAudmF1bHQucHJvY2Vzcyhub3RlLCAodGV4dCkgPT4KCQl0ZXh0CgkJCS5zcGxpdCgiXG4iKQoJCQkubWFwKChsaW5lKSA9PiB7CgkJCQljb25zdCB0YXNrID0gT1BFTl9UQVNLLmV4ZWMobGluZSk7CgkJCQlyZXR1cm4gdGFzayAmJiBtb3ZpbmcuaW5jbHVkZXModGFza1syXS50cmltKCkpID8gYCR7dGFza1sxXX0ke3Rhc2tbMl19IChtb3ZlZCB0byB0b21vcnJvdylgIDogbGluZTsKCQkJfSkKCQkJLmpvaW4oIlxuIiksCgkpOwp9Owo="
+		},
+		{
+			"kind": "capture-template",
+			"originalPath": "Templates/Shutdown log.md",
+			"contentEncoding": "base64",
+			"content": "IyBTaHV0ZG93biBsb2cKCnwgRGF5IHwgRG9uZSB8IE1vdmVkIHwgRW5lcmd5IHwKfCAtLS0gfCAtLS0gfCAtLS0gfCAtLS0gfAo="
+		}
+	]
+}

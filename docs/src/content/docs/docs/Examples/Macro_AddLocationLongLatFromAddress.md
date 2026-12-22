@@ -1,9 +1,7 @@
 ---
-title: "Macro: Add location long-lat from address"
+title: Add coordinates from an address
 description: Macro and user script that geocode an address into a location latitude-longitude property on the active note, for the Map View plugin
 slug: docs/Examples/Macro_AddLocationLongLatFromAddress
-sidebar:
-  label: "Add location from an address"
 package: location-from-address
 ---
 

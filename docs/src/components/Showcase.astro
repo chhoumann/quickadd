@@ -1,0 +1,255 @@
+---
+/** The landing page's four workflows, played as real Obsidian captures. */
+import { demos } from "../landing/demos";
+import Icon from "./Icon.astro";
+---
+
+<section class="show" data-show aria-label="QuickAdd in Obsidian">
+	<div class="showTabs" role="tablist" aria-label="Example workflows">
+		{
+			demos.map((demo, d) => (
+				<button
+					class="showTab"
+					type="button"
+					role="tab"
+					id={`tab-${demo.id}`}
+					aria-controls={`panel-${demo.id}`}
+					aria-selected={d === 0 ? "true" : "false"}
+					tabindex={d === 0 ? undefined : -1}>
+					<span class="showLevel">
+						<span class="showMeter" aria-hidden="true">
+							{demos.map((_, i) => <i class:list={{ on: i <= d }} />)}
+						</span>
+						{demo.level}
+					</span>
+					<span class="showTabName">{demo.tab}</span>
+				</button>
+			))
+		}
+	</div>
+
+	<div class="showPanels">
+		{
+			demos.map((demo, d) => (
+				<div
+					class:list={["showPanel", { isActive: d === 0 }]}
+					role="tabpanel"
+					id={`panel-${demo.id}`}
+					aria-labelledby={`tab-${demo.id}`}
+					data-demo={demo.id}>
+					<div class="showStage">
+						{demo.steps.map((step, i) => (
+							<div
+								class:list={["showShot", { isActive: i === 0 }]}
+								style={`--x:${step.focus[0]};--y:${step.focus[1]};--w:${step.focus[2]}`}
+								aria-hidden={i === 0 ? undefined : "true"}>
+								{["light", "dark"].map((theme) => (
+									<img
+										class={theme}
+										src={`/img/home/${demo.id}-${step.id}-${theme}.webp`}
+										alt={step.alt}
+										width="960"
+										height="640"
+										loading="lazy"
+										decoding="async"
+									/>
+								))}
+							</div>
+						))}
+					</div>
+
+					<div class="showSide">
+						<h3 class="showTitle">{demo.title}</h3>
+						<ol class="showSteps">
+							{demo.steps.map((step, i) => (
+								<li class:list={{ isActive: i === 0 }}>
+									<button class="showStep" type="button" aria-current={i === 0 ? "step" : undefined}>
+										<span class="showNum">{i + 1}</span>
+										<span class="showStepText">
+											<span class="showStepTitle">{step.title}</span>
+											<span class="showStepBody"><span>{step.text}</span></span>
+										</span>
+									</button>
+								</li>
+							))}
+						</ol>
+						<div class="showActions">
+							<button class="btn btnSolid" type="button" data-copy={`/packages/${demo.package}.quickadd.json`}>
+								<Icon name="copy" class="whenIdle" /><Icon name="check" class="whenDone" />
+								<span data-label>Copy this workflow</span>
+							</button>
+							<a class="link" href={demo.href}>How it’s built</a>
+							<button class="showPlay" type="button" data-play aria-label="Pause" hidden>
+								<Icon name="pause" class="whenPlaying" /><Icon name="play" class="whenPaused" />
+							</button>
+						</div>
+					</div>
+
+					<ol class="showRuns" aria-label="What runs, in order">
+						{demo.runs.map((node) => (
+							<li class:list={["showNode", node.kind, { branch: node.branch }]}>
+								<span class="showNodeIcon"><Icon name={node.kind} /></span>
+								<span><strong>{node.label}</strong><span>{node.detail}</span></span>
+							</li>
+						))}
+					</ol>
+				</div>
+			))
+		}
+	</div>
+	<p class="showStatus" role="status" data-status></p>
+</section>
+
+<script>
+	const show = document.querySelector<HTMLElement>("[data-show]")!;
+	const tabs = [...show.querySelectorAll<HTMLButtonElement>("[role=tab]")];
+	const panels = [...show.querySelectorAll<HTMLElement>("[role=tabpanel]")];
+	const status = show.querySelector<HTMLElement>("[data-status]")!;
+	const root = document.documentElement;
+	const STEP_MS = 3600;
+	const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+	let demo = 0;
+	let step = 0;
+	let playing = false;
+	let visible = false;
+	let hovering = false;
+	let elapsed = 0;
+	let last = 0;
+
+	const shotsOf = (d: number) => [...panels[d].querySelectorAll<HTMLElement>(".showShot")];
+	const imageOf = (shot: HTMLElement, theme = root.dataset.theme) =>
+		shot.querySelector<HTMLImageElement>(theme === "dark" ? ".dark" : ".light")!;
+	async function load(image: HTMLImageElement) {
+		image.loading = "eager";
+		await image.decode().catch(() => undefined);
+	}
+
+	/** Switch to a step. The previous frame stays underneath until the new one has decoded. */
+	async function go(nextStep: number) {
+		step = nextStep;
+		elapsed = 0;
+		const d = demo;
+		const shots = shotsOf(d);
+		[...panels[d].querySelectorAll("li:has(> .showStep)")].forEach((item, i) => {
+			item.classList.toggle("isActive", i === step);
+			item.classList.toggle("isDone", i < step);
+			const button = item.firstElementChild!;
+			if (i === step) button.setAttribute("aria-current", "step");
+			else button.removeAttribute("aria-current");
+		});
+		await load(imageOf(shots[nextStep]));
+		if (demo !== d || step !== nextStep) return;
+		shots.forEach((shot, i) => {
+			shot.classList.toggle("isUnder", shot.classList.contains("isActive") && i !== nextStep);
+			shot.classList.toggle("isActive", i === nextStep);
+			if (i === nextStep) shot.removeAttribute("aria-hidden");
+			else shot.setAttribute("aria-hidden", "true");
+		});
+		if (shots[nextStep + 1]) void load(imageOf(shots[nextStep + 1]));
+	}
+
+	function setPlaying(on: boolean) {
+		playing = on;
+		show.classList.toggle("isPlaying", on);
+		for (const button of show.querySelectorAll<HTMLElement>("[data-play]")) {
+			button.setAttribute("aria-label", on ? "Pause" : "Play");
+		}
+	}
+
+	function open(d: number, focus = false) {
+		demo = d;
+		status.textContent = "";
+		tabs.forEach((tab, i) => {
+			tab.setAttribute("aria-selected", String(i === d));
+			tab.tabIndex = i === d ? 0 : -1;
+		});
+		panels.forEach((panel, i) => panel.classList.toggle("isActive", i === d));
+		if (focus) tabs[d].focus();
+		void go(0);
+		setPlaying(!calm.matches);
+	}
+
+	tabs.forEach((tab, i) => {
+		tab.addEventListener("click", () => open(i));
+		tab.addEventListener("pointerenter", () => void load(imageOf(shotsOf(i)[0])), { once: true });
+		tab.addEventListener("keydown", (event) => {
+			const move = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+			if (!move) return;
+			event.preventDefault();
+			open((i + move + tabs.length) % tabs.length, true);
+		});
+	});
+	panels.forEach((panel) => {
+		panel.querySelectorAll(".showStep").forEach((button, i) =>
+			button.addEventListener("click", () => {
+				setPlaying(false);
+				void go(i);
+			}),
+		);
+		const play = panel.querySelector<HTMLButtonElement>("[data-play]")!;
+		play.hidden = calm.matches;
+		play.addEventListener("click", () => {
+			if (!playing && step === shotsOf(demo).length - 1) void go(0);
+			setPlaying(!playing);
+		});
+		// Reading a frame or a step holds it.
+		for (const area of panel.querySelectorAll(".showStage, .showSteps")) {
+			area.addEventListener("pointerenter", (event) => (hovering = (event as PointerEvent).pointerType === "mouse"));
+			area.addEventListener("pointerleave", () => (hovering = false));
+		}
+	});
+
+	// One clock drives the playback: it plays the open workflow once and stops on its last frame.
+	new IntersectionObserver(([entry]) => (visible = entry.isIntersecting), { threshold: 0.35 }).observe(
+		show.querySelector(".showPanels")!,
+	);
+	const tick = (now: number) => {
+		const delta = Math.min(now - last, 100);
+		last = now;
+		if (playing && visible && !hovering) {
+			elapsed += delta;
+			show.style.setProperty("--progress", String(Math.min(elapsed / STEP_MS, 1)));
+			if (elapsed >= STEP_MS) {
+				if (step < shotsOf(demo).length - 1) void go(step + 1);
+				else setPlaying(false);
+				elapsed = 0;
+			}
+		}
+		requestAnimationFrame(tick);
+	};
+	requestAnimationFrame(tick);
+	if (!calm.matches) setPlaying(true);
+	else void go(0);
+
+	// Swap themes only once the open frame has loaded in the new one, so it never blanks.
+	document.addEventListener("quickadd:theme", (event) => {
+		const { theme, apply } = (event as CustomEvent<{ theme: string; apply: () => void }>).detail;
+		event.preventDefault();
+		const ready = load(imageOf(shotsOf(demo)[step], theme));
+		void Promise.race([ready, new Promise((resolve) => setTimeout(resolve, 500))]).then(apply);
+	});
+
+	for (const button of show.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
+		const label = button.querySelector<HTMLElement>("[data-label]")!;
+		const idle = label.textContent;
+		const text = () => fetch(button.dataset.copy!).then((res) => (res.ok ? res.text() : Promise.reject()));
+		let timer: ReturnType<typeof setTimeout>;
+		button.addEventListener("click", async () => {
+			setPlaying(false);
+			try {
+				await navigator.clipboard.writeText(await text());
+				button.classList.add("isDone");
+				label.textContent = "Copied";
+				status.textContent = "Copied. In Obsidian, open Settings → QuickAdd → Import package… and paste.";
+			} catch {
+				status.textContent = "Copying was blocked. Open “How it’s built” to copy it by hand.";
+			}
+			clearTimeout(timer);
+			timer = setTimeout(() => {
+				button.classList.remove("isDone");
+				label.textContent = idle;
+			}, 2500);
+		});
+	}
+</script>
