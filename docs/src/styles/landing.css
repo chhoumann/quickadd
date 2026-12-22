@@ -1055,6 +1055,21 @@ h1 {
 }
 
 @media (max-width: 75rem) {
+	/* The longest flow still fits on one line. */
+	.flowPart:not(:first-child, .fork + *)::before {
+		width: 0.75rem;
+		margin-inline: 0.125rem;
+	}
+	.flowNode {
+		gap: 0.375rem;
+	}
+	.forkOut,
+	.forkIn {
+		width: 1.75rem;
+	}
+	.forkOut {
+		margin-left: 0.25rem;
+	}
 	.heroBody {
 		grid-template-columns: minmax(0, 27rem) minmax(0, 1fr);
 	}
