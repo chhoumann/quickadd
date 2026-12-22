@@ -1,10 +1,9 @@
 ---
-title: Create a meeting note and start typing
+title: Start a meeting note
 description: Create a meeting note or add a project update, then keep typing where you put the CURSOR marker.
 slug: docs/Examples/Template_MeetingNotes
-sidebar:
-  label: Start a meeting note
 package: meeting-notes
+level: 2
 ---
 
 Create a dated meeting note, answer one question, and start typing under **Notes**. Then use the same `{{CURSOR}}` marker to add an update to an existing project note.
@@ -52,7 +51,8 @@ tags:
 8. Set **File opening location** to **Reuse current tab** and **View mode** to **Live Preview**.
 9. Choose **Done** and close Settings.
 
-![The Template choice settings with Open enabled, File opening location set to Reuse current tab, and View mode set to Live Preview](../Images/examples/meeting-open-settings.png)
+![The Template choice settings with Open enabled, File opening location set to Reuse current tab, and View mode set to Live Preview](../Images/examples/meeting-open-settings-light.png)
+![The Template choice settings with Open enabled, File opening location set to Reuse current tab, and View mode set to Live Preview](../Images/examples/meeting-open-settings-dark.png)
 
 ## Run it and start typing
 

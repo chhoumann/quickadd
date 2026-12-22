@@ -2,8 +2,6 @@
 title: Template choices
 description: "Create or update a note from a template file: dynamic paths and file names, a destination folder, linking, and actions for existing notes"
 slug: docs/Choices/TemplateChoice
-sidebar:
-  label: Template
 ---
 
 A Template choice creates a **new note from a template file** or applies a
@@ -115,7 +113,7 @@ Templates/Book.md
 QuickAdd supports markdown (`.md`), canvas (`.canvas`), and base (`.base`)
 templates. The created file uses the same extension as the template. If you want
 a new markdown note to include a live embedded Base dashboard, see
-[Template: Create an MOC Note with a Link Dashboard](/docs/Examples/Template_CreateMOCNoteWithLinkDashboard/).
+[Create an MOC dashboard note](/docs/Examples/Template_CreateMOCNoteWithLinkDashboard/).
 
 ### Use a dynamic template path {#dynamic-template-path}
 

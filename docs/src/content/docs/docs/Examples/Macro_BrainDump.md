@@ -1,10 +1,9 @@
 ---
-title: Brain dump several entries in a row
+title: Brain dump
 description: Jot down several inbox entries in a row - a macro opens a Capture again after each entry until you press Esc
 slug: docs/Examples/Macro_BrainDump
-sidebar:
-  label: Brain dump in a row
 package: brain-dump
+level: 2
 ---
 
 A Capture closes after each entry, so writing down ten ideas means running it
@@ -15,7 +14,8 @@ when you're done. Every entry becomes its own line in `Inbox.md`.
 This example needs QuickAdd 2.29.0 or later. In earlier versions, each new
 prompt opened with the entry you had just saved.
 
-![Running Brain dump from the command palette: three entries are typed one after another, each prompt opens empty, each entry appears as a new line in Inbox, and Esc closes the last prompt](../Images/examples/macro-brain-dump.gif)
+![Brain dump running over Inbox.md. Three entries are already in the note, and the prompt is open again with a fourth typed in](../Images/examples/macro-brain-dump-light.png)
+![Brain dump running over Inbox.md. Three entries are already in the note, and the prompt is open again with a fourth typed in](../Images/examples/macro-brain-dump-dark.png)
 
 ## Setup
 

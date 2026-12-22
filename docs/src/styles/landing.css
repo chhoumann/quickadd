@@ -31,6 +31,10 @@
 	--f3: #b698fa;
 	--f4: #6a35ea;
 	--art-line: #7a4ee8;
+	--wire: #cfc4ec;
+	--tab: #fff;
+	--tab-ink: #17112e;
+	--tab-meter: #4d20d3;
 	--shadow: 0 1px 2px rgb(23 10 80 / 0.1), 0 24px 48px -20px rgb(23 10 80 / 0.35);
 	--display: Archivo, "Arial Black", sans-serif;
 	--sans: InterVariable, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -55,6 +59,10 @@
 	--f3: #5a40ad;
 	--f4: #6a35ea;
 	--art-line: #a98bff;
+	--wire: #4b3f70;
+	--tab: #cbb8ff;
+	--tab-ink: #170b45;
+	--tab-meter: #4d20d3;
 	--shadow: 0 0 0 1px rgb(196 178 255 / 0.1), 0 24px 48px -16px rgb(0 0 0 / 0.7);
 }
 
@@ -137,8 +145,10 @@ h2 {
 .skip:focus {
 	top: 1rem;
 }
-:root:not([data-theme="dark"]) :is(img.dark, .onDark),
-:root[data-theme="dark"] :is(img.light, .onLight) {
+:root:not([data-theme="dark"]) :is(img, picture, div).dark,
+:root:not([data-theme="dark"]) .onDark,
+:root[data-theme="dark"] :is(img, picture, div).light,
+:root[data-theme="dark"] .onLight {
 	display: none;
 }
 
@@ -183,6 +193,13 @@ h2 {
 .btn.isDone .whenDone {
 	display: block;
 }
+.inlineZap {
+	display: inline-block;
+	width: 1.0625rem;
+	height: 1.0625rem;
+	vertical-align: -0.1875rem;
+	color: #b698fa;
+}
 .link {
 	color: var(--violet);
 	font-weight: 550;
@@ -201,8 +218,8 @@ h2 {
 	position: relative;
 	background: var(--deep);
 	color: #fff;
-	overflow: hidden;
-	clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5.5rem), 62% 100%, 0 calc(100% - 3rem));
+	/* The slanted edge ends well below the tabs, behind the panel. */
+	clip-path: polygon(0 0, 100% 0, 100% calc(100% - 4rem), 0 100%);
 }
 .heroFacets {
 	position: absolute;
@@ -219,7 +236,7 @@ h2 {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	height: 5rem;
+	height: 4rem;
 }
 .brand {
 	display: flex;
@@ -232,7 +249,7 @@ h2 {
 	letter-spacing: -0.02em;
 }
 .brand img {
-	height: 2.25rem;
+	height: 2.125rem;
 	width: auto;
 	/* The icon's dark facets need an edge against the indigo. */
 	filter: drop-shadow(0 0 0.5px #cdb8ff) drop-shadow(0 0 0.5px #cdb8ff);
@@ -265,23 +282,21 @@ h2 {
 }
 .heroBody {
 	position: relative;
-	padding-block: 2.75rem 15rem;
-}
-.heroCopy {
-	position: relative;
-	z-index: 1;
-	max-width: 42rem;
+	display: grid;
+	grid-template-columns: minmax(0, 33rem) minmax(0, 1fr);
+	gap: 2.5rem;
+	align-items: center;
+	padding-block: 0.75rem 19rem;
 }
 h1 {
-	font-size: clamp(2.625rem, 1rem + 5vw, 5rem);
-	line-height: 0.99;
+	font-size: clamp(2.5rem, 1.2rem + 3.4vw, 3.5rem);
+	line-height: 1;
 	letter-spacing: -0.032em;
 }
 .heroCopy p {
-	max-width: 33rem;
-	margin-top: 1.5rem;
-	font-size: clamp(1.0625rem, 1rem + 0.35vw, 1.25rem);
-	line-height: 1.5;
+	margin-top: 1rem;
+	font-size: 1.125rem;
+	line-height: 1.45;
 	color: #dcd2ff;
 	text-wrap: pretty;
 }
@@ -290,7 +305,7 @@ h1 {
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 1rem 1.75rem;
-	margin-top: 2rem;
+	margin-top: 1.375rem;
 }
 .heroLink {
 	font-weight: 550;
@@ -302,97 +317,282 @@ h1 {
 .heroLink:hover {
 	text-decoration-color: #fff;
 }
-.heroCrystal {
-	--streak: #7e52f0;
-	--facet-dark: #3a19bf;
+
+/* A key goes down, a line flies out, and it lands in the note. */
+.act {
+	--key: 7rem;
+	--gap: 4rem;
+	position: relative;
+	padding: 0 0 2.125rem calc(var(--key) + var(--gap));
+}
+.actNote {
+	position: relative;
+	border-radius: 10px;
+	overflow: hidden;
+	background: #fff;
+	box-shadow: 0 18px 40px -14px rgb(8 2 45 / 0.75);
+}
+.actNote img {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+.actNote .after {
 	position: absolute;
-	right: -1.5rem;
-	top: -1.5rem;
-	height: 29rem;
-	pointer-events: none;
+	inset: 0;
+	opacity: 0;
+}
+.isDone .actNote .after {
+	opacity: 1;
+}
+/* Position of the new line in the capture. */
+.actLine {
+	position: absolute;
+	left: 0;
+	top: 88.6%;
+	width: 88%;
+	height: 10.8%;
+	border-radius: 0 5px 5px 0;
+	background: linear-gradient(90deg, rgb(143 92 246 / 0.85), rgb(143 92 246 / 0.24) 9%, rgb(143 92 246 / 0.2));
+	transform: scaleX(0);
+	transform-origin: left;
+}
+.isDone .actLine {
+	transform: none;
+	transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.actStreaks {
+	position: absolute;
+	left: calc(var(--key) - 0.5rem);
+	width: calc(var(--gap) + 0.5625rem);
+	bottom: 1.25rem;
+	height: 3.25rem;
+	fill: url(#streak);
+	transform: scaleX(0);
+	transform-origin: left;
+}
+:is(.isFlying, .isDone) .actStreaks {
+	transform: none;
+	transition: transform 0.24s cubic-bezier(0.3, 0.8, 0.4, 1);
+}
+.actKey {
+	position: absolute;
+	left: 0;
+	bottom: -0.625rem;
+	width: var(--key);
+}
+.keycap {
+	display: block;
+	width: 100%;
+	overflow: visible;
+}
+.keycapTop {
+	transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.actKey:hover .keycapTop {
+	transform: translateY(2px);
+}
+.actKey:active .keycapTop,
+.isDown .keycapTop {
+	transform: translateY(9px);
+	transition-duration: 0.07s;
+}
+.actHint {
+	position: absolute;
+	inset: auto 0 calc(100% + 0.375rem);
+	font-size: 0.9375rem;
+	font-weight: 550;
+	color: #dcd2ff;
+	text-align: center;
 }
 
 /* Showcase */
 .showWrap {
 	position: relative;
-	margin-top: -13.25rem;
+	margin-top: -17rem;
 }
 .showTabs {
 	display: grid;
 	grid-template-columns: repeat(4, 1fr);
-	gap: 0.5rem;
+	gap: 0.375rem;
 }
 .showTab {
 	display: grid;
-	gap: 0.25rem;
-	padding: 0.875rem 1.25rem 1rem;
-	border-radius: 10px 10px 0 0;
-	background: rgb(255 255 255 / 0.09);
+	grid-template-columns: auto 1fr;
+	align-items: center;
+	gap: 0.125rem 0.5rem;
+	padding: 0.625rem 1rem 0.6875rem;
+	border-radius: 8px 8px 0 0;
+	background: rgb(255 255 255 / 0.1);
 	color: #fff;
 	text-align: left;
 	transition: background-color 0.15s;
 }
 .showTab:hover {
-	background: rgb(255 255 255 / 0.17);
+	background: rgb(255 255 255 / 0.18);
 }
 .showTab[aria-selected="true"] {
-	background: var(--panel);
-	color: var(--ink);
+	background: var(--tab);
+	color: var(--tab-ink);
 }
 .showLevel {
-	display: flex;
-	align-items: center;
-	gap: 0.5rem;
 	font-size: 0.875rem;
-	color: #cfc1ff;
+	line-height: 1.3;
+	color: #d5c9ff;
 }
 .showTab[aria-selected="true"] .showLevel {
-	color: var(--ink-2);
+	color: inherit;
 }
-.showMeter {
+.meter {
 	display: flex;
 	gap: 2px;
 }
-.showMeter i {
-	width: 6px;
-	height: 12px;
+.meter i {
+	width: 5px;
+	height: 11px;
 	transform: skewX(-10deg);
 	border-radius: 1px;
 	background: currentColor;
-	opacity: 0.28;
+	opacity: 0.3;
 }
-.showMeter .on {
+.meter .on {
 	opacity: 1;
 }
-.showTab[aria-selected="true"] .showMeter .on {
-	background: var(--violet);
+.showTab[aria-selected="true"] .meter .on {
+	background: var(--tab-meter);
 }
 .showTabName {
+	grid-column: 1 / -1;
 	font-weight: 600;
 	font-size: 1.0625rem;
+	line-height: 1.35;
 	letter-spacing: -0.01em;
+}
+.narrow {
+	display: none;
 }
 .showPanels {
 	display: grid;
 	border-radius: 0 0 12px 12px;
 	background: var(--panel);
 	box-shadow: var(--shadow);
+	border-top: 2px solid var(--tab);
 }
 .showPanel {
 	grid-area: 1 / 1;
 	display: grid;
-	grid-template: "side stage" 1fr "runs runs" auto / minmax(0, 21rem) minmax(0, 1fr);
+	grid-template: "flow flow" auto "side stage" 1fr / minmax(0, 22rem) minmax(0, 1fr);
 	visibility: hidden;
 }
 .showPanel.isActive {
 	visibility: visible;
 }
+
+/* What runs: the parts at work in the current step are filled in. */
+.flow {
+	grid-area: flow;
+	display: flex;
+	align-items: center;
+	min-height: 5rem;
+	padding: 0.5rem 1.25rem;
+	border-bottom: 1px solid var(--line);
+}
+.flowPart {
+	display: flex;
+	align-items: center;
+}
+.flowPart:not(:first-child, .fork + *)::before {
+	content: "";
+	width: 1.75rem;
+	height: 2px;
+	margin-inline: 0.625rem;
+	background: var(--wire);
+}
+.flowNode {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	font-size: 0.875rem;
+	line-height: 1.25;
+}
+.flowIcon {
+	display: grid;
+	place-items: center;
+	width: 2.125rem;
+	height: 2.125rem;
+	flex: none;
+	border-radius: 7px;
+	background: var(--well);
+	color: var(--ink-3);
+	transition: background-color 0.25s, color 0.25s;
+}
+.flowIcon .icon {
+	width: 1.0625rem;
+	height: 1.0625rem;
+}
+.flowText strong {
+	display: block;
+	font-weight: 600;
+	white-space: nowrap;
+}
+.flowText > span {
+	white-space: nowrap;
+	color: var(--ink-2);
+}
+.isDone .flowIcon {
+	color: var(--violet);
+}
+.isOn .flowIcon {
+	background: var(--violet);
+	color: var(--on-violet);
+}
+.forkOut,
+.forkIn {
+	width: 3rem;
+	height: 4rem;
+	flex: none;
+	fill: none;
+	stroke: var(--wire);
+	stroke-width: 2;
+}
+.forkOut {
+	margin-left: 0.5rem;
+}
+.fork > svg .no {
+	stroke-dasharray: 4 4;
+}
+.fork.isOn > :is(.forkOut, .forkIn) path:not(.no) {
+	stroke: var(--violet);
+}
+.forkLanes {
+	display: grid;
+	grid-template-rows: 2.25rem 1.25rem;
+	gap: 0.5rem;
+	height: 4rem;
+	align-items: center;
+}
+.forkSkip {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	font-size: 0.875rem;
+	line-height: 1;
+	color: var(--ink-2);
+}
+.forkSkip::before,
+.forkSkip::after {
+	content: "";
+	flex: 1;
+	border-top: 2px dashed var(--wire);
+}
+
 .showStage {
 	grid-area: stage;
 	position: relative;
-	aspect-ratio: 3 / 2;
+	aspect-ratio: 960 / 560;
 	overflow: hidden;
 	border-left: 1px solid var(--line);
+	border-radius: 0 0 12px 0;
 	background: var(--well);
 }
 .showShot {
@@ -417,7 +617,7 @@ h1 {
 	}
 }
 .showShot img {
-	position: absolute;
+	display: block;
 	width: 100%;
 	height: auto;
 }
@@ -425,80 +625,88 @@ h1 {
 	grid-area: side;
 	display: flex;
 	flex-direction: column;
-	padding: 1.75rem 1.5rem 1.5rem;
+	padding: 1.125rem 1.25rem 1rem;
 }
 .showTitle {
 	font-family: var(--display);
-	font-stretch: 110%;
-	font-size: 1.375rem;
+	font-stretch: 108%;
+	font-size: 1.1875rem;
 	font-weight: 640;
-	line-height: 1.18;
-	letter-spacing: -0.015em;
+	line-height: 1.2;
+	letter-spacing: -0.012em;
 	text-wrap: balance;
 }
 .showSteps {
-	margin-block: 1.25rem auto;
+	position: relative;
+	margin-block: 0.75rem auto;
 }
 .showSteps li {
 	position: relative;
 }
-.showSteps li + li::before {
+/* One rail from the first number to the last, behind them. */
+.showSteps li:not(:last-child)::before {
 	content: "";
 	position: absolute;
-	left: 0.75rem;
-	top: -0.625rem;
-	height: 0.875rem;
-	width: 1px;
-	background: var(--line-2);
+	left: calc(0.75rem - 1px);
+	top: 1rem;
+	height: 100%;
+	width: 2px;
+	background: var(--wire);
+}
+.showSteps li.isDone::before {
+	background: var(--violet);
 }
 .showStep {
+	position: relative;
 	display: grid;
 	grid-template-columns: 1.5rem 1fr;
-	gap: 0.75rem;
+	gap: 0.625rem;
 	width: 100%;
-	padding: 0.4375rem 0;
+	padding: 0.25rem 0;
 	text-align: left;
 	color: var(--ink-2);
 }
-.showStep:hover,
+.showStep:hover .showStepTitle {
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.2em;
+}
 .isActive > .showStep {
 	color: var(--ink);
 }
 .showNum {
-	position: relative;
 	display: grid;
 	place-items: center;
 	width: 1.5rem;
 	height: 1.5rem;
 	border-radius: 50%;
+	border: 2px solid var(--wire);
 	font-size: 0.8125rem;
-	font-weight: 600;
+	font-weight: 650;
 	font-variant-numeric: tabular-nums;
-	background: var(--well);
+	background: var(--panel);
+}
+.isDone > .showStep .showNum {
+	border-color: var(--violet);
+	color: var(--violet);
 }
 .isActive > .showStep .showNum {
+	border-color: var(--violet);
 	background: var(--violet);
 	color: var(--on-violet);
-}
-.isPlaying .isActive > .showStep .showNum::after {
-	content: "";
-	position: absolute;
-	inset: -4px;
-	border-radius: 50%;
-	background: conic-gradient(var(--violet) calc(var(--progress, 0) * 1turn), var(--line) 0);
-	mask: radial-gradient(closest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
 }
 .showStepTitle {
 	display: block;
 	font-weight: 600;
-	font-size: 1rem;
-	line-height: 1.5;
+	font-size: 0.9375rem;
+	line-height: 1.5rem;
+	letter-spacing: -0.005em;
 }
 .showStepBody {
 	display: grid;
 	grid-template-rows: 0fr;
 	font-size: 0.9375rem;
-	line-height: 1.45;
+	line-height: 1.4;
 	color: var(--ink-2);
 	transition: grid-template-rows 0.25s ease;
 }
@@ -509,90 +717,79 @@ h1 {
 .isActive > .showStep .showStepBody {
 	grid-template-rows: 1fr;
 }
-.showActions {
+.showControls {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.75rem 1rem;
-	padding-top: 1rem;
-	font-size: 0.9375rem;
+	gap: 0.25rem;
+	margin: 0.625rem 0 0.75rem -0.375rem;
 }
-.showPlay {
+.showControls button {
 	display: grid;
 	place-items: center;
-	width: 2rem;
-	height: 2rem;
-	margin-left: auto;
-	border-radius: 6px;
-	color: var(--ink-3);
+	width: 2.25rem;
+	height: 2.25rem;
+	border-radius: 7px;
+	color: var(--violet);
 }
-.showPlay:hover {
+.showControls button:hover:not(:disabled) {
 	background: var(--well);
-	color: var(--ink);
 }
-.showPlay[hidden],
+.showControls button:disabled {
+	color: var(--ink-3);
+	opacity: 0.5;
+	cursor: default;
+}
 .isPlaying .whenPaused,
 .show:not(.isPlaying) .whenPlaying {
 	display: none;
 }
-.showRuns {
-	grid-area: runs;
+.showBars {
 	display: flex;
-	gap: 0.5rem;
-	padding: 1rem 1.5rem 1.125rem;
-	border-top: 1px solid var(--line);
+	flex: 1;
+	gap: 4px;
+	margin-left: 0.5rem;
 }
-.showNode {
+.showBars i {
 	position: relative;
-	display: flex;
-	align-items: center;
-	gap: 0.625rem;
-	padding-right: 1.625rem;
-	font-size: 0.875rem;
-	line-height: 1.3;
+	flex: 1;
+	height: 4px;
+	border-radius: 2px;
+	background: var(--wire);
+	overflow: hidden;
 }
-.showNode:not(:last-child)::after {
+.showBars i::after {
 	content: "";
 	position: absolute;
-	right: 0.5rem;
-	top: 50%;
-	width: 0.4375rem;
-	height: 0.4375rem;
-	border: solid var(--ink-3);
-	border-width: 1.5px 1.5px 0 0;
-	transform: translateY(-50%) rotate(45deg);
+	inset: 0;
+	background: var(--violet);
+	transform: scaleX(0);
+	transform-origin: left;
 }
-.showNode strong {
-	display: block;
-	white-space: nowrap;
-	font-weight: 600;
+.showBars :is(.isDone, .isActive)::after {
+	transform: none;
 }
-.showNode strong + span {
-	color: var(--ink-2);
+.isPlaying .showBars .isActive::after {
+	transform: scaleX(var(--progress, 0));
 }
-.showNodeIcon {
-	display: grid;
-	place-items: center;
-	width: 2rem;
-	height: 2rem;
-	flex: none;
-	border-radius: 6px;
-	background: var(--well);
-	color: var(--violet);
-}
-.showNode:is(.if, .branch) .showNodeIcon {
-	outline: 1.5px dashed var(--f3);
-	outline-offset: 2px;
-}
-.showNodeIcon .icon {
-	width: 1rem;
-	height: 1rem;
-}
-.showStatus {
-	min-height: 1.5rem;
-	margin-top: 0.75rem;
+.showActions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.625rem 0.75rem;
 	font-size: 0.9375rem;
+}
+.showGet p {
+	margin: 0.5rem 0 0;
+	font-size: 0.875rem;
+	line-height: 1.4;
 	color: var(--ink-2);
+}
+.showGet strong {
+	font-weight: 600;
+	color: var(--ink);
+}
+.isCopied p {
+	color: var(--ink);
 }
 
 /* Sections */
@@ -845,20 +1042,37 @@ h1 {
 	text-underline-offset: 0.25em;
 }
 
-@media (max-width: 68rem) {
+@media (max-width: 75rem) {
+	.heroBody {
+		grid-template-columns: minmax(0, 27rem) minmax(0, 1fr);
+	}
+	.act {
+		--key: 5.5rem;
+		--gap: 2.5rem;
+	}
+}
+
+@media (max-width: 64rem) {
+	.heroBody {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.act {
+		max-width: 40rem;
+		margin-top: 1rem;
+	}
 	.showPanel {
-		grid-template: "stage" auto "side" 1fr "runs" auto / minmax(0, 1fr);
+		grid-template: "flow" auto "stage" auto "side" 1fr / minmax(0, 1fr);
+	}
+	.showPanel:not(.isActive) {
+		display: none;
 	}
 	.showStage {
 		border-left: 0;
+		border-radius: 0;
 		border-bottom: 1px solid var(--line);
 	}
-	.showSteps {
-		margin-bottom: 0.5rem;
-	}
-	.showRuns {
-		flex-wrap: wrap;
-		row-gap: 1rem;
+	.flow {
+		overflow-x: auto;
 	}
 	.choices {
 		grid-template-columns: repeat(2, 1fr);
@@ -871,82 +1085,167 @@ h1 {
 	.pasteShot {
 		max-width: 32rem;
 	}
-	.heroCrystal {
-		height: 22rem;
-	}
-	.heroCopy {
-		max-width: 34rem;
-	}
 }
 
 @media (max-width: 44rem) {
-	.nav {
-		height: 4.25rem;
-	}
 	.nav nav {
 		gap: 1.25rem;
 	}
-	.nav .wide {
+	.nav .wide,
+	.showTab .wide {
 		display: none;
 	}
-	.heroBody {
-		padding-block: 15.5rem 13rem;
+	.narrow {
+		display: inline;
 	}
-	.heroCrystal {
-		top: 0.5rem;
-		right: 1.5rem;
-		height: 13.5rem;
+	.heroBody {
+		gap: 1.5rem;
+		padding-block: 1rem 13rem;
+	}
+	.act {
+		--key: 4.25rem;
+		--gap: 0.75rem;
+		margin-top: 0;
+		padding-bottom: 0.75rem;
+	}
+	.actKey {
+		bottom: 0;
+	}
+	.actHint {
+		inset-inline: -0.5rem;
+		font-size: 0.875rem;
+	}
+	.actStreaks {
+		bottom: 1rem;
+		height: 2.75rem;
+	}
+	.actLine {
+		top: 39%;
+		width: 97%;
+		height: 58%;
 	}
 	.showWrap {
 		width: min(100% - 1.5rem, 75rem);
-		margin-top: -11.75rem;
+		margin-top: -11rem;
 	}
+	/* One strip of four, joined to the panel. */
 	.showTabs {
-		grid-template-columns: 1fr 1fr;
-		gap: 0.375rem;
-		margin-bottom: 0.375rem;
+		gap: 0;
+		border-radius: 10px 10px 0 0;
+		overflow: hidden;
+		background: rgb(255 255 255 / 0.12);
 	}
 	.showTab {
-		padding: 0.625rem 0.75rem 0.6875rem;
-		border-radius: 8px;
-		background: #3a22a0;
+		grid-template-columns: 1fr;
+		justify-items: center;
+		gap: 0.375rem;
+		padding: 0.6875rem 0.125rem 0.625rem;
+		border-radius: 0;
+		background: none;
+	}
+	.showTab + .showTab {
+		border-left: 1px solid rgb(255 255 255 / 0.14);
+	}
+	.showTab .showLevel {
+		display: none;
 	}
 	.showTabName {
-		font-size: 0.9375rem;
+		font-size: 0.875rem;
 	}
-	.showLevel {
-		font-size: 0.8125rem;
-	}
-	.showPanels {
-		border-radius: 10px;
-		overflow: hidden;
-	}
-	/* Each frame is cropped to the part its step is about. */
-	.showStage {
-		aspect-ratio: 1.2;
-	}
-	.showShot img {
-		width: calc(960 / var(--w) * 100%);
-		max-width: none;
-		left: calc(var(--x) / var(--w) * -100%);
-		top: calc(var(--y) / var(--w) * -120%);
-	}
-	.showPanel:not(.isActive) {
-		display: none;
+	.showPanel {
+		grid-template: "title" auto "now" auto "stage" auto "controls" auto "get" auto "flow" auto / minmax(0, 1fr);
 	}
 	.showSide {
-		padding: 1.25rem 1rem 1rem;
+		display: contents;
 	}
-	.showRuns {
-		flex-direction: column;
-		padding: 1rem;
-		gap: 0.75rem;
+	.showTitle {
+		grid-area: title;
+		padding: 1rem 1rem 0;
 	}
-	.showNode::after {
+	/* The step you are on, above its picture. The rest are behind the arrows. */
+	.showSteps {
+		grid-area: now;
+		margin: 0.625rem 0 0.875rem;
+		padding-inline: 1rem;
+	}
+	.showSteps li:not(.isActive),
+	.showSteps li::before {
 		display: none;
 	}
-	.showNode.branch {
-		margin-left: 2.625rem;
+	.showStepTitle {
+		font-size: 1rem;
+	}
+	.showStage {
+		aspect-ratio: var(--phone);
+		border-block: 1px solid var(--line);
+	}
+	.showControls {
+		grid-area: controls;
+		margin: 0.5rem 1rem 0.5rem 0.625rem;
+	}
+	.showControls button {
+		width: 2.75rem;
+		height: 2.75rem;
+	}
+	.showGet {
+		grid-area: get;
+		padding: 0.25rem 1rem 1.125rem;
+	}
+	.flow {
+		flex-direction: column;
+		align-items: flex-start;
+		min-height: 0;
+		padding: 1rem;
+		border: 0;
+		border-top: 1px solid var(--line);
+	}
+	.flowPart {
+		position: relative;
+		flex-direction: column;
+		align-items: flex-start;
+	}
+	.flowPart:not(:first-child, .fork + *)::before,
+	.fork + *::before {
+		content: "";
+		width: 2px;
+		height: 1rem;
+		margin: 0.125rem 0 0.125rem calc(1.0625rem - 1px);
+		background: var(--wire);
+	}
+	.flowText strong {
+		display: inline;
+	}
+	.flowNode {
+		font-size: 0.9375rem;
+	}
+	.forkOut,
+	.forkIn {
+		display: none;
+	}
+	.forkLanes {
+		display: block;
+		height: auto;
+		margin-left: calc(1.0625rem - 1px);
+		padding: 0.625rem 0 0.5rem 1.25rem;
+		border-left: 2px dashed var(--wire);
+	}
+	.forkLanes .flowNode {
+		position: relative;
+	}
+	.forkLanes .flowNode::before {
+		content: "";
+		position: absolute;
+		left: -1.25rem;
+		top: 50%;
+		width: 1rem;
+		border-top: 2px solid var(--wire);
+	}
+	.forkSkip {
+		margin-top: 0.5rem;
+	}
+	.forkSkip::before,
+	.forkSkip::after {
+		display: none;
 	}
 	.choices {
 		grid-template-columns: 1fr;

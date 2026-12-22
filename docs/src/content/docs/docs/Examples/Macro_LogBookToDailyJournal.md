@@ -1,8 +1,9 @@
 ---
-title: Log a book to your daily journal
+title: Log a book to your daily note
 description: Log the book you are reading to your daily journal note's Book property with an input prompt and Obsidian's frontmatter API
 slug: docs/Examples/Macro_LogBookToDailyJournal
 package: log-book
+level: 2
 ---
 
 This macro asks which book you are reading and writes your answer to the **Book** property of today's daily journal note, so you can log your current read without leaving the command palette.
@@ -23,4 +24,5 @@ Imported the package above? The script and the **Log book** macro are already in
 
 Run the macro and enter a book title at the prompt. QuickAdd updates the **Book** property in today's journal note to that title.
 
-![The Macro builder for the Log Book macro, with the logBook user script as its only command](../Images/examples/macro-log-book.png)
+![The Macro builder for the Log Book macro, with the logBook user script as its only command](../Images/examples/macro-log-book-light.png)
+![The Macro builder for the Log Book macro, with the logBook user script as its only command](../Images/examples/macro-log-book-dark.png)

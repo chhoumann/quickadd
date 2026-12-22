@@ -1,0 +1,25 @@
+---
+/** A light and a dark capture; the one that matches the theme shows. */
+import type { ImageMetadata } from "astro";
+import { Image } from "astro:assets";
+const { light, dark, alt } = Astro.props as { light: ImageMetadata; dark: ImageMetadata; alt: string };
+---
+
+<Image class="pair light" src={light} width={1200} alt={alt} />
+<Image class="pair dark" src={dark} width={1200} alt={alt} />
+
+<style>
+	.pair {
+		display: block;
+		width: 100%;
+		height: auto;
+		margin-top: 0.75rem;
+		border-radius: 8px;
+		outline: 1px solid var(--og-line-strong);
+		outline-offset: -1px;
+	}
+	:root[data-theme="light"] .pair.dark,
+	:root[data-theme="dark"] .pair.light {
+		display: none;
+	}
+</style>

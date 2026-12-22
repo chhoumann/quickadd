@@ -27,6 +27,7 @@
 	--og-accent-soft: rgb(77 32 211 / 0.08);
 	--og-accent-line: rgb(77 32 211 / 0.35);
 	--qa-on-accent: #fff;
+	--qa-json-bg: #f4f1fc;
 	--qa-json-string: #4d20d3;
 	--qa-json-literal: #a33d12;
 }
@@ -48,6 +49,7 @@
 	--og-accent-soft: rgb(177 150 255 / 0.13);
 	--og-accent-line: rgb(177 150 255 / 0.42);
 	--qa-on-accent: #170b45;
+	--qa-json-bg: #0a0715;
 	--qa-json-string: #c0aaff;
 	--qa-json-literal: #ffab8a;
 }
@@ -69,10 +71,75 @@
 :root[data-theme="dark"] .sl-markdown-content img[src*="-light."] {
 	display: none;
 }
+/* The frame is drawn inside the picture, so its edge lines up with the text. */
 .sl-markdown-content img {
 	border-radius: 10px;
-	box-shadow: 0 0 0 1px var(--og-line-strong);
+	outline: 1px solid var(--og-line-strong);
+	outline-offset: -1px;
 }
-.sl-markdown-content img:is([src*="one-page-input-form-"], [src*="date-prompt-"], [src*="/2-paste-"], [src*="/3-review-"], [src*="/4-run-"]) {
+.sl-markdown-content img:is([src*="one-page-input-form-"], [src*="date-prompt-"]) {
 	max-width: min(100%, 35rem);
+}
+
+/* Wide settings captures: phones show the marked side at a readable size. */
+@media (max-width: 40rem) {
+	:is(.sl-markdown-content, .pkg) img:is([src*="2a-settings-"], [src*="2b-packages-"]) {
+		width: 100%;
+		aspect-ratio: 2;
+		object-fit: cover;
+		object-position: left;
+	}
+	:is(.sl-markdown-content, .pkg) img[src*="2b-packages-"] {
+		object-position: right;
+	}
+}
+
+/* Letters in the text that match the marks in a screenshot. */
+.mark {
+	display: inline-grid;
+	place-items: center;
+	width: 1.375rem;
+	height: 1.375rem;
+	border-radius: 50%;
+	background: #d63f14;
+	color: #fff;
+	font-size: 0.8125rem;
+	font-weight: 700;
+	line-height: 1;
+	vertical-align: 0.0625rem;
+}
+
+/* The page's own copy button says what it copies, and steps back on pages that
+ * offer a package, where "Copy package" is the main action. */
+.og-llm-compact .og-llm-copy .og-swap > span:first-child {
+	font-size: 0;
+}
+.og-llm-compact .og-llm-copy .og-swap > span:first-child::before {
+	content: "Copy page";
+	font-size: 0.8125rem;
+}
+:root:has(.pkg) .og-llm .og-btn {
+	border-color: transparent;
+	background-color: transparent;
+	color: var(--og-ink-2);
+}
+
+/* Groups inside a sidebar group. */
+:root .sidebar-content ul ul details > summary {
+	min-height: 1.875rem;
+	padding-inline-start: 0.875rem;
+}
+:root .sidebar-content ul ul summary .large {
+	color: var(--og-ink-2);
+	font-size: 0.875rem;
+	font-weight: 500;
+}
+:root .sidebar-content ul ul details[open] > summary .large {
+	color: var(--og-ink);
+}
+:root .sidebar-content ul ul details > ul {
+	margin: 0 0 0.375rem 0.875rem;
+}
+:root .sidebar-content .top-level > li + li {
+	margin-top: 0.75rem;
 }

@@ -3,7 +3,9 @@
 // docs, and reads fine without JavaScript.
 import ChoiceArt from "../components/ChoiceArt.astro";
 import Crystal from "../components/Crystal.astro";
+import HeroDemo from "../components/HeroDemo.astro";
 import Icon from "../components/Icon.astro";
+import OgIcon from "../obsidian-guide-theme/components/OgIcon.astro";
 import Showcase from "../components/Showcase.astro";
 import "../styles/landing.css";
 
@@ -49,7 +51,7 @@ const placeholders = [
 
 const examples = [
 	{ type: "Capture", icon: "capture", name: "Add entries to your daily note", href: "/docs/Examples/Capture_ToDailyNote/" },
-	{ type: "Macro", icon: "macro", name: "Brain dump several entries in a row", href: "/docs/Examples/Macro_BrainDump/" },
+	{ type: "Macro", icon: "macro", name: "Brain dump", href: "/docs/Examples/Macro_BrainDump/" },
 	{ type: "Capture", icon: "capture", name: "Add a task to a Kanban board", href: "/docs/Examples/Capture_AddTaskToKanbanBoard/" },
 	{ type: "Macro", icon: "macro", name: "Movie and series notes", href: "/docs/Examples/Macro_MovieAndSeriesScript/" },
 	{ type: "Template", icon: "template", name: "Book notes from Readwise", href: "/docs/Examples/Template_AutomaticBookNotesFromReadwise/" },
@@ -117,7 +119,7 @@ const packageCount = Object.keys(import.meta.glob("../../packages/*/package.json
 					<a href="/docs/">Docs</a>
 					<a class="wide" href="/docs/Examples/">Examples</a>
 					<a class="wide" href="/docs/QuickAddAPI/">API</a>
-					<a class="round" href="https://github.com/chhoumann/quickadd" aria-label="QuickAdd on GitHub"><Icon name="github" /></a>
+					<a class="round" href="https://github.com/chhoumann/quickadd" aria-label="QuickAdd on GitHub"><OgIcon name="github" class="icon" /></a>
 					<button class="round" type="button" data-theme-toggle aria-label="Switch theme">
 						<Icon name="moon" class="onLight" /><Icon name="sun" class="onDark" />
 					</button>
@@ -136,7 +138,7 @@ const packageCount = Object.keys(import.meta.glob("../../packages/*/package.json
 						<a class="heroLink" href="/docs/">Read the guide</a>
 					</div>
 				</div>
-				<Crystal class="heroCrystal" streaks={520} />
+				<HeroDemo />
 			</div>
 		</div>
 
@@ -209,7 +211,7 @@ const packageCount = Object.keys(import.meta.glob("../../packages/*/package.json
 				</div>
 				<a class="pasteShot" href="/docs/Choices/Packages/#install-an-example">
 					{["light", "dark"].map((theme) => (
-						<img class={theme} src={`/img/home/import-${theme}.webp`} width="560" height="646" loading="lazy" decoding="async" alt="QuickAdd's import screen in Obsidian. It shows a pasted package, what the package can do, and the two choices it adds." />
+						<img class={theme} src={`/img/home/import-${theme}.webp`} width="560" height="544" loading="lazy" decoding="async" alt="QuickAdd's import screen in Obsidian. It shows a pasted package, what it can do, and the two choices it adds." />
 					))}
 					<span class="link">See the import guide with pictures</span>
 				</a>
@@ -224,7 +226,7 @@ const packageCount = Object.keys(import.meta.glob("../../packages/*/package.json
 					<ol>
 						<li><strong>Install QuickAdd</strong> from Settings → Community plugins.</li>
 						<li><strong>Click New choice</strong> in Settings → QuickAdd and pick a type.</li>
-						<li><strong>Click its ⚡</strong>, then give it a hotkey in Settings → Hotkeys.</li>
+						<li><strong>Click its <Icon name="zap" class="inlineZap" /> icon</strong>, then give it a hotkey in Settings → Hotkeys.</li>
 					</ol>
 					<div class="heroActions">
 						<a class="btn btnWhite" href="/docs/#first-workflow">Build your first workflow <Icon name="arrow" /></a>

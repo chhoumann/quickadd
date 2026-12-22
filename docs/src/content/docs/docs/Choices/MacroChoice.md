@@ -2,8 +2,6 @@
 title: Macro choices
 description: Chain Obsidian commands, user scripts, nested choices, AI steps, and conditionals into one automated command that shares data between steps
 slug: docs/Choices/MacroChoice
-sidebar:
-  label: Macro
 ---
 
 A macro chains several QuickAdd actions into one command you can run from the

@@ -3,6 +3,7 @@ title: Shut down the day
 description: Close today's daily note, move open tasks to tomorrow, and log the day in a table with one macro that chains a script, a form, a condition, and three captures
 slug: docs/Examples/Macro_DailyShutdown
 package: daily-shutdown
+level: 4
 ---
 
 Run this at the end of the day. It counts the tasks in today's daily note, asks

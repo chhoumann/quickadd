@@ -1,0 +1,54 @@
+---
+/**
+ * The headline, acted out: a key goes down and a line lands in a note. The note
+ * is two captures of Inbox.md in Obsidian, before and after the capture ran.
+ */
+import Keycap from "./Keycap.astro";
+const alt = "Inbox.md in Obsidian. A new line has just been added: 2026-11-11 14:32 Ask the framer about non-reflective glass.";
+---
+
+<div class="act isDone" data-act>
+	<button class="actKey" type="button" aria-label="Press the hotkey again">
+		<Keycap />
+		<span class="actHint" aria-hidden="true">Press it</span>
+	</button>
+	<svg class="actStreaks" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true">
+		<defs><linearGradient id="streak"><stop stop-color="#a77cf8" stop-opacity="0" /><stop offset=".5" stop-color="#a77cf8" /><stop offset="1" stop-color="#8f5cf6" /></linearGradient></defs>
+		<path d="M0 30 100 18v24Z" /><path d="M22 11 92 7v7Z" /><path d="M30 50 88 46v7Z" />
+	</svg>
+	<div class="actNote">
+		{["light", "dark"].map((theme) => (
+			<div class={theme}>
+				{(["before", "after"] as const).map((state) => (
+					<picture class={state}>
+						<source media="(max-width: 44rem)" srcset={`/img/home/m-hero-${state}-${theme}.webp`} width="286" height="132" />
+						<img src={`/img/home/hero-${state}-${theme}.webp`} width="580" height="250" alt={state === "after" ? alt : ""} fetchpriority={state === "after" ? "high" : undefined} />
+					</picture>
+				))}
+			</div>
+		))}
+		<i class="actLine" aria-hidden="true"></i>
+	</div>
+</div>
+
+<script>
+	const act = document.querySelector<HTMLElement>("[data-act]")!;
+	const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+	let run = 0;
+	async function press() {
+		const mine = ++run;
+		act.classList.remove("isDone", "isFlying");
+		act.classList.add("isDown");
+		await wait(170);
+		if (mine !== run) return;
+		act.classList.remove("isDown");
+		act.classList.add("isFlying");
+		await wait(260);
+		if (mine === run) act.classList.add("isDone");
+	}
+	act.querySelector("button")!.addEventListener("click", () => void press());
+	if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+		act.classList.remove("isDone");
+		setTimeout(() => void press(), 700);
+	}
+</script>

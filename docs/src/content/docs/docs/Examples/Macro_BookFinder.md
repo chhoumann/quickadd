@@ -3,6 +3,7 @@ title: Look up a book
 description: Search Open Library from Obsidian, pick the right book, and get a note with its author, year, page count, and cover. No API key needed.
 slug: docs/Examples/Macro_BookFinder
 package: book-finder
+level: 3
 ---
 
 Type part of a title and pick the right book. The macro creates a note with the
@@ -57,7 +58,7 @@ status: To read
 ---
 # {{VALUE:title}}
 
-![cover|105]({{VALUE:Poster}})
+![cover|85]({{VALUE:Poster}})
 
 ## Notes
 - {{CURSOR}}

@@ -2,8 +2,6 @@
 title: User scripts
 description: "Write custom JavaScript for macros: script structure, configurable options, the params API, and file and metadata recipes"
 slug: docs/UserScripts
-sidebar:
-  label: "User scripts reference"
 ---
 
 A user script is a piece of JavaScript you write once and run from a
@@ -372,7 +370,8 @@ const selected = await quickAddApi.checkboxPrompt(
 Here a weekly review script offers five areas with Work and Home preselected,
 and the user has also ticked Side projects:
 
-![A QuickAdd checkbox prompt with a search box and the counter "3 selected · 5 options". Work, Home, and Side projects are ticked, Health and Learning are not, and Submit and Cancel buttons sit below](./Images/checkbox-prompt.png)
+![A QuickAdd checkbox prompt with a search box and the counter "3 selected · 5 options". Work, Home, and Side projects are ticked, Health and Learning are not, and Submit and Cancel buttons sit below](./Images/checkbox-prompt-light.png)
+![A QuickAdd checkbox prompt with a search box and the counter "3 selected · 5 options". Work, Home, and Side projects are ticked, Health and Learning are not, and Submit and Cancel buttons sit below](./Images/checkbox-prompt-dark.png)
 
 ### Share values with later steps: variables {#variables}
 

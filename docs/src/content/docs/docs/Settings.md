@@ -45,7 +45,8 @@ Settings most vaults never change are on the **Advanced** page, the last entry i
 
 The choice picker is the list you see when you run **QuickAdd: Run**.
 
-![The QuickAdd choice picker searching for "new": root choices New person and New meeting note, followed by New book note from the Reading folder and New project from the Projects folder, each nested match labelled with its folder](./Images/choice-picker-nested-search.png)
+![The QuickAdd choice picker searching for "new": root choices New person and New meeting note, followed by New book note from the Reading folder and New project from the Projects folder, each nested match labelled with its folder](./Images/choice-picker-nested-search-light.png)
+![The QuickAdd choice picker searching for "new": root choices New person and New meeting note, followed by New book note from the Reading folder and New project from the Projects folder, each nested match labelled with its folder](./Images/choice-picker-nested-search-dark.png)
 
 - **Search nested choices**: find a choice even when it lives inside a folder. When on, searching also matches choices nested in folders and shows their path. A nested match can rank above a same-level one. Turn it off to search only the level you have open.
 - **"New note from template" in the launcher**: decide where the "create a note from a template" row sits in the picker, so you can make a note from any template without building a dedicated Template choice. *Bottom* (default) keeps your most-used choice in the first slot, *Top* makes the template row first, and *Hidden* removes it. The row only appears once you have a [template folder](#template-folders) configured. The **New note from template** command is always in the command palette, but it needs a configured folder too. Without one, it shows a notice and opens these settings.

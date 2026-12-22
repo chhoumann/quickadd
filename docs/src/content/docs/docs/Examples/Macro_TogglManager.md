@@ -3,6 +3,7 @@ title: Start Toggl timers
 description: Start preset Toggl Track time entries from a customizable menu using a macro and the Obsidian Toggl integration plugin
 slug: docs/Examples/Macro_TogglManager
 package: toggl-manager
+level: 4
 ---
 
 This [Macro](/docs/Choices/MacroChoice/) allows you to set preset time entries for [Toggl Track](https://track.toggl.com).
@@ -24,7 +25,8 @@ Imported the package above? The script and the **Toggl manager** macro are alrea
 
 Your Macro should look like this:
 
-![The Toggl Manager macro, with the togglManager user script as its only command](../Images/TogglManagerMacro.png)
+![The Toggl Manager macro, with the togglManager user script as its only command](../Images/TogglManagerMacro-light.png)
+![The Toggl Manager macro, with the togglManager user script as its only command](../Images/TogglManagerMacro-dark.png)
 
 ## Configuration
 You will need to configure your script to match your own settings. I have included some example settings from my own setup, but you'll likely want to make it match your own preferences.

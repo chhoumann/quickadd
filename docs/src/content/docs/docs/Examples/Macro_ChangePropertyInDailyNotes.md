@@ -1,8 +1,9 @@
 ---
-title: Change properties in your daily notes
+title: Change properties in daily notes
 description: Update a property in your daily note by picking it from a suggester and entering a new value, using Obsidian's frontmatter API
 slug: docs/Examples/Macro_ChangePropertyInDailyNotes
 package: change-daily-property
+level: 3
 ---
 
 This macro lists every property in today's daily journal note in a menu. Pick one, type a new value, and the macro writes it back, without opening the note or editing frontmatter by hand.

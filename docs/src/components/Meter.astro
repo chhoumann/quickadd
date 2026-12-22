@@ -1,0 +1,26 @@
+---
+/** Four bars for how much a workflow does. */
+const { level, label } = Astro.props as { level: number; label: string };
+---
+
+<span class="levelMeter" role="img" aria-label={label} title={label}>
+	{[1, 2, 3, 4].map((i) => <i class:list={{ on: i <= level }} />)}
+</span>
+
+<style>
+	.levelMeter {
+		display: inline-flex;
+		gap: 2px;
+		padding-inline: 1px;
+	}
+	i {
+		width: 5px;
+		height: 12px;
+		transform: skewX(-10deg);
+		border-radius: 1px;
+		background: var(--og-line-strong);
+	}
+	.on {
+		background: var(--og-accent);
+	}
+</style>

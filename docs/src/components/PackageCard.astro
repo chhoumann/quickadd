@@ -7,12 +7,16 @@
  * the same manifest that builds the downloadable `/packages/<id>.quickadd.json`,
  * so the card cannot drift from the file the reader copies.
  */
-import { Image } from "astro:assets";
-import openLight from "../content/docs/docs/Images/import/1-open-light.png";
-import openDark from "../content/docs/docs/Images/import/1-open-dark.png";
-import reviewLight from "../content/docs/docs/Images/import/3-review-light.png";
-import reviewDark from "../content/docs/docs/Images/import/3-review-dark.png";
+import scriptDark from "../content/docs/docs/Images/import/4b-script-dark.png";
+import scriptLight from "../content/docs/docs/Images/import/4b-script-light.png";
+import confirmDark from "../content/docs/docs/Images/import/4c-confirm-dark.png";
+import confirmLight from "../content/docs/docs/Images/import/4c-confirm-light.png";
+import packagesDark from "../content/docs/docs/Images/import/2b-packages-dark.png";
+import packagesLight from "../content/docs/docs/Images/import/2b-packages-light.png";
+import settingsDark from "../content/docs/docs/Images/import/2a-settings-dark.png";
+import settingsLight from "../content/docs/docs/Images/import/2a-settings-light.png";
 import Icon from "./Icon.astro";
+import Pair from "./ImagePair.astro";
 
 interface Props {
 	id: string;
@@ -80,17 +84,25 @@ const afterImport = manifest.install?.afterImport ?? [];
 // The import screen asks you to open each bundled file that can run before you
 // acknowledge it. In these packages that is exactly the scripts;
 // tests/examplePackages.test.ts fails if a template ever needs review too.
-const reviewStep =
+const pasteStep =
 	scripts.length === 0
 		? "Paste, look over what it adds, and click **Import package**."
-		: `Paste. Under **Files**, click **View contents** on ${
+		: `Paste, and scroll to **Files**. Click **View contents** ((E)) on ${
 				scripts.length === 1 ? "the script" : "each script"
-			} to read it, tick the box if you trust it, and click **Import package**.`;
+			} to read it.`;
 // Before 2.30.0 it also asked for any file that is not a note, such as a .base.
 const olderReview = manifest.assets.some(({ originalPath }) => !/\.(js|md)$/i.test(originalPath));
 
+const pairs = {
+	settings: { light: settingsLight, dark: settingsDark, alt: "Obsidian's settings, with QuickAdd marked B in the sidebar." },
+	packages: { light: packagesLight, dark: packagesDark, alt: "QuickAdd's settings, with the Import package button marked C." },
+	script: { light: scriptLight, dark: scriptDark, alt: "The Files section of the import screen, with View contents marked E under the script." },
+	confirm: { light: confirmLight, dark: confirmDark, alt: "The script marked Reviewed, the trust box ticked and marked F, and the Import package button marked G." },
+};
+
 /**
- * Minimal inline Markdown for manifest strings: `code`, **strong**, [links](url).
+ * Minimal inline Markdown for manifest strings: `code`, **strong**, [links](url),
+ * and ((A)) for a letter that matches a mark in a picture.
  * A link target is either site-relative (`/docs/...`) or `https://`; both
  * navigate like every other link in the docs (tests/examplePackages.test.ts
  * rejects other targets, and quotes, so the href needs no further escaping).
@@ -100,6 +112,7 @@ function inline(text: string): string {
 		.replace(/&/g, "&amp;")
 		.replace(/</g, "&lt;")
 		.replace(/>/g, "&gt;")
+		.replace(/\(\(([A-Z])\)\)/g, '<b class="mark">$1</b>')
 		.replace(/`([^`]+)`/g, "<code>$1</code>")
 		.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
 		.replace(/\[([^\]]+)\]\(((?:\/(?!\/)|https:\/\/)[^)\s"]+)\)/g, '<a href="$2">$1</a>');
@@ -131,14 +144,6 @@ function inline(text: string): string {
 		<p class="pkgStatus" data-status role="status"></p>
 	</div>
 
-	<div class="pkgJson" id={`pkg-${id}-json`} data-json hidden>
-		<div class="pkgJsonBar">
-			<span>{file}</span>
-			<a href={`/packages/${file}`} download>Download</a>
-		</div>
-		<pre data-json-text tabindex="0" aria-label="Package JSON">Loading…</pre>
-	</div>
-
 	<div class="pkgInside">
 		<h3>What’s inside</h3>
 		<ul>
@@ -153,6 +158,14 @@ function inline(text: string): string {
 		<p class="pkgNeeds"><strong>You need</strong> <Fragment set:html={requires.map(inline).join(", ")} />.</p>
 	</div>
 
+	<div class="pkgJson" id={`pkg-${id}-json`} data-json hidden>
+		<div class="pkgJsonBar">
+			<span>{file}</span>
+			<a href={`/packages/${file}`} download>Download</a>
+		</div>
+		<pre data-json-text tabindex="0" aria-label="Package JSON">Loading…</pre>
+	</div>
+
 	<details class="pkgGuide" data-guide>
 		<summary>
 			How to import it
@@ -160,20 +173,21 @@ function inline(text: string): string {
 		</summary>
 		<ol class="pkgSteps">
 			<li>
-				<p set:html={inline("In Obsidian, open **Settings → QuickAdd** and click **Import package…**")} />
-				<Image class="pkgShot light" src={openLight} width={720} alt="Obsidian's settings with QuickAdd selected in the sidebar and the Import package button marked." />
-				<Image class="pkgShot dark" src={openDark} width={720} alt="Obsidian's settings with QuickAdd selected in the sidebar and the Import package button marked." />
+				<p set:html={inline("In Obsidian's settings, pick **QuickAdd** ((B)) and click **Import package…** ((C))")} />
+				<Pair {...pairs.settings} />
+				<Pair {...pairs.packages} />
 			</li>
 			<li>
-				<p set:html={inline(reviewStep)} />
+				<p set:html={inline(pasteStep)} />
 				{olderReview && <p>Before QuickAdd 2.30.0, the other files ask for the same review.</p>}
-				{scripts.length > 0 && (
-					<>
-						<Image class="pkgShot tall light" src={reviewLight} width={560} alt="The import screen with a script's contents open, the trust box ticked, and the Import package button marked." />
-						<Image class="pkgShot tall dark" src={reviewDark} width={560} alt="The import screen with a script's contents open, the trust box ticked, and the Import package button marked." />
-					</>
-				)}
+				{scripts.length > 0 && <Pair {...pairs.script} />}
 			</li>
+			{scripts.length > 0 && (
+				<li>
+					<p set:html={inline("If you trust it, tick the box ((F)) and click **Import package** ((G)).")} />
+					<Pair {...pairs.confirm} />
+				</li>
+			)}
 			{afterImport.length > 0 && (
 				<li>
 					<h3>After importing</h3>
@@ -297,8 +311,7 @@ function inline(text: string): string {
 		border-color: var(--og-line-strong) !important;
 		color: var(--og-ink);
 	}
-	.pkgView:hover,
-	.pkgView[aria-expanded="true"] {
+	.pkgView:hover {
 		background: var(--og-well);
 	}
 	.chevron {
@@ -315,8 +328,18 @@ function inline(text: string): string {
 
 	/* The package itself */
 	.pkgJson {
+		position: relative;
 		border-top: 1px solid var(--og-line);
-		background: var(--og-well);
+		background: var(--qa-json-bg);
+	}
+	/* The text fades out at the bottom, so no line is cut in half. */
+	.pkgJson::after {
+		content: "";
+		position: absolute;
+		inset: auto 0 0;
+		height: 3.5rem;
+		background: linear-gradient(transparent, var(--qa-json-bg));
+		pointer-events: none;
 	}
 	.pkgJson[hidden] {
 		display: none;
@@ -337,7 +360,7 @@ function inline(text: string): string {
 		max-height: 22rem;
 		overflow: auto;
 		overscroll-behavior: contain;
-		padding: 0.875rem var(--pad);
+		padding: 0.875rem var(--pad) 3rem;
 		font-family: var(--og-font-mono);
 		font-size: 0.8125rem;
 		line-height: 1.65;
@@ -450,22 +473,6 @@ function inline(text: string): string {
 		display: grid;
 		gap: 0.375rem;
 		margin-top: 0.25rem;
-	}
-	.pkg :global(.pkgShot) {
-		display: block;
-		width: 100%;
-		max-width: 34rem;
-		height: auto;
-		margin-top: 0.75rem;
-		border-radius: 8px;
-		box-shadow: 0 0 0 1px var(--og-line-strong);
-	}
-	.pkg :global(.pkgShot.tall) {
-		max-width: 22rem;
-	}
-	:root[data-theme="light"] .pkg :global(.pkgShot.dark),
-	:root[data-theme="dark"] .pkg :global(.pkgShot.light) {
-		display: none;
 	}
 	.pkg .pkgMore {
 		margin-top: 1.5rem;

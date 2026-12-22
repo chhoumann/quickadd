@@ -45,13 +45,13 @@ const markdownContent = fileURLToPath(
 /**
  * The shared theme owns the MarkdownContent override, and its copy must stay
  * byte-identical. Starlight's import of it resolves to our wrapper instead,
- * which adds the "Get this workflow" package card and renders the theme's
+ * which adds the package card and the examples overview, and renders the theme's
  * component inside.
  * @returns {NonNullable<NonNullable<import("astro").AstroUserConfig["vite"]>["plugins"]>[number]}
  */
-function packageCardContent() {
+function siteContent() {
 	return {
-		name: "quickadd:package-card-content",
+		name: "quickadd:site-content",
 		enforce: "pre",
 		/**
 		 * @this {{ resolve: (source: string, importer?: string, options?: object) => Promise<{ id: string } | null> }}
@@ -67,6 +67,121 @@ function packageCardContent() {
 	};
 }
 
+/** @type {{ label: string, items: string[] }[]} */
+const groups = [
+	{
+		label: "Start here",
+		items: ["docs", "docs/Choices/Packages", "docs/ComingFromTemplater", "docs/ManualInstallation"],
+	},
+	{
+		label: "The four choice types",
+		items: [
+			"docs/Choices/TemplateChoice",
+			"docs/Choices/CaptureChoice",
+			"docs/Choices/MacroChoice",
+			"docs/Choices/MultiChoice",
+		],
+	},
+	{
+		label: "Placeholders and prompts",
+		items: [
+			"docs/FormatSyntax",
+			"docs/ControllingPrompts",
+			"docs/Advanced/onePageInputs",
+			"docs/SuggesterSystem",
+			"docs/GlobalVariables",
+		],
+	},
+	{
+		label: "Settings and features",
+		items: ["docs/Settings", "docs/ApplyTemplateToNote", "docs/TemplatePropertyTypes", "docs/AIAssistant"],
+	},
+	{ label: "Examples", items: ["docs/Examples"] },
+	{
+		label: "Every day",
+		items: [
+			"docs/Examples/Capture_QuickInbox",
+			"docs/Examples/Capture_ToDailyNote",
+			"docs/Examples/Macro_BrainDump",
+			"docs/Examples/Template_AddAnInboxItem",
+			"docs/Examples/Macro_CaptureInboxGps",
+			"docs/Examples/Template_MeetingNotes",
+			"docs/Examples/Macro_DailyShutdown",
+		],
+	},
+	{
+		label: "Books, movies, and tasks",
+		items: [
+			"docs/Examples/Macro_BookFinder",
+			"docs/Examples/Template_AutomaticBookNotesFromReadwise",
+			"docs/Examples/Macro_LogBookToDailyJournal",
+			"docs/Examples/Macro_MovieAndSeriesScript",
+			"docs/Examples/Capture_AddTaskToKanbanBoard",
+			"docs/Examples/Capture_FetchTasksFromTodoist",
+			"docs/Examples/Macro_TogglManager",
+		],
+	},
+	{
+		label: "Organize your vault",
+		items: [
+			"docs/Examples/Template_CreateMOCNoteWithLinkDashboard",
+			"docs/Examples/Capture_InsertBaseTemplateIntoActiveFile",
+			"docs/Examples/Capture_CanvasCapture",
+			"docs/Examples/Macro_Zettelizer",
+			"docs/Examples/Macro_MoveNotesWithATagToAFolder",
+			"docs/Examples/Macro_ChangePropertyInDailyNotes",
+			"docs/Examples/Macro_MigrateDataviewProperties",
+			"docs/Examples/Macro_AddLocationLongLatFromAddress",
+		],
+	},
+	{
+		label: "Scripting and API",
+		items: [
+			"docs/Advanced/ScriptingGuide",
+			"docs/VariablesDataFlow",
+			"docs/InlineScripts",
+			"docs/UserScripts",
+			"docs/Advanced/scriptsWithSettings",
+			"docs/Advanced/APIOverview",
+			"docs/QuickAddAPI",
+		],
+	},
+	{
+		label: "Run from outside Obsidian",
+		items: [
+			"docs/Advanced/TriggerQuickAddFromOutsideObsidian",
+			"docs/Advanced/ObsidianUri",
+			"docs/Advanced/CLI",
+			"docs/Advanced/RaycastExtension",
+			"docs/Misc/AHK_OpenQuickAddFromDesktop",
+		],
+	},
+	{ label: "Help", items: ["docs/FAQ"] },
+];
+
+/**
+ * The sidebar Starlight gets: the three example groups nest under "Examples",
+ * and every group starts closed (Starlight opens the one with the current
+ * page). The theme's search list and llms.txt read the site config as
+ * JSON and only know flat groups, so `toJSON` hands them those.
+ * @returns {typeof groups}
+ */
+function nestExamples() {
+	const nested = ["Every day", "Books, movies, and tasks", "Organize your vault"];
+	const sidebar = groups
+		.filter((group) => !nested.includes(group.label))
+		.map((group) => ({
+			...group,
+			collapsed: true,
+			items:
+				group.label === "Examples"
+					? [...group.items, ...groups.filter((g) => nested.includes(g.label)).map((g) => ({ ...g, collapsed: true }))]
+					: group.items,
+		}));
+	return /** @type {any} */ (Object.assign(sidebar, { toJSON: () => groups }));
+}
+const sidebar = nestExamples();
+
 const config = createObsidianDocsConfig({
 	name: "QuickAdd",
 	slug: "quickadd",
@@ -75,102 +190,7 @@ const config = createObsidianDocsConfig({
 	repoUrl: "https://github.com/chhoumann/quickadd",
 	siteUrl: "https://quickadd.obsidian.guide",
 	editBaseUrl: "https://github.com/chhoumann/quickadd/edit/master/docs/",
-	sidebar: [
-		{
-			label: "Start here",
-			items: ["docs", "docs/Choices/Packages", "docs/ComingFromTemplater", "docs/ManualInstallation"],
-		},
-		{
-			label: "The four choice types",
-			items: [
-				"docs/Choices/TemplateChoice",
-				"docs/Choices/CaptureChoice",
-				"docs/Choices/MacroChoice",
-				"docs/Choices/MultiChoice",
-			],
-		},
-		{
-			label: "Placeholders and prompts",
-			items: [
-				"docs/FormatSyntax",
-				"docs/ControllingPrompts",
-				"docs/Advanced/onePageInputs",
-				"docs/SuggesterSystem",
-				"docs/GlobalVariables",
-			],
-		},
-		{
-			label: "Settings and features",
-			items: [
-				"docs/Settings",
-				"docs/ApplyTemplateToNote",
-				"docs/TemplatePropertyTypes",
-				"docs/AIAssistant",
-				"docs/FAQ",
-			],
-		},
-		// The three example groups follow the sections of the examples overview.
-		{
-			label: "Examples",
-			items: [
-				"docs/Examples",
-				"docs/Examples/Capture_QuickInbox",
-				"docs/Examples/Capture_ToDailyNote",
-				"docs/Examples/Macro_BrainDump",
-				"docs/Examples/Template_AddAnInboxItem",
-				"docs/Examples/Macro_CaptureInboxGps",
-				"docs/Examples/Template_MeetingNotes",
-				"docs/Examples/Macro_DailyShutdown",
-			],
-		},
-		{
-			label: "Examples: media and tasks",
-			items: [
-				"docs/Examples/Macro_BookFinder",
-				"docs/Examples/Template_AutomaticBookNotesFromReadwise",
-				"docs/Examples/Macro_LogBookToDailyJournal",
-				"docs/Examples/Macro_MovieAndSeriesScript",
-				"docs/Examples/Capture_AddTaskToKanbanBoard",
-				"docs/Examples/Capture_FetchTasksFromTodoist",
-				"docs/Examples/Macro_TogglManager",
-			],
-		},
-		{
-			label: "Examples: tidy your vault",
-			items: [
-				"docs/Examples/Template_CreateMOCNoteWithLinkDashboard",
-				"docs/Examples/Capture_InsertBaseTemplateIntoActiveFile",
-				"docs/Examples/Capture_CanvasCapture",
-				"docs/Examples/Macro_Zettelizer",
-				"docs/Examples/Macro_MoveNotesWithATagToAFolder",
-				"docs/Examples/Macro_ChangePropertyInDailyNotes",
-				"docs/Examples/Macro_MigrateDataviewProperties",
-				"docs/Examples/Macro_AddLocationLongLatFromAddress",
-			],
-		},
-		{
-			label: "Scripting and API",
-			items: [
-				"docs/Advanced/ScriptingGuide",
-				"docs/VariablesDataFlow",
-				"docs/InlineScripts",
-				"docs/UserScripts",
-				"docs/Advanced/scriptsWithSettings",
-				"docs/Advanced/APIOverview",
-				"docs/QuickAddAPI",
-			],
-		},
-		{
-			label: "Run from outside Obsidian",
-			items: [
-				"docs/Advanced/TriggerQuickAddFromOutsideObsidian",
-				"docs/Advanced/ObsidianUri",
-				"docs/Advanced/CLI",
-				"docs/Advanced/RaycastExtension",
-				"docs/Misc/AHK_OpenQuickAddFromDesktop",
-			],
-		},
-	],
+	sidebar,
 	head: [
 		{ tag: "style", content: readFileSync(new URL("./src/styles/docs.css", import.meta.url), "utf8") },
 		{
@@ -195,6 +215,6 @@ config.image = {
 	service: { entrypoint: "astro/assets/services/sharp", config: { limitInputPixels: false } },
 };
 config.integrations = [enforceExplicitSlugs(), ...(config.integrations ?? [])];
-config.vite = { plugins: [packageCardContent()] };
+config.vite = { plugins: [siteContent()] };
 
 export default defineConfig(config);

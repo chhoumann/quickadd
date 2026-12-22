@@ -3,6 +3,7 @@ title: Catch a thought in your inbox
 description: Add a timestamped line to one inbox note with a hotkey, without leaving the note you are working in
 slug: docs/Examples/Capture_QuickInbox
 package: inbox-capture
+level: 1
 ---
 
 Press a hotkey, type a line, press Enter. QuickAdd adds it to the end of

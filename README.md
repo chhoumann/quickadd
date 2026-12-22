@@ -10,7 +10,7 @@ QuickAdd is an [Obsidian](https://obsidian.md) plugin that puts the things you d
 
 1. In Obsidian, open **Settings → Community plugins**, search for QuickAdd, then install and enable it.
 2. In **Settings → QuickAdd**, click **New choice** and pick **Capture**. In **Capture to**, enter `Inbox.md`. Turn on **Create file if it doesn't exist**. In **Capture format**, enter `- {{DATE:HH:mm}} {{VALUE}}`.
-3. Click the ⚡ next to your choice to add it to the command palette (on mobile, tap ⋮&nbsp;→&nbsp;**Enable in command palette**). Then give it a hotkey in **Settings → Hotkeys**.
+3. Click the lightning icon next to your choice to add it to the command palette (on mobile, tap ⋮&nbsp;→&nbsp;**Enable in command palette**). Then give it a hotkey in **Settings → Hotkeys**.
 
 Press the hotkey, type `Call Sam back`, and `Inbox.md` gets `- 14:32 Call Sam back`.
 

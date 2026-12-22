@@ -3,6 +3,7 @@ title: Create an inbox note
 description: Create a timestamped inbox note from a template, naming the file with the current date and time plus your input
 slug: docs/Examples/Template_AddAnInboxItem
 package: inbox-item
+level: 2
 ---
 
 This example gives you a QuickAdd choice that creates a new inbox note in one step. QuickAdd asks you for a short name, then makes a note whose file name is the current date and time followed by what you typed, so every capture lands in your inbox as its own dated note, ready to process later.
@@ -40,7 +41,8 @@ Imported the package above? Follow **After importing** in the card, then skip th
    `{{DATE:YYYY-MM-DD-HH-mm-ss}}` becomes the current date and time down to the second, and `{{NAME}}` becomes whatever you type when the choice runs. Together they keep every inbox note uniquely named and in date order.
 4. Set **New note location** to **In a specific folder**, enter `Inbox` in **Folder path**, and click **Add**. Set the remaining options to your liking.
 
-![The Inbox item Template choice, with the template path, file name, and Inbox folder set](../Images/examples/template-add-inbox-item.png)
+![The Inbox item Template choice, with the template path, file name, and Inbox folder set](../Images/examples/template-add-inbox-item-light.png)
+![The Inbox item Template choice, with the template path, file name, and Inbox folder set](../Images/examples/template-add-inbox-item-dark.png)
 
 ## What you get
 

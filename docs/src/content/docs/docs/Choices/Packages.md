@@ -15,40 +15,55 @@ top.
 
 ### 1. Copy the package
 
-Click **Copy package** on the card. Check **You need** on the same card, in case
-the workflow uses another plugin or an API key.
+Check **You need** on the card, then click **Copy package** <b class="mark">A</b>.
+
+![The Get this workflow card on an example page, with the Copy package button marked A](../Images/import/1-copy-light.png)
+![The Get this workflow card on an example page, with the Copy package button marked A](../Images/import/1-copy-dark.png)
 
 ### 2. Open the import screen
 
-In Obsidian's settings, pick **QuickAdd** (**1**) and click **Import
-package…** (**2**).
+In Obsidian, open **Settings** and pick **QuickAdd** <b class="mark">B</b> in the sidebar.
 
-![Obsidian settings. QuickAdd is marked 1 in the sidebar, and the Import package button in the Packages row is marked 2](../Images/import/1-open-light.png)
-![Obsidian settings. QuickAdd is marked 1 in the sidebar, and the Import package button in the Packages row is marked 2](../Images/import/1-open-dark.png)
+![Obsidian's settings, with QuickAdd marked B at the bottom of the sidebar](../Images/import/2a-settings-light.png)
+![Obsidian's settings, with QuickAdd marked B at the bottom of the sidebar](../Images/import/2a-settings-dark.png)
 
-Don't see **Import package…**? Update QuickAdd, then open its settings again.
+Click **Import package…** <b class="mark">C</b> in the **Packages** row.
+
+![QuickAdd's settings, with the Import package button in the Packages row marked C](../Images/import/2b-packages-light.png)
+![QuickAdd's settings, with the Import package button in the Packages row marked C](../Images/import/2b-packages-dark.png)
+
+Don't see it? Update QuickAdd, then open its settings again.
 
 ### 3. Paste
 
-Paste into the box. QuickAdd lists what the package can do and which choices it
-adds.
+Paste into the box <b class="mark">D</b>. A line under it confirms what QuickAdd found.
 
-![The import screen with a pasted package. What this package can do lists a script and a command, and Choices lists Brain dump and Brain dump entry, each set to Import](../Images/import/2-paste-light.png)
-![The import screen with a pasted package. What this package can do lists a script and a command, and Choices lists Brain dump and Brain dump entry, each set to Import](../Images/import/2-paste-dark.png)
+![The import screen with a package pasted into the box marked D. Below it: Version 2.29.0, 2 choices, 1 file](../Images/import/3-paste-light.png)
+![The import screen with a package pasted into the box marked D. Below it: Version 2.29.0, 2 choices, 1 file](../Images/import/3-paste-dark.png)
 
 ### 4. Review and import
 
-If the package has a script, scroll down to **Files**. Click **View contents** to
-read it (**1**), tick the box if you trust it (**2**), and click **Import
-package** (**3**). Without a script, you can import right away.
+QuickAdd lists what the package can do and which choices it adds. A script always
+shows up in red, because it can change your vault.
 
-![The bottom of the import screen. The script brainDump.js is open and marked Reviewed, the trust box is ticked, and the Import package button is enabled](../Images/import/3-review-light.png)
-![The bottom of the import screen. The script brainDump.js is open and marked Reviewed, the trust box is ticked, and the Import package button is enabled](../Images/import/3-review-dark.png)
+![What this package can do lists a script and a command. Choices lists Brain dump and Brain dump entry, each set to Import](../Images/import/4a-review-light.png)
+![What this package can do lists a script and a command. Choices lists Brain dump and Brain dump entry, each set to Import](../Images/import/4a-review-dark.png)
+
+If there is a script, click **View contents** <b class="mark">E</b> to read it.
+
+![The Files section, with View contents marked E under brainDump.js](../Images/import/4b-script-light.png)
+![The Files section, with View contents marked E under brainDump.js](../Images/import/4b-script-dark.png)
+
+If you trust it, tick the box <b class="mark">F</b> and click **Import package** <b class="mark">G</b>.
+Without a script, there is no box to tick.
+
+![The script is now marked Reviewed, the trust box is ticked and marked F, and the Import package button is marked G](../Images/import/4c-confirm-light.png)
+![The script is now marked Reviewed, the trust box is ticked and marked F, and the Import package button is marked G](../Images/import/4c-confirm-dark.png)
 
 That's it. The new command is in the command palette straight away:
 
-![The command palette with brain typed in and QuickAdd: Brain dump at the top](../Images/import/4-run-light.png)
-![The command palette with brain typed in and QuickAdd: Brain dump at the top](../Images/import/4-run-dark.png)
+![The command palette with brain typed in and QuickAdd: Brain dump at the top](../Images/import/5-run-light.png)
+![The command palette with brain typed in and QuickAdd: Brain dump at the top](../Images/import/5-run-dark.png)
 
 Some workflows need one more thing, such as a folder name or an API key. The
 card lists it under **How to import it**, in **After importing**. Packages never
@@ -111,7 +126,8 @@ makes everything visible **before** anything is written.
 A **What this package can do** panel lists the package's capabilities, ranked by
 how much they can affect your vault:
 
-![The Import QuickAdd package modal after pasting a package. The What this package can do callout lists a SCRIPT row for the Weekly review macro's user script, a COMMAND row, and an OVERWRITES row. Below it, the Choices list shows Reading, Weekly review, New book note, and Add to reading list, each set to Import](../Images/package-import-review.png)
+![The import screen for a package. What this package can do lists a SCRIPT row for the Weekly review macro's script, a COMMAND row, and an OVERWRITES row for two files. Choices lists Reading, Weekly review, New book note, and Add to reading list, each set to Import. Files lists weekly-review.js and Book.md under Will overwrite](../Images/package-import-review-light.png)
+![The import screen for a package. What this package can do lists a SCRIPT row for the Weekly review macro's script, a COMMAND row, and an OVERWRITES row for two files. Choices lists Reading, Weekly review, New book note, and Add to reading list, each set to Import. Files lists weekly-review.js and Book.md under Will overwrite](../Images/package-import-review-dark.png)
 
 - **Runs custom JavaScript**: a user script, a script-mode condition, or an [inline `js quickadd` fence](/docs/InlineScripts/) written into a choice's settings, such as a Capture format. Each runs arbitrary code; open **View code** on a choice to read the code in its settings.
 - **Runs on startup**: a macro set to run automatically every time Obsidian launches, with no interaction.
@@ -190,7 +206,8 @@ the import is refused and nothing changes (QuickAdd 2.30.0 or later). Choose
    in the **Save to file** row to write it to the path shown there. When saving,
    QuickAdd creates any missing folders inside your vault automatically.
 
-![The Export QuickAdd package modal with the Reading folder, its two choices, and the Weekly review macro ticked. The package summary shows 2 selected choices, 4 total packaged, 2 auto-included, 1 script embedded, and 1 template embedded. Below it are the Save to file row with its Save button, then the Cancel and Copy JSON buttons](../Images/package-export.png)
+![The Export QuickAdd package modal with the Reading folder, its two choices, and the Weekly review macro ticked. The package summary shows 2 selected choices, 4 total packaged, 2 auto-included, 1 script embedded, and 1 template embedded. Below it are the Save to file row with its Save button, then the Cancel and Copy JSON buttons](../Images/package-export-light.png)
+![The Export QuickAdd package modal with the Reading folder, its two choices, and the Weekly review macro ticked. The package summary shows 2 selected choices, 4 total packaged, 2 auto-included, 1 script embedded, and 1 template embedded. Below it are the Save to file row with its Save button, then the Cancel and Copy JSON buttons](../Images/package-export-dark.png)
 
 :::caution
 If a referenced script is missing from your vault, the exporter finishes with a

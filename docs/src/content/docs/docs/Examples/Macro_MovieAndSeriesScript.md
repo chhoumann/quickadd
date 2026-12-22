@@ -3,6 +3,7 @@ title: Movie and series notes
 description: Insert a movie or TV show note from the OMDb API into your vault with a Macro choice and template, requires an API key
 slug: docs/Examples/Macro_MovieAndSeriesScript
 package: movie-notes
+level: 3
 ---
 
 This script allows you to easily insert a movie or TV show note into your vault.
@@ -37,7 +38,8 @@ You can find the script <a href="/scripts/movies.js" download>here</a>.
     3. The remaining settings are for you to specify depending on your needs.
 6. Click on the cog icon to the right of the script command to configure the script settings. This should allow you to enter the API key you got from OMDb; click the save icon next to it and QuickAdd keeps it in Obsidian's secret storage, not in `data.json`.
 
-    ![The movies script settings open over the macro: the OMDb API Key field with its save and clear buttons](../Images/moviescript_settings.png)
+    ![The movies script settings open over the macro: the OMDb API Key field with its save and clear buttons](../Images/moviescript_settings-light.png)
+![The movies script settings open over the macro: the OMDb API Key field with its save and clear buttons](../Images/moviescript_settings-dark.png)
 
 You can now use the macro to create notes with movie or TV show information in your vault.
 

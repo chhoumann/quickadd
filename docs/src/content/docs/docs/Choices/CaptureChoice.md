@@ -2,8 +2,6 @@
 title: Capture choices
 description: "Capture to a note without opening it: add journal entries, update properties, save links, and capture to Canvas cards"
 slug: docs/Choices/CaptureChoice
-sidebar:
-  label: Capture
 ---
 
 A Capture choice adds text or updates a property **without opening the note**.
@@ -284,9 +282,9 @@ merge.
 :::note
 To insert `.base` content into your current note, keep **Capture to active
 file** enabled and use a `{{TEMPLATE:...}}` placeholder pointing at a `.base` file in the format. See
-[Capture: Insert a Related Notes Base into an MOC Note](/docs/Examples/Capture_InsertBaseTemplateIntoActiveFile/).
+[Insert a related notes Base](/docs/Examples/Capture_InsertBaseTemplateIntoActiveFile/).
 To create a brand-new note that embeds a Base, use a Template choice. See
-[Template: Create an MOC Note with a Link Dashboard](/docs/Examples/Template_CreateMOCNoteWithLinkDashboard/).
+[Create an MOC dashboard note](/docs/Examples/Template_CreateMOCNoteWithLinkDashboard/).
 :::
 
 If your format includes an inline `js quickadd` block and you need to
@@ -876,7 +874,7 @@ from a Canvas card without a focused Markdown editor, the capture still writes
 and link insertion is skipped.
 
 For a step-by-step setup, see
-[Capture: Canvas Capture](/docs/Examples/Capture_CanvasCapture/).
+[Capture to Canvas cards](/docs/Examples/Capture_CanvasCapture/).
 
 ### Canvas capture FAQ {#canvas-capture-faq}
 

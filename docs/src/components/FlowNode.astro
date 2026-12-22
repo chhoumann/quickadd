@@ -1,0 +1,10 @@
+---
+import type { FlowNode } from "../landing/demos";
+import Icon from "./Icon.astro";
+const { node } = Astro.props as { node: FlowNode };
+---
+
+<span class="flowNode">
+	<span class="flowIcon"><Icon name={node.kind} /></span>
+	<span class="flowText"><strong>{node.label}</strong> <span>{node.detail}</span></span>
+</span>

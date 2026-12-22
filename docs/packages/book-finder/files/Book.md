@@ -6,7 +6,7 @@ status: To read
 ---
 # {{VALUE:title}}
 
-![cover|105]({{VALUE:Poster}})
+![cover|85]({{VALUE:Poster}})
 
 ## Notes
 - {{CURSOR}}

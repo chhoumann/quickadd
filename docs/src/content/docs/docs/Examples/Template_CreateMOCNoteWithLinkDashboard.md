@@ -1,10 +1,9 @@
 ---
-title: Create an MOC note with a link dashboard
+title: Create an MOC dashboard note
 description: Create a map-of-content note with an embedded Base dashboard showing its backlinks and outgoing links, via a Template choice
 slug: docs/Examples/Template_CreateMOCNoteWithLinkDashboard
-sidebar:
-  label: Create an MOC dashboard note
 package: moc-link-dashboard
+level: 3
 ---
 
 Use this pattern when you want QuickAdd to create a new map-of-content note
