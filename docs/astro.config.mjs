@@ -5,6 +5,7 @@ import { satteri } from "@astrojs/markdown-satteri";
 import { defineConfig } from "astro/config";
 import { createObsidianDocsConfig } from "./src/obsidian-guide-theme/config/createObsidianDocsConfig.ts";
 import { renderMermaid } from "./src/obsidian-guide-theme/lib/mermaid.ts";
+import { labelCells } from "./src/label-cells.ts";
 import { wrapTables } from "./src/obsidian-guide-theme/lib/wrap-tables.ts";
 
 /**
@@ -201,12 +202,13 @@ const config = createObsidianDocsConfig({
 });
 
 // `## Heading {#custom-id}` anchors, kept from the Docusaurus site so inbound
-// links keep working. Same processor as the theme's, plus heading attributes.
+// links keep working. Same processor as the theme's, plus heading attributes
+// and labelled table cells.
 config.markdown = {
 	processor: satteri({
 		features: { headingAttributes: true },
 		mdastPlugins: [renderMermaid],
-		hastPlugins: [wrapTables],
+		hastPlugins: [labelCells, wrapTables],
 	}),
 };
 // Some screen-recording GIFs exceed sharp's default pixel safety limit

@@ -109,12 +109,12 @@ import Icon from "./Icon.astro";
 								{Array.isArray(part) ? (
 									<>
 										<FlowNode node={part[0]} />
-										<svg class="forkOut" viewBox="0 0 48 64" aria-hidden="true"><path d="M0 32h8C26 32 20 18 40 18h8" /><path class="no" d="M0 32h8c18 0 12 22 32 22h8" /></svg>
+										<svg class="forkOut" viewBox="0 0 48 64" aria-hidden="true"><path class="no" d="M8 32c18 0 12 22 32 22h8" /><path d="M0 32h8C26 32 20 18 40 18h8" /></svg>
 										<span class="forkLanes">
 											<FlowNode node={part[1]} />
 											<span class="forkSkip"><span>if not, skip</span></span>
 										</span>
-										<svg class="forkIn" viewBox="0 0 48 64" aria-hidden="true"><path d="M0 18h8c20 0 14 14 32 14h8" /><path class="no" d="M0 54h8c20 0 14-22 32-22h8" /></svg>
+										<svg class="forkIn" viewBox="0 0 48 64" aria-hidden="true"><path class="no" d="M0 54h8c20 0 14-22 32-22" /><path d="M0 18h8c20 0 14 14 32 14h8" /></svg>
 									</>
 								) : (
 									<FlowNode node={part} />

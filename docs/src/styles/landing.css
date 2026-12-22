@@ -25,17 +25,17 @@
 	--ink-3: #637177;
 	--line: rgb(19 40 48 / 0.12);
 	--line-2: rgb(19 40 48 / 0.24);
-	--accent: #0f766e;
-	--accent-2: #0b5f59;
+	--accent: #13796f;
+	--accent-2: #0c6159;
 	--on-accent: #fff;
 	--wire: #cbd6d7;
-	--art-deep: #0f766e;
-	--art-accent: #0d9488;
+	--art-deep: #13796f;
+	--art-accent: #119287;
 	--art-page: #d6dfe0;
 	--art-fold: #a9babc;
 	--art-line: #71868b;
 	--key-shade: rgb(19 40 48 / 0.16);
-	--key-glow: rgb(13 148 136 / 0.24);
+	--key-glow: rgb(17 146 135 / 0.24);
 	--shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(19 40 48 / 0.05), 0 28px 56px -28px rgb(19 40 48 / 0.28);
 	--display: Archivo, "Arial Black", sans-serif;
 	--sans: InterVariable, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -52,13 +52,13 @@
 	--line: rgb(203 226 232 / 0.12);
 	--line-2: rgb(203 226 232 / 0.24);
 	--wire: #38454c;
-	--art-deep: #0d9488;
-	--art-accent: #0f8278;
+	--art-deep: #119287;
+	--art-accent: #13796f;
 	--art-page: #2d393f;
 	--art-fold: #485860;
 	--art-line: #8398a0;
 	--key-shade: rgb(0 0 0 / 0.5);
-	--key-glow: rgb(45 190 172 / 0.24);
+	--key-glow: rgb(64 196 182 / 0.24);
 	--shadow: 0 0 0 1px var(--line), 0 28px 56px -24px rgb(0 0 0 / 0.7);
 }
 /* The closing band is dark in both themes. */
@@ -67,8 +67,8 @@
 	--ink: #eff3f4;
 	--ink-2: #abb7bc;
 	--ink-3: #8b999f;
-	--accent: #42c7b6;
-	--accent-2: #67d6c8;
+	--accent: #40c4b6;
+	--accent-2: #80d7cb;
 	--on-accent: #04211e;
 }
 
@@ -361,12 +361,12 @@ h1 {
 	width: 90%;
 	height: 1.5rem;
 	border-radius: 0 6px 6px 0;
-	background: linear-gradient(90deg, rgb(13 148 136 / 0.5), rgb(13 148 136 / 0.16) 9%, rgb(13 148 136 / 0.13));
+	background: linear-gradient(90deg, rgb(17 146 135 / 0.5), rgb(17 146 135 / 0.16) 9%, rgb(17 146 135 / 0.13));
 	transform: scaleX(0);
 	transform-origin: left;
 }
 :root[data-theme="dark"] .actLine {
-	background: linear-gradient(90deg, rgb(66 199 182 / 0.55), rgb(66 199 182 / 0.2) 9%, rgb(66 199 182 / 0.16));
+	background: linear-gradient(90deg, rgb(64 196 182 / 0.55), rgb(64 196 182 / 0.2) 9%, rgb(64 196 182 / 0.16));
 }
 .isDone .actLine {
 	transform: none;
@@ -379,12 +379,12 @@ h1 {
 	bottom: calc(1.5rem - 1px);
 	height: 1.5rem;
 	clip-path: polygon(0 50%, 100% 0, 100% 100%);
-	background: linear-gradient(90deg, rgb(13 148 136 / 0), rgb(13 148 136 / 0.5));
+	background: linear-gradient(90deg, rgb(17 146 135 / 0), rgb(17 146 135 / 0.5));
 	transform: scaleX(0);
 	transform-origin: left;
 }
 :root[data-theme="dark"] .actStreak {
-	background: linear-gradient(90deg, rgb(66 199 182 / 0), rgb(66 199 182 / 0.55));
+	background: linear-gradient(90deg, rgb(64 196 182 / 0), rgb(64 196 182 / 0.55));
 }
 :is(.isFlying, .isDone) .actStreak {
 	transform: none;
@@ -989,7 +989,7 @@ h1 {
 	background: linear-gradient(100deg, #141c21, #1c272d);
 	color: var(--ink);
 	--key-shade: rgb(0 0 0 / 0.45);
-	--key-glow: rgb(45 190 172 / 0.28);
+	--key-glow: rgb(64 196 182 / 0.28);
 	--line-2: rgb(203 226 232 / 0.35);
 	clip-path: polygon(0 3rem, 38% 0, 100% 5.5rem, 100% 100%, 0 100%);
 }

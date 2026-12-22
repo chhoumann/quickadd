@@ -21,13 +21,13 @@
 	--og-ink-3: #647076;
 	--og-line: rgb(19 40 48 / 0.11);
 	--og-line-strong: rgb(19 40 48 / 0.2);
-	--og-accent: #0f766e;
-	--og-accent-strong: #0b5f59;
-	--og-accent-soft: rgb(13 148 136 / 0.1);
-	--og-accent-line: rgb(13 148 136 / 0.42);
+	--og-accent: #13796f;
+	--og-accent-strong: #0c6159;
+	--og-accent-soft: rgb(17 146 135 / 0.1);
+	--og-accent-line: rgb(17 146 135 / 0.42);
 	--qa-on-accent: #fff;
 	--qa-json-bg: #f1f4f4;
-	--qa-json-string: #0f6d66;
+	--qa-json-string: #13796f;
 	--qa-json-literal: #a33d12;
 }
 :root:root[data-theme="dark"] {
@@ -44,13 +44,13 @@
 	--og-ink-3: #7f8d93;
 	--og-line: rgb(203 226 232 / 0.12);
 	--og-line-strong: rgb(203 226 232 / 0.22);
-	--og-accent: #42c7b6;
-	--og-accent-strong: #67d6c8;
-	--og-accent-soft: rgb(66 199 182 / 0.13);
-	--og-accent-line: rgb(66 199 182 / 0.42);
+	--og-accent: #40c4b6;
+	--og-accent-strong: #80d7cb;
+	--og-accent-soft: rgb(64 196 182 / 0.13);
+	--og-accent-line: rgb(64 196 182 / 0.42);
 	--qa-on-accent: #04211e;
 	--qa-json-bg: #0a0e10;
-	--qa-json-string: #74d5c8;
+	--qa-json-string: #80d7cb;
 	--qa-json-literal: #ffab8a;
 }
 @media (min-width: 50em) {
@@ -165,4 +165,62 @@ starlight-toc a > span {
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
 	overflow: hidden;
+}
+
+/* The icon's dark facets and speed lines need an edge against the dark slate. */
+:root[data-theme="dark"] .og-site-icon-img {
+	filter: drop-shadow(0 0 0.5px #cdb8ff) drop-shadow(0 0 0.5px #cdb8ff);
+}
+
+/* Tables on phones: every column fits. Three or more become one block per row,
+ * with each column's heading beside its value (src/label-cells.ts). */
+@media (max-width: 40rem) {
+	:root .sl-markdown-content .og-table :is(th, td code) {
+		white-space: normal;
+	}
+	:root .sl-markdown-content .og-table td code {
+		overflow-wrap: anywhere;
+	}
+	/* Room for a short placeholder on one line. */
+	:root .sl-markdown-content .og-table td:first-child:has(code) {
+		min-width: 10rem;
+	}
+	:root .sl-markdown-content .og-table table:has(th:nth-child(3)) {
+		min-width: 0;
+		&, tbody, tr {
+			display: block;
+		}
+		tbody, tr, td {
+			margin: 0;
+		}
+		thead {
+			display: none;
+		}
+		tr {
+			padding-block: 0.625rem;
+		}
+		tr + tr {
+			border-top: 1px solid var(--og-line-strong);
+		}
+		td {
+			display: flow-root;
+			padding: 0.1875rem 0.875rem 0.1875rem 7.375rem;
+			border: 0;
+		}
+		td:first-child {
+			padding-inline-start: 7.375rem;
+			font-weight: 600;
+		}
+		td::before {
+			content: attr(data-label);
+			float: left;
+			width: 6rem;
+			margin-inline-start: -6.5rem;
+			color: var(--og-ink-2);
+			font-size: 0.8125rem;
+			font-weight: 500;
+			line-height: 1.3125rem;
+			overflow-wrap: break-word;
+		}
+	}
 }
