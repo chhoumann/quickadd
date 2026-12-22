@@ -2304,25 +2304,9 @@ body:not(.is-mobile)
 	}
 }
 
-/* ---- Drag clone -> compact pill (replaces the full-row ghost) ----
-   svelte-dnd-action clones the dragged row into a position:fixed
-   #dnd-action-dragged-el and moves it via transform: translate3d(cursorDelta)
-   (lib index.js ~1648) while top/left stay at the ORIGINAL row rect — so the
-   clone's RIGHT edge tracks the cursor (the drag handle is the row's rightmost
-   element). We KEEP the clone's box width (collapsing it would snap the right edge
-   onto the LEFT edge, throwing the pill a full row-width off the cursor), make the
-   box invisible, hide the cloned row chrome, and draw a small pill anchored at the
-   right edge = under the cursor. Built by transformDragPill (src/gui/shared/dragPill.ts);
-   requires morphDisabled:true and centreDraggedOnCursor OFF on the zone. These live
-   in styles.css (always global) because the clone is library-created — a Svelte
-   component-scoped selector would be flagged css_unused_selector.
-   KNOWN-FRAGILE: this couples to svelte-dnd-action internals (the #dnd-action-dragged-el
-   id, its translate3d cursor-tracking so the clone's RIGHT edge ~ the cursor, and the
-   morphDisabled/centreDraggedOnCursor:false config). It is NOT unit-testable (jsdom has
-   no layout) — re-verify the pill position MANUALLY in the dev vault on any
-   svelte-dnd-action upgrade or row-layout change (handle must stay the rightmost row
-   element). If the lib renames the id, these rules simply stop applying (the pill falls
-   back to the full-row clone — degraded, not broken). */
+/* svelte-dnd-action moves the clone by the pointer delta. Keep its full row
+   width so the handle stays under the cursor (morphDisabled: true and
+   centreDraggedOnCursor: false in baseDndOptions). */
 /* The library copies the row's background and border onto the clone as inline
    styles, which only !important overrides. */
 #dnd-action-dragged-el.qa-drag-clone {
@@ -2338,13 +2322,11 @@ body:not(.is-mobile)
 	display: none;
 }
 
-/* The pill: content-width, vertically centred on the grab Y (top:50%) and anchored
-   at the clone's right edge, so the grip, drawn last by row-reverse, sits over the
-   handle. It extends left, over the row: the handle is at the right edge of the
-   row and often of the window too (Settings window, phones). */
+/* The library copies the row's direction to the clone. Anchor the pill and its first
+   child (the grip) at the handle's edge so the label grows into the row. */
 #dnd-action-dragged-el.qa-drag-clone .qa-drag-pill {
 	position: absolute;
-	right: 0;
+	inset-inline-end: 0;
 	top: 50%;
 	transform: translateY(-50%);
 	display: inline-flex;
@@ -2362,15 +2344,6 @@ body:not(.is-mobile)
 	line-height: 1.2;
 	white-space: nowrap;
 	cursor: grabbing;
-}
-
-/* In a right-to-left UI the handle is at the row's left edge, so anchor the pill
-   there and grow it right. The clone lives in <body>, which stays LTR even then, so
-   logical properties can't do this. */
-body.mod-rtl #dnd-action-dragged-el.qa-drag-clone .qa-drag-pill {
-	right: auto;
-	left: 0;
-	flex-direction: row;
 }
 
 #dnd-action-dragged-el.qa-drag-clone .qa-drag-pill-label {
