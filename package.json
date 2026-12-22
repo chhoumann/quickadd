@@ -49,7 +49,7 @@
 	"dependencies": {
 		"chrono-node": "^2.10.3",
 		"fuse.js": "^7.5.0",
-		"svelte-dnd-action": "0.9.81",
+		"svelte-dnd-action": "0.9.82",
 		"three-way-merge": "^0.1.0"
 	},
 	"repository": {
