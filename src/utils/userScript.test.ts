@@ -2,8 +2,7 @@ import * as vm from "node:vm";
 import { Notice, type App, TFile } from "obsidian";
 import { describe, expect, it, vi } from "vitest";
 import { getUserScript, isUserScriptLoadError, loadUserScript } from "./userScript";
-import type { IUserScript } from "../types/macros/IUserScript";
-import { CommandType } from "../types/macros/CommandType";
+import { CommandType, type IUserScript } from "../types/macros/commands";
 import { log } from "../logger/logManager";
 
 function createFile(path = "target.md"): TFile {

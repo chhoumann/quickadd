@@ -4,7 +4,7 @@ import { MARKDOWN_FILE_EXTENSION_REGEX as MARKDOWN_REGEX,
 	BASE_FILE_EXTENSION_REGEX as BASE_REGEX } from "../constants";
 import { hasTemplateExtension } from "../utils/templateFolderUtils";
 import { templateHarness } from "../../tests/helpers/engines/templateHarness";
-import { TemplateChoice } from "../types/choices/TemplateChoice";
+import { createTemplateChoice } from "../types/choices/createChoice";
 import { TemplateChoiceEngine } from "./TemplateChoiceEngine";
 import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
 
@@ -123,7 +123,7 @@ describe('Canvas Template Integration', () => {
 			h.file("template.md", "Replacement");
 			const file = h.file("note.md", "Original");
 			file.extension = extension;
-			const choice = new TemplateChoice("File validation");
+			const choice = createTemplateChoice("File validation");
 			choice.templatePath = "template.md";
 			choice.fileNameFormat = { enabled: true, format: "note" };
 			choice.folder.enabled = true;

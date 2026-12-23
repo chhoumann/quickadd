@@ -7,7 +7,7 @@ import {
 	setIcon,
 } from "obsidian";
 import type IChoice from "../../types/choices/IChoice";
-import { MultiChoice } from "../../types/choices/MultiChoice";
+import { createMultiChoice, createTemplateChoice } from "../../types/choices/createChoice";
 import type IMultiChoice from "../../types/choices/IMultiChoice";
 import type { AppProvider, PluginManifestInfo, SettingsProvider, TemplateFileSource } from "../../types/pluginContext";
 import type { IChoiceExecutor } from "../../IChoiceExecutor";
@@ -176,12 +176,7 @@ export function shouldShowTemplateFolderRow(plugin: SettingsProvider): boolean {
 }
 
 function createTemplateFolderRow(): IChoice {
-	return {
-		id: RUN_TEMPLATE_FROM_FOLDER_ID,
-		name: runTemplateFromFolderLabel,
-		type: "Template",
-		command: false,
-	};
+	return { ...createTemplateChoice(runTemplateFromFolderLabel), id: RUN_TEMPLATE_FROM_FOLDER_ID };
 }
 export default class ChoiceSuggester extends FuzzySuggestModal<IChoice> {
 	private choiceExecutor: IChoiceExecutor;
@@ -480,7 +475,7 @@ export default class ChoiceSuggester extends FuzzySuggestModal<IChoice> {
 		}
 
 		if (item.type === "Multi")
-			this.onChooseMultiType(<IMultiChoice>item);
+			this.onChooseMultiType(item);
 		else if (this.onPick)
 			this.onPick(item);
 		else {
@@ -524,9 +519,7 @@ export default class ChoiceSuggester extends FuzzySuggestModal<IChoice> {
 		const choices = [...childChoicesOf(multi)];
 
 		if (!isBack) {
-			const back = new MultiChoice(backLabel).addChoices(this.choices);
-			back.id = BACK_CHOICE_ID;
-			choices.push(back);
+			choices.push({ ...createMultiChoice(backLabel, this.choices), id: BACK_CHOICE_ID });
 		}
 
 		const nextPlaceholder = isBack

@@ -1,5 +1,5 @@
 import type { OpenFileOptions } from "../../types/fileOpening";
-import type { IOpenFileCommand } from "../../types/macros/QuickCommands/IOpenFileCommand";
+import type { IOpenFileCommand } from "../../types/macros/commands";
 import { NewTabDirection } from "../../types/newTabDirection";
 import { DEFAULT_FILE_OPENING } from "../../utils/fileOpeningDefaults";
 

@@ -4,14 +4,7 @@ import { resolveTemplatePath } from "../utils/templateFolderUtils";
 import type IChoice from "../types/choices/IChoice";
 import { isCaptureChoice, isMacroChoice, isMultiChoice, isTemplateChoice } from "../types/choices/choiceGuards";
 import type ITemplateChoice from "../types/choices/ITemplateChoice";
-import { CommandType } from "../types/macros/CommandType";
-import type { IConditionalCommand } from "../types/macros/Conditional/IConditionalCommand";
-import type { ConditionalCondition } from "../types/macros/Conditional/types";
-import type { ICommand } from "../types/macros/ICommand";
-import type { IObsidianCommand } from "../types/macros/IObsidianCommand";
-import type { IOpenFileCommand } from "../types/macros/QuickCommands/IOpenFileCommand";
-import type { IUserScript } from "../types/macros/IUserScript";
-import type { INestedChoiceCommand } from "../types/macros/QuickCommands/INestedChoiceCommand";
+import { CommandType, type ConditionalCondition, type ICommand } from "../types/macros/commands";
 import type {
 	QuickAddPackage
 } from "../types/packages/QuickAddPackage";
@@ -20,7 +13,6 @@ import { commandListOf, isCommandLike, macroCommandsValueOf } from "../utils/mac
 import { captureFormatIncludes } from "../utils/packageTraversal";
 
 import type { CapabilityRow, PreviewCommand, PreviewFlag, PreviewInlineScript, PreviewUsageSite } from "../types/packages/PackagePreview";
-const KNOWN_COMMAND_TYPES = new Set<string>(Object.values(CommandType));
 // --- Walk -------------------------------------------------------------------
 
 interface ChoiceWalk {
@@ -275,18 +267,17 @@ function collectCommands(
 
 		switch (command.type) {
 			case CommandType.UserScript: {
-				const script = command as IUserScript;
 				walk.flags.add("user-script");
 				Object.assign(previewCommand, {
 					flag: "user-script",
-					scriptPath: script.path,
+					scriptPath: command.path,
 				});
-				if (script.path) {
+				if (command.path) {
 					// A script path is an identity: separators are normalized, as
 					// import does, but whitespace is kept because it names a folder.
 					walk.usages.push({
 						choiceId: walk.choiceId,
-						path: normalizeVaultPathSeparators(script.path),
+						path: normalizeVaultPathSeparators(command.path),
 						asScript: true,
 						impliedKind: "user-script",
 						breadcrumb: joinCrumb(commandCrumbs),
@@ -295,15 +286,14 @@ function collectCommands(
 						flag: "user-script",
 						severity: "critical",
 						title: "Runs custom JavaScript with full access to your vault and the network",
-						detail: crumbWithScriptPath(commandCrumbs, label, script.path),
-						scriptPath: script.path,
+						detail: crumbWithScriptPath(commandCrumbs, label, command.path),
+						scriptPath: command.path,
 					});
 				}
 				break;
 			}
 			case CommandType.Conditional: {
-				const conditional = command as IConditionalCommand;
-				const condition = conditional.condition;
+				const condition = command.condition;
 				const summary = condition ? conditionSummary(condition) : undefined;
 				const isScript =
 					condition?.mode === "script" && Boolean(condition.scriptPath);
@@ -331,14 +321,14 @@ function collectCommands(
 					});
 				}
 				collectCommands(
-					conditional.thenCommands ?? [],
+					command.thenCommands ?? [],
 					walk,
 					[...commandCrumbs, "then"],
 					entryIds,
 					depth + 1,
 				);
 				collectCommands(
-					conditional.elseCommands ?? [],
+					command.elseCommands ?? [],
 					walk,
 					[...commandCrumbs, "else"],
 					entryIds,
@@ -347,14 +337,13 @@ function collectCommands(
 				break;
 			}
 			case CommandType.NestedChoice: {
-				const nested = command as INestedChoiceCommand;
-				if (nested.choice) {
+				if (command.choice) {
 					// Embedded choice has no pkg.choices entry: recurse fully,
 					// attributing its capabilities to this top-level choice.
 					collectChoice(
-						nested.choice,
+						command.choice,
 						walk,
-						[...commandCrumbs, nested.choice.name],
+						[...commandCrumbs, command.choice.name],
 						entryIds,
 						depth + 1,
 					);
@@ -362,14 +351,12 @@ function collectCommands(
 				break;
 			}
 			case CommandType.Obsidian: {
-				const obsidian = command as IObsidianCommand;
 				walk.flags.add("obsidian-command");
 				walk.rows.push({
 					flag: "obsidian-command",
 					severity: "warning",
 					title: "Triggers another Obsidian command",
-					detail: `${joinCrumb(commandCrumbs)}${obsidian.commandId ? ` (${obsidian.commandId})` : ""
-						}`,
+					detail: `${joinCrumb(commandCrumbs)}${command.commandId ? ` (${command.commandId})` : ""}`,
 				});
 				break;
 			}
@@ -389,7 +376,7 @@ function collectCommands(
 			}
 			case CommandType.OpenFile: {
 				walk.flags.add("open-file");
-				const filePath = (command as IOpenFileCommand).filePath;
+				const { filePath } = command;
 				if (hasInlineScript(filePath)) {
 					previewCommand.flag = "user-script";
 					recordInlineScript(walk, [...commandCrumbs, "file path"], filePath);
@@ -401,17 +388,17 @@ function collectCommands(
 				break;
 			}
 			default: {
-				previewCommand.type = String(command.type);
-				if (!KNOWN_COMMAND_TYPES.has(String(command.type))) {
-					walk.flags.add("unknown-command");
-					previewCommand.flag = "unknown-command";
-					walk.rows.push({
-						flag: "unknown-command",
-						severity: "warning",
-						title: "Unknown capability. Review it manually.",
-						detail: `${joinCrumb(commandCrumbs)} (${String(command.type)})`,
-					});
-				}
+				const unknownCommand: never = command;
+				const type = String((unknownCommand as { type?: unknown }).type);
+				previewCommand.type = type;
+				previewCommand.flag = "unknown-command";
+				walk.flags.add("unknown-command");
+				walk.rows.push({
+					flag: "unknown-command",
+					severity: "warning",
+					title: "Unknown capability. Review it manually.",
+					detail: `${joinCrumb(commandCrumbs)} (${type})`,
+				});
 				break;
 			}
 		}

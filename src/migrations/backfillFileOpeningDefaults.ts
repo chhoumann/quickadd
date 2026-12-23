@@ -1,9 +1,7 @@
 import { log } from "../logger/logManager";
 import type { MigrationContext } from "../types/pluginContext";
 import type { Migration, MigrationResult } from "./Migrations";
-import type ICaptureChoice from "../types/choices/ICaptureChoice";
 import type IChoice from "../types/choices/IChoice";
-import type ITemplateChoice from "../types/choices/ITemplateChoice";
 import { fileOpeningFromLegacyFields } from "./helpers/file-opening-legacy";
 import {
 	settingsTreeHasUnreadableData,
@@ -26,13 +24,9 @@ const backfillFileOpeningDefaults: Migration = {
 		const backfillFileOpening = (choice: IChoice) => {
 			if (choice.type !== "Template" && choice.type !== "Capture") return;
 
-			const templateOrCaptureChoice = choice as
-				| ITemplateChoice
-				| ICaptureChoice;
-			const fileOpening =
-				typeof templateOrCaptureChoice.fileOpening === "object" &&
-					templateOrCaptureChoice.fileOpening !== null
-					? (templateOrCaptureChoice.fileOpening as Partial<FileOpeningSettings>)
+			const fileOpening: Partial<FileOpeningSettings> | undefined =
+				typeof choice.fileOpening === "object" && choice.fileOpening !== null
+					? choice.fileOpening
 					: undefined;
 			const needsDefaults =
 				!fileOpening ||
@@ -46,9 +40,9 @@ const backfillFileOpeningDefaults: Migration = {
 			const fromLegacy = fileOpening
 				? null
 				: fileOpeningFromLegacyFields(
-						templateOrCaptureChoice as { openFileInNewTab?: unknown; openFileInMode?: unknown },
+						choice as { openFileInNewTab?: unknown; openFileInMode?: unknown },
 					);
-			templateOrCaptureChoice.fileOpening = fromLegacy ?? normalizeFileOpening(fileOpening);
+			choice.fileOpening = fromLegacy ?? normalizeFileOpening(fileOpening);
 			migratedCount++;
 		};
 

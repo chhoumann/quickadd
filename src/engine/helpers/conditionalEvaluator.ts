@@ -1,9 +1,5 @@
 import { log } from "../../logger/logManager";
-import type {
-	ConditionalCondition,
-	ScriptCondition,
-	VariableCondition,
-} from "../../types/macros/Conditional/types";
+import type { ConditionalCondition, ScriptCondition, VariableCondition } from "../../types/macros/commands";
 import {
 	normalizeExpectedValue,
 	formatUnknownValue,

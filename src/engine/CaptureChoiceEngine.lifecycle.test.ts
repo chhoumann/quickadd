@@ -2,7 +2,7 @@ import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Notice, TFile, type App, type MarkdownView } from "obsidian";
 import { CaptureChoiceEngine } from "./CaptureChoiceEngine";
-import { CaptureChoice } from "../types/choices/CaptureChoice";
+import { createCaptureChoice } from "../types/choices/createChoice";
 import { UserCancelError } from "../errors/UserCancelError";
 import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
 import { finishTemplaterExecution, jumpToNextTemplaterCursorIfPossible } from "../utils/templaterIntegration";
@@ -120,7 +120,7 @@ function setupCaptureHarness(
 		},
 	} as never;
 
-	const choice = new CaptureChoice("Shared Lifecycle Capture");
+	const choice = createCaptureChoice("Shared Lifecycle Capture");
 	choice.captureTo = file.path;
 	if (targetKind === "canvasText") {
 		choice.captureToCanvasNodeId = "card-1";

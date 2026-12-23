@@ -1,23 +1,15 @@
 import { uuidv4 } from "../utils/uuid";
 import { normalizeVaultPathSeparators } from "../utils/pathUtils";
 import { resolveTemplatePath } from "../utils/templateFolderUtils";
-import type ICaptureChoice from "../types/choices/ICaptureChoice";
 import type IChoice from "../types/choices/IChoice";
-import type IMacroChoice from "../types/choices/IMacroChoice";
 import type IMultiChoice from "../types/choices/IMultiChoice";
-import type ITemplateChoice from "../types/choices/ITemplateChoice";
-import { CaptureChoice } from "../types/choices/CaptureChoice";
-import { TemplateChoice } from "../types/choices/TemplateChoice";
-import { isTemplateChoice } from "../types/choices/choiceGuards";
+import { createChoice } from "../types/choices/createChoice";
+import { isMultiChoice, isTemplateChoice } from "../types/choices/choiceGuards";
 import { normalizeTemplateChoice } from "../migrations/helpers/normalizeTemplateFileExistsBehavior";
 import { fileOpeningFromLegacyFields } from "../migrations/helpers/file-opening-legacy";
 import { walkChoiceTree } from "../utils/choiceTraversal";
 import { findChoiceById } from "./choiceTree";
-import { CommandType } from "../types/macros/CommandType";
-import type { IConditionalCommand } from "../types/macros/Conditional/IConditionalCommand";
-import type { IChoiceCommand } from "../types/macros/IChoiceCommand";
-import type { IUserScript } from "../types/macros/IUserScript";
-import type { INestedChoiceCommand } from "../types/macros/QuickCommands/INestedChoiceCommand";
+import { CommandType } from "../types/macros/commands";
 import {
 	childChoicesOf,
 	clearEmptyFormatFlag,
@@ -62,9 +54,9 @@ export function normalizeImportedChoice(choice: IChoice): void {
 		insertAfter.createIfNotFound ??= false;
 	}
 	const defaults =
-		choice.type === "Capture" ? new CaptureChoice(choice.name) :
-		choice.type === "Template" ? new TemplateChoice(choice.name) :
-		undefined;
+		choice.type === "Capture" || choice.type === "Template"
+			? createChoice(choice.type, choice.name)
+			: undefined;
 	if (!defaults) return;
 	const target = choice as unknown as Record<string, unknown>;
 	for (const [key, value] of Object.entries(defaults)) {
@@ -91,14 +83,13 @@ export function remapChoiceTree(
 	const isDuplicated = finalId !== originalId;
 
 	if (choice.type === "Macro") {
-		const macroChoice = choice as IMacroChoice;
 		// Only object macros can retain a regenerated id when serialized; array macros are command lists.
-		if (isDuplicated && isMacroObject(macroChoice.macro)) {
-			macroChoice.macro.id = uuidv4();
+		if (isDuplicated && isMacroObject(choice.macro)) {
+			choice.macro.id = uuidv4();
 		}
 		// Read array-valued macros as command lists, including their choice and secret references.
 		remapCommands(
-			macroCommandsValueOf(macroChoice.macro),
+			macroCommandsValueOf(choice.macro),
 			idMap,
 			importableChoiceIds,
 			isDuplicated,
@@ -107,9 +98,8 @@ export function remapChoiceTree(
 	}
 
 	if (choice.type === "Multi") {
-		const multi = choice as IMultiChoice;
-		if (Array.isArray(multi.choices)) {
-			multi.choices = multi.choices
+		if (Array.isArray(choice.choices)) {
+			choice.choices = choice.choices
 				// Ignore malformed child entries while retaining importable siblings.
 				.filter((child) => isChoiceLike(child) && importableChoiceIds.has(child.id))
 				.map((child) =>
@@ -145,23 +135,19 @@ function remapCommands(
 		}
 
 		switch (command.type) {
-			case CommandType.Choice: {
-				const choiceCommand = command as IChoiceCommand;
-				const mapped = idMap.get(choiceCommand.choiceId);
-				if (mapped) choiceCommand.choiceId = mapped;
+			case CommandType.Choice:
+				command.choiceId = idMap.get(command.choiceId) ?? command.choiceId;
 				break;
-			}
 			case CommandType.Conditional: {
-				const conditional = command as IConditionalCommand;
 				remapCommands(
-					conditional.thenCommands,
+					command.thenCommands,
 					idMap,
 					importableChoiceIds,
 					shouldRegenerateIds,
 					secretSanitizerOptions,
 				);
 				remapCommands(
-					conditional.elseCommands,
+					command.elseCommands,
 					idMap,
 					importableChoiceIds,
 					shouldRegenerateIds,
@@ -170,18 +156,17 @@ function remapCommands(
 				break;
 			}
 			case CommandType.NestedChoice: {
-				const nested = command as INestedChoiceCommand;
-				if (nested.choice && importableChoiceIds.has(nested.choice.id)) {
-					nested.choice = remapChoiceTree(
-						nested.choice,
+				if (command.choice && importableChoiceIds.has(command.choice.id)) {
+					command.choice = remapChoiceTree(
+						command.choice,
 						idMap,
 						importableChoiceIds,
 						secretSanitizerOptions,
 					);
-				} else if (isChoiceLike(nested.choice)) {
+				} else if (isChoiceLike(command.choice)) {
 					// An embedded choice has no flat package entry of its own, so
 					// normalize its whole tree here (a Multi's children, a Macro's steps).
-					walkChoiceTree(nested.choice, normalizeImportedChoice);
+					walkChoiceTree(command.choice, normalizeImportedChoice);
 				}
 				break;
 			}
@@ -240,11 +225,7 @@ export function mergeFolderChildren(
 			continue;
 		}
 		if (current.type === "Multi" && replacement.type === "Multi") {
-			mergeFolderChildren(
-				current as IMultiChoice,
-				replacement as IMultiChoice,
-				detached,
-			);
+			mergeFolderChildren(current, replacement, detached);
 		}
 		merged.push(replacement);
 		pending.delete(replacement.id);
@@ -253,8 +234,8 @@ export function mergeFolderChildren(
 		const source = detached.get(replacement.id);
 		if (replacement.type === "Multi") {
 			mergeFolderChildren(
-				source?.type === "Multi" ? (source as IMultiChoice) : undefined,
-				replacement as IMultiChoice,
+				source?.type === "Multi" ? source : undefined,
+				replacement,
 				detached,
 			);
 		}
@@ -301,7 +282,7 @@ export function insertUnderParent(
 	for (const choice of choices) {
 		if (!isChoiceLike(choice)) continue;
 		if (choice.id === parentId && choice.type === "Multi") {
-			return upsertChildInMulti(choice as IMultiChoice, child);
+			return upsertChildInMulti(choice, child);
 		}
 		if (insertUnderParent(childChoicesOf(choice), parentId, child)) {
 			return true;
@@ -343,11 +324,8 @@ export function findMultiByPath(
 
 	for (const segment of path) {
 		const next = currentChoices.find(
-			(choice) =>
-				isChoiceLike(choice) &&
-				choice.type === "Multi" &&
-				choice.name === segment,
-		) as IMultiChoice | undefined;
+			(choice): choice is IMultiChoice => isMultiChoice(choice) && choice.name === segment,
+		);
 		if (!next) return null;
 		currentMulti = next;
 		currentChoices = childChoicesOf(next);
@@ -361,59 +339,37 @@ export function applyAssetPathOverrides(
 	pathOverrides: Map<string, string>,
 ): void {
 	switch (choice.type) {
-		case "Macro": {
-			const macroChoice = choice as IMacroChoice;
-			applyOverridesToCommands(
-				macroCommandsValueOf(macroChoice.macro),
-				pathOverrides,
-			);
+		case "Macro":
+			applyOverridesToCommands(macroCommandsValueOf(choice.macro), pathOverrides);
 			break;
-		}
-		case "Template": {
-			const templateChoice = choice as ITemplateChoice;
-			const replacement =
-				pathOverrides.get(resolveTemplatePath(templateChoice.templatePath)) ??
-				pathOverrides.get(templateChoice.templatePath);
-			if (replacement) {
-				templateChoice.templatePath = replacement;
-			}
+		case "Template":
+			choice.templatePath = templatePathReplacement(choice.templatePath, pathOverrides);
 			break;
-		}
 		case "Capture": {
-			const captureChoice = choice as ICaptureChoice;
-			const templatePath = captureChoice.createFileIfItDoesntExist?.template;
-			if (templatePath) {
-				const replacement =
-					pathOverrides.get(resolveTemplatePath(templatePath)) ??
-					pathOverrides.get(templatePath);
-				if (replacement) {
-					captureChoice.createFileIfItDoesntExist = {
-						...captureChoice.createFileIfItDoesntExist,
-						template: replacement,
-					};
-				}
+			const creation = choice.createFileIfItDoesntExist;
+			if (creation?.template) {
+				choice.createFileIfItDoesntExist = {
+					...creation,
+					template: templatePathReplacement(creation.template, pathOverrides),
+				};
 			}
 			// The format's `{{TEMPLATE:...}}` includes are vault paths too; a
 			// bundled include written elsewhere must be followed the same way.
-			const format = captureChoice.format;
+			const format = choice.format;
 			if (format && typeof format.format === "string") {
-				const rewritten = rewriteTemplateIncludes(format.format, pathOverrides);
-				if (rewritten !== format.format) {
-					captureChoice.format = { ...format, format: rewritten };
-				}
+				choice.format = { ...format, format: rewriteTemplateIncludes(format.format, pathOverrides) };
 			}
 			break;
 		}
-		case "Multi": {
-			const multi = choice as IMultiChoice;
-			multi.choices?.forEach((child) =>
-				applyAssetPathOverrides(child, pathOverrides),
-			);
-			break;
-		}
-		default:
+		case "Multi":
+			choice.choices?.forEach((child) => applyAssetPathOverrides(child, pathOverrides));
 			break;
 	}
+}
+
+/** Where an imported template path should point: its bundled asset's destination, else itself. */
+function templatePathReplacement(path: string, pathOverrides: Map<string, string>): string {
+	return pathOverrides.get(resolveTemplatePath(path)) ?? pathOverrides.get(path) ?? path;
 }
 
 /**
@@ -442,52 +398,32 @@ function applyOverridesToCommands(
 
 		switch (command.type) {
 			case CommandType.UserScript: {
-				const userScript = command as IUserScript;
-				const replacement = scriptPathReplacement(userScript.path, pathOverrides);
-				if (replacement) {
-					// Note-backed scripts use the vault path as their command name
-					// (and member selector, `path::member`); keep it in sync when the
-					// asset is written to a different destination on import. `.js`
-					// scripts use a basename name (!= path), so this leaves them alone.
-					if (userScript.name === userScript.path) {
-						userScript.name = replacement;
-					} else if (userScript.name.startsWith(`${userScript.path}::`)) {
-						userScript.name =
-							replacement + userScript.name.slice(userScript.path.length);
-					}
-					userScript.path = replacement;
+				const { name, path } = command;
+				const replacement = scriptPathReplacement(path, pathOverrides);
+				if (!replacement) break;
+				// Note-backed scripts use the vault path as their command name
+				// (and member selector, `path::member`); keep it in sync when the
+				// asset is written to a different destination on import. `.js`
+				// scripts use a basename name (!= path), so this leaves them alone.
+				if (name === path || name.startsWith(`${path}::`)) {
+					command.name = replacement + name.slice(path.length);
 				}
+				command.path = replacement;
 				break;
 			}
 			case CommandType.Conditional: {
-				const conditional = command as IConditionalCommand;
-				if (
-					conditional.condition.mode === "script" &&
-					conditional.condition.scriptPath
-				) {
-					const replacement = scriptPathReplacement(
-						conditional.condition.scriptPath,
-						pathOverrides,
-					);
-					if (replacement) {
-						conditional.condition = {
-							...conditional.condition,
-							scriptPath: replacement,
-						};
-					}
+				const { condition } = command;
+				if (condition.mode === "script" && condition.scriptPath) {
+					const replacement = scriptPathReplacement(condition.scriptPath, pathOverrides);
+					if (replacement) command.condition = { ...condition, scriptPath: replacement };
 				}
-
-				applyOverridesToCommands(conditional.thenCommands, pathOverrides);
-				applyOverridesToCommands(conditional.elseCommands, pathOverrides);
+				applyOverridesToCommands(command.thenCommands, pathOverrides);
+				applyOverridesToCommands(command.elseCommands, pathOverrides);
 				break;
 			}
-			case CommandType.NestedChoice: {
-				const nested = command as INestedChoiceCommand;
-				if (nested.choice) {
-					applyAssetPathOverrides(nested.choice, pathOverrides);
-				}
+			case CommandType.NestedChoice:
+				if (command.choice) applyAssetPathOverrides(command.choice, pathOverrides);
 				break;
-			}
 			default:
 				break;
 		}

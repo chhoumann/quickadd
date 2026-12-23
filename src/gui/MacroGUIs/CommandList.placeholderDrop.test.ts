@@ -6,8 +6,8 @@ import { SHADOW_PLACEHOLDER_ITEM_ID, TRIGGERS } from "svelte-dnd-action";
 import { tick } from "svelte";
 
 import CommandList from "./CommandList.svelte";
-import { ObsidianCommand } from "../../types/macros/ObsidianCommand";
-import type { ICommand } from "../../types/macros/ICommand";
+import { createObsidianCommand } from "../../types/macros/createCommand";
+import type { ICommand } from "../../types/macros/commands";
 
 
 const fireDnd = (
@@ -38,9 +38,9 @@ describe("CommandList placeholder-window drop (#1692)", () => {
 		["restores the pre-drag order when the finalize is missing the dragged command", false],
 		["commits a genuine reorder untouched after the same drag start", true],
 	])("%s", async (_name, reordered) => {
-		const a = new ObsidianCommand("Alpha", "a");
-		const b = new ObsidianCommand("Beta", "b");
-		const c = new ObsidianCommand("Gamma", "c");
+		const a = createObsidianCommand("Alpha", "a");
+		const b = createObsidianCommand("Beta", "b");
+		const c = createObsidianCommand("Gamma", "c");
 		const saveCommands = vi.fn();
 
 		const { container } = render(CommandList, {
@@ -69,7 +69,7 @@ describe("CommandList empty state", () => {
 	});
 
 	it("keeps the zone while its only command is dragged", async () => {
-		const a = new ObsidianCommand("Alpha", "a");
+		const a = createObsidianCommand("Alpha", "a");
 		const { container } = render(CommandList, { props: makeProps([a], vi.fn()) });
 		const zone = container.querySelector(".quickAddCommandList") as Element;
 		expect(zone.querySelectorAll(".quickAddCommandListItem")).toHaveLength(1);
@@ -86,7 +86,7 @@ describe("CommandList empty state", () => {
 
 describe("CommandList empty state after a keyboard drag", () => {
 	it("hides the list once the last command is gone after a keyboard drag ended", async () => {
-		const a = new ObsidianCommand("Alpha", "a");
+		const a = createObsidianCommand("Alpha", "a");
 		const props = makeProps([a], vi.fn());
 		const { container } = render(CommandList, { props });
 		const zone = container.querySelector(".quickAddCommandList") as Element;

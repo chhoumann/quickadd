@@ -8,7 +8,7 @@ import type { BuildPackageOptions } from "./packageExportService";
 import { QUICKADD_PACKAGE_SCHEMA_VERSION } from "../types/packages/QuickAddPackage";
 import type { QuickAddPackage } from "../types/packages/QuickAddPackage";
 import { decodeFromBase64 } from "../utils/base64";
-import { CommandType } from "../types/macros/CommandType";
+import { CommandType } from "../types/macros/commands";
 import type IChoice from "../types/choices/IChoice";
 import type IMultiChoice from "../types/choices/IMultiChoice";
 import type IMacroChoice from "../types/choices/IMacroChoice";

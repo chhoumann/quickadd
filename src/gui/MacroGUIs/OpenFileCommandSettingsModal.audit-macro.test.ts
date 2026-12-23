@@ -2,7 +2,7 @@
 import { testApp } from "../../../tests/helpers/settings/modalApp";
 import { describe, expect, it } from "vitest";
 import { fireEvent } from "@testing-library/svelte";
-import { OpenFileCommand } from "../../types/macros/QuickCommands/OpenFileCommand";
+import { createOpenFileCommand } from "../../types/macros/createCommand";
 import { OpenFileCommandSettingsModal } from "./OpenFileCommandSettingsModal";
 
 
@@ -25,7 +25,7 @@ function editFilePath(modal: OpenFileCommandSettingsModal, value: string): Promi
 
 describe("OpenFileCommandSettingsModal dismissal semantics", () => {
 	it("keeps the command unchanged and resolves null when dismissed without Save", async () => {
-		const command = new OpenFileCommand("original.md");
+		const command = createOpenFileCommand("original.md");
 		const modal = new OpenFileCommandSettingsModal(testApp(), command);
 		const result = modal.waitForClose;
 
@@ -38,7 +38,7 @@ describe("OpenFileCommandSettingsModal dismissal semantics", () => {
 	});
 
 	it("resolves the edited working copy on Save", async () => {
-		const command = new OpenFileCommand("original.md");
+		const command = createOpenFileCommand("original.md");
 		const modal = new OpenFileCommandSettingsModal(testApp(), command);
 		const result = modal.waitForClose;
 

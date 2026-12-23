@@ -6,7 +6,7 @@ import type { IChoiceExecutor } from "../IChoiceExecutor";
 import type IChoice from "../types/choices/IChoice";
 import { executeChoice } from "./executeChoice";
 
-const macro: IChoice = { id: "m", name: "Macro", type: "Macro", command: false };
+const macro: IChoice = { id: "m", name: "Macro", type: "Macro", command: false } as IChoice;
 
 function executor(execute: () => Promise<void>, signalled: Error | null = null): IChoiceExecutor {
 	return {

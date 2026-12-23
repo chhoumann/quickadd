@@ -1,7 +1,7 @@
 import type { App } from "obsidian";
 import { Setting, TextAreaComponent, debounce } from "obsidian";
 import { mountSystemPromptLiteralNote } from "../ai/systemPromptLiteralNote";
-import type { IAIAssistantCommand } from "src/types/macros/QuickCommands/IAIAssistantCommand";
+import type { IAIAssistantCommand } from "src/types/macros/commands";
 import { GenericTextSuggester } from "../suggesters/genericTextSuggester";
 import { getMarkdownFilesInFolder } from "src/utils/vaultQueries";
 import { settingsStore } from "src/settingsStore";

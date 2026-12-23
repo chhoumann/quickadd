@@ -6,8 +6,7 @@ import CapabilityBanner from "./CapabilityBanner.svelte";
 import { buildPackagePreview } from "../../services/packagePreview";
 import type { QuickAddPackage } from "../../types/packages/QuickAddPackage";
 import type IMacroChoice from "../../types/choices/IMacroChoice";
-import type { IUserScript } from "../../types/macros/IUserScript";
-import { CommandType } from "../../types/macros/CommandType";
+import { CommandType, type IUserScript } from "../../types/macros/commands";
 import { encodeToBase64 } from "../../utils/base64";
 
 function packageWith(

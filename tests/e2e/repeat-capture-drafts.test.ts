@@ -1,8 +1,7 @@
 import { expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice, createMacroChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
-import { MacroChoice } from "../../src/types/choices/MacroChoice";
-import { UserScript } from "../../src/types/macros/UserScript";
+import { createUserScript } from "../../src/types/macros/createCommand";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { expectNoPrompt, jsLiteral, POLL_OPTS, pressKey, typeInto } from "./uiHelpers";
 
@@ -25,7 +24,7 @@ it("a capture re-run from a Macro loop opens empty every time, including after E
 	const { obsidian, plugin, sandbox } = getContext();
 	const inbox = await seedVaultFile(obsidian, sandbox, "Inbox.md", "# Inbox\n");
 
-	const capture = new CaptureChoice("Repeat capture inbox");
+	const capture = createCaptureChoice("Repeat capture inbox");
 	capture.captureTo = inbox;
 	capture.onePageInput = "never";
 	capture.format = { enabled: true, format: "- {{VALUE}}" };
@@ -36,9 +35,9 @@ it("a capture re-run from a Macro loop opens empty every time, including after E
 			while (true) await quickAddApi.executeChoice(${jsLiteral(capture.name)});
 		};`,
 	);
-	const macro = new MacroChoice("Repeat capture loop");
+	const macro = createMacroChoice("Repeat capture loop");
 	macro.onePageInput = "never";
-	macro.macro.commands.push(new UserScript("repeat", script));
+	macro.macro.commands.push(createUserScript("repeat", script));
 
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {
 		data.choices = [capture, macro];
@@ -79,7 +78,7 @@ it("a script prompt asked again in the same run opens empty, and a failed run ke
 	const { obsidian, plugin, sandbox } = getContext();
 	const inbox = await seedVaultFile(obsidian, sandbox, "Ideas.md", "# Ideas\n");
 
-	const capture = new CaptureChoice("Add idea to inbox");
+	const capture = createCaptureChoice("Add idea to inbox");
 	capture.captureTo = inbox;
 	capture.onePageInput = "never";
 	capture.format = { enabled: true, format: "- {{VALUE}}" };
@@ -94,9 +93,9 @@ it("a script prompt asked again in the same run opens empty, and a failed run ke
 			}
 		};`,
 	);
-	const macro = new MacroChoice("Idea loop");
+	const macro = createMacroChoice("Idea loop");
 	macro.onePageInput = "never";
-	macro.macro.commands.push(new UserScript("ideas", script));
+	macro.macro.commands.push(createUserScript("ideas", script));
 
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {
 		data.choices = [capture, macro];

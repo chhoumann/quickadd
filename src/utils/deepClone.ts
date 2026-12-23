@@ -1,117 +1,20 @@
+import { isPlainObject } from "./isRecord";
+
+/**
+ * Copies settings: the plain objects, arrays and primitives JSON holds. It walks
+ * them itself because structuredClone throws on a Svelte `$state` proxy and is
+ * missing from Android WebViews older than Chrome 98.
+ *
+ * A user script can default a setting to something else. A Date is copied, and
+ * any other object is kept whole, so saving gives what JSON makes of it (a moment
+ * becomes its ISO string).
+ */
 export function deepClone<T>(value: T): T {
-	// `structuredClone` is a standard global in Obsidian's renderer (Electron),
-	// Node, and jsdom, so reference it directly rather than reaching through
-	// `window`/`globalThis` (the latter is disallowed for popout compatibility).
-	if (typeof structuredClone === "function") {
-		try {
-			return structuredClone(value);
-		} catch {
-			// Fall back to a JS implementation below.
-		}
-	}
-
-	return deepCloneFallback(value, new Map()) as T;
-}
-
-function deepCloneFallback(value: unknown, seen: Map<unknown, unknown>): unknown {
-	if (value === null || typeof value !== "object") {
-		return value;
-	}
-
-	if (seen.has(value)) {
-		return seen.get(value);
-	}
-
-	if (value instanceof Date) {
-		const cloned = new Date(value.getTime());
-		seen.set(value, cloned);
-		return cloned;
-	}
-
-	if (Array.isArray(value)) {
-		const cloned: unknown[] = [];
-		seen.set(value, cloned);
-		for (const item of value) {
-			cloned.push(deepCloneFallback(item, seen));
-		}
-		return cloned;
-	}
-
-	if (value instanceof Map) {
-		const cloned = new Map();
-		seen.set(value, cloned);
-		for (const [key, nestedValue] of value.entries()) {
-			cloned.set(
-				deepCloneFallback(key, seen),
-				deepCloneFallback(nestedValue, seen),
-			);
-		}
-		return cloned;
-	}
-
-	if (value instanceof Set) {
-		const cloned = new Set();
-		seen.set(value, cloned);
-		for (const item of value.values()) {
-			cloned.add(deepCloneFallback(item, seen));
-		}
-		return cloned;
-	}
-
-	if (value instanceof RegExp) {
-		const cloned = new RegExp(value.source, value.flags);
-		cloned.lastIndex = value.lastIndex;
-		seen.set(value, cloned);
-		return cloned;
-	}
-
-	if (value instanceof ArrayBuffer) {
-		const cloned = value.slice(0);
-		seen.set(value, cloned);
-		return cloned;
-	}
-
-	if (ArrayBuffer.isView(value)) {
-		if (value instanceof DataView) {
-			const cloned = new DataView(
-				deepCloneFallback(value.buffer, seen) as ArrayBuffer,
-				value.byteOffset,
-				value.byteLength,
-			);
-			seen.set(value, cloned);
-			return cloned;
-		}
-
-		const typedArray = value as unknown as {
-			constructor: new (
-				buffer: ArrayBuffer,
-				byteOffset: number,
-				length: number,
-			) => unknown;
-			buffer: ArrayBuffer;
-			byteOffset: number;
-			length: number;
-		};
-		const clonedBuffer = deepCloneFallback(typedArray.buffer, seen) as ArrayBuffer;
-		const cloned = new typedArray.constructor(
-			clonedBuffer,
-			typedArray.byteOffset,
-			typedArray.length,
-		);
-		seen.set(value, cloned);
-		return cloned;
-	}
-
-	const prototype = Object.getPrototypeOf(value);
-	const cloned: Record<string, unknown> = Object.create(prototype);
-	seen.set(value, cloned);
-	for (const [key, nestedValue] of Object.entries(value)) {
-		Object.defineProperty(cloned, key, {
-			value: deepCloneFallback(nestedValue, seen),
-			writable: true,
-			enumerable: true,
-			configurable: true,
-		});
-	}
-	return cloned;
+	if (Array.isArray(value)) return value.map(deepClone) as T;
+	if (value instanceof Date) return new Date(value) as T;
+	if (!isPlainObject(value)) return value;
+	// fromEntries defines each key, so a "__proto__" key stays data.
+	return Object.fromEntries(
+		Object.entries(value).map(([key, child]) => [key, deepClone(child)]),
+	) as T;
 }

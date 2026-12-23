@@ -1,12 +1,7 @@
 import { commandListOf, macroCommandsValueOf } from "../utils/macroUtils";
 import { normalizeVaultPath } from "../utils/pathUtils";
 import type IChoice from "../types/choices/IChoice";
-import type IMacroChoice from "../types/choices/IMacroChoice";
-import type IMultiChoice from "../types/choices/IMultiChoice";
-import { CommandType } from "../types/macros/CommandType";
-import type { IConditionalCommand } from "../types/macros/Conditional/IConditionalCommand";
-import type { ICommand } from "../types/macros/ICommand";
-import type { INestedChoiceCommand } from "../types/macros/QuickCommands/INestedChoiceCommand";
+import { CommandType, type ICommand } from "../types/macros/commands";
 import type { QuickAddPackage } from "../types/packages/QuickAddPackage";
 import {
 	isQuickAddPackage,
@@ -108,16 +103,9 @@ function findDivergentChoiceId(
 			}
 		}
 
-		if (choice.type === "Multi") {
-			const multi = choice as IMultiChoice;
-			if (Array.isArray(multi.choices)) {
-				for (const child of multi.choices) visit(child);
-			}
-		}
-
+		for (const child of childChoicesOf(choice)) visit(child);
 		if (choice.type === "Macro") {
-			const macro = choice as IMacroChoice;
-			visitNestedChoicesInCommands(commandListOf(macroCommandsValueOf(macro.macro)), visit);
+			visitNestedChoicesInCommands(commandListOf(macroCommandsValueOf(choice.macro)), visit);
 		}
 	};
 
@@ -137,11 +125,10 @@ function visitNestedChoicesInCommands(
 	for (const command of commands) {
 		if (!command) continue;
 		if (command.type === CommandType.NestedChoice) {
-			visit((command as INestedChoiceCommand).choice);
+			visit(command.choice);
 		} else if (command.type === CommandType.Conditional) {
-			const conditional = command as IConditionalCommand;
-			visitNestedChoicesInCommands(conditional.thenCommands, visit);
-			visitNestedChoicesInCommands(conditional.elseCommands, visit);
+			visitNestedChoicesInCommands(command.thenCommands, visit);
+			visitNestedChoicesInCommands(command.elseCommands, visit);
 		}
 	}
 }

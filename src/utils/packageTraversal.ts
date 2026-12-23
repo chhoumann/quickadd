@@ -1,16 +1,11 @@
 import type IChoice from "../types/choices/IChoice";
 import { isCaptureChoice, isMacroChoice, isMultiChoice, isTemplateChoice } from "../types/choices/choiceGuards";
 import type ICaptureChoice from "../types/choices/ICaptureChoice";
-import type { ICommand } from "../types/macros/ICommand";
-import type { IChoiceCommand } from "../types/macros/IChoiceCommand";
-import type { IUserScript } from "../types/macros/IUserScript";
-import type { IConditionalCommand } from "../types/macros/Conditional/IConditionalCommand";
-import type { INestedChoiceCommand } from "../types/macros/QuickCommands/INestedChoiceCommand";
+import { CommandType, type ICommand } from "../types/macros/commands";
 import { childChoicesOf, isChoiceLike, rootChoicesOf } from "./choiceUtils";
 import { commandListOf, isCommandLike, macroCommandsValueOf } from "./macroUtils";
 import { resolveTemplatePath } from "./templateFolderUtils";
 import { collectTemplateIncludePaths } from "./templateIncludes";
-import { CommandType } from "../types/macros/CommandType";
 
 interface ChoiceCatalogEntry {
 	choice: IChoice;
@@ -60,12 +55,11 @@ function visitReferencedChoiceFromCommand(
 ): boolean {
 	switch (command.type) {
 		case CommandType.Choice: {
-			const choiceCommand = command as IChoiceCommand;
-			if (!includedChoiceIds.has(choiceCommand.choiceId)) {
+			if (!includedChoiceIds.has(command.choiceId)) {
 				return true;
 			}
 
-			const targetEntry = catalog.get(choiceCommand.choiceId);
+			const targetEntry = catalog.get(command.choiceId);
 			if (
 				targetEntry &&
 				shouldIncludeChoice(
@@ -79,16 +73,8 @@ function visitReferencedChoiceFromCommand(
 			return true;
 		}
 		case CommandType.NestedChoice: {
-			const nested = command as INestedChoiceCommand;
-			if (
-				nested.choice &&
-				shouldIncludeChoice(
-					nested.choice,
-					catalog,
-					includedChoiceIds,
-				)
-			) {
-				visitChoice(nested.choice);
+			if (command.choice && shouldIncludeChoice(command.choice, catalog, includedChoiceIds)) {
+				visitChoice(command.choice);
 			}
 			return true;
 		}
@@ -153,36 +139,17 @@ function collectDependenciesFromCommands(
 		if (!isCommandLike(command)) continue;
 
 		switch (command.type) {
-			case CommandType.Choice: {
-				const choiceCommand = command as IChoiceCommand;
-				if (choiceCommand.choiceId) accumulator.add(choiceCommand.choiceId);
+			case CommandType.Choice:
+				if (command.choiceId) accumulator.add(command.choiceId);
 				break;
-			}
-			case CommandType.Conditional: {
-				const conditional = command as IConditionalCommand;
-				collectDependenciesFromCommands(
-					conditional.thenCommands,
-					accumulator,
-				);
-				collectDependenciesFromCommands(
-					conditional.elseCommands,
-					accumulator,
-				);
+			case CommandType.Conditional:
+				collectDependenciesFromCommands(command.thenCommands, accumulator);
+				collectDependenciesFromCommands(command.elseCommands, accumulator);
 				break;
-			}
-			case CommandType.NestedChoice: {
-				const nested = command as INestedChoiceCommand;
-				const nestedChoice = nested.choice;
-				if (!nestedChoice) {
-					break;
-				}
-
-				const nestedDeps = collectChoiceDependencies(nestedChoice);
-				for (const depId of nestedDeps) {
-					accumulator.add(depId);
-				}
+			case CommandType.NestedChoice:
+				if (!command.choice) break;
+				for (const id of collectChoiceDependencies(command.choice)) accumulator.add(id);
 				break;
-			}
 			default:
 				break;
 		}
@@ -270,9 +237,8 @@ function visitIncludedChoices(
 			if (visitReferencedChoiceFromCommand(command, catalog, includedChoiceIds, visitChoice)) continue;
 			onCommand(command);
 			if (command.type === CommandType.Conditional) {
-				const conditional = command as IConditionalCommand;
-				visitCommands(conditional.thenCommands);
-				visitCommands(conditional.elseCommands);
+				visitCommands(command.thenCommands);
+				visitCommands(command.elseCommands);
 			}
 		}
 	};
@@ -290,10 +256,9 @@ export function collectScriptDependencies(
 	const conditionalScriptPaths = new Set<string>();
 	visitIncludedChoices(catalog, choiceIds, () => { }, (command) => {
 		if (command.type === CommandType.UserScript) {
-			const script = command as IUserScript;
-			if (script.path) userScriptPaths.add(script.path);
+			if (command.path) userScriptPaths.add(command.path);
 		} else if (command.type === CommandType.Conditional) {
-			const { condition } = command as IConditionalCommand;
+			const { condition } = command;
 			if (condition.mode === "script" && condition.scriptPath) {
 				conditionalScriptPaths.add(condition.scriptPath);
 			}

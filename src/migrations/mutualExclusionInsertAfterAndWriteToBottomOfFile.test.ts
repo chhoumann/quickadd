@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CommandType } from "../types/macros/CommandType";
+import { CommandType } from "../types/macros/commands";
 import migration from "./mutualExclusionInsertAfterAndWriteToBottomOfFile";
 
 describe("mutualExclusionInsertAfterAndWriteToBottomOfFile migration", () => {

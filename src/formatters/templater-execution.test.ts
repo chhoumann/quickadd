@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { createMockApp, createFile } from "../../tests/helpers/formatters/captureFixtures";
 import { createCaptureFormatterPlugin } from "../../tests/helpers/formatters/plugin";
-import { CaptureChoice } from "../types/choices/CaptureChoice";
+import { createCaptureChoice } from "../types/choices/createChoice";
 import { CaptureChoiceFormatter } from "./captureChoiceFormatter";
 import { templaterParseTemplate } from "../utils/templaterIntegration";
 
@@ -17,7 +17,7 @@ describe("Templater execution control", () => {
 		expect(await formatter.formatContentOnly(input)).toBe(input);
 		expect(parse).not.toHaveBeenCalled();
 
-		const choice = new CaptureChoice("test");
+		const choice = createCaptureChoice("test");
 		choice.captureToActiveFile = false;
 		const first = await formatter.formatContentWithFile(input, choice, "", createFile());
 		expect(parse).toHaveBeenCalledTimes(1);
@@ -32,7 +32,7 @@ describe("Templater execution control", () => {
 		const parse = vi.mocked(templaterParseTemplate);
 		parse.mockResolvedValueOnce("");
 		const formatter = new CaptureChoiceFormatter(createMockApp(), createCaptureFormatterPlugin());
-		const choice = new CaptureChoice("exec-only");
+		const choice = createCaptureChoice("exec-only");
 		choice.captureToActiveFile = false;
 		choice.prepend = true;
 

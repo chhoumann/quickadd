@@ -1,7 +1,6 @@
 import { ASK_ME_MODEL } from "src/constants";
 import type IChoice from "src/types/choices/IChoice";
-import { CommandType } from "src/types/macros/CommandType";
-import type { ICommand } from "src/types/macros/ICommand";
+import { CommandType, type ICommand } from "src/types/macros/commands";
 import { walkAllCommandsInSettings } from "src/utils/choiceTraversal";
 import type { AIProvider, ModelRef } from "./Provider";
 

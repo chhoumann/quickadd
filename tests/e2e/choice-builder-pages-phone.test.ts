@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
-import { MacroChoice } from "../../src/types/choices/MacroChoice";
+import { createCaptureChoice, createMacroChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { clickWhenStill, insertText, jsLiteral, POLL_OPTS, quickCommandBarOverflow, waitForElement } from "./uiHelpers";
@@ -55,7 +54,7 @@ afterAll(async () => {
 }, 60_000);
 
 async function openMacroPage() {
-	await openChoicePage(new MacroChoice("Phone macro"));
+	await openChoicePage(createMacroChoice("Phone macro"));
 	await waitForElement(getContext().obsidian, ".macroBuilder .qa-command-sequence-input");
 }
 
@@ -214,7 +213,7 @@ it("keeps a field's suggestions under the settings header, with its back and clo
 it("lines up the toggles on the right edge of their card (#2146)", async () => {
 	const { obsidian } = getContext();
 	try {
-		await openChoicePage(new CaptureChoice("Phone capture"));
+		await openChoicePage(createCaptureChoice("Phone capture"));
 		// Rows whose only control is a toggle, with the toggle short of the edge.
 		expect(await obsidian.dev.evalJson<string[]>(`(() => {
 			const page = document.querySelector(".qa-builder-page");

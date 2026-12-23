@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { closeOpenPrompts, insertText, jsLiteral, POLL_OPTS, pressKey } from "./uiHelpers";
@@ -22,7 +22,7 @@ afterEach(async () => {
 async function runFromNote(withPluginModal: boolean) {
 	const { obsidian, plugin, sandbox } = getContext();
 	const note = await seedVaultFile(obsidian, sandbox, "Event.md", "");
-	const choice = new CaptureChoice("Name capture");
+	const choice = createCaptureChoice("Name capture");
 	choice.command = true;
 	choice.captureToActiveFile = true;
 	choice.onePageInput = "never";

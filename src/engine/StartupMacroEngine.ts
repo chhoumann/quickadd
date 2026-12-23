@@ -12,7 +12,7 @@ export class StartupMacroEngine {
 
 	async run(): Promise<void> {
 		const macroChoices = flattenChoices(this.choices)
-			.filter((c): c is IMacroChoice => c.type === "Macro" && (c as IMacroChoice).runOnStartup);
+			.filter((c): c is IMacroChoice => c.type === "Macro" && c.runOnStartup);
 		
 		for (const choice of macroChoices) {
 			// Isolate each startup macro: one that throws (a script bug, missing

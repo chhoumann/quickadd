@@ -8,7 +8,7 @@ import type { CallerDay, RunClocks } from "./types/dateOrigin";
 import type { QuickAddTriggerContext } from "./types/QuickAddTriggerContext";
 import type { PromptProvider } from "./interactive/promptProvider";
 import type IMacroChoice from "./types/choices/IMacroChoice";
-import type { ICommand } from "./types/macros/ICommand";
+import type { ICommand } from "./types/macros/commands";
 import type { PreparedChoiceInputState } from "./preflight/preparedChoiceInputs";
 import type { LoadedUserScript } from "./utils/userScript";
 import type { ChoiceChain } from "./engine/choiceChain";

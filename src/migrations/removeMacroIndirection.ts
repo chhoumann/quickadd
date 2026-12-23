@@ -2,7 +2,7 @@ import { log } from "src/logger/logManager";
 import type { MigrationContext } from "../types/pluginContext";
 import type { QuickAddSettings } from "../settings";
 import type IMacroChoice from "src/types/choices/IMacroChoice";
-import { MacroChoice } from "src/types/choices/MacroChoice";
+import { createMacroChoice } from "src/types/choices/createChoice";
 import {
 	flattenChoices,
 	treeHasUnreadableChildren,
@@ -87,12 +87,11 @@ const removeMacroIndirection: Migration = {
 			const referencingChoices =
 				choicesByMacroId.get(macro.id) ??
 				allChoices.filter(
-					(c): c is IMacroChoice =>
-						c.type === "Macro" && (c as IMacroChoice).macro?.id === macro.id,
+					(c): c is IMacroChoice => c.type === "Macro" && c.macro?.id === macro.id,
 				);
 
 			if (referencingChoices.length === 0) {
-				const choice = new MacroChoice(macro.name);
+				const choice = createMacroChoice(macro.name);
 				choice.macro = {
 					id: macro.id,
 					name: macro.name,

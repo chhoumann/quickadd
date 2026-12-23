@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildOpenFileOptions } from "./helpers/openFileOptions";
 import { NewTabDirection } from "../types/newTabDirection";
-import type { IOpenFileCommand } from "../types/macros/QuickCommands/IOpenFileCommand";
-import { CommandType } from "../types/macros/CommandType";
-import { OpenFileCommand } from "../types/macros/QuickCommands/OpenFileCommand";
+import { CommandType, type IOpenFileCommand } from "../types/macros/commands";
+import { createOpenFileCommand } from "../types/macros/createCommand";
 
 function createCommand(
 	overrides: Partial<IOpenFileCommand> = {}
@@ -45,7 +44,7 @@ describe("buildOpenFileOptions", () => {
 	});
 
 	it("legacy OpenFileCommand (openInNewTab true, no direction/location) splits by default", () => {
-		const command = new OpenFileCommand("file.md", true);
+		const command = { ...createOpenFileCommand("file.md"), openInNewTab: true };
 		const options = buildOpenFileOptions(command);
 
 		expect(options.location).toBe("split");

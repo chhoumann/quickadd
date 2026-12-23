@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import moment from "moment";
 import { App, type DataAdapter, Notice } from "obsidian";
 import QuickAdd from "../main";
 import { DEFAULT_SETTINGS, type QuickAddSettings } from "../settings";
@@ -7,6 +8,9 @@ import { settingsStore } from "../settingsStore";
 import type IChoice from "../types/choices/IChoice";
 import { log } from "../logger/logManager";
 import { setQuickAddInstance } from "../quickAddInstance";
+import { createMacroChoice } from "../types/choices/createChoice";
+import { createUserScript } from "../types/macros/createCommand";
+import { initializeUserScriptSettings } from "../utils/userScriptSettings";
 import {
 	createSettingsFileStorage,
 	SETTINGS_BACKUP_FILE,
@@ -269,6 +273,39 @@ describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
 			expect([...vault.files.keys()].sort()).toEqual([DATA_PATH, BACKUP_PATH]);
 			expect(JSON.parse(vault.files.get(DATA_PATH)!).choices).toHaveLength(6);
 			expect(JSON.parse(vault.files.get(BACKUP_PATH)!).choices).toHaveLength(6);
+		});
+
+		it.each([
+			["Date", () => new Date("2026-01-02T03:04:05Z")],
+			["moment", () => moment.utc("2026-01-02T03:04:05Z")],
+		])("saves a script's %s default as its date, and still does after a sync edit", async (_type, defaultValue) => {
+			const { vault, persistence, getSettings } = createHarness();
+			const macro = createMacroChoice("Review");
+			const script = createUserScript("review", "review.js");
+			macro.macro.commands = [script];
+			vault.files.set(DATA_PATH, JSON.stringify(makeSavedSettings({ choices: [macro] })));
+			await persistence.load();
+			const savedSettings = () => JSON.parse(vault.files.get(DATA_PATH)!).choices[0].macro.commands[0].settings;
+
+			// What running the macro does to the live settings.
+			const live = getSettings().choices[0] as typeof macro;
+			initializeUserScriptSettings((live.macro.commands[0] as typeof script).settings, {
+				options: { Since: { type: "text", defaultValue: defaultValue() as never } },
+			});
+			persistence.onStoreChange(getSettings());
+			await persistence.saveNow();
+			expect(savedSettings()).toEqual({ Since: "2026-01-02T03:04:05.000Z" });
+
+			const synced = JSON.parse(vault.files.get(DATA_PATH)!);
+			synced.showCaptureNotification = !synced.showCaptureNotification;
+			vault.files.set(DATA_PATH, JSON.stringify(synced));
+			live.name = "Weekly review";
+			persistence.onStoreChange(getSettings());
+			await persistence.saveNow();
+			expect(savedSettings()).toEqual({ Since: "2026-01-02T03:04:05.000Z" });
+			expect(JSON.parse(vault.files.get(DATA_PATH)!)).toMatchObject({
+				showCaptureNotification: synced.showCaptureNotification, choices: [{ name: "Weekly review" }],
+			});
 		});
 	});
 

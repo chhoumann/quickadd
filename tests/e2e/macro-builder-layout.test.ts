@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MacroChoice } from "../../src/types/choices/MacroChoice";
+import { createMacroChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness } from "./e2eVault";
 import { POLL_OPTS, waitForElement } from "./uiHelpers";
@@ -11,7 +11,7 @@ const getContext = createQuickAddE2EHarness("macro-builder-layout");
 // cut mid-word.
 it("gives the macro builder's inputs the row on a phone", async () => {
 	const { obsidian, plugin } = getContext();
-	const macro = new MacroChoice("Phone layout macro");
+	const macro = createMacroChoice("Phone layout macro");
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {
 		data.choices = [macro];
 	});

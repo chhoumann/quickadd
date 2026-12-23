@@ -44,31 +44,24 @@ vi.mock("../ai/aiHelpers", () => ({
 }));
 import type { App } from "obsidian";
 import { MacroChoiceEngine } from "./MacroChoiceEngine";
-import { ConditionalCommand } from "../types/macros/Conditional/ConditionalCommand";
-import { ObsidianCommand } from "../types/macros/ObsidianCommand";
-import type { IMacro } from "../types/macros/IMacro";
-import type { ICommand } from "../types/macros/ICommand";
-import { UserScript } from "../types/macros/UserScript";
+import { createConditionalCommand, createNestedChoiceCommand, createObsidianCommand, createUserScript } from "../types/macros/createCommand";
+import type { ICommand, IConditionalCommand, IMacro } from "../types/macros/commands";
 import type IMacroChoice from "../types/choices/IMacroChoice";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import { QuickAddApi } from "../quickAddApi";
-import { NestedChoiceCommand } from "../types/macros/QuickCommands/NestedChoiceCommand";
-import { CaptureChoice } from "../types/choices/CaptureChoice";
-import { TemplateChoice } from "../types/choices/TemplateChoice";
+import { createCaptureChoice, createTemplateChoice } from "../types/choices/createChoice";
 import { TEMPLATER_REPLACE_COMMAND_ID, warnDeprecatedOnce } from "../utils/templaterRerunDeprecation";
 import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
 
-const createConditionalCommand = (
-	condition: ConditionalCommand["condition"],
+const branchingOn = (
+	condition: IConditionalCommand["condition"],
 	thenId: string,
 	elseId: string
 ) => {
-	const thenCommand = new ObsidianCommand("Then command", thenId);
-	thenCommand.generateId();
-	const elseCommand = new ObsidianCommand("Else command", elseId);
-	elseCommand.generateId();
+	const thenCommand = createObsidianCommand("Then command", thenId);
+	const elseCommand = createObsidianCommand("Else command", elseId);
 
-	return new ConditionalCommand({
+	return createConditionalCommand({
 		condition,
 		thenCommands: [thenCommand],
 		elseCommands: [elseCommand],
@@ -76,7 +69,7 @@ const createConditionalCommand = (
 };
 
 const createEngine = (
-	command: ConditionalCommand | ICommand[],
+	command: IConditionalCommand | ICommand[],
 	variables: Record<string, unknown>
 ) => {
 	const executeCommandById = vi.fn();
@@ -145,7 +138,7 @@ afterAll(() => {
 });
 
 	it("runs then-branch commands when condition is true", async () => {
-		const conditional = createConditionalCommand(
+		const conditional = branchingOn(
 			{
 				mode: "variable",
 				variableName: "status",
@@ -168,7 +161,7 @@ afterAll(() => {
 	});
 
 	it("runs else-branch commands when condition is false", async () => {
-		const conditional = createConditionalCommand(
+		const conditional = branchingOn(
 			{
 				mode: "variable",
 				variableName: "status",
@@ -191,14 +184,14 @@ afterAll(() => {
 	});
 
 	it("skips missing else branch without errors", async () => {
-		const conditional = new ConditionalCommand({
+		const conditional = createConditionalCommand({
 			condition: {
 				mode: "variable",
 				variableName: "flag",
 				operator: "isFalsy",
 				valueType: "boolean",
 			},
-			thenCommands: [new ObsidianCommand("Then", "then-id")],
+			thenCommands: [createObsidianCommand("Then", "then-id")],
 			elseCommands: [],
 		});
 
@@ -212,7 +205,7 @@ afterAll(() => {
 	});
 
 	it("pulls variables written through QuickAdd API helpers", async () => {
-		const conditional = createConditionalCommand(
+		const conditional = branchingOn(
 			{
 				mode: "variable",
 				variableName: "status",
@@ -239,7 +232,7 @@ afterAll(() => {
 
 	it("stops the macro when a user script is missing", async () => {
 		const { engine, executeCommandById } = createEngine(
-			[new UserScript("gone", "scripts/gone.js"), new ObsidianCommand("After", "after-id")],
+			[createUserScript("gone", "scripts/gone.js"), createObsidianCommand("After", "after-id")],
 			{},
 		);
 
@@ -248,7 +241,7 @@ afterAll(() => {
 	});
 
 	it("stops the macro when a conditional's script is missing, running neither branch", async () => {
-		const conditional = createConditionalCommand(
+		const conditional = branchingOn(
 			{ mode: "script", scriptPath: "scripts/gone.js" },
 			"then-id",
 			"else-id"
@@ -269,16 +262,16 @@ describe("MacroChoiceEngine Templater re-run notice across branches", () => {
 		operator: "equals",
 		valueType: "string",
 		expectedValue: "yes",
-	} as ConditionalCommand["condition"];
-	const replace = () => new ObsidianCommand("Templater: Replace templates in the active file", TEMPLATER_REPLACE_COMMAND_ID);
+	} as IConditionalCommand["condition"];
+	const replace = () => createObsidianCommand("Templater: Replace templates in the active file", TEMPLATER_REPLACE_COMMAND_ID);
 	const warned = () => (warnDeprecatedOnce as ReturnType<typeof vi.fn>).mock.calls.map(([, message]) => message as string);
 
 	beforeEach(() => vi.clearAllMocks());
 
 	it("warns when a branch ends with a Capture and Replace templates follows the Conditional", async () => {
-		const conditional = new ConditionalCommand({
+		const conditional = createConditionalCommand({
 			condition: always,
-			thenCommands: [new NestedChoiceCommand(new CaptureChoice("Branch capture"))],
+			thenCommands: [createNestedChoiceCommand(createCaptureChoice("Branch capture"))],
 			elseCommands: [],
 		});
 		const { engine } = createEngine([conditional, replace()], { go: "yes" });
@@ -287,20 +280,20 @@ describe("MacroChoiceEngine Templater re-run notice across branches", () => {
 	});
 
 	it("warns when a branch starts with Replace templates after an outer Template step", async () => {
-		const conditional = new ConditionalCommand({
+		const conditional = createConditionalCommand({
 			condition: always,
 			thenCommands: [replace()],
 			elseCommands: [],
 		});
-		const template = new NestedChoiceCommand(new TemplateChoice("Outer template"));
+		const template = createNestedChoiceCommand(createTemplateChoice("Outer template"));
 		const { engine } = createEngine([template, conditional], { go: "yes" });
 		await engine.run();
 		expect(warned()).toEqual([expect.stringContaining("after 'Outer template'")]);
 	});
 
 	it("does not treat the Conditional itself as the step before", async () => {
-		const conditional = new ConditionalCommand({ condition: always, thenCommands: [], elseCommands: [] });
-		const template = new NestedChoiceCommand(new TemplateChoice("Before the conditional"));
+		const conditional = createConditionalCommand({ condition: always, thenCommands: [], elseCommands: [] });
+		const template = createNestedChoiceCommand(createTemplateChoice("Before the conditional"));
 		const { engine } = createEngine([template, conditional, replace()], { go: "no" });
 		await engine.run();
 		expect(warned()).toEqual([expect.stringContaining("after 'Before the conditional'")]);

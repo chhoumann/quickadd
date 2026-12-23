@@ -1,4 +1,4 @@
-import type { IMacro } from "src/types/macros/IMacro";
+import type { IMacro } from "src/types/macros/commands";
 import { isCaptureChoice } from "src/types/choices/choiceGuards";
 import type { Migration, MigrationResult } from "./Migrations";
 import { deepClone } from "src/utils/deepClone";

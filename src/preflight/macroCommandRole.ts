@@ -1,12 +1,7 @@
 import type ICaptureChoice from "src/types/choices/ICaptureChoice";
 import type IChoice from "src/types/choices/IChoice";
-import { isCaptureChoice, isTemplateChoice } from "src/types/choices/choiceGuards";
 import type ITemplateChoice from "src/types/choices/ITemplateChoice";
-import { CommandType } from "src/types/macros/CommandType";
-import type { IChoiceCommand } from "src/types/macros/IChoiceCommand";
-import type { ICommand } from "src/types/macros/ICommand";
-import type { IUserScript } from "src/types/macros/IUserScript";
-import type { INestedChoiceCommand } from "src/types/macros/QuickCommands/INestedChoiceCommand";
+import { CommandType, type ICommand, type IUserScript } from "src/types/macros/commands";
 
 export type DeferralReason =
 	| "nestedMacroGroup"
@@ -41,7 +36,7 @@ function cutRole(reason: DeferralReason): StepRole {
  * The run skips such a step with a notice, so it asks for nothing. Typed
  * `never` so that a new type still has to be handled above.
  */
-function unknownTypeRole(_type: never, deferred: DeferralReason | null = null): StepRole {
+function unknownTypeRole(_step: never, deferred: DeferralReason | null = null): StepRole {
 	return noneRole(deferred);
 }
 
@@ -51,20 +46,13 @@ function roleForResolvedChoice(choice: IChoice | null): StepRole {
 	switch (choice.type) {
 		case "Template":
 		case "Capture":
-			if (isTemplateChoice(choice) || isCaptureChoice(choice)) {
-				return {
-					collect: { kind: "scanChoice", choice },
-					opaque: null,
-					deferred: null,
-				};
-			}
-			return noneRole("unresolvableChoice");
+			return { collect: { kind: "scanChoice", choice }, opaque: null, deferred: null };
 		case "Macro":
 			return cutRole("nestedMacroGroup");
 		case "Multi":
 			return cutRole("interactivePicker");
 		default:
-			return unknownTypeRole(choice.type, "unresolvableChoice");
+			return unknownTypeRole(choice, "unresolvableChoice");
 	}
 }
 
@@ -73,26 +61,14 @@ export function classifyStep(
 	resolveChoice: (id: string) => IChoice | null,
 ): StepRole {
 	switch (command.type) {
-		case CommandType.NestedChoice: {
-			const nested = command as INestedChoiceCommand;
-			return roleForResolvedChoice(nested.choice ?? null);
-		}
-		case CommandType.Choice: {
-			const choiceCommand = command as IChoiceCommand;
-			return roleForResolvedChoice(resolveChoice(choiceCommand.choiceId));
-		}
+		case CommandType.NestedChoice:
+			return roleForResolvedChoice(command.choice ?? null);
+		case CommandType.Choice:
+			return roleForResolvedChoice(resolveChoice(command.choiceId));
 		case CommandType.UserScript:
-			return {
-				collect: { kind: "scriptInputs", command: command as IUserScript },
-				opaque: "runsUserCode",
-				deferred: null,
-			};
+			return { collect: { kind: "scriptInputs", command }, opaque: "runsUserCode", deferred: null };
 		case CommandType.AIAssistant:
-			return {
-				collect: { kind: "none" },
-				opaque: "runsUserCode",
-				deferred: null,
-			};
+			return { collect: { kind: "none" }, opaque: "runsUserCode", deferred: null };
 		case CommandType.Conditional:
 			return cutRole("conditionalBranch");
 		case CommandType.Obsidian:
@@ -101,6 +77,6 @@ export function classifyStep(
 		case CommandType.OpenFile:
 			return noneRole();
 		default:
-			return unknownTypeRole(command.type);
+			return unknownTypeRole(command);
 	}
 }

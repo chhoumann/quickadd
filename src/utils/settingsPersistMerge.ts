@@ -1,4 +1,5 @@
 import { deepClone } from "./deepClone";
+import { isPlainObject } from "./isRecord";
 
 /**
  * Structural equality for JSON-like settings values. Key order does not matter;
@@ -6,58 +7,16 @@ import { deepClone } from "./deepClone";
  */
 export function settingsValuesEqual(a: unknown, b: unknown): boolean {
 	if (Object.is(a, b)) return true;
-	if (a === null || b === null) return a === b;
-	if (typeof a !== typeof b) return false;
-
-	if (Array.isArray(a) || Array.isArray(b)) {
-		if (!Array.isArray(a) || !Array.isArray(b)) return false;
-		if (a.length !== b.length) return false;
-		return a.every((item, index) => settingsValuesEqual(item, b[index]));
+	if (Array.isArray(a) && Array.isArray(b)) {
+		return a.length === b.length && a.every((item, index) => settingsValuesEqual(item, b[index]));
 	}
+	if (a instanceof Date && b instanceof Date) return Object.is(a.getTime(), b.getTime());
+	if (!isPlainObject(a) || !isPlainObject(b)) return false;
 
-	if (typeof a === "object" && typeof b === "object") {
-		if (a instanceof Date || b instanceof Date) {
-			return (
-				a instanceof Date &&
-				b instanceof Date &&
-				Object.is(a.getTime(), b.getTime())
-			);
-		}
-		if (a instanceof RegExp || b instanceof RegExp) {
-			return (
-				a instanceof RegExp &&
-				b instanceof RegExp &&
-				a.source === b.source &&
-				a.flags === b.flags
-			);
-		}
-		if (!isPlainObject(a) || !isPlainObject(b)) return false;
-
-		const aKeys = Object.keys(a);
-		const bKeys = Object.keys(b);
-		if (aKeys.length !== bKeys.length) return false;
-		return aKeys.every(
-			(key) =>
-				Object.prototype.hasOwnProperty.call(b, key) &&
-				settingsValuesEqual(a[key], b[key]),
-		);
-	}
-
-	return false;
-}
-
-/**
- * True for plain objects (`{}`, `Object.create(null)`) and QuickAdd's
- * class-based data bags (`CaptureChoice`, `TemplateChoice`, `MacroChoice`,
- * `MultiChoice`, `QuickAddMacro`, etc.), while excluding built-ins like
- * `Array`, `Date`, `RegExp`, `Map`, `Set`, `Error`, and typed arrays.
- */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+	const keys = Object.keys(a);
 	return (
-		value !== null &&
-		typeof value === "object" &&
-		!Array.isArray(value) &&
-		Object.prototype.toString.call(value) === "[object Object]"
+		keys.length === Object.keys(b).length &&
+		keys.every((key) => Object.prototype.hasOwnProperty.call(b, key) && settingsValuesEqual(a[key], b[key]))
 	);
 }
 
@@ -258,17 +217,6 @@ export function threeWayMergeSettings<T>(
 }
 
 /**
- * True when `disk` diverged from the last successfully persisted snapshot.
- * Callers use this to decide whether a whole-file save needs a merge first.
- */
-export function diskSettingsDivergedFromBase(
-	base: unknown,
-	disk: unknown,
-): boolean {
-	return !settingsValuesEqual(base, disk);
-}
-
-/**
  * Decide what to write for a whole-file settings save.
  *
  * `base` is the last snapshot QuickAdd successfully loaded or wrote. When the
@@ -281,10 +229,7 @@ export function resolveSettingsToPersist<T>(
 	local: T,
 	disk: T | null | undefined,
 ): { toWrite: T; didMerge: boolean } {
-	if (base == null || disk == null) {
-		return { toWrite: local, didMerge: false };
-	}
-	if (!diskSettingsDivergedFromBase(base, disk)) {
+	if (base == null || disk == null || settingsValuesEqual(base, disk)) {
 		return { toWrite: local, didMerge: false };
 	}
 	return {

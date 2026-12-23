@@ -1,7 +1,7 @@
 import { App } from "obsidian";
 import { vi } from "vitest";
 import type QuickAdd from "../../../src/main";
-import type { ICommand } from "../../../src/types/macros/ICommand";
+import type { ICommand } from "../../../src/types/macros/commands";
 import type { CommandListProps } from "../../../src/gui/MacroGUIs/commandListProps";
 import { reactiveProps } from "../../../src/gui/svelte/reactiveProps.svelte";
 

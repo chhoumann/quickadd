@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness } from "./e2eVault";
 import { insertText, jsLiteral, POLL_OPTS, pressKey, waitForElement } from "./uiHelpers";
@@ -35,7 +35,7 @@ async function searchThenEscape() {
 
 it("clears the search on the first Esc and keeps the Capture run going", async () => {
 	const { obsidian, plugin, sandbox } = getContext();
-	const capture = new CaptureChoice("Escape multi capture");
+	const capture = createCaptureChoice("Escape multi capture");
 	capture.captureTo = sandbox.path("Picks.md");
 	capture.createFileIfItDoesntExist = { enabled: true, createWithTemplate: false, template: "" };
 	capture.onePageInput = "never";

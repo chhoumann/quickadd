@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { closeOpenPrompts, jsLiteral, POLL_OPTS, pressKey, typeInto } from "./uiHelpers";
@@ -17,7 +17,7 @@ it("labels readable notes by file name and ID-named notes by their first H1", as
 	const zettel = await seedVaultFile(obsidian, sandbox, "Notes/202610061432.md",
 		"# Coffee brewing ratios\n\n# References\n");
 
-	const choice = new CaptureChoice("Picker labels");
+	const choice = createCaptureChoice("Picker labels");
 	choice.command = true;
 	choice.captureTo = `${sandbox.path("Notes")}/`;
 	choice.onePageInput = "never";

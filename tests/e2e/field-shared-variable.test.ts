@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type IMacroChoice from "../../src/types/choices/IMacroChoice";
+import type ITemplateChoice from "../../src/types/choices/ITemplateChoice";
 import type IChoice from "../../src/types/choices/IChoice";
-import { MacroChoice } from "../../src/types/choices/MacroChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
-import { NestedChoiceCommand } from "../../src/types/macros/QuickCommands/NestedChoiceCommand";
-import { UserScript } from "../../src/types/macros/UserScript";
+import { createMacroChoice, createTemplateChoice } from "../../src/types/choices/createChoice";
+import { createNestedChoiceCommand, createUserScript } from "../../src/types/macros/createCommand";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { POLL_OPTS, closeOpenPrompts, expectNoPrompt, pressKey, typeInto, waitForElement } from "./uiHelpers";
 
@@ -21,11 +21,11 @@ const FIELD_PICKER = ".prompt input";
 beforeEach(() => closeOpenPrompts(getContext().obsidian));
 afterEach(() => closeOpenPrompts(getContext().obsidian));
 
-async function templateChoice(name: string, body: string): Promise<TemplateChoice> {
+async function templateChoice(name: string, body: string): Promise<ITemplateChoice> {
 	const { obsidian, sandbox } = getContext();
 	// The reporter's note: a property `test` whose value the picker would offer.
 	await seedVaultFile(obsidian, sandbox, "Notes/has-test.md", "---\ntest: value\n---\n");
-	const template = new TemplateChoice(name);
+	const template = createTemplateChoice(name);
 	template.command = true;
 	template.templatePath = await seedVaultFile(obsidian, sandbox, `${name}.template.md`, body);
 	template.fileNameFormat = { enabled: true, format: name };
@@ -51,14 +51,14 @@ const NAMED_TEMPLATE = "---\ntest: {{FIELD:test|name:test}}\n---\nbody {{FIELD:t
 const UNNAMED_TEMPLATE = "---\ntest: {{FIELD:test}}\n---\nbody {{FIELD:test}}\n";
 
 /** A macro whose script sets the run variable `test` before it runs `template`. */
-async function scriptThenTemplate(name: string, template: TemplateChoice): Promise<MacroChoice> {
+async function scriptThenTemplate(name: string, template: ITemplateChoice): Promise<IMacroChoice> {
 	const { obsidian, sandbox } = getContext();
 	template.command = false;
 	const script = await seedVaultFile(obsidian, sandbox, "set-test.js",
 		'module.exports = async (params) => { params.variables.test = "other"; };\n');
-	const macro = new MacroChoice(name);
+	const macro = createMacroChoice(name);
 	macro.command = true;
-	macro.macro.commands.push(new UserScript("set-test", script), new NestedChoiceCommand(template));
+	macro.macro.commands.push(createUserScript("set-test", script), createNestedChoiceCommand(template));
 	return macro;
 }
 

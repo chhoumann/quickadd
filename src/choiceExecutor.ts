@@ -39,7 +39,7 @@ import {
 	dateOriginInput,
 } from "./utils/resolveDateOrigin";
 import { log } from "./logger/logManager";
-import type { ICommand } from "./types/macros/ICommand";
+import type { ICommand } from "./types/macros/commands";
 import type { LoadedUserScript } from "./utils/userScript";
 import { withPreparedChoiceInputs, clearPreparedChoiceInputs, createPreparedChoiceInputState } from "./preflight/preparedChoiceInputs";
 import { isTemplateChoice } from "./types/choices/choiceGuards";
@@ -208,18 +208,16 @@ export class ChoiceExecutor implements IChoiceExecutor {
 	): Promise<void> {
 		switch (choice.type) {
 			case "Template":
-				await this.onChooseTemplateType(choice as ITemplateChoice, originLeaf, chain);
+				await this.onChooseTemplateType(choice, originLeaf, chain);
 				break;
 			case "Capture":
-				await this.onChooseCaptureType(choice as ICaptureChoice, originLeaf, chain);
+				await this.onChooseCaptureType(choice, originLeaf, chain);
 				break;
 			case "Macro":
-				await this.onChooseMacroType(choice as IMacroChoice, originLeaf, chain);
+				await this.onChooseMacroType(choice, originLeaf, chain);
 				break;
 			case "Multi":
-				await this.onChooseMultiType(choice as IMultiChoice, chain);
-				break;
-			default:
+				await this.onChooseMultiType(choice, chain);
 				break;
 		}
 	}

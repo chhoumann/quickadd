@@ -1,9 +1,8 @@
 import type { App } from "obsidian";
 import { Setting } from "obsidian";
-import type { IOpenFileCommand } from "../../types/macros/QuickCommands/IOpenFileCommand";
+import { CommandType, type IOpenFileCommand } from "../../types/macros/commands";
 import { NewTabDirection } from "../../types/newTabDirection";
 import type { OpenLocation } from "../../types/fileOpening";
-import { CommandType } from "../../types/macros/CommandType";
 import { openLocationOptions, splitDirectionOptions } from "../ChoiceBuilder/fileOpeningOptions";
 import { SettingsDialogModal } from "./SettingsDialogModal";
 

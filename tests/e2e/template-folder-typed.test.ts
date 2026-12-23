@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
+import { createTemplateChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { leaveSettingsPage, POLL_OPTS, typeInto } from "./uiHelpers";
@@ -13,7 +13,7 @@ it("keeps a folder typed without Add when the builder page is left", async () =>
 	const { obsidian, plugin, sandbox } = getContext();
 	const templatePath = await seedVaultFile(obsidian, sandbox, "Meeting template.md", "# Meeting\n");
 	const folder = sandbox.path("Meetings");
-	const choice = new TemplateChoice("Typed folder template");
+	const choice = createTemplateChoice("Typed folder template");
 	choice.templatePath = templatePath;
 	choice.folder = { ...choice.folder, enabled: true, folders: [] };
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {

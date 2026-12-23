@@ -1,5 +1,5 @@
 import { createPreflightPlugin } from "../../tests/helpers/preflight/choices";
-import { createCaptureChoice, createTemplateChoice as templateChoiceFixture } from "../../tests/helpers/preflight/choices";
+import { captureChoiceInto, templateChoiceUsing as templateChoiceFixture } from "../../tests/helpers/preflight/choices";
 import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TFile, type App } from "obsidian";
@@ -15,9 +15,8 @@ import { parseFileToken } from "src/utils/fileSyntax";
 import type { TemplateNoteSelection } from "src/utils/templateNoteDiscovery";
 import { getPreparedTemplateNoteSelection, withPreparedChoiceInputs } from "./preparedChoiceInputs";
 import { loadUserScript } from "src/utils/userScript";
-import { CommandType } from "src/types/macros/CommandType";
+import { CommandType, type IUserScript } from "src/types/macros/commands";
 import type IMacroChoice from "src/types/choices/IMacroChoice";
-import type { IUserScript } from "src/types/macros/IUserScript";
 
 const { modalOpenMock } = vi.hoisted(() => ({
 	modalOpenMock: vi.fn(),
@@ -91,7 +90,7 @@ const createApp = (selection: string | null) =>
 	} as unknown as App);
 
 const createChoice = (): ICaptureChoice => ({
-	...createCaptureChoice("Inbox.md"),
+	...captureChoiceInto("Inbox.md"),
 	id: "capture-choice-id",
 	name: "Capture Choice",
 	captureToActiveFile: true,
@@ -100,7 +99,7 @@ const createChoice = (): ICaptureChoice => ({
 
 const createExecutor = (): IChoiceExecutor => (createChoiceExecutor());
 
-const createTemplateChoice = (templatePath: string): ITemplateChoice => ({
+const templateChoiceUsing = (templatePath: string): ITemplateChoice => ({
 	...templateChoiceFixture(templatePath),
 	id: "template-choice-id",
 	fileNameFormat: { enabled: false, format: "{{VALUE}}" },
@@ -261,7 +260,7 @@ describe("runOnePagePreflight template extension handling", () => {
 			app,
 			plugin,
 			executor,
-			createTemplateChoice("Templates/Kanban.base"),
+			templateChoiceUsing("Templates/Kanban.base"),
 		);
 
 		expect(result).toBe(true);
@@ -301,7 +300,7 @@ describe("runOnePagePreflight template extension handling", () => {
 			app,
 			plugin,
 			executor,
-			createTemplateChoice("Templates/FieldMulti.md"),
+			templateChoiceUsing("Templates/FieldMulti.md"),
 		);
 
 		expect(result).toBe(false);
@@ -365,7 +364,7 @@ describe("runOnePagePreflight template extension handling", () => {
 			app,
 			plugin,
 			executor,
-			createTemplateChoice(templateFile.path),
+			templateChoiceUsing(templateFile.path),
 		);
 
 		expect(result).toBe(true);
@@ -402,7 +401,7 @@ describe("runOnePagePreflight template extension handling", () => {
 				templateApp(commaList),
 				createPreflightPlugin(),
 				executor,
-				createTemplateChoice("Templates/Tags.md"),
+				templateChoiceUsing("Templates/Tags.md"),
 			);
 
 			expect(executor.variables.get("tags")).toEqual(["A string, with stuff after a comma", "other"]);
@@ -418,7 +417,7 @@ describe("runOnePagePreflight template extension handling", () => {
 				templateApp(commaList),
 				createPreflightPlugin(),
 				executor,
-				createTemplateChoice("Templates/Tags.md"),
+				templateChoiceUsing("Templates/Tags.md"),
 			);
 
 			expect(executor.variables.get("tags")).toEqual(["A string, with stuff after a comma", "other"]);
@@ -482,7 +481,7 @@ describe("runOnePagePreflight template extension handling", () => {
 
 		const plugin = createPreflightPlugin();
 
-		const choice = createTemplateChoice("Templates/Daily.md");
+		const choice = templateChoiceUsing("Templates/Daily.md");
 		choice.discoverExistingNotesBeforeCreate = true;
 		choice.fileNameFormat = { enabled: true, format: "{{VALUE}}" };
 		modalDiscoverySelections.set(`__qa.note.${choice.id}`, { kind: "create", title: "New note" });
@@ -521,7 +520,7 @@ describe("runOnePagePreflight template extension handling", () => {
 
 		const plugin = createPreflightPlugin();
 
-		const choice = createTemplateChoice("Templates/Project.md");
+		const choice = templateChoiceUsing("Templates/Project.md");
 		choice.discoverExistingNotesBeforeCreate = true;
 		choice.fileNameFormat = { enabled: true, format: "{{VALUE}}" };
 

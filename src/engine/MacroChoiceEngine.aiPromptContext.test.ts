@@ -73,9 +73,7 @@ vi.mock("../ai/providerSecrets", () => ({
 
 import type { App } from "obsidian";
 import { MacroChoiceEngine } from "./MacroChoiceEngine";
-import { CommandType } from "../types/macros/CommandType";
-import type { IAIAssistantCommand } from "../types/macros/QuickCommands/IAIAssistantCommand";
-import type { IMacro } from "../types/macros/IMacro";
+import { CommandType, type IAIAssistantCommand, type IMacro } from "../types/macros/commands";
 import type IMacroChoice from "../types/choices/IMacroChoice";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";

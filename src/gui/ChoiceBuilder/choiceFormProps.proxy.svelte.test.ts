@@ -5,8 +5,7 @@ import type { App } from "obsidian";
 import type QuickAdd from "../../main";
 import type ITemplateChoice from "../../types/choices/ITemplateChoice";
 import type ICaptureChoice from "../../types/choices/ICaptureChoice";
-import { TemplateChoice } from "../../types/choices/TemplateChoice";
-import { CaptureChoice } from "../../types/choices/CaptureChoice";
+import { createCaptureChoice, createTemplateChoice } from "../../types/choices/createChoice";
 import { snapshot } from "../svelte/persist.svelte";
 import { createChoiceFormProps } from "./choiceFormProps.svelte";
 
@@ -38,7 +37,7 @@ function asSavedProxy<T>(choice: T): T {
 
 describe("choice form props: existing (proxied plain-object) choices", () => {
 	it("builds Template props from a $state proxy without DataCloneError", () => {
-		const proxied = asSavedProxy<ITemplateChoice>(new TemplateChoice("Saved"));
+		const proxied = asSavedProxy<ITemplateChoice>(createTemplateChoice("Saved"));
 		const props = createChoiceFormProps<ITemplateChoice>({ choice: proxied, app, plugin });
 		// props.choice must be a fresh, reactive (plain-prototype) clone.
 		expect(Object.getPrototypeOf(props.choice)).toBe(Object.prototype);
@@ -47,30 +46,11 @@ describe("choice form props: existing (proxied plain-object) choices", () => {
 	});
 
 	it("builds Capture props from a $state proxy without DataCloneError", () => {
-		const proxied = asSavedProxy<ICaptureChoice>(new CaptureChoice("Saved"));
+		const proxied = asSavedProxy<ICaptureChoice>(createCaptureChoice("Saved"));
 		const props = createChoiceFormProps<ICaptureChoice>({ choice: proxied, app, plugin });
 		expect(Object.getPrototypeOf(props.choice)).toBe(Object.prototype);
 		expect(props.choice.name).toBe("Saved");
 		expect(props.choice).not.toBe(proxied);
-	});
-
-	it("still builds Template props from a freshly created class instance (deep, plain)", () => {
-		// The add-new flow: createChoice() returns a class INSTANCE (prototype is
-		// TemplateChoice.prototype, not Object.prototype). $state.snapshot must still
-		// produce a plain-prototype DEEP clone so $state() deeply proxies it and nested
-		// {#if} rows react (#1130). Svelte's clone delegates the cloneable instance to
-		// structuredClone, which strips the prototype — assert that here, plus deep
-		// independence so the class-instance path is covered as fully as the proxy one.
-		const source = new TemplateChoice("New");
-		source.folder.folders.push("Seed");
-		expect(Object.getPrototypeOf(source)).not.toBe(Object.prototype); // is a class instance
-
-		const props = createChoiceFormProps<ITemplateChoice>({ choice: source, app, plugin });
-		expect(Object.getPrototypeOf(props.choice)).toBe(Object.prototype); // prototype stripped
-		expect(props.choice.name).toBe("New");
-
-		(props.choice.folder.folders as string[]).push("Added");
-		expect(source.folder.folders).toEqual(["Seed"]); // deep clone — original untouched
 	});
 
 	// The clone must be DEEP: the form mutates props.choice freely (incl. nested
@@ -79,7 +59,7 @@ describe("choice form props: existing (proxied plain-object) choices", () => {
 	// would alias nested branches and silently mutate the source proxy. These lock
 	// that contract so a future shallow-clone regression fails loudly.
 	it("Template: nested mutations on props.choice do not leak into the original", () => {
-		const source = new TemplateChoice("Saved");
+		const source = createTemplateChoice("Saved");
 		source.folder = {
 			enabled: true,
 			folders: ["A", "B"],
@@ -104,7 +84,7 @@ describe("choice form props: existing (proxied plain-object) choices", () => {
 	});
 
 	it("Capture: nested mutations on props.choice do not leak into the original", () => {
-		const source = new CaptureChoice("Saved");
+		const source = createCaptureChoice("Saved");
 		source.insertAfter = {
 			enabled: true,
 			after: "## Heading",

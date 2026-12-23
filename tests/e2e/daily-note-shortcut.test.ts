@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { clickWhenStill, leaveSettingsPage, POLL_OPTS } from "./uiHelpers";
@@ -41,7 +41,7 @@ it("captures into the daily note after one click on Daily note", async () => {
 	const template = await seedVaultFile(obsidian, sandbox, "Daily template.md", "## Log\n");
 	const folder = sandbox.path("Journal");
 	await dailyNotes({ enabled: true, options: { folder, format: "YYYY-MM-DD", template: template.replace(/\.md$/, "") } });
-	const choice = new CaptureChoice("Daily note shortcut");
+	const choice = createCaptureChoice("Daily note shortcut");
 	choice.onePageInput = "never";
 	choice.format = { enabled: true, format: "- {{VALUE}}" };
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => { data.choices = [choice]; });

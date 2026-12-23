@@ -18,9 +18,8 @@ import type { App } from "obsidian";
 import { Notice } from "obsidian";
 import type IMacroChoice from "../types/choices/IMacroChoice";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
-import type { IMacro } from "../types/macros/IMacro";
-import { CommandType } from "../types/macros/CommandType";
-import { ConditionalCommand } from "../types/macros/Conditional/ConditionalCommand";
+import { CommandType, type IMacro } from "../types/macros/commands";
+import { createConditionalCommand } from "../types/macros/createCommand";
 import { MacroChoiceEngine } from "./MacroChoiceEngine";
 import { MacroAbortError } from "../errors/MacroAbortError";
 import { UserCancelError } from "../errors/UserCancelError";
@@ -163,7 +162,7 @@ describe("MacroChoiceEngine cancellation notices", () => {
 
 	it("shows one notice when a conditional branch aborts the macro", async () => {
 		const engine = createTestEngine("Stopped on purpose", [
-			new ConditionalCommand({
+			createConditionalCommand({
 				condition: { mode: "variable", variableName: "go", operator: "isTruthy", valueType: "string" },
 				thenCommands: [{ type: CommandType.Obsidian } as any],
 				elseCommands: [],
@@ -178,7 +177,7 @@ describe("MacroChoiceEngine cancellation notices", () => {
 	});
 
 	it("leaves the notice to a Capture step that aborts inside the macro", async () => {
-		const capture: IChoice = { id: "capture", name: "Capture", type: "Capture", command: false };
+		const capture: IChoice = { id: "capture", name: "Capture", type: "Capture", command: false } as IChoice;
 		// What CaptureChoiceEngine does when its run aborts.
 		const engine = createTestEngine(
 			"unused",
@@ -209,7 +208,7 @@ describe("MacroChoiceEngine nested choice propagation", () => {
 			name: "Nested Template",
 			type: "Template",
 			command: false,
-		};
+		} as IChoice;
 		const macro: IMacro = {
 			id: "macro-id",
 			name: "Macro with nested choice",

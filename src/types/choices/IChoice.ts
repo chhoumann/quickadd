@@ -1,10 +1,15 @@
 import type { DateOrigin } from "../dateOrigin";
 import type { ChoiceType } from "./choiceType";
+import type ICaptureChoice from "./ICaptureChoice";
+import type IMacroChoice from "./IMacroChoice";
+import type IMultiChoice from "./IMultiChoice";
+import type ITemplateChoice from "./ITemplateChoice";
 
-export default interface IChoice {
+/** The settings every choice has, whatever its type. */
+export interface ChoiceBase<Type extends ChoiceType> {
 	name: string;
 	id: string;
-	type: ChoiceType;
+	type: Type;
 	command: boolean;
 	/**
 	 * Which day `{{DATE}}` uses. Undefined means today (or a parent run).
@@ -25,3 +30,8 @@ export default interface IChoice {
 	 */
 	icon?: string;
 }
+
+/** Any choice. Checking `type` narrows it to that type's settings. */
+type IChoice = ITemplateChoice | ICaptureChoice | IMacroChoice | IMultiChoice;
+
+export type { IChoice as default };

@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { CommandType } from "../types/macros/CommandType";
+import { CommandType, type ICommand } from "../types/macros/commands";
 import type IChoice from "../types/choices/IChoice";
-import type { ICommand } from "../types/macros/ICommand";
 
 const logWarning = vi.fn();
 vi.mock("../logger/logManager", () => ({ log: { logWarning } }));
@@ -9,8 +8,8 @@ vi.mock("../logger/logManager", () => ({ log: { logWarning } }));
 const { templaterRerunAfter, warnDeprecatedOnce, TEMPLATER_REPLACE_COMMAND_ID } = await import("./templaterRerunDeprecation");
 
 const choices: Record<string, IChoice> = {
-	cap: { id: "cap", name: "Log", type: "Capture", command: false },
-	mac: { id: "mac", name: "Other macro", type: "Macro", command: false },
+	cap: { id: "cap", name: "Log", type: "Capture", command: false } as IChoice,
+	mac: { id: "mac", name: "Other macro", type: "Macro", command: false } as IChoice,
 };
 const resolve = (id: string) => choices[id] ?? null;
 const replace = { id: "r", name: "Templater: Replace templates in the active file", type: CommandType.Obsidian, commandId: TEMPLATER_REPLACE_COMMAND_ID } as ICommand;

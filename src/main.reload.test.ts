@@ -4,7 +4,7 @@ import { App } from "obsidian";
 import QuickAdd from "./main";
 import { DEFAULT_SETTINGS } from "./settings";
 import { withDispatch } from "./engine/choiceChain";
-import { CaptureChoice } from "./types/choices/CaptureChoice";
+import { createCaptureChoice } from "./types/choices/createChoice";
 import { ConsoleErrorLogger } from "./logger/consoleErrorLogger";
 import { GuiLogger } from "./logger/guiLogger";
 import { log, LogManager } from "./logger/logManager";
@@ -62,7 +62,7 @@ describe("unloading QuickAdd", () => {
 
 	it("does not capture a transient dispatch chain when plugin.api is lazily initialized", async () => {
 		const plugin = loadedPlugin();
-		const choice = new CaptureChoice("Daily Note");
+		const choice = createCaptureChoice("Daily Note");
 		choice.captureToActiveFile = true;
 		plugin.settings.choices = [choice];
 
@@ -92,7 +92,7 @@ describe("unloading QuickAdd", () => {
 
 	it("preserves active command dispatch ancestry for plugin.api.executeChoice cycle detection", async () => {
 		const plugin = loadedPlugin();
-		const choice = new CaptureChoice("Loop");
+		const choice = createCaptureChoice("Loop");
 		choice.captureToActiveFile = true;
 		plugin.settings.choices = [choice];
 

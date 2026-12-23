@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { MacroChoice } from "../../src/types/choices/MacroChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
+import { createMacroChoice, createTemplateChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
-import type { ICommand } from "../../src/types/macros/ICommand";
+import type { ICommand } from "../../src/types/macros/commands";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { clickWhenStill, closeOpenPrompts, jsLiteral, POLL_OPTS, pressKey, typeInto, waitForElement } from "./uiHelpers";
 
@@ -179,7 +178,7 @@ describe("one-page multi-select suggester", () => {
 
 	it("keeps a comma-bearing {{VALUE|multi}} label whole in the one-page form", async () => {
 		const { obsidian, plugin, sandbox } = getContext();
-		const template = new TemplateChoice("Prioritized note");
+		const template = createTemplateChoice("Prioritized note");
 		template.templatePath = await seedVaultFile(obsidian, sandbox, "Templates/Prioritized.md",
 			'---\npriority: {{VALUE:hi,lo|text:"High, urgent",Low|multi|name:priority}}\n---\nbody\n');
 		template.fileNameFormat = { enabled: true, format: "prioritized" };
@@ -218,11 +217,11 @@ describe("one-page multi-select suggester", () => {
 	}]);
 };
 `);
-		const template = new TemplateChoice("Tagged note");
+		const template = createTemplateChoice("Tagged note");
 		template.templatePath = await seedVaultFile(obsidian, sandbox, "Templates/Tagged.md", "---\ntopics: {{VALUE:topics}}\n---\nbody\n");
 		template.fileNameFormat = { enabled: true, format: "tagged" };
 		template.folder = { ...template.folder, enabled: true, folders: [sandbox.path("out")] };
-		const macro = new MacroChoice("Ask then write");
+		const macro = createMacroChoice("Ask then write");
 		macro.macro.commands = [
 			{ id: "ask", name: "ask-tags", type: "UserScript", path: script, settings: {} } as ICommand,
 			{ id: "write", name: template.name, type: "Choice", choiceId: template.id } as ICommand,

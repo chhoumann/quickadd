@@ -5,20 +5,24 @@ import type {
 } from "obsidian";
 import { ButtonComponent, Notice, Setting } from "obsidian";
 import CommandList from "./CommandList.svelte";
-import { editorCommands } from "./editorCommands";
 import type { CommandListProps } from "./commandListProps";
 import { reactiveProps } from "../svelte/reactiveProps.svelte";
 import { mountComponent, type MountHandle } from "../svelte/mountComponent";
 import type { ChoiceBuilderPlugin } from "../../types/pluginContext";
-import type { ICommand } from "../../types/macros/ICommand";
+import { EditorCommandType, type ICommand, type IConditionalCommand, type IUserScript } from "../../types/macros/commands";
 import type IChoice from "../../types/choices/IChoice";
-import { ObsidianCommand } from "../../types/macros/ObsidianCommand";
-import type { IObsidianCommand } from "../../types/macros/IObsidianCommand";
-import { ChoiceCommand } from "../../types/macros/ChoiceCommand";
-import { WaitCommand } from "../../types/macros/QuickCommands/WaitCommand";
-import { NestedChoiceCommand } from "../../types/macros/QuickCommands/NestedChoiceCommand";
-import { CaptureChoice } from "../../types/choices/CaptureChoice";
-import { TemplateChoice } from "../../types/choices/TemplateChoice";
+import {
+	createAIAssistantCommand,
+	createChoiceCommand,
+	createConditionalCommand,
+	createEditorCommand,
+	createNestedChoiceCommand,
+	createObsidianCommand,
+	createOpenFileCommand,
+	createUserScript,
+	createWaitCommand,
+} from "../../types/macros/createCommand";
+import { createChoice } from "../../types/choices/createChoice";
 import {
 	type ScriptCandidate,
 	candidateLabels,
@@ -26,7 +30,6 @@ import {
 	noteScriptError,
 	resolveScriptSelector,
 } from "./scriptCandidates";
-import { UserScript } from "../../types/macros/UserScript";
 import { GenericTextSuggester } from "../suggesters/genericTextSuggester";
 import { confirmAction } from "../confirmAction";
 import { showNoScriptsFoundNotice } from "./noScriptsFoundNotice";
@@ -35,13 +38,9 @@ import { renderNotePathSuggestion } from "../InputSuggester/renderNotePathSugges
 import { buildFileDisplayInfos } from "../../utils/fileSyntax";
 import { log } from "../../logger/logManager";
 import { reportingHandler } from "../../utils/errorUtils";
-import { AIAssistantCommand } from "../../types/macros/QuickCommands/AIAssistantCommand";
 import { settingsStore } from "../../settingsStore";
 import { activeModelRef } from "../../ai/Provider";
-import { OpenFileCommand } from "../../types/macros/QuickCommands/OpenFileCommand";
-import type { IConditionalCommand } from "../../types/macros/Conditional/IConditionalCommand";
 import { getUserScriptMemberAccess } from "../../utils/userScript";
-import { ConditionalCommand } from "../../types/macros/Conditional/ConditionalCommand";
 import { clearUserScriptSecretsFromCommand } from "../../utils/userScriptSecrets";
 import { getObsidianCommands } from "../../utils/obsidianInternals";
 import {
@@ -91,7 +90,7 @@ export class CommandSequenceEditor {
 	 * reach disk over the real value.
 	 */
 	private readonly unreadable: boolean;
-	private obsidianCommands: IObsidianCommand[] = [];
+	private obsidianCommands: { id: string; name: string }[] = [];
 	private scriptCandidates: ScriptCandidate[] = [];
 	private commandListHandle: MountHandle | null = null;
 	private commandListProps: CommandListProps | null = null;
@@ -168,9 +167,7 @@ export class CommandSequenceEditor {
 	}
 
 	private loadObsidianCommands(): void {
-		for (const command of Object.values(getObsidianCommands(this.app) ?? {})) {
-			this.obsidianCommands.push(new ObsidianCommand(command.name, command.id));
-		}
+		this.obsidianCommands = Object.values(getObsidianCommands(this.app) ?? {});
 	}
 
 	private loadScriptCandidates(): void {
@@ -240,25 +237,25 @@ export class CommandSequenceEditor {
 			"quickCommandContainer"
 		);
 
-		this.addChoiceButton(quickCommandContainer, "Capture", CaptureChoice);
-		this.addChoiceButton(quickCommandContainer, "Template", TemplateChoice);
+		this.addChoiceButton(quickCommandContainer, "Capture");
+		this.addChoiceButton(quickCommandContainer, "Template");
 		this.addCommandButton(
 			quickCommandContainer,
 			"file-search",
 			"Add open file command",
-			() => new OpenFileCommand(),
+			() => createOpenFileCommand(),
 		);
 		this.addCommandButton(
 			quickCommandContainer,
 			"clock",
 			"Add wait command",
-			() => new WaitCommand(100),
+			() => createWaitCommand(100),
 		);
 		this.addCommandButton(
 			quickCommandContainer,
 			"git-branch",
 			"Add conditional command",
-			() => new ConditionalCommand(),
+			() => createConditionalCommand(),
 		);
 
 		if (!settingsStore.getState().disableOnlineFeatures) {
@@ -268,7 +265,7 @@ export class CommandSequenceEditor {
 				"Add AI Assistant command",
 				() => {
 					const ai = settingsStore.getState().ai;
-					return new AIAssistantCommand({
+					return createAIAssistantCommand({
 						model: ai.defaultModel,
 						modelRef: activeModelRef(ai.defaultModel, ai.defaultModelRef),
 						systemPrompt: ai.defaultSystemPrompt,
@@ -291,13 +288,7 @@ export class CommandSequenceEditor {
 				return;
 			}
 
-			const command = new ObsidianCommand(
-				obsidianCommand.name,
-				obsidianCommand.commandId
-			);
-			command.generateId();
-
-			this.addCommand(command);
+			this.addCommand(createObsidianCommand(obsidianCommand.name, obsidianCommand.id));
 
 			input.setValue("");
 		};
@@ -322,13 +313,9 @@ export class CommandSequenceEditor {
 		let dropdownComponent: DropdownComponent;
 
 		const addEditorCommandFromDropdown = () => {
-			if (!dropdownComponent.getValue()) return;
-			const create = editorCommands.get(dropdownComponent.getValue());
-			if (!create) {
-				log.logError("invalid editor command type");
-				throw new Error("invalid editor command type");
-			}
-			this.addCommand(create());
+			const type = dropdownComponent.getValue();
+			if (!type) return;
+			this.addCommand(createEditorCommand(type as EditorCommandType));
 			dropdownComponent.setValue("");
 		};
 
@@ -339,7 +326,7 @@ export class CommandSequenceEditor {
 				dropdownComponent = dropdown;
 				dropdown.selectEl.addClass("qa-command-sequence-input");
 				dropdown.addOption("", "Select command");
-				for (const type of editorCommands.keys()) dropdown.addOption(type, type);
+				for (const type of Object.values(EditorCommandType)) dropdown.addOption(type, type);
 			})
 			.addButton((button) =>
 				button.setCta().setButtonText("Add").onClick(addEditorCommandFromDropdown)
@@ -380,7 +367,7 @@ export class CommandSequenceEditor {
 				}
 			}
 
-			this.addCommand(new UserScript(value, resolved.file.path));
+			this.addCommand(createUserScript(value, resolved.file.path));
 
 			input.setValue("");
 			if (addButton) {
@@ -437,7 +424,7 @@ export class CommandSequenceEditor {
 				return;
 			}
 
-			this.addCommand(new ChoiceCommand(choice.name, choice.id));
+			this.addCommand(createChoiceCommand(choice.name, choice.id));
 
 			input.setValue("");
 		};
@@ -473,21 +460,15 @@ export class CommandSequenceEditor {
 		return input;
 	}
 
-	private addChoiceButton(
-		container: HTMLDivElement,
-		typeName: string,
-		Type: typeof TemplateChoice | typeof CaptureChoice
-	) {
-		const button: ButtonComponent = new ButtonComponent(container);
-		button
-			.setButtonText(typeName)
-			.setTooltip(`Add ${typeName} choice`)
+	private addChoiceButton(container: HTMLDivElement, type: "Template" | "Capture") {
+		new ButtonComponent(container)
+			.setButtonText(type)
+			.setTooltip(`Add ${type} choice`)
 			.onClick(() => {
 				// NOT lowercased with the tooltip above: this is a persisted choice
 				// NAME, not a label, so changing it would only split existing and
 				// newly created choices into two spellings.
-				const newChoice: IChoice = new Type(`Untitled ${typeName} Choice`);
-				this.addCommand(new NestedChoiceCommand(newChoice));
+				this.addCommand(createNestedChoiceCommand(createChoice(type, `Untitled ${type} Choice`)));
 			});
 	}
 
@@ -503,7 +484,7 @@ export class CommandSequenceEditor {
 			.onClick(() => this.addCommand(create()));
 	}
 
-	private async showScriptPicker(): Promise<UserScript | null> {
+	private async showScriptPicker(): Promise<IUserScript | null> {
 		// Refresh so scripts/notes created while this editor is open are listed.
 		this.loadScriptCandidates();
 		if (this.scriptCandidates.length === 0) {
@@ -548,7 +529,7 @@ export class CommandSequenceEditor {
 			}
 		}
 
-		return new UserScript(labels[index], candidate.file.path);
+		return createUserScript(labels[index], candidate.file.path);
 	}
 
 	private addCommand(command: ICommand) {

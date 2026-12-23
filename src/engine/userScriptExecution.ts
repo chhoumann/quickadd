@@ -3,7 +3,7 @@ import type * as obsidian from "obsidian";
 import type { QuickAddApi } from "../quickAddApi";
 import type { SettingsSaver } from "../types/pluginContext";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
-import type { IUserScript } from "../types/macros/IUserScript";
+import type { IUserScript } from "../types/macros/commands";
 import { getUserScriptMemberAccess, getUserScriptPreloadKey, type LoadedUserScript, loadUserScript } from "../utils/userScript";
 import { initializeUserScriptSettings } from "../utils/userScriptSettings";
 import { resolveScriptSettings } from "./userScriptSettings";

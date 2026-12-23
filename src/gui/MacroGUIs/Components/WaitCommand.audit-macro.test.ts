@@ -2,10 +2,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render } from "@testing-library/svelte";
 import WaitCommand from "./WaitCommand.svelte";
-import { WaitCommand as WaitCommandModel } from "../../../types/macros/QuickCommands/WaitCommand";
+import { createWaitCommand } from "../../../types/macros/createCommand";
 
 function makeProps(onUpdateCommand: (command: unknown) => void) {
-	const command = new WaitCommandModel(100);
+	const command = createWaitCommand(100);
 	command.id = "wait-1";
 	return {
 		command,

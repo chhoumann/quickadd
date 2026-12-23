@@ -24,7 +24,7 @@ function choice(name: string): IChoice {
 		id: `choice-${idCounter++}`,
 		type: "Template",
 		command: false,
-	};
+	} as IChoice;
 }
 
 function multi(name: string, children: IChoice[]): IMultiChoice {
@@ -96,7 +96,7 @@ describe("flattenChoicesWithPath", () => {
 
 describe("dedupeChoicesById", () => {
 	function withId(id: string, name = id): IChoice {
-		return { name, id, type: "Template", command: false };
+		return { name, id, type: "Template", command: false } as IChoice;
 	}
 	function multiWithId(
 		id: string,
@@ -229,7 +229,7 @@ describe("defaultIconForChoiceType", () => {
 
 describe("resolveChoiceIcon", () => {
 	function choiceWith(type: ChoiceType, icon?: string): IChoice {
-		return { name: "c", id: `c-${idCounter++}`, type, command: true, icon };
+		return { name: "c", id: `c-${idCounter++}`, type, command: true, icon } as IChoice;
 	}
 
 	it("uses the per-type default when no override is set", () => {
@@ -260,7 +260,7 @@ describe("resolveChoiceIcon", () => {
 			type: "Template" as ChoiceType,
 			command: true,
 			icon: 123 as unknown as string,
-		};
+		} as IChoice;
 		expect(() => resolveChoiceIcon(bad)).not.toThrow();
 		expect(resolveChoiceIcon(bad)).toBe("file-text");
 	});

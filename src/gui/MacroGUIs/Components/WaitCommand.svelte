@@ -2,7 +2,7 @@
     import IconButton from "../../components/IconButton.svelte";
     import DragHandle from "../../components/DragHandle.svelte";
     import { onMount, untrack } from "svelte";
-    import type {IWaitCommand} from "../../../types/macros/QuickCommands/IWaitCommand";
+    import type {IWaitCommand} from "../../../types/macros/commands";
 
     let {
         command,

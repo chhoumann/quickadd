@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type IChoice from "../../src/types/choices/IChoice";
-import { MacroChoice } from "../../src/types/choices/MacroChoice";
-import { UserScript } from "../../src/types/macros/UserScript";
+import { createMacroChoice } from "../../src/types/choices/createChoice";
+import { createUserScript } from "../../src/types/macros/createCommand";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { jsLiteral, leaveSettingsPage, POLL_OPTS, setVaultConfig } from "./uiHelpers";
 
@@ -19,9 +19,9 @@ it("names the file and line of a user script syntax error on run, in the CLI, an
 		"module.exports = async (params) => {\n\tconst x = ;\n};\nmodule.exports.settings = { name: 'x', options: {} };\n",
 	);
 	const detail = `${path} because it has a syntax error on line 2: Unexpected token ';'. Fix the script and run it again.`;
-	const macro = new MacroChoice("Broken script");
+	const macro = createMacroChoice("Broken script");
 	macro.command = true;
-	macro.macro.commands.push(new UserScript("broken-syntax", path));
+	macro.macro.commands.push(createUserScript("broken-syntax", path));
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {
 		data.choices = [macro];
 	});

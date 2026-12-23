@@ -46,8 +46,8 @@ type Link = ReturnType<typeof normalizeAppendLinkOptions>;
  * cannot know what a script reads.
  */
 export function currentNoteUse(choice: IChoice, context: CurrentNoteUseContext): CurrentNoteUse {
-	if (choice.type === "Capture") return strongest(captureUses(choice as ICaptureChoice, context));
-	if (choice.type === "Template") return strongest(templateUses(choice as ITemplateChoice, context));
+	if (choice.type === "Capture") return strongest(captureUses(choice, context));
+	if (choice.type === "Template") return strongest(templateUses(choice, context));
 	return "none";
 }
 
@@ -61,9 +61,9 @@ export async function describeCurrentNoteUse(plugin: AppProvider, choice: IChoic
 
 /** The template files a choice formats, and the includes of its formatted settings, each with what it becomes. */
 function templatePaths(choice: IChoice): Formatted[] {
-	const creation = choice.type === "Capture" ? (choice as ICaptureChoice).createFileIfItDoesntExist : undefined;
+	const creation = choice.type === "Capture" ? choice.createFileIfItDoesntExist : undefined;
 	const own: Formatted[] = choice.type === "Template"
-		? [[(choice as ITemplateChoice).templatePath ?? "", "content"]]
+		? [[choice.templatePath ?? "", "content"]]
 		: creation?.enabled && creation.createWithTemplate ? [[creation.template, "content"]] : [];
 	return [...own, ...formattedSettings(choice).flatMap(([text, context]) => includes(text, context))];
 }
@@ -92,21 +92,19 @@ async function readTemplates(app: App, paths: Formatted[]): Promise<Formatted[]>
 /** The settings a run formats, with what each becomes. */
 function formattedSettings(choice: IChoice): Formatted[] {
 	if (choice.type === "Capture") {
-		const capture = choice as ICaptureChoice;
-		const resolved = resolveCaptureWritePosition(capture);
+		const resolved = resolveCaptureWritePosition(choice);
 		return [
-			[captureFormat(capture), "content"],
-			[capture.captureToActiveFile ? "" : capture.captureTo ?? "", "path"],
+			[captureFormat(choice), "content"],
+			[choice.captureToActiveFile ? "" : choice.captureTo ?? "", "path"],
 			[resolved.kind === "insertAfter" && !resolved.insertAfter.promptHeading ? resolved.insertAfter.after : "", "line"],
 			[resolved.kind === "insertBefore" ? resolved.insertBefore.before : "", "line"],
 			[resolved.kind === "property" && resolved.propertyCapture.property?.kind === "named" ? resolved.propertyCapture.property.format : "", "property"],
 		];
 	}
 	if (choice.type === "Template") {
-		const template = choice as ITemplateChoice;
-		const folder = templateFolder(template);
+		const folder = templateFolder(choice);
 		return [
-			[template.fileNameFormat?.enabled ? template.fileNameFormat.format : "{{VALUE}}", "path"],
+			[choice.fileNameFormat?.enabled ? choice.fileNameFormat.format : "{{VALUE}}", "path"],
 			[deriveFolderMode(folder) === "specified" ? (folder.folders ?? []).join("\n") : "", "path"],
 		];
 	}

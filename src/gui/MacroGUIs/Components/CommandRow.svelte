@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { ICommand } from "../../../types/macros/ICommand";
+	import type { ICommand } from "../../../types/macros/commands";
 	import IconButton from "../../components/IconButton.svelte";
 	import DragHandle from "../../components/DragHandle.svelte";
 	import { getCommandDisplayName } from "../../../utils/macroHelpers";

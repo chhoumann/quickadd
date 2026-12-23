@@ -36,7 +36,7 @@ import { render } from "@testing-library/svelte";
 import { App } from "obsidian";
 import CommandList from "./CommandList.svelte";
 import type QuickAdd from "../../main";
-import type { ICommand } from "../../types/macros/ICommand";
+import type { ICommand } from "../../types/macros/commands";
 
 const wait = (id: string): ICommand =>
 	({ id, name: "Wait", type: "Wait", time: 100 }) as unknown as ICommand;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { POLL_OPTS } from "./uiHelpers";
@@ -15,7 +15,7 @@ async function setup(block: string, eol = "\n") {
 	const body = note(block);
 	const path = await seedVaultFile(obsidian, sandbox, "Meeting notes.md", body.replace(/\n/g, eol));
 	const inbox = await seedVaultFile(obsidian, sandbox, "Inbox.md", "");
-	const choice = new CaptureChoice("Link section");
+	const choice = createCaptureChoice("Link section");
 	choice.captureTo = inbox;
 	choice.onePageInput = "never";
 	choice.format = { enabled: true, format: "{{linksection}}" };

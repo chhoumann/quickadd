@@ -4,12 +4,8 @@ import { MacroChoiceEngine } from "./MacroChoiceEngine";
 import type QuickAdd from "../main";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import type IMacroChoice from "../types/choices/IMacroChoice";
-import type { IMacro } from "../types/macros/IMacro";
-import type { IUserScript } from "../types/macros/IUserScript";
-import { CommandType } from "../types/macros/CommandType";
+import { CommandType, type IChoiceCommand, type IMacro, type INestedChoiceCommand, type IUserScript } from "../types/macros/commands";
 import type { App } from "obsidian";
-import type { IChoiceCommand } from "../types/macros/IChoiceCommand";
-import type { INestedChoiceCommand } from "../types/macros/QuickCommands/INestedChoiceCommand";
 import type IChoice from "../types/choices/IChoice";
 import { MacroAbortError } from "../errors/MacroAbortError";
 import { QuickAddApi } from "../quickAddApi";
@@ -791,7 +787,7 @@ describe("MacroChoiceEngine choice command cancellation", () => {
 			name: "Target",
 			type: "Macro",
 			command: false,
-		};
+		} as IChoice;
 		(plugin.findChoiceById as unknown as ReturnType<typeof vi.fn>).mockReturnValue(
 			choice,
 		);
@@ -828,7 +824,7 @@ describe("MacroChoiceEngine choice command cancellation", () => {
 			name: "Nested",
 			type: "Macro",
 			command: false,
-		};
+		} as IChoice;
 		const command: INestedChoiceCommand = {
 			id: "nested-command",
 			name: "Nested choice",

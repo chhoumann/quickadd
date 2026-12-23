@@ -3,13 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { App } from "obsidian";
 import type { IChoiceExecutor } from "src/IChoiceExecutor";
 import type QuickAdd from "src/main";
-import { TemplateChoice } from "src/types/choices/TemplateChoice";
-import { CaptureChoice } from "src/types/choices/CaptureChoice";
+import type ICaptureChoice from "src/types/choices/ICaptureChoice";
+import type ITemplateChoice from "src/types/choices/ITemplateChoice";
+import { createCaptureChoice, createTemplateChoice } from "src/types/choices/createChoice";
 import type IMacroChoice from "src/types/choices/IMacroChoice";
 import type IChoice from "src/types/choices/IChoice";
-import type { ICommand } from "src/types/macros/ICommand";
-import type { INestedChoiceCommand } from "src/types/macros/QuickCommands/INestedChoiceCommand";
-import { CommandType } from "src/types/macros/CommandType";
+import { CommandType, type ICommand, type INestedChoiceCommand } from "src/types/macros/commands";
 import { QA_INTERNAL_DATE_ORIGIN } from "src/constants";
 import { buildDiscoveryFormPlan, resolveDiscoveryFieldRequirement, storeDiscoveryFormAnswers } from "./discoveryFormPlan";
 import { getPreparedTemplateNoteSelection, withPreparedChoiceInputs } from "./preparedChoiceInputs";
@@ -34,8 +33,8 @@ function macro(...commands: ICommand[]): IMacroChoice {
 }
 
 describe("discovery form planning", () => {
-	let template: TemplateChoice;
-	let capture: CaptureChoice;
+	let template: ITemplateChoice;
+	let capture: ICaptureChoice;
 	let executor: IChoiceExecutor;
 	let selectedText: string;
 	let templateContent: string;
@@ -53,10 +52,10 @@ describe("discovery form planning", () => {
 	} as unknown as QuickAdd;
 
 	beforeEach(() => {
-		template = new TemplateChoice("Note");
+		template = createTemplateChoice("Note");
 		template.templatePath = "Templates/Note.md";
 		template.discoverExistingNotesBeforeCreate = true;
-		capture = new CaptureChoice("Capture");
+		capture = createCaptureChoice("Capture");
 		capture.captureTo = "Inbox.md";
 		capture.format = { enabled: true, format: "{{VALUE}} {{VALUE:shared}}" };
 		executor = { ...createChoiceExecutor(), execute: vi.fn(), variables: new Map() };

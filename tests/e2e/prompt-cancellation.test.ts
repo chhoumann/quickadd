@@ -1,13 +1,8 @@
 import { expect, it } from "vitest";
 import type { ObsidianClient } from "obsidian-e2e";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
-import { MacroChoice } from "../../src/types/choices/MacroChoice";
-import { MultiChoice } from "../../src/types/choices/MultiChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
+import { createCaptureChoice, createMacroChoice, createMultiChoice, createTemplateChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
-import { ChoiceCommand } from "../../src/types/macros/ChoiceCommand";
-import { ConditionalCommand } from "../../src/types/macros/Conditional/ConditionalCommand";
-import { UserScript } from "../../src/types/macros/UserScript";
+import { createChoiceCommand, createConditionalCommand, createUserScript } from "../../src/types/macros/createCommand";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { insertText, jsLiteral, POLL_OPTS, pressKey, setVaultConfig } from "./uiHelpers";
 
@@ -63,7 +58,7 @@ async function seedChoices() {
 	);
 
 	const capture = (name: string, format: string) => {
-		const choice = new CaptureChoice(name);
+		const choice = createCaptureChoice(name);
 		choice.command = true;
 		choice.captureToActiveFile = true;
 		choice.onePageInput = "never";
@@ -78,24 +73,24 @@ async function seedChoices() {
 	const onePage = capture("Cancel one page capture", "{{VALUE:alpha}} {{VALUE:beta}}");
 	onePage.onePageInput = "always";
 
-	const templateChoice = new TemplateChoice("Cancel template choice");
+	const templateChoice = createTemplateChoice("Cancel template choice");
 	templateChoice.command = true;
 	templateChoice.onePageInput = "never";
 	templateChoice.templatePath = template;
 	templateChoice.folder = { ...templateChoice.folder, enabled: true, folders: [sandbox.path("Out")] };
 
-	const macroScript = new MacroChoice("Cancel macro script");
+	const macroScript = createMacroChoice("Cancel macro script");
 	macroScript.command = true;
 	macroScript.onePageInput = "never";
-	macroScript.macro.commands.push(new UserScript("ask", askScript));
+	macroScript.macro.commands.push(createUserScript("ask", askScript));
 
 	const captureForMacro = capture("Cancel value capture for macro", "{{VALUE}}");
-	const macroChoice = new MacroChoice("Cancel macro choice");
+	const macroChoice = createMacroChoice("Cancel macro choice");
 	macroChoice.command = true;
 	macroChoice.onePageInput = "never";
-	macroChoice.macro.commands.push(new ChoiceCommand(captureForMacro.name, captureForMacro.id));
+	macroChoice.macro.commands.push(createChoiceCommand(captureForMacro.name, captureForMacro.id));
 
-	const multi = new MultiChoice("Cancel multi").addChoice(capture("Cancel value capture in multi", "{{VALUE}}"));
+	const multi = createMultiChoice("Cancel multi", [capture("Cancel value capture in multi", "{{VALUE}}")]);
 	multi.command = true;
 
 	const targets = { file, value, field, onePage, template: templateChoice, macroScript, macroChoice, multi };
@@ -217,9 +212,9 @@ it("a floated run that fails for real still lands in dev:errors", async () => {
 		obsidian, sandbox, "Scripts/fail.js",
 		"module.exports = async () => { throw new Error('qa real failure'); };",
 	);
-	const macro = new MacroChoice("Failing macro");
+	const macro = createMacroChoice("Failing macro");
 	macro.onePageInput = "never";
-	macro.macro.commands.push(new UserScript("fail", script));
+	macro.macro.commands.push(createUserScript("fail", script));
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {
 		data.choices = [macro];
 	});
@@ -236,8 +231,8 @@ it("a floated run that fails for real still lands in dev:errors", async () => {
 it("Escape in the macro builder's script pickers leaves dev:errors empty", async () => {
 	const { obsidian, plugin, sandbox } = getContext();
 	await seedVaultFile(obsidian, sandbox, "Scripts/pick.js", "module.exports = async () => {};");
-	const macro = new MacroChoice("Browse cancel macro");
-	macro.macro.commands.push(new ConditionalCommand({ condition: { mode: "script", scriptPath: "" } }));
+	const macro = createMacroChoice("Browse cancel macro");
+	macro.macro.commands.push(createConditionalCommand({ condition: { mode: "script", scriptPath: "" } }));
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {
 		data.choices = [macro];
 	});

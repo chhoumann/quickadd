@@ -1,4 +1,4 @@
-import { createCaptureChoice, createPreflightPlugin, createTemplateChoice } from "../../tests/helpers/preflight/choices";
+import { captureChoiceInto, createPreflightPlugin, templateChoiceUsing } from "../../tests/helpers/preflight/choices";
 import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -9,10 +9,7 @@ import type ICaptureChoice from "src/types/choices/ICaptureChoice";
 import type IChoice from "src/types/choices/IChoice";
 import type IMacroChoice from "src/types/choices/IMacroChoice";
 import type ITemplateChoice from "src/types/choices/ITemplateChoice";
-import { CommandType } from "src/types/macros/CommandType";
-import type { ICommand } from "src/types/macros/ICommand";
-import type { IUserScript } from "src/types/macros/IUserScript";
-import type { INestedChoiceCommand } from "src/types/macros/QuickCommands/INestedChoiceCommand";
+import { CommandType, type ICommand, type INestedChoiceCommand, type IUserScript } from "src/types/macros/commands";
 import { QA_INTERNAL_CAPTURE_TARGET_FILE_PATH, QA_INTERNAL_DATE_ORIGIN } from "src/constants";
 import { collectChoiceRequirements, getUnresolvedRequirements } from "./collectChoiceRequirements";
 import { buildDiscoveryFormPlan, resolveDiscoveryFieldRequirement } from "./discoveryFormPlan";
@@ -81,7 +78,7 @@ function macro(...commands: ICommand[]): IMacroChoice {
 
 function note(overrides: Partial<ITemplateChoice> = {}): ITemplateChoice {
 	return {
-		...createTemplateChoice("Templates/Note.md"),
+		...templateChoiceUsing("Templates/Note.md"),
 		id: "tpl", name: "Note", discoverExistingNotesBeforeCreate: true,
 		...overrides,
 	};
@@ -89,7 +86,7 @@ function note(overrides: Partial<ITemplateChoice> = {}): ITemplateChoice {
 
 function capture(id: string, captureTo: string, format: string, overrides: Partial<ICaptureChoice> = {}): ICaptureChoice {
 	return {
-		...createCaptureChoice(captureTo),
+		...captureChoiceInto(captureTo),
 		id, name: `Capture ${id}`, format: { enabled: true, format },
 		...overrides,
 	};

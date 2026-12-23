@@ -30,7 +30,7 @@ describe("QuickAddApi.executeChoice", () => {
 		name: "My Template",
 		type: "Template",
 		command: false,
-	};
+	} as IChoice;
 
 	beforeEach(() => {
 		variables = new Map<string, unknown>();

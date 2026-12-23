@@ -29,7 +29,8 @@ vi.mock("../../settingsStore", () => ({
 	settingsStore: { getState: () => ({ choices: [] }) },
 }));
 
-const { createChoice, insertChoiceAfter, moveChoiceToRoot } = await import(
+const { createChoice } = await import("../../types/choices/createChoice");
+const { insertChoiceAfter, moveChoiceToRoot } = await import(
 	"../../services/choiceTree"
 );
 const { deleteChoiceWithConfirmation } = await import("./choiceUiService");

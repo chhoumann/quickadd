@@ -1,6 +1,6 @@
 import type { App } from "obsidian";
 import { log } from "../logger/logManager";
-import type { IUserScript } from "../types/macros/IUserScript";
+import type { IUserScript } from "../types/macros/commands";
 export { detectUserScriptSecretOptions } from "./userScriptSecretDetection";
 import { macroCommandsValueOf } from "./macroUtils";
 import { isRecord } from "./isRecord";

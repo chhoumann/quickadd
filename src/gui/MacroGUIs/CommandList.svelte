@@ -1,5 +1,5 @@
 <script lang="ts">
-import type { ICommand } from "../../types/macros/ICommand";
+import { CommandType, type ICommand, type IConditionalCommand, type INestedChoiceCommand, type IOpenFileCommand, type IUserScript, type IWaitCommand } from "../../types/macros/commands";
 import { type DndEvent, dndzone, SOURCES, TRIGGERS } from "svelte-dnd-action";
 import { baseDndOptions, createDropRecovery, keyedItems, replaceById, showDragPillOnStart, stripShadow } from "../shared/dndReorder";
 import { moveByKeyboard } from "../shared/keyboardReorder";
@@ -8,25 +8,19 @@ import { getCommandDisplayName } from "../../utils/macroHelpers";
 import { snapshot } from "../svelte/persist.svelte";
 import type { CommandListProps } from "./commandListProps";
 import CommandRow from "./Components/CommandRow.svelte";
-import { CommandType } from "../../types/macros/CommandType";
 import WaitCommand from "./Components/WaitCommand.svelte";
 import { TemplateChoiceBuilder } from "../ChoiceBuilder/templateChoiceBuilder";
 import { CaptureChoiceBuilder } from "../ChoiceBuilder/captureChoiceBuilder";
 import type ICaptureChoice from "../../types/choices/ICaptureChoice";
 import type ITemplateChoice from "../../types/choices/ITemplateChoice";
 import type IChoice from "../../types/choices/IChoice";
-import type { IUserScript } from "../../types/macros/IUserScript";
 import { UserScriptSettingsModal } from "./UserScriptSettingsModal";
 import { log } from "../../logger/logManager";
 import { isUserScriptLoadError, loadUserScript } from "src/utils/userScript";
-import type { IAIAssistantCommand } from "src/types/macros/QuickCommands/IAIAssistantCommand";
+import type { IAIAssistantCommand } from "src/types/macros/commands";
 import { AIAssistantCommandSettingsModal } from "./AIAssistantCommandSettingsModal";
-import type { IOpenFileCommand } from "../../types/macros/QuickCommands/IOpenFileCommand";
 import { OpenFileCommandSettingsModal } from "./OpenFileCommandSettingsModal";
 import ConditionalCommand from "./Components/ConditionalCommand.svelte";
-import type { IWaitCommand } from "../../types/macros/QuickCommands/IWaitCommand";
-import type { INestedChoiceCommand } from "../../types/macros/QuickCommands/INestedChoiceCommand";
-import type { IConditionalCommand } from "../../types/macros/Conditional/IConditionalCommand";
 
 let {
 	commands = $bindable([]),
@@ -58,23 +52,17 @@ const dragDisabled = $derived(drag.disabled);
 
 let listEl: HTMLOListElement | undefined = $state();
 
-// Narrowing helpers: the {#each} discriminates on command.type, so each child
-// receives the matching subtype. Passed one-way: children report edits via the
-// onUpdateCommand / onConfigure* callbacks, not via two-way binding.
-const asWait = (c: ICommand) => c as IWaitCommand;
-const asConditional = (c: ICommand) => c as IConditionalCommand;
-
 // The settings button of a step whose type has something to configure.
 function configureHandler(command: ICommand): (() => void) | undefined {
 	switch (command.type) {
 		case CommandType.NestedChoice:
-			return () => configureChoice(command as INestedChoiceCommand);
+			return () => configureChoice(command);
 		case CommandType.UserScript:
-			return () => void configureScript(command as IUserScript);
+			return () => void configureScript(command);
 		case CommandType.AIAssistant:
-			return () => void configureAssistant(command as IAIAssistantCommand);
+			return () => void configureAssistant(command);
 		case CommandType.OpenFile:
-			return () => void configureOpenFile(command as IOpenFileCommand);
+			return () => void configureOpenFile(command);
 		default:
 			return undefined;
 	}
@@ -143,9 +131,8 @@ function moveCommand(id: string, delta: -1 | 1) {
 
 function updateCommand(command: ICommand) {
 	// `renderable` for the same reason as moveCommand: replaceById maps over
-	// `item.id`. A copy, so the row re-renders after an edit made in place on a
-	// step added this session: a class instance, which $state does not proxy.
-	commands = replaceById(renderable, { ...command });
+	// `item.id`.
+	commands = replaceById(renderable, command);
 	persist();
 }
 
@@ -176,9 +163,9 @@ function configureChoice(command: INestedChoiceCommand) {
 	};
 	const choice = command.choice;
 	if (choice.type === "Template") {
-		new TemplateChoiceBuilder(app, choice as ITemplateChoice, plugin, onSave).open();
+		new TemplateChoiceBuilder(app, choice, plugin, onSave).open();
 	} else if (choice.type === "Capture") {
-		new CaptureChoiceBuilder(app, choice as ICaptureChoice, plugin, onSave).open();
+		new CaptureChoiceBuilder(app, choice, plugin, onSave).open();
 	}
 }
 
@@ -247,7 +234,7 @@ async function configureOpenFile(command: IOpenFileCommand) {
 	{#each stripShadow(renderable) as command (command.id)}
 		{#if command.type === CommandType.Wait}
 			<WaitCommand
-				command={asWait(command)}
+				{command}
 				{dragDisabled}
 				{startDrag}
 				onDeleteCommand={deleteCommand}
@@ -257,7 +244,7 @@ async function configureOpenFile(command: IOpenFileCommand) {
 			/>
 		{:else if command.type === CommandType.Conditional}
 			<ConditionalCommand
-				command={asConditional(command)}
+				{command}
 				{dragDisabled}
 				{startDrag}
 				onDeleteCommand={deleteCommand}

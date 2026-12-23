@@ -4,7 +4,7 @@ import {
 	JAVASCRIPT_FILE_EXTENSION_REGEX,
 	MARKDOWN_FILE_EXTENSION_REGEX,
 } from "../constants";
-import type { IUserScript } from "../types/macros/IUserScript";
+import type { IUserScript } from "../types/macros/commands";
 import { extractScriptFromMarkdown } from "./extractScriptFromMarkdown";
 import { reportError } from "./errorUtils";
 import { isRecord } from "./isRecord";

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness } from "./e2eVault";
 import { clickAt, POLL_OPTS, pressKey } from "./uiHelpers";
@@ -38,7 +38,7 @@ const formatValue = () => inBuilder<string>("format.value");
 
 it("indents the Capture format on Tab without trapping keyboard navigation", async () => {
 	const { obsidian, plugin } = getContext();
-	const choice = new CaptureChoice("Tab format capture");
+	const choice = createCaptureChoice("Tab format capture");
 	choice.captureTo = "Inbox.md";
 	choice.format = { enabled: true, format: FORMAT };
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {

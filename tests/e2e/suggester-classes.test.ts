@@ -1,6 +1,5 @@
 import { it } from "vitest";
-import { MultiChoice } from "../../src/types/choices/MultiChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
+import { createMultiChoice, createTemplateChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { pressKey, waitForElement } from "./uiHelpers";
@@ -11,8 +10,8 @@ const getContext = createQuickAddE2EHarness("suggester-classes");
 // "Style pickers with CSS"), so renaming one breaks their themes.
 it("marks QuickAdd's pickers with the documented CSS classes", async () => {
 	const { obsidian, plugin, sandbox } = getContext();
-	const folder = new MultiChoice("Styled folder").addChoice(new TemplateChoice("Styled template"));
-	const discovery = new TemplateChoice("Styled discovery");
+	const folder = createMultiChoice("Styled folder", [createTemplateChoice("Styled template")]);
+	const discovery = createTemplateChoice("Styled discovery");
 	discovery.discoverExistingNotesBeforeCreate = true;
 	discovery.templatePath = await seedVaultFile(obsidian, sandbox, "Styled discovery template.md");
 	discovery.fileNameFormat = { enabled: true, format: "{{VALUE}}" };

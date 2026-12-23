@@ -1,7 +1,6 @@
 import type { App } from "obsidian";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CommandType } from "../types/macros/CommandType";
-import type { IUserScript } from "../types/macros/IUserScript";
+import { CommandType, type IUserScript } from "../types/macros/commands";
 import { initializeUserScriptSettings } from "./userScriptSettings";
 
 const { logWarningMock } = vi.hoisted(() => ({

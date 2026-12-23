@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
+import type ICaptureChoice from "../../src/types/choices/ICaptureChoice";
+import { createCaptureChoice, createTemplateChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { POLL_OPTS } from "./uiHelpers";
@@ -11,9 +11,9 @@ const getContext = createQuickAddE2EHarness("capture-user-text");
 const FENCE = "```js quickadd\nwindow.__qaUserTextFenceRan = true;\nreturn 'SCRIPT-RAN';\n```";
 const USER_TEXT = `clipped from a web page:\n${FENCE}\n{{DATE:YYYY}}`;
 
-async function setup(format: string, configure?: (choice: CaptureChoice) => void) {
+async function setup(format: string, configure?: (choice: ICaptureChoice) => void) {
 	const { obsidian, sandbox } = getContext();
-	const choice = new CaptureChoice("Capture user text");
+	const choice = createCaptureChoice("Capture user text");
 	choice.command = true;
 	choice.onePageInput = "never";
 	choice.captureTo = await seedVaultFile(obsidian, sandbox, `inbox-${choice.id}.md`, "# Inbox\n## Log\n");
@@ -122,7 +122,7 @@ describe("Capture writes user-supplied text verbatim in native Obsidian", () => 
 
 	it("creates a Template note with tokens in a link value as text", async () => {
 		const { obsidian, sandbox } = getContext();
-		const choice = new TemplateChoice("Template user text");
+		const choice = createTemplateChoice("Template user text");
 		choice.onePageInput = "never";
 		choice.templatePath = await seedVaultFile(obsidian, sandbox, `template-${choice.id}.md`, "{{VALUE}} {{TITLE}}");
 		const path = sandbox.path(`note-${choice.id}.md`);
@@ -153,7 +153,7 @@ describe.runIf(process.env.OBSIDIAN_E2E_TEMPLATER === "1")("User text with real 
 
 	it.each([
 		["bottom", () => {}],
-		["insert after", (choice: CaptureChoice) => {
+		["insert after", (choice: ICaptureChoice) => {
 			choice.prepend = false;
 			choice.insertAfter.enabled = true;
 			// Top of the section, and no heading creation: the defaults before #2007.
@@ -161,8 +161,8 @@ describe.runIf(process.env.OBSIDIAN_E2E_TEMPLATER === "1")("User text with real 
 			choice.insertAfter.createIfNotFound = false;
 			choice.insertAfter.after = "## Log";
 		}],
-		["top", (choice: CaptureChoice) => { choice.prepend = false; }],
-		["new file", (choice: CaptureChoice) => {
+		["top", (choice: ICaptureChoice) => { choice.prepend = false; }],
+		["new file", (choice: ICaptureChoice) => {
 			choice.captureTo = choice.captureTo.replace(/\.md$/, "-new.md");
 			choice.createFileIfItDoesntExist.enabled = true;
 		}],
@@ -206,7 +206,7 @@ describe.runIf(process.env.OBSIDIAN_E2E_TEMPLATER === "1")("User text with real 
 
 	it("creates a Template note with a link value's tag as text and runs the template's own tag", async () => {
 		const { obsidian, sandbox } = getContext();
-		const choice = new TemplateChoice("Template user text");
+		const choice = createTemplateChoice("Template user text");
 		choice.onePageInput = "never";
 		choice.templatePath = await seedVaultFile(obsidian, sandbox, `template-${choice.id}.md`,
 			"---\nanswer: {{VALUE}}\n---\n<% tp.file.title %> {{VALUE}}");

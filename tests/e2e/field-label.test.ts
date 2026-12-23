@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type IChoice from "../../src/types/choices/IChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
+import { createTemplateChoice } from "../../src/types/choices/createChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { POLL_OPTS, closeOpenPrompts, expectNoPrompt, pressKey, typeInto, waitForElement } from "./uiHelpers";
 
@@ -22,7 +22,7 @@ async function runCallTemplate(onePage: boolean) {
 	await seedVaultFile(obsidian, sandbox, "Projects/App.md", "---\nclient: Globex\n---\n");
 	const scope = `folder:${sandbox.path("Projects")}`;
 	const mode = onePage ? "form" : "prompts";
-	const template = new TemplateChoice(`Call ${mode}`);
+	const template = createTemplateChoice(`Call ${mode}`);
 	template.command = true;
 	template.templatePath = await seedVaultFile(
 		obsidian,

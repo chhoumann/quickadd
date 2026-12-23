@@ -8,7 +8,7 @@ import {
 	walkChoicesInSettings,
 } from "src/utils/choiceTraversal";
 import type { Migration, MigrationResult } from "./Migrations";
-import type { IMacro } from "src/types/macros/IMacro";
+import type { IMacro } from "src/types/macros/commands";
 
 type SettingsWithLegacyMacros = QuickAddSettings & { macros?: IMacro[] };
 

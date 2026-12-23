@@ -6,7 +6,6 @@ import type { AIProvider } from "../ai/Provider";
 import { pinAiCommandModelRefs } from "../ai/modelRefPinning";
 import { log } from "../logger/logManager";
 import type IChoice from "../types/choices/IChoice";
-import type IMultiChoice from "../types/choices/IMultiChoice";
 import type { QuickAddPackage } from "../types/packages/QuickAddPackage";
 import { MARKDOWN_FILE_EXTENSION_REGEX } from "../constants";
 import { decodeFromBase64 } from "../utils/base64";
@@ -443,8 +442,8 @@ export async function applyPackageImport(
 			// A duplicated folder has a fresh id, so nothing in the vault matches.
 			const current = findChoiceById(updatedChoices, finalId);
 			mergeFolderChildren(
-				current?.type === "Multi" ? (current as IMultiChoice) : undefined,
-				choiceClone as IMultiChoice,
+				current?.type === "Multi" ? current : undefined,
+				choiceClone,
 				detachedFolders,
 			);
 		}

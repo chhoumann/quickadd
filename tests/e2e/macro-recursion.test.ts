@@ -1,8 +1,7 @@
 import { expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
-import { MacroChoice } from "../../src/types/choices/MacroChoice";
+import { createCaptureChoice, createMacroChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
-import type { ICommand } from "../../src/types/macros/ICommand";
+import type { ICommand } from "../../src/types/macros/commands";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { jsLiteral, POLL_OPTS } from "./uiHelpers";
 
@@ -40,7 +39,7 @@ async function reset(obsidian: Parameters<typeof seedVaultFile>[0]) {
 it("stops a macro whose Choice step runs itself, from its command and from the CLI", async () => {
 	const { obsidian, plugin, sandbox } = getContext();
 	const script = await seedCounter(obsidian, sandbox);
-	const macro = new MacroChoice("Self loop");
+	const macro = createMacroChoice("Self loop");
 	macro.command = true;
 	macro.macro.commands = [countStep(script), runStep(macro)];
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {
@@ -65,11 +64,11 @@ it("stops a macro whose Choice step runs itself, from its command and from the C
 it("stops a capture whose {{MACRO:}} runs the capture again", async () => {
 	const { obsidian, plugin, sandbox } = getContext();
 	const script = await seedCounter(obsidian, sandbox);
-	const capture = new CaptureChoice("Loop capture");
+	const capture = createCaptureChoice("Loop capture");
 	capture.captureTo = sandbox.path("loop-capture.md");
 	capture.createFileIfItDoesntExist = { enabled: true, createWithTemplate: false, template: "" };
 	capture.format = { enabled: true, format: "{{MACRO:Loop macro}}" };
-	const macro = new MacroChoice("Loop macro");
+	const macro = createMacroChoice("Loop macro");
 	macro.macro.commands = [countStep(script), runStep(capture)];
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {
 		data.choices = [capture, macro];
@@ -90,7 +89,7 @@ it("stops a capture whose {{MACRO:}} runs the capture again", async () => {
 it("stops a macro whose Obsidian-command step runs its own registered command", async () => {
 	const { obsidian, plugin, sandbox } = getContext();
 	const script = await seedCounter(obsidian, sandbox);
-	const macro = new MacroChoice("Command loop");
+	const macro = createMacroChoice("Command loop");
 	macro.command = true;
 	macro.macro.commands = [
 		countStep(script),
@@ -128,11 +127,11 @@ it("runs two choices a script starts side by side, one running the other as a st
 			quickAddApi.executeChoice("Side B"),
 		]);
 	};`);
-	const b = new MacroChoice("Side B");
+	const b = createMacroChoice("Side B");
 	b.macro.commands = [{ id: "b", name: "b", type: "UserScript", path: bScript, settings: {} } as ICommand];
-	const a = new MacroChoice("Side A");
+	const a = createMacroChoice("Side A");
 	a.macro.commands = [{ id: "a", name: "a", type: "UserScript", path: aScript, settings: {} } as ICommand, runStep(b)];
-	const m = new MacroChoice("Side by side");
+	const m = createMacroChoice("Side by side");
 	m.macro.commands = [{ id: "m", name: "m", type: "UserScript", path: mScript, settings: {} } as ICommand];
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {
 		data.choices = [m, a, b];
@@ -150,9 +149,9 @@ it("runs two choices a script starts side by side, one running the other as a st
 it("still runs a macro that runs another macro twice", async () => {
 	const { obsidian, plugin, sandbox } = getContext();
 	const script = await seedCounter(obsidian, sandbox);
-	const inner = new MacroChoice("Inner");
+	const inner = createMacroChoice("Inner");
 	inner.macro.commands = [countStep(script)];
-	const outer = new MacroChoice("Outer");
+	const outer = createMacroChoice("Outer");
 	outer.macro.commands = [runStep(inner), runStep(inner)];
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {
 		data.choices = [outer, inner];

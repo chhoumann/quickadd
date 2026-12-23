@@ -85,14 +85,10 @@ export function updateChoiceHelper(oldChoice: IChoice, newChoice: IChoice): ICho
 	// whole tree before save(), so spreading an unreadable `choices` value would
 	// persist [] over it.
 	if (hasChildChoices(oldChoice)) {
-		const updatedChoices = childChoicesOf(oldChoice).map((c) =>
-			updateChoiceHelper(c, newChoice),
-		);
-		const updated: IMultiChoice = {
-			...(oldChoice as IMultiChoice),
-			choices: updatedChoices,
+		return {
+			...oldChoice,
+			choices: oldChoice.choices.map((c) => updateChoiceHelper(c, newChoice)),
 		};
-		return updated;
 	}
 
 	return oldChoice;

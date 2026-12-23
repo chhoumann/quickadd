@@ -1,8 +1,7 @@
 import { htmlToMarkdown, type App, type MarkdownView } from "obsidian";
 import { WIKI_LINK_REGEX } from "../constants";
 import { log } from "../logger/logManager";
-import { EditorCommandType } from "../types/macros/EditorCommands/EditorCommandType";
-import type { IEditorCommand } from "../types/macros/EditorCommands/IEditorCommand";
+import { EditorCommandType, type IEditorCommand } from "../types/macros/commands";
 import { getActiveMarkdownEditorView } from "../utils/activeMarkdownEditor";
 
 /**

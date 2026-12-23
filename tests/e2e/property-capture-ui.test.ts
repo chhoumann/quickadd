@@ -1,11 +1,9 @@
 import { POLL_OPTS, waitForElement, typeInto as insertText, pressKey, expectNoPrompt } from "./uiHelpers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ObsidianClient } from "obsidian-e2e";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice, createMacroChoice, createTemplateChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
-import { MacroChoice } from "../../src/types/choices/MacroChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
-import { NestedChoiceCommand } from "../../src/types/macros/QuickCommands/NestedChoiceCommand";
+import { createNestedChoiceCommand } from "../../src/types/macros/createCommand";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 
 const getContext = createQuickAddE2EHarness("property-capture-ui");
@@ -37,7 +35,7 @@ beforeEach(closeOpenPrompts);
 afterEach(closeOpenPrompts);
 
 function choiceFor(name: string, path: string, property: string) {
-	const choice = new CaptureChoice(name);
+	const choice = createCaptureChoice(name);
 	choice.command = true;
 	choice.captureTo = path;
 	choice.onePageInput = "never";
@@ -193,7 +191,7 @@ describe("property capture through native keyboard prompts", () => {
 
 	it("submits one form to append a discovered template and update that note's property", async () => {
 		const { obsidian, sandbox } = getContext();
-		const template = new TemplateChoice("Discover a project and append its owner");
+		const template = createTemplateChoice("Discover a project and append its owner");
 		const noteName = `Combined property project ${template.id}`;
 		const path = await seedVaultFile(obsidian, sandbox, `${noteName}.md`, `---\nstatus: active\nkeep: unchanged\n---\n${BODY}`);
 		template.templatePath = await seedVaultFile(obsidian, sandbox, "owner-template.md", "Owner: {{VALUE:owner}}\n");
@@ -201,17 +199,17 @@ describe("property capture through native keyboard prompts", () => {
 		template.discoverExistingNotesBeforeCreate = true;
 		template.existingNoteAction = "appendBottom";
 		template.openFile = true;
-		const capture = new CaptureChoice("Update the selected project's status");
+		const capture = createCaptureChoice("Update the selected project's status");
 		capture.captureToActiveFile = true;
 		capture.useSelectionAsCaptureValue = false;
 		capture.format = { enabled: true, format: "{{VALUE:state}}" };
 		capture.propertyCapture = {
 			property: { kind: "named", format: "status" }, action: "set", createIfMissing: false, sort: "none",
 		};
-		const macro = new MacroChoice("Append project owner and update status");
+		const macro = createMacroChoice("Append project owner and update status");
 		macro.command = true;
 		macro.onePageInput = "always";
-		macro.macro.commands = [new NestedChoiceCommand(template), new NestedChoiceCommand(capture)];
+		macro.macro.commands = [createNestedChoiceCommand(template), createNestedChoiceCommand(capture)];
 		await expect.poll(() => obsidian.metadata.frontmatter(path), POLL_OPTS)
 			.toEqual({ status: "active", keep: "unchanged" });
 		await saveChoice(macro, true);

@@ -25,7 +25,7 @@ import {
 	getFocusedPropertyTarget,
 	type FrontmatterPropertyTarget,
 } from "../../utils/frontmatterPropertyLinks";
-import { MultiChoice } from "../../types/choices/MultiChoice";
+import { createMultiChoice } from "../../types/choices/createChoice";
 import { UserCancelError } from "../../errors/UserCancelError";
 import { settingsStore } from "../../settingsStore";
 import { runTemplateFromFolder } from "../../engine/runTemplateFromFolder";
@@ -44,7 +44,7 @@ function choice(name: string): IChoice {
 		id: `choice-${idCounter++}`,
 		type: "Template",
 		command: false,
-	};
+	} as IChoice;
 }
 
 function multi(name: string, children: IChoice[]): IMultiChoice {
@@ -59,7 +59,7 @@ function multi(name: string, children: IChoice[]): IMultiChoice {
 }
 
 function makeBack(wrapping: IChoice[]): IMultiChoice {
-	const back = new MultiChoice("← Back").addChoices(wrapping);
+	const back = createMultiChoice("← Back", wrapping);
 	back.id = BACK_CHOICE_ID;
 	return back;
 }
@@ -975,7 +975,7 @@ describe("ChoiceSuggester", () => {
 				name: "New note from template…",
 				type: "Template",
 				command: false,
-			};
+			} as IChoice;
 			const suggester = makeSuggester([row]);
 
 			const el = await render(suggester, row);

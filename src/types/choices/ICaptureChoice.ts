@@ -1,4 +1,4 @@
-import type IChoice from "./IChoice";
+import type { ChoiceBase } from "./IChoice";
 import type { AppendLinkOptions } from "../linkPlacement";
 import type { FileOpeningSettings } from "../fileOpening";
 
@@ -36,7 +36,7 @@ export interface SectionOrdering {
 	unparseable?: UnparseableKeyPolicy; // default "bottom"; ranks EXISTING unparseable siblings
 }
 
-export default interface ICaptureChoice extends IChoice {
+export default interface ICaptureChoice extends ChoiceBase<"Capture"> {
 	propertyCapture?: PropertyCapture;
 	captureTo: string;
 	captureToActiveFile: boolean;

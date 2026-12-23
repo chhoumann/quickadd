@@ -12,11 +12,7 @@ import type {
 	QuickAddPackageChoice,
 } from "../types/packages/QuickAddPackage";
 import { QUICKADD_PACKAGE_SCHEMA_VERSION } from "../types/packages/QuickAddPackage";
-import { CommandType } from "../types/macros/CommandType";
-import type { IChoiceCommand } from "../types/macros/IChoiceCommand";
-import type { IConditionalCommand } from "../types/macros/Conditional/IConditionalCommand";
-import type { INestedChoiceCommand } from "../types/macros/QuickCommands/INestedChoiceCommand";
-import type { IUserScript } from "../types/macros/IUserScript";
+import { CommandType, type IChoiceCommand, type IConditionalCommand, type INestedChoiceCommand, type IUserScript } from "../types/macros/commands";
 import { encodeToBase64 } from "../utils/base64";
 
 // Make uuid deterministic so duplicated-id remapping is verifiable.

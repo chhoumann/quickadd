@@ -2,8 +2,6 @@ import { isUnreadableList as isUnreadableChoiceList } from "./persistedContainer
 import { uuidv4 } from "./uuid";
 import type IMultiChoice from "src/types/choices/IMultiChoice";
 import type IChoice from "../types/choices/IChoice";
-import type ICaptureChoice from "../types/choices/ICaptureChoice";
-import type ITemplateChoice from "../types/choices/ITemplateChoice";
 import type { ChoiceType } from "../types/choices/choiceType";
 import { isMultiChoice } from "../types/choices/choiceGuards";
 
@@ -25,10 +23,13 @@ export function childChoicesOf(choice: IChoice): IChoice[] {
 	return Array.isArray(choice.choices) ? choice.choices : [];
 }
 
+/** A folder whose children could be read. */
+export type ReadableMulti = IMultiChoice & { choices: IChoice[] };
+
 /**
  * Whether a Multi has a real child array that write paths may rebuild.
  */
-export function hasChildChoices(choice: IChoice): boolean {
+export function hasChildChoices(choice: IChoice): choice is ReadableMulti {
 	return isMultiChoice(choice) && Array.isArray(choice.choices);
 }
 
@@ -49,7 +50,7 @@ export function treeHasUnreadableChildren(choices: unknown): boolean {
 			if (Array.isArray(choice)) return true;
 			if (!isChoiceLike(choice)) return false;
 			if (choice.type !== "Multi") return false;
-			const children: unknown = (choice as IMultiChoice).choices;
+			const children: unknown = choice.choices;
 			if (!Array.isArray(children)) return isUnreadableChoiceList(children);
 			return walk(children);
 		});
@@ -154,12 +155,8 @@ export function dedupeChoicesById(choices: IChoice[]): IChoice[] {
 			firstById.set(current.id, current);
 			// Recurse only into a real children array; a malformed Multi (missing or
 			// non-array children) is kept exactly as-is, never given a fabricated [].
-			if (isMultiChoice(current) && Array.isArray(current.choices)) {
-				const repaired: IMultiChoice = {
-					...current,
-					choices: walk(current.choices),
-				};
-				current = repaired;
+			if (hasChildChoices(current)) {
+				current = { ...current, choices: walk(current.choices) };
 			}
 			out.push(current);
 		}
@@ -177,8 +174,8 @@ export function dedupeChoicesById(choices: IChoice[]): IChoice[] {
  */
 export function clearEmptyFormatFlag(choice: IChoice): void {
 	const field: unknown =
-		choice.type === "Capture" ? (choice as ICaptureChoice).format :
-		choice.type === "Template" ? (choice as ITemplateChoice).fileNameFormat :
+		choice.type === "Capture" ? choice.format :
+		choice.type === "Template" ? choice.fileNameFormat :
 		undefined;
 	if (!field || typeof field !== "object") return;
 	const format = field as { enabled?: unknown; format?: unknown };
@@ -230,11 +227,9 @@ export function normalizeChoiceList(value: unknown): NormalizedChoiceList {
 
 			let node: IChoice = entry;
 			if (hasChildChoices(node)) {
-				// `hasChildChoices` already proved this is a real array.
-				const children = (node as IMultiChoice).choices as IChoice[];
-				const next = walk(children);
-				if (next !== children) {
-					node = { ...(node as IMultiChoice), choices: next } as IChoice;
+				const next = walk(node.choices);
+				if (next !== node.choices) {
+					node = { ...node, choices: next };
 					changed = true;
 				}
 			}

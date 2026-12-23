@@ -4,13 +4,7 @@ import type IMacroChoice from "../types/choices/IMacroChoice";
 import type IMultiChoice from "../types/choices/IMultiChoice";
 import type ITemplateChoice from "../types/choices/ITemplateChoice";
 import type ICaptureChoice from "../types/choices/ICaptureChoice";
-import type { ICommand } from "../types/macros/ICommand";
-import type { IUserScript } from "../types/macros/IUserScript";
-import type { IObsidianCommand } from "../types/macros/IObsidianCommand";
-import type { IConditionalCommand } from "../types/macros/Conditional/IConditionalCommand";
-import type { INestedChoiceCommand } from "../types/macros/QuickCommands/INestedChoiceCommand";
-import type { ConditionalCondition } from "../types/macros/Conditional/types";
-import { CommandType } from "../types/macros/CommandType";
+import { CommandType, type ConditionalCondition, type ICommand, type IConditionalCommand, type INestedChoiceCommand, type IObsidianCommand, type IUserScript } from "../types/macros/commands";
 import type {
 	QuickAddPackage,
 	QuickAddPackageAsset,

@@ -9,7 +9,7 @@ vi.mock("../main", () => ({ default: class QuickAddMock {} }));
 import type { App } from "obsidian";
 import type IMacroChoice from "../types/choices/IMacroChoice";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
-import { CommandType } from "../types/macros/CommandType";
+import { CommandType } from "../types/macros/commands";
 import { MacroChoiceEngine } from "./MacroChoiceEngine";
 import { log } from "../logger/logManager";
 import { settingsStore } from "../settingsStore";

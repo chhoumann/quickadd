@@ -4,7 +4,7 @@ import { collectUnhandledRejections } from "../../../tests/helpers/unhandledReje
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DropdownComponent, Notice, TFile } from "obsidian";
 import { fireEvent } from "@testing-library/svelte";
-import { ConditionalCommand } from "../../types/macros/Conditional/ConditionalCommand";
+import { createConditionalCommand } from "../../types/macros/createCommand";
 import { ConditionalCommandSettingsModal } from "./ConditionalCommandSettingsModal";
 import InputSuggester from "../InputSuggester/inputSuggester";
 import { promptCancelled } from "../../errors/UserCancelError";
@@ -51,7 +51,7 @@ describe("ConditionalCommandSettingsModal save validation", () => {
 	});
 
 	it("blocks Save and warns when the variable name is empty", async () => {
-		const command = new ConditionalCommand({
+		const command = createConditionalCommand({
 			condition: {
 				mode: "variable",
 				variableName: "",
@@ -81,7 +81,7 @@ describe("ConditionalCommandSettingsModal save validation", () => {
 	});
 
 	it("allows Save once the variable name is filled in", async () => {
-		const command = new ConditionalCommand({
+		const command = createConditionalCommand({
 			condition: {
 				mode: "variable",
 				variableName: "status",
@@ -119,7 +119,7 @@ describe("ConditionalCommandSettingsModal script picker (Browse)", () => {
 		script.extension = "js";
 		app.vault.getFiles = () => [script];
 
-		const command = new ConditionalCommand({
+		const command = createConditionalCommand({
 			condition: { mode: "script", scriptPath: "Scripts/old.js" },
 		});
 		const modal = new ConditionalCommandSettingsModal(app, command);

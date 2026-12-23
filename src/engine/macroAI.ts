@@ -2,7 +2,7 @@ import type { App } from "obsidian";
 import type IMacroChoice from "../types/choices/IMacroChoice";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import type { ChoiceChain } from "./choiceChain";
-import type { IAIAssistantCommand } from "../types/macros/QuickCommands/IAIAssistantCommand";
+import type { IAIAssistantCommand } from "../types/macros/commands";
 import { runAIAssistant } from "../ai/AIAssistant";
 import { resolveProviderApiKey } from "../ai/providerSecrets";
 import { assertOnlineFeaturesEnabled } from "../ai/onlineFeatures";

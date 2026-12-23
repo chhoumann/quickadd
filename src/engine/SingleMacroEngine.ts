@@ -5,8 +5,7 @@ import type { ChoiceRuntimePlugin } from "../types/pluginContext";
 import type { FormatterExecutionRuntime } from "../formatters/formatterRuntime";
 import type IChoice from "../types/choices/IChoice";
 import type IMacroChoice from "../types/choices/IMacroChoice";
-import type { IUserScript } from "../types/macros/IUserScript";
-import { CommandType } from "../types/macros/CommandType";
+import { CommandType, type IUserScript } from "../types/macros/commands";
 import { getUserScript, getUserScriptMemberAccess } from "../utils/userScript";
 import { flattenChoices } from "../utils/choiceUtils";
 import { initializeUserScriptSettings } from "../utils/userScriptSettings";
@@ -252,7 +251,7 @@ export class SingleMacroEngine {
 					`Could not resolve the member-access script for '${macroChoice.name}'.`,
 				);
 			}
-			const userScriptCommand = refreshedCandidate as IUserScript;
+			const userScriptCommand = refreshedCandidate;
 
 			if (!userScriptCommand.settings) {
 				userScriptCommand.settings = {};

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { POLL_OPTS } from "./uiHelpers";
@@ -13,7 +13,7 @@ it("captures to the selected text card of the canvas in the active tab", async (
 		edges: [],
 	};
 	const path = await seedVaultFile(obsidian, sandbox, "Board.canvas", JSON.stringify(canvas));
-	const choice = new CaptureChoice("Capture to canvas card");
+	const choice = createCaptureChoice("Capture to canvas card");
 	choice.captureToActiveFile = true;
 	choice.activeFileWritePosition = "bottom";
 	choice.onePageInput = "never";

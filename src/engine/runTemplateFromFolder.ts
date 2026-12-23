@@ -5,7 +5,7 @@ import GenericSuggester from "../gui/GenericSuggester/genericSuggester";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import type { PluginManifestInfo, SettingsProvider, TemplateFileSource } from "../types/pluginContext";
 import type ITemplateChoice from "../types/choices/ITemplateChoice";
-import { TemplateChoice } from "../types/choices/TemplateChoice";
+import { createTemplateChoice } from "../types/choices/createChoice";
 import { normalizeTemplateFolderPaths } from "../utils/templateFolderUtils";
 import { isCancellationError, reportError } from "../utils/errorUtils";
 import { openQuickAddSettings } from "../utils/openPluginSettings";
@@ -36,7 +36,7 @@ function templateDisplayName(path: string): string {
  * and to the one-page input form (which would omit the name field).
  */
 export function createFolderTemplateChoice(templatePath: string): ITemplateChoice {
-	const choice = new TemplateChoice(templateDisplayName(templatePath));
+	const choice = createTemplateChoice(templateDisplayName(templatePath));
 	// TemplateChoice's constructor mints a fresh uuid, which would give the
 	// note-name prompt a new input-draft key on every run and break
 	// cancel-and-retry recovery. Derive a stable id from the template instead.

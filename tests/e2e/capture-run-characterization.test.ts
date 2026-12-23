@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import type ICaptureChoice from "../../src/types/choices/ICaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 
@@ -28,7 +29,7 @@ interface Observation {
 }
 
 interface Arrange {
-	choice: CaptureChoice;
+	choice: ICaptureChoice;
 	/** Seeds a file in the sandbox and watches it. Returns its vault path. */
 	file(name: string, content: string): Promise<string>;
 	/** A sandbox path to watch that does not exist yet. */
@@ -56,7 +57,7 @@ async function arrangeAndRun(arrange: Case[1]): Promise<() => Promise<Observatio
 	dir = `case-${++caseNumber}`;
 	const root = `${sandbox.path(dir)}/`;
 	const watched: string[] = [];
-	const choice = new CaptureChoice("Characterization");
+	const choice = createCaptureChoice("Characterization");
 	choice.onePageInput = "never";
 	choice.format = { enabled: true, format: "- NEW" };
 	let opened = { path: "", cursor: { line: 0, ch: 0 } };

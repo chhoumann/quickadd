@@ -17,14 +17,14 @@ import type QuickAdd from "../../main";
 import type IChoice from "../../types/choices/IChoice";
 import type { Plain } from "../svelte/persist.svelte";
 import type { BuilderPage } from "../ChoiceBuilder/builderPage";
-import { CaptureChoice } from "../../types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../types/choices/createChoice";
 
 type CaptureLike = IChoice & { captureTo: string; activeFileWritePosition?: string };
 
 // A full Capture choice, so the builder's form mounts, saved before
 // activeFileWritePosition existed: the builder fills it in as it opens.
 const inbox: CaptureLike = {
-	...JSON.parse(JSON.stringify(new CaptureChoice("Inbox"))),
+	...JSON.parse(JSON.stringify(createCaptureChoice("Inbox"))),
 	id: "inbox",
 	captureTo: "Inbox.md",
 };

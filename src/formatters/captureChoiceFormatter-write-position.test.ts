@@ -7,7 +7,7 @@ import type ICaptureChoice from "../types/choices/ICaptureChoice";
 vi.mock("../utils/templaterIntegration", async () => (await import("../../tests/helpers/formatters/mocks")).templaterIntegrationMock());
 
 import { CaptureChoiceFormatter } from "./captureChoiceFormatter";
-import { CaptureChoice } from "../types/choices/CaptureChoice";
+import { createCaptureChoice } from "../types/choices/createChoice";
 import {
 	isCursorWritePosition,
 	resolveCaptureWritePosition,
@@ -984,7 +984,7 @@ describe("CaptureChoiceFormatter write position behavior", () => {
 
 describe("marked capture placement", () => {
 	it.each(["top", "bottom", "after", "before", "inline", "missingAfter", "missingBefore", "ordered"])("keeps the marker inside its payload through %s insertion", async position => {
-		const choice = new CaptureChoice("Marked capture");
+		const choice = createCaptureChoice("Marked capture");
 		const body = "---\nstatus: active\n---\n\n## Log\nOld\n## Next\n";
 		if (position === "bottom") choice.prepend = true;
 		if (["after", "inline", "missingAfter", "ordered"].includes(position)) {
@@ -1006,7 +1006,7 @@ describe("marked capture placement", () => {
 	});
 
 	it("maps an ordered marker across CRLF conversion and section padding", async () => {
-		const choice = new CaptureChoice("Ordered marker");
+		const choice = createCaptureChoice("Ordered marker");
 		choice.insertAfter = { ...choice.insertAfter, enabled: true, after: "## 2026-09-18", createIfNotFound: true, createIfNotFoundLocation: "ordered", orderBy: { by: "lexical", direction: "asc", unparseable: "bottom" } };
 		const formatter = new CaptureChoiceFormatter(createMockApp(), { settings: { globalVariables: {}, enableTemplatePropertyTypes: false } } as any);
 		const result = await formatter.formatContentWithFile("Line\n{{CURSOR}}Tail\n", choice, "## 2026-09-17\r\nOlder\r\n## 2026-09-19\r\nLater\r\n", createFile());
@@ -1016,7 +1016,7 @@ describe("marked capture placement", () => {
 
 	it("leaves existing note markers untouched and treats a marker-only payload as empty", async () => {
 		const formatter = new CaptureChoiceFormatter(createMockApp(), { settings: { globalVariables: {}, enableTemplatePropertyTypes: false } } as any);
-		const result = await formatter.formatContentWithFile("{{CURSOR}}", new CaptureChoice("Empty"), "Keep {{CURSOR}} literally", createFile());
+		const result = await formatter.formatContentWithFile("{{CURSOR}}", createCaptureChoice("Empty"), "Keep {{CURSOR}} literally", createFile());
 		expect(result).toEqual({ content: "Keep {{CURSOR}} literally", captureContent: "", cursor: { kind: "none" }, markerOnly: true });
 	});
 });

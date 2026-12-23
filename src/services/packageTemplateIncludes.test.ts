@@ -4,9 +4,7 @@ import type IChoice from "../types/choices/IChoice";
 import type ICaptureChoice from "../types/choices/ICaptureChoice";
 import type IMacroChoice from "../types/choices/IMacroChoice";
 import type ITemplateChoice from "../types/choices/ITemplateChoice";
-import { CommandType } from "../types/macros/CommandType";
-import type { INestedChoiceCommand } from "../types/macros/QuickCommands/INestedChoiceCommand";
-import type { IUserScript } from "../types/macros/IUserScript";
+import { CommandType, type INestedChoiceCommand, type IUserScript } from "../types/macros/commands";
 import type {
 	QuickAddPackage,
 	QuickAddPackageAsset,

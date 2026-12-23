@@ -7,9 +7,8 @@ import { buildPackagePreview } from "../../services/packagePreview";
 import type IChoice from "../../types/choices/IChoice";
 import type IMacroChoice from "../../types/choices/IMacroChoice";
 import type ITemplateChoice from "../../types/choices/ITemplateChoice";
-import type { IUserScript } from "../../types/macros/IUserScript";
+import { CommandType, type IUserScript } from "../../types/macros/commands";
 import type { QuickAddPackage } from "../../types/packages/QuickAddPackage";
-import { CommandType } from "../../types/macros/CommandType";
 import { encodeToBase64 } from "../../utils/base64";
 
 function packageWith(

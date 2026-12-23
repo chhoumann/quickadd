@@ -6,7 +6,7 @@ import {
 	buildUserScriptSecretId,
 	createUserScriptSecretRef,
 } from "../utils/userScriptSecrets";
-import type { IUserScript } from "../types/macros/IUserScript";
+import type { IUserScript } from "../types/macros/commands";
 
 /**
  * #1609. `regenerateIds` re-ided the macro and its TOP-LEVEL commands only, so a
@@ -232,10 +232,8 @@ describe("duplicating a macro", () => {
 		expect((commands[2] as Record<string, unknown>).id).not.toBe("real");
 	});
 
-	it("gives a SHARED node one new id rather than two", () => {
-		// `deepClone` is `structuredClone`, which preserves shared references. Two
-		// pointers to one object are one command, so it must be re-ided once - not
-		// visited twice and left with the second mint under the first pointer.
+	it("gives two pointers to one command an id each", () => {
+		// They are saved as two commands, so one shared id would load back twice.
 		const shared = { id: "shared", name: "Wait", type: "Wait", time: 1 };
 		const source = macroChoice({
 			id: "m",
@@ -260,7 +258,7 @@ describe("duplicating a macro", () => {
 			string,
 			Record<string, unknown>[]
 		>;
-		expect(cond.thenCommands[0]).toBe(cond.elseCommands[0]);
-		expect(cond.thenCommands[0].id).not.toBe("shared");
+		const ids = [cond.thenCommands[0].id, cond.elseCommands[0].id];
+		expect(new Set(["shared", ...ids]).size).toBe(3);
 	});
 });

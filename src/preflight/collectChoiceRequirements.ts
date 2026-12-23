@@ -20,7 +20,7 @@ import { isCaptureChoice, isMacroChoice, isTemplateChoice } from "src/types/choi
 import { dateOriginInput } from "src/utils/resolveDateOrigin";
 import type IMacroChoice from "src/types/choices/IMacroChoice";
 import type ITemplateChoice from "src/types/choices/ITemplateChoice";
-import type { IUserScript } from "src/types/macros/IUserScript";
+import type { IUserScript } from "src/types/macros/commands";
 import { shouldLeaveTemplateTitleForDiscovery } from "src/utils/templateNoteDiscoveryEligibility";
 import { collectTemplateIncludePaths } from "src/utils/templateIncludes";
 import { getTemplateFile } from "src/utils/templateFolderUtils";

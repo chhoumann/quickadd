@@ -1,7 +1,7 @@
 import { type App, SettingGroup } from "obsidian";
 import type { ChoiceBuilderPlugin } from "../../types/pluginContext";
 import type IChoice from "../../types/choices/IChoice";
-import type { ICommand } from "../../types/macros/ICommand";
+import type { ICommand } from "../../types/macros/commands";
 import { deepClone } from "../../utils/deepClone";
 import { commandListOf } from "../../utils/macroUtils";
 import { BuilderPage } from "../ChoiceBuilder/builderPage";

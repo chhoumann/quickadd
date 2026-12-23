@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MacroChoice } from "../../src/types/choices/MacroChoice";
+import { createMacroChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { leaveSettingsPage, POLL_OPTS, pressKey, setVaultConfig, typeInto } from "./uiHelpers";
@@ -19,7 +19,7 @@ it("adds same-named scripts by path from the typeahead and Browse, and runs each
 		'module.exports = () => { (window.__qaScriptPickerRuns ??= []).push("progress"); };');
 	const runner = await seedVaultFile(obsidian, sandbox, "views/202610061432.md",
 		"# Weekly runner\n\n```js\nmodule.exports = () => {};\n```\n");
-	const macro = new MacroChoice("Script picker paths");
+	const macro = createMacroChoice("Script picker paths");
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {
 		data.choices = [macro];
 	});

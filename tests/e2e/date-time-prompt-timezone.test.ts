@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { expectNoPrompt, jsLiteral, POLL_OPTS, pressKey, typeInto } from "./uiHelpers";
@@ -41,7 +41,7 @@ it("shows a typed or restored time in local time and keeps it when a day is pick
 	const { obsidian, plugin, sandbox } = getContext();
 	const inbox = await seedVaultFile(obsidian, sandbox, "Inbox.md", "# Inbox\n");
 
-	const capture = new CaptureChoice("Time zone inbox");
+	const capture = createCaptureChoice("Time zone inbox");
 	capture.captureTo = inbox;
 	capture.onePageInput = "never";
 	capture.prepend = true;

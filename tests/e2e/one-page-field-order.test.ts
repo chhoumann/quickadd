@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
+import { createCaptureChoice, createTemplateChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { POLL_OPTS, expectNoPrompt, jsLiteral, pressKey, typeInto, waitForElement } from "./uiHelpers";
@@ -31,7 +30,7 @@ afterEach(closeOpenPrompts);
 describe("one-page form field order", () => {
 	it("follows the Capture format, and the run writes the same note", async () => {
 		const { obsidian, plugin, sandbox } = getContext();
-		const choice = new CaptureChoice("Log order");
+		const choice = createCaptureChoice("Log order");
 		choice.command = true;
 		choice.onePageInput = "always";
 		choice.captureTo = sandbox.path("orders.md");
@@ -78,7 +77,7 @@ describe("one-page form capture target", () => {
 		const { obsidian, plugin, sandbox } = getContext();
 		await seedVaultFile(obsidian, sandbox, "inbox/alpha.md", "# Alpha\n");
 		await seedVaultFile(obsidian, sandbox, "inbox/beta.md", "# Beta\n");
-		const choice = new CaptureChoice("Log to inbox note");
+		const choice = createCaptureChoice("Log to inbox note");
 		choice.command = true;
 		choice.onePageInput = "always";
 		choice.captureTo = `${sandbox.path("inbox")}/`;
@@ -131,7 +130,7 @@ describe("one-page form for a Template choice", () => {
 	it("lists the folder before the file name and the note content, as the run asks (#1997)", async () => {
 		const { obsidian, plugin, sandbox } = getContext();
 		const template = await seedVaultFile(obsidian, sandbox, "client-template.md", "{{VALUE:summary|label:Summary}}\n");
-		const choice = new TemplateChoice("Client note");
+		const choice = createTemplateChoice("Client note");
 		choice.command = true;
 		choice.onePageInput = "always";
 		choice.templatePath = template;

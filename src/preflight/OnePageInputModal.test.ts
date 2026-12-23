@@ -6,7 +6,7 @@ import type { FieldRequirement } from "./RequirementCollector";
 import { OnePageInputModal } from "./OnePageInputModal";
 import { UserCancelError } from "../errors/UserCancelError";
 import { buildValueVariableKey } from "src/utils/valueSyntax";
-import { TemplateChoice } from "src/types/choices/TemplateChoice";
+import { createTemplateChoice } from "src/types/choices/createChoice";
 import type { TemplateNoteSelection } from "src/utils/templateNoteDiscovery";
 import type * as SuggesterModule from "src/gui/suggesters/SuggesterInputSuggest";
 import type { SuggesterInputSuggestConfig } from "src/gui/suggesters/SuggesterInputSuggest";
@@ -162,7 +162,7 @@ function discoveryModal(create: FieldRequirement, existing: FieldRequirement) {
 	return new OnePageInputModal({} as App, [
 		{ id: "note", label: "Note", type: "text" }, create,
 	], undefined, { discoveryForm: {
-		notes: [{ id: "note", choice: new TemplateChoice("Project"), group: { id: "project", label: "Project" } }],
+		notes: [{ id: "note", choice: createTemplateChoice("Project"), group: { id: "project", label: "Project" } }],
 		visibleForNotes: new Map([[create.id, [{ noteId: "note", includeExisting: true }]]]),
 		fieldUsages: new Map([[create.id, [{ kind: "note", noteId: "note", create, existing }]]]),
 	} });
@@ -277,7 +277,7 @@ describe("OnePageInputModal", () => {
 			{ id: "update", label: "Update", type: "textarea" },
 		];
 		const modal = new OnePageInputModal({} as App, requirements, undefined, { discoveryForm: {
-			notes: [{ id: "note", choice: new TemplateChoice("Project"), group: { id: "project", label: "Project" } }],
+			notes: [{ id: "note", choice: createTemplateChoice("Project"), group: { id: "project", label: "Project" } }],
 			fieldUsages: new Map(),
 			visibleForNotes: new Map([["owner", [{ noteId: "note", includeExisting: false }]]]),
 		} });
@@ -302,7 +302,7 @@ describe("OnePageInputModal", () => {
 	});
 
 	it("updates optional input and image-paste behavior when choosing an existing note", async () => {
-		const choice = new TemplateChoice("Project");
+		const choice = createTemplateChoice("Project");
 		choice.existingNoteAction = "appendBottom";
 		const requirements: FieldRequirement[] = [
 			{ id: "note", label: "Note", type: "text" },
@@ -362,7 +362,7 @@ describe("OnePageInputModal", () => {
 			{ id: "owner", label: "Owner", type: "text" },
 		];
 		const modal = new OnePageInputModal({} as App, requirements, undefined, { discoveryForm: {
-			notes: ["first", "second"].map((id) => ({ id, choice: new TemplateChoice(id), group: { id, label: id } })),
+			notes: ["first", "second"].map((id) => ({ id, choice: createTemplateChoice(id), group: { id, label: id } })),
 			fieldUsages: new Map(),
 			visibleForNotes: new Map([["owner", ["first", "second"].map((noteId) => ({ noteId, includeExisting: false }))]]),
 		} });
@@ -378,7 +378,7 @@ describe("OnePageInputModal", () => {
 
 	it("accepts a pending new title on submit", async () => {
 		const modal = new OnePageInputModal({} as App, [{ id: "note", label: "Note", type: "text" }], undefined, { discoveryForm: {
-			notes: [{ id: "note", choice: new TemplateChoice("Project"), group: { id: "project", label: "Project" } }],
+			notes: [{ id: "note", choice: createTemplateChoice("Project"), group: { id: "project", label: "Project" } }],
 			fieldUsages: new Map(),
 			visibleForNotes: new Map(),
 		} });
@@ -393,7 +393,7 @@ describe("OnePageInputModal", () => {
 			{ id: "note", label: "Note", type: "text" },
 			{ id: "detail", label: "Detail", type: "text", optional: true },
 		], undefined, { discoveryForm: {
-			notes: [{ id: "note", choice: new TemplateChoice("Project"), group: { id: "project", label: "Project" } }],
+			notes: [{ id: "note", choice: createTemplateChoice("Project"), group: { id: "project", label: "Project" } }],
 			visibleForNotes: new Map([["detail", [{ noteId: "note", includeExisting: false }]]]),
 			fieldUsages: new Map([["detail", [{ kind: "note", noteId: "note", create: { id: "detail", label: "Description", type: "textarea" }, existing: null }]]]),
 		} });
@@ -419,7 +419,7 @@ describe("OnePageInputModal", () => {
 			{ id: "note", label: "Note", type: "text" },
 			{ id: "owner", label: "Owner", type: "text" },
 		], undefined, { discoveryForm: {
-			notes: [{ id: "note", choice: new TemplateChoice("Project"), group: { id: "project", label: "Project" } }],
+			notes: [{ id: "note", choice: createTemplateChoice("Project"), group: { id: "project", label: "Project" } }],
 			fieldUsages: new Map(),
 			visibleForNotes: new Map([["owner", [{ noteId: "note", includeExisting: false }]]]),
 		} });
@@ -446,7 +446,7 @@ describe("OnePageInputModal", () => {
 			{ id: "note", label: "Note", type: "text" },
 			{ id: "FILE:people", label: "Owner", type: "file-picker", options: ["@file:People/Ada.md"], displayOptions: ["Ada"] },
 		], undefined, { discoveryForm: {
-			notes: [{ id: "note", choice: new TemplateChoice("Project"), group: { id: "project", label: "Project" } }],
+			notes: [{ id: "note", choice: createTemplateChoice("Project"), group: { id: "project", label: "Project" } }],
 			fieldUsages: new Map(),
 			visibleForNotes: new Map([["FILE:people", [{ noteId: "note", includeExisting: false }]]]),
 		} });
@@ -468,7 +468,7 @@ describe("OnePageInputModal", () => {
 	it("keeps fallback title entry usable when note search cannot be constructed", async () => {
 		noteSuggesterSetup.mockImplementation(() => { throw new Error("Metadata unavailable"); });
 		const modal = new OnePageInputModal({} as App, [{ id: "note", label: "Note", type: "text" }], undefined, { discoveryForm: {
-			notes: [{ id: "note", choice: new TemplateChoice("Project"), group: { id: "project", label: "Project" } }],
+			notes: [{ id: "note", choice: createTemplateChoice("Project"), group: { id: "project", label: "Project" } }],
 			fieldUsages: new Map(),
 			visibleForNotes: new Map(),
 		} });

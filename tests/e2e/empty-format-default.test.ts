@@ -1,9 +1,7 @@
 import { expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
-import { MacroChoice } from "../../src/types/choices/MacroChoice";
-import { CommandType } from "../../src/types/macros/CommandType";
-import type { ICommand } from "../../src/types/macros/ICommand";
+import type ICaptureChoice from "../../src/types/choices/ICaptureChoice";
+import { createCaptureChoice, createMacroChoice, createTemplateChoice } from "../../src/types/choices/createChoice";
+import { CommandType, type ICommand } from "../../src/types/macros/commands";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { clickAt, insertText, leaveSettingsPage, POLL_OPTS, pressKey, typeInto } from "./uiHelpers";
@@ -51,7 +49,7 @@ async function closeAll() {
 it("writes the value on its own until a Capture format is typed", async () => {
 	const { obsidian, plugin, sandbox } = getContext();
 	const inbox = await seedVaultFile(obsidian, sandbox, "Inbox.md", "");
-	const choice = new CaptureChoice("Empty format capture");
+	const choice = createCaptureChoice("Empty format capture");
 	choice.captureTo = inbox;
 	choice.prepend = true;
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {
@@ -79,7 +77,7 @@ it("writes the value on its own until a Capture format is typed", async () => {
 // #2004 review: a format can start with indentation while it has no other text.
 it("keeps a Tab and a space typed first into an empty Capture format", async () => {
 	const { obsidian, plugin, sandbox } = getContext();
-	const choice = new CaptureChoice("Indented format capture");
+	const choice = createCaptureChoice("Indented format capture");
 	choice.captureTo = await seedVaultFile(obsidian, sandbox, "Indented.md", "");
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {
 		data.choices = [choice];
@@ -114,7 +112,7 @@ it("asks for the note title while File name is empty", async () => {
 	const { obsidian, plugin, sandbox } = getContext();
 	const template = await seedVaultFile(obsidian, sandbox, "Note template.md", "body\n");
 	const folder = sandbox.path("Notes");
-	const choice = new TemplateChoice("Empty file name template");
+	const choice = createTemplateChoice("Empty file name template");
 	choice.templatePath = template;
 	choice.folder = { ...choice.folder, enabled: true, folders: [folder] };
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {
@@ -151,17 +149,17 @@ it("runs a legacy choice saved with its toggle on and no text as the default", a
 	const { obsidian, plugin, sandbox } = getContext();
 	const inbox = await seedVaultFile(obsidian, sandbox, "Legacy inbox.md", "# Inbox\n");
 	const template = await seedVaultFile(obsidian, sandbox, "Legacy template.md", "body\n");
-	const capture = new CaptureChoice("Legacy empty format capture");
+	const capture = createCaptureChoice("Legacy empty format capture");
 	capture.captureTo = inbox;
 	capture.prepend = true;
 	capture.format = { enabled: true, format: "" };
-	const nested = new CaptureChoice("Legacy nested capture");
+	const nested = createCaptureChoice("Legacy nested capture");
 	nested.captureTo = inbox;
 	nested.prepend = true;
 	nested.format = { enabled: true, format: "  " };
-	const macro = new MacroChoice("Legacy empty format macro");
+	const macro = createMacroChoice("Legacy empty format macro");
 	macro.macro.commands = [{ id: "nested", name: nested.name, type: CommandType.NestedChoice, choice: nested } as ICommand];
-	const templateChoice = new TemplateChoice("Legacy empty file name template");
+	const templateChoice = createTemplateChoice("Legacy empty file name template");
 	templateChoice.templatePath = template;
 	templateChoice.folder = { ...templateChoice.folder, enabled: true, folders: [sandbox.path("Legacy")] };
 	templateChoice.fileNameFormat = { enabled: true, format: "" };
@@ -171,7 +169,7 @@ it("runs a legacy choice saved with its toggle on and no text as the default", a
 	await plugin.reload({ waitUntilReady: true });
 	// Loading doesn't rewrite data.json; the next ordinary save stores the fix.
 	const onDisk = await plugin.data<{ choices: IChoice[] }>().read();
-	expect((onDisk.choices[0] as CaptureChoice).format).toEqual({ enabled: true, format: "" });
+	expect((onDisk.choices[0] as ICaptureChoice).format).toEqual({ enabled: true, format: "" });
 
 	const captured = await obsidian.execJson<{ ok: boolean; effect: string }>("quickadd:run", {
 		id: capture.id, verify: true, "value-value": "from the capture",

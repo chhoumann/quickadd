@@ -1,10 +1,4 @@
-import type {
-	ConditionalCondition,
-	ConditionalOperator,
-	ConditionalValueType,
-	ScriptCondition,
-	VariableCondition,
-} from "../types/macros/Conditional/types";
+import type { ConditionalCondition, ConditionalOperator, ConditionalValueType, ScriptCondition, VariableCondition } from "../types/macros/commands";
 
 const OPERATORS_REQUIRING_EXPECTED: ConditionalOperator[] = [
 	"equals",

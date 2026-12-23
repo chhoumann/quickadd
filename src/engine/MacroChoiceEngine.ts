@@ -3,38 +3,27 @@ import { withDispatch, type ChoiceChain } from "./choiceChain";
 import { templaterRerunAfter, warnDeprecatedOnce } from "src/utils/templaterRerunDeprecation";
 import type IMacroChoice from "../types/choices/IMacroChoice";
 import type { App, WorkspaceLeaf } from "obsidian";
-import type { IUserScript } from "../types/macros/IUserScript";
-import type { IObsidianCommand } from "../types/macros/IObsidianCommand";
+import { CommandType, type IChoiceCommand, type ICommand, type IConditionalCommand, type IEditorCommand, type IMacro, type INestedChoiceCommand, type IObsidianCommand, type IOpenFileCommand, type IUserScript, type ScriptCondition } from "../types/macros/commands";
 import { log } from "../logger/logManager";
 import { reportError } from "../utils/errorUtils";
-import { CommandType } from "../types/macros/CommandType";
-import type { ICommand } from "../types/macros/ICommand";
 import type { LoadedUserScript } from "../utils/userScript";
 import { executeUserScript, type ScriptParameters } from "./userScriptExecution";
 import { createScriptParameters } from "./scriptParameters";
 import { QuickAddEngine } from "./QuickAddEngine";
-import type { IMacro } from "../types/macros/IMacro";
-import type { IChoiceCommand } from "../types/macros/IChoiceCommand";
 import type { ChoiceRuntimePlugin } from "../types/pluginContext";
 import type { FormatterExecutionRuntime } from "../formatters/formatterRuntime";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import { getUserScript } from "../utils/userScript";
-import type { IWaitCommand } from "../types/macros/QuickCommands/IWaitCommand";
-import type { INestedChoiceCommand } from "../types/macros/QuickCommands/INestedChoiceCommand";
 import type IChoice from "../types/choices/IChoice";
-import type { IEditorCommand } from "../types/macros/EditorCommands/IEditorCommand";
 import { executeEditorCommand } from "./editorCommands";
 import { waitFor } from "src/utils/waitFor";
-import type { IAIAssistantCommand } from "src/types/macros/QuickCommands/IAIAssistantCommand";
+import type { IAIAssistantCommand } from "src/types/macros/commands";
 import { CompleteFormatter } from "src/formatters/completeFormatter";
-import type { IOpenFileCommand } from "../types/macros/QuickCommands/IOpenFileCommand";
 import { openFile } from "../utils/fileOpening";
 import { escapesVaultBoundary } from "../utils/vaultPathBoundary";
 import { executeObsidianCommand, getObsidianCommands } from "../utils/obsidianInternals";
 import { TFile } from "obsidian";
 import { MacroAbortError } from "../errors/MacroAbortError";
-import type { IConditionalCommand } from "../types/macros/Conditional/IConditionalCommand";
-import type { ScriptCondition } from "../types/macros/Conditional/types";
 import { evaluateCondition } from "./helpers/conditionalEvaluator";
 import { namedCurrentNote } from "../utils/currentFile";
 import { handleMacroAbort } from "../utils/macroAbortHandler";
@@ -182,40 +171,38 @@ export class MacroChoiceEngine extends QuickAddEngine {
 				await withPreparedChoiceInputs(this.choiceExecutor, command.id, async () => {
 					switch (command.type) {
 						case CommandType.Obsidian:
-							this.executeObsidianCommand(command as IObsidianCommand);
+							this.executeObsidianCommand(command);
 							break;
 						case CommandType.UserScript:
-							await this.executeUserScript(command as IUserScript);
+							await this.executeUserScript(command);
 							break;
 						case CommandType.Choice:
-							await this.executeChoice(command as IChoiceCommand);
+							await this.executeChoice(command);
 							break;
 						case CommandType.Wait:
-							await waitFor((command as IWaitCommand).time);
+							await waitFor(command.time);
 							break;
 						case CommandType.NestedChoice:
-							await this.executeNestedChoice(command as INestedChoiceCommand);
+							await this.executeNestedChoice(command);
 							break;
 						case CommandType.EditorCommand:
-							await this.executeEditorCommand(command as IEditorCommand);
+							await this.executeEditorCommand(command);
 							break;
 						case CommandType.AIAssistant:
-							await this.executeAIAssistant(command as IAIAssistantCommand);
+							await this.executeAIAssistant(command);
 							break;
 						case CommandType.OpenFile:
-							await this.executeOpenFile(command as IOpenFileCommand);
+							await this.executeOpenFile(command);
 							break;
 						case CommandType.Conditional:
-							await this.executeConditional(command as IConditionalCommand);
+							await this.executeConditional(command);
 							break;
 						default: {
 							// `type` is only typed at the edges: an older QuickAdd reading a
 							// newer data.json (as a downgrade produces) really arrives here.
-							const exhaustiveCheck: never = command.type;
-							this.reportUnrunnableCommand(
-								command,
-								describeUnknownType(exhaustiveCheck),
-							);
+							const unknownCommand: never = command;
+							const { name, type } = unknownCommand as { name?: unknown; type?: unknown };
+							this.reportUnrunnableCommand(name, describeUnknownType(type));
 							break;
 						}
 					}
@@ -244,10 +231,10 @@ export class MacroChoiceEngine extends QuickAddEngine {
 	 * gone: aborting would take the steps that worked with it, while silence lets
 	 * the macro report success. One notice per skipped command.
 	 */
-	private reportUnrunnableCommand(command: ICommand, reason: string): void {
+	private reportUnrunnableCommand(commandName: unknown, reason: string): void {
 		const name =
-			typeof command?.name === "string" && command.name.trim()
-				? `'${command.name}'`
+			typeof commandName === "string" && commandName.trim()
+				? `'${commandName}'`
 				: "an unnamed command";
 
 		// "QuickAdd did not stop the macro" rather than "the rest of the macro
@@ -325,7 +312,7 @@ export class MacroChoiceEngine extends QuickAddEngine {
 		// Skip and report like the outer loop: a newer QuickAdd may add an
 		// EditorCommandType that an older one still reads.
 		this.reportUnrunnableCommand(
-			command,
+			command.name,
 			describeUnknownType(command.editorCommandType, "editor command"),
 		);
 	}

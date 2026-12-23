@@ -7,15 +7,14 @@ import { App } from "obsidian";
 import CommandList from "./CommandList.svelte";
 import type { CommandListProps } from "./commandListProps";
 import { reactiveProps } from "../svelte/reactiveProps.svelte";
-import { ConditionalCommand } from "../../types/macros/Conditional/ConditionalCommand";
-import { WaitCommand } from "../../types/macros/QuickCommands/WaitCommand";
+import { createConditionalCommand, createWaitCommand } from "../../types/macros/createCommand";
 
 describe("CommandList conditional branch persistence", () => {
 	// Regression: the branch page mutates the command, but the command rendered by
 	// CommandList is a $state proxy that does NOT write through to the host's
 	// commandsRef. CommandList must persist the mutation via saveCommands(snapshot).
 	it("persists then-branch edits through saveCommands as a plain snapshot", async () => {
-		const cond = new ConditionalCommand();
+		const cond = createConditionalCommand();
 		const saveCommands = vi.fn();
 
 		const props = reactiveProps<CommandListProps>({
@@ -27,7 +26,7 @@ describe("CommandList conditional branch persistence", () => {
 			// Simulate the branch page being left after an edit: it mutates the
 			// command, then reports it, synchronously (see BuilderPage).
 			onEditThenBranch: (command, onEdited) => {
-				command.thenCommands = [new WaitCommand(100)];
+				command.thenCommands = [createWaitCommand(100)];
 				onEdited();
 			},
 		});
@@ -47,7 +46,7 @@ describe("CommandList conditional branch persistence", () => {
 	});
 
 	it("does NOT save when the branch page is left without an edit", async () => {
-		const cond = new ConditionalCommand();
+		const cond = createConditionalCommand();
 		const saveCommands = vi.fn();
 
 		const props = reactiveProps<CommandListProps>({
@@ -77,7 +76,7 @@ describe("CommandList conditional branch persistence", () => {
 describe("CommandList conditional label after an edit", () => {
 	function renderWith(handlers: Partial<CommandListProps>) {
 		const props = reactiveProps<CommandListProps>({
-			commands: [new ConditionalCommand()],
+			commands: [createConditionalCommand()],
 			app: new App() as never,
 			plugin: {} as never,
 			deleteCommand: vi.fn(),
@@ -105,7 +104,7 @@ describe("CommandList conditional label after an edit", () => {
 	it("shows the new branch count once its page is left", async () => {
 		const { getByLabelText, container } = renderWith({
 			onEditThenBranch: (command, onEdited) => {
-				command.thenCommands = [new WaitCommand(100)];
+				command.thenCommands = [createWaitCommand(100)];
 				onEdited();
 			},
 		});

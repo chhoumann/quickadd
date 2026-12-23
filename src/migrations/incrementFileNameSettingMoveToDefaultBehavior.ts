@@ -1,7 +1,7 @@
 import type { MigrationContext } from "../types/pluginContext";
 import type { QuickAddSettings } from "../settings";
 import type IChoice from "src/types/choices/IChoice";
-import type { IMacro } from "src/types/macros/IMacro";
+import type { IMacro } from "src/types/macros/commands";
 import { deepClone } from "src/utils/deepClone";
 import {
 	settingsTreeHasUnreadableData,

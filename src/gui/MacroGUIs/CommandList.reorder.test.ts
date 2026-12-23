@@ -5,14 +5,13 @@ import { flushSync } from "svelte";
 
 import { mountComponent } from "../svelte/mountComponent";
 import CommandList from "./CommandList.svelte";
-import { WaitCommand } from "../../types/macros/QuickCommands/WaitCommand";
-import { ObsidianCommand } from "../../types/macros/ObsidianCommand";
-import type { ICommand } from "../../types/macros/ICommand";
+import { createObsidianCommand, createWaitCommand } from "../../types/macros/createCommand";
+import type { ICommand } from "../../types/macros/commands";
 
 const makeCommands = (): ICommand[] => [
-	new ObsidianCommand("Alpha", "a"),
-	new WaitCommand(100),
-	new ObsidianCommand("Gamma", "g"),
+	createObsidianCommand("Alpha", "a"),
+	createWaitCommand(100),
+	createObsidianCommand("Gamma", "g"),
 ];
 
 
@@ -40,7 +39,7 @@ describe("CommandList", () => {
 		expect(target.querySelectorAll(".quickAddCommandListItem")).toHaveLength(3);
 
 		// Host adds a command by mutating the reactive $state props bag.
-		props.commands = [...props.commands, new ObsidianCommand("Delta", "d")];
+		props.commands = [...props.commands, createObsidianCommand("Delta", "d")];
 		flushSync();
 		expect(target.querySelectorAll(".quickAddCommandListItem")).toHaveLength(4);
 

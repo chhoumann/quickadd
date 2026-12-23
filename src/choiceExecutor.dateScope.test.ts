@@ -4,10 +4,8 @@ import { App } from "obsidian";
 import type QuickAdd from "./main";
 import type IChoice from "./types/choices/IChoice";
 import type { IChoiceExecutor } from "./IChoiceExecutor";
-import { TemplateChoice } from "./types/choices/TemplateChoice";
-import { MacroChoice } from "./types/choices/MacroChoice";
-import { NestedChoiceCommand } from "./types/macros/QuickCommands/NestedChoiceCommand";
-import { MultiChoice } from "./types/choices/MultiChoice";
+import { createMacroChoice, createMultiChoice, createTemplateChoice } from "./types/choices/createChoice";
+import { createNestedChoiceCommand } from "./types/macros/createCommand";
 import { QA_INTERNAL_DATE_ORIGIN } from "./constants";
 import { ChoiceAbortError } from "./errors/ChoiceAbortError";
 import { testFormatterRuntime } from "../tests/helpers/formatterRuntime";
@@ -57,7 +55,7 @@ describe("ChoiceExecutor date scope", () => {
 	const day = (date: Date | undefined) => realMoment(date).format("YYYY-MM-DD");
 
 	function datedTemplate(name: string, dateOrigin?: IChoice["dateOrigin"]) {
-		const choice = new TemplateChoice(name);
+		const choice = createTemplateChoice(name);
 		choice.dateOrigin = dateOrigin;
 		return choice;
 	}
@@ -76,10 +74,10 @@ describe("ChoiceExecutor date scope", () => {
 	it("gives each nested Template in a macro its own variable day", async () => {
 		const runner = executor();
 		const days = recordDays();
-		const macro = new MacroChoice("Macro");
+		const macro = createMacroChoice("Macro");
 		macro.macro.commands = [
-			new NestedChoiceCommand(datedTemplate("Yesterday", { kind: "variable", name: "yesterday" })),
-			new NestedChoiceCommand(datedTemplate("Tomorrow", { kind: "variable", name: "tomorrow" })),
+			createNestedChoiceCommand(datedTemplate("Yesterday", { kind: "variable", name: "yesterday" })),
+			createNestedChoiceCommand(datedTemplate("Tomorrow", { kind: "variable", name: "tomorrow" })),
 		];
 		runner.variables.set("yesterday", "2026-01-02");
 		runner.variables.set("tomorrow", "2026-01-04");
@@ -92,11 +90,11 @@ describe("ChoiceExecutor date scope", () => {
 	it("hands a macro's own day to every nested Template", async () => {
 		const runner = executor();
 		const days = recordDays();
-		const macro = new MacroChoice("Macro");
+		const macro = createMacroChoice("Macro");
 		macro.dateOrigin = { kind: "variable", name: "day" };
 		macro.macro.commands = [
-			new NestedChoiceCommand(datedTemplate("First")),
-			new NestedChoiceCommand(datedTemplate("Second")),
+			createNestedChoiceCommand(datedTemplate("First")),
+			createNestedChoiceCommand(datedTemplate("Second")),
 		];
 		runner.variables.set("day", "2026-01-02");
 
@@ -106,8 +104,8 @@ describe("ChoiceExecutor date scope", () => {
 	});
 
 	function macroOf(...children: IChoice[]) {
-		const macro = new MacroChoice("Macro");
-		macro.macro.commands = children.map((child) => new NestedChoiceCommand(child));
+		const macro = createMacroChoice("Macro");
+		macro.macro.commands = children.map((child) => createNestedChoiceCommand(child));
 		return macro;
 	}
 
@@ -190,7 +188,7 @@ describe("ChoiceExecutor date scope", () => {
 	it("hands a caller's day past a folder to the picked choice", async () => {
 		const runner = executor();
 		const days = recordDays();
-		const folder = new MultiChoice("Folder");
+		const folder = createMultiChoice("Folder");
 		folder.choices = [datedTemplate("Variable", { kind: "variable", name: "unset" })];
 		applyInvocationDate(runner, "2026-03-01");
 

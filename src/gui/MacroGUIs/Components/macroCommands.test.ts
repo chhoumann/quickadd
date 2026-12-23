@@ -5,15 +5,13 @@ import { fireEvent, render } from "@testing-library/svelte";
 import CommandRow from "./CommandRow.svelte";
 import WaitCommand from "./WaitCommand.svelte";
 import ConditionalCommand from "./ConditionalCommand.svelte";
-import { WaitCommand as WaitCommandModel } from "../../../types/macros/QuickCommands/WaitCommand";
-import { ObsidianCommand } from "../../../types/macros/ObsidianCommand";
-import { ConditionalCommand as ConditionalCommandModel } from "../../../types/macros/Conditional/ConditionalCommand";
+import { createConditionalCommand, createObsidianCommand, createWaitCommand } from "../../../types/macros/createCommand";
 
 const noop = () => {};
 
 describe("CommandRow", () => {
 	it("fires onDeleteCommand with the command id when delete is clicked", async () => {
-		const command = new ObsidianCommand("My Command", "obsidian-cmd");
+		const command = createObsidianCommand("My Command", "obsidian-cmd");
 		const onDeleteCommand = vi.fn();
 		const { getByLabelText } = render(CommandRow, {
 			props: { command, startDrag: noop, dragDisabled: true, onDeleteCommand },
@@ -23,7 +21,7 @@ describe("CommandRow", () => {
 	});
 
 	it("shows the configure button only for a step with something to configure", async () => {
-		const command = new ObsidianCommand("My Command", "obsidian-cmd");
+		const command = createObsidianCommand("My Command", "obsidian-cmd");
 		const plain = render(CommandRow, {
 			props: { command, startDrag: noop, dragDisabled: true, onDeleteCommand: noop },
 		});
@@ -41,7 +39,7 @@ describe("CommandRow", () => {
 
 describe("WaitCommand", () => {
 	it("fires onUpdateCommand with the edited time (persistence path)", async () => {
-		const command = new WaitCommandModel(100);
+		const command = createWaitCommand(100);
 		const onUpdateCommand = vi.fn();
 		const { container } = render(WaitCommand, {
 			props: {
@@ -62,7 +60,7 @@ describe("WaitCommand", () => {
 
 describe("ConditionalCommand", () => {
 	it("routes each action button to the matching callback", async () => {
-		const command = new ConditionalCommandModel();
+		const command = createConditionalCommand();
 		const onConfigureCondition = vi.fn();
 		const onEditThenBranch = vi.fn();
 		const onEditElseBranch = vi.fn();

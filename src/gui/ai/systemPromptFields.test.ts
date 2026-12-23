@@ -83,7 +83,7 @@ vi.mock("src/gui/suggesters/formatSyntaxSuggester", () => ({
 
 import { App, Setting } from "obsidian";
 import type { SettingDefinitionGroup, SettingDefinitionRender } from "obsidian";
-import type { IAIAssistantCommand } from "src/types/macros/QuickCommands/IAIAssistantCommand";
+import type { IAIAssistantCommand } from "src/types/macros/commands";
 import { createAIAssistantPage } from "src/gui/ai/aiAssistantSettingsPage";
 import { AIAssistantCommandSettingsModal } from "src/gui/MacroGUIs/AIAssistantCommandSettingsModal";
 

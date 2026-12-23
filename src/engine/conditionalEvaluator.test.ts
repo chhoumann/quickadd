@@ -1,9 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { evaluateCondition } from "./helpers/conditionalEvaluator";
-import type {
-	VariableCondition,
-	ScriptCondition,
-} from "../types/macros/Conditional/types";
+import type { ScriptCondition, VariableCondition } from "../types/macros/commands";
 import { log } from "../logger/logManager";
 
 const noopScriptEvaluator = vi.fn(async () => false);

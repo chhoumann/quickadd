@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness } from "./e2eVault";
 import { POLL_OPTS, expectNoPrompt, pressKey, typeInto, waitForElement } from "./uiHelpers";
@@ -45,7 +45,7 @@ async function readPrompt(label: string) {
 /** Run a new Capture choice that writes `format` to `file`. */
 async function runCapture(file: string, format: string, onePage: boolean) {
 	const { obsidian, plugin, sandbox } = getContext();
-	const choice = new CaptureChoice(`Log ${file}`);
+	const choice = createCaptureChoice(`Log ${file}`);
 	choice.command = true;
 	choice.captureTo = sandbox.path(file);
 	choice.createFileIfItDoesntExist = { ...choice.createFileIfItDoesntExist, enabled: true };

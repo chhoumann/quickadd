@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
-import { MacroChoice } from "../../src/types/choices/MacroChoice";
-import { MultiChoice } from "../../src/types/choices/MultiChoice";
-import { UserScript } from "../../src/types/macros/UserScript";
+import { createMacroChoice, createMultiChoice } from "../../src/types/choices/createChoice";
+import { createUserScript } from "../../src/types/macros/createCommand";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { POLL_OPTS, pressKey, waitForElement } from "./uiHelpers";
@@ -13,10 +12,10 @@ it("rejects a Multi run when its selected user script throws undefined", async (
 	const scriptPath = await seedVaultFile(
 		obsidian, sandbox, "throw.js", "module.exports = async () => { throw undefined; };",
 	);
-	const macro = new MacroChoice("Failing script");
+	const macro = createMacroChoice("Failing script");
 	macro.onePageInput = "never";
-	macro.macro.commands.push(new UserScript("Failing script", scriptPath));
-	const folder = new MultiChoice("Run failing script").addChoice(macro);
+	macro.macro.commands.push(createUserScript("Failing script", scriptPath));
+	const folder = createMultiChoice("Run failing script", [macro]);
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {
 		data.choices = [folder];
 	});

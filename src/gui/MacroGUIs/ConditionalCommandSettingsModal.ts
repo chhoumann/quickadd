@@ -1,11 +1,6 @@
 import type { App, DropdownComponent, TextComponent } from "obsidian";
 import { Notice, Setting } from "obsidian";
-import type { IConditionalCommand } from "../../types/macros/Conditional/IConditionalCommand";
-import type {
-	ConditionalCondition,
-	ScriptCondition,
-	VariableCondition,
-} from "../../types/macros/Conditional/types";
+import type { ConditionalCondition, IConditionalCommand, ScriptCondition, VariableCondition } from "../../types/macros/commands";
 import {
 	getConditionSummary,
 	getDefaultValueTypeForOperator,

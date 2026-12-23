@@ -1,9 +1,6 @@
 import type IChoice from "../types/choices/IChoice";
 import { isMacroChoice, isMultiChoice } from "../types/choices/choiceGuards";
-import type { IConditionalCommand } from "../types/macros/Conditional/IConditionalCommand";
-import { CommandType } from "../types/macros/CommandType";
-import type { ICommand } from "../types/macros/ICommand";
-import type { INestedChoiceCommand } from "../types/macros/QuickCommands/INestedChoiceCommand";
+import { CommandType, type ICommand, type IConditionalCommand, type INestedChoiceCommand } from "../types/macros/commands";
 import { isUnreadableChoiceList } from "./choiceUtils";
 import {
 	isUnreadableCommandList,

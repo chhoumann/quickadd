@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render } from "@testing-library/svelte";
 
 import CommandList from "./CommandList.svelte";
-import { ObsidianCommand } from "../../types/macros/ObsidianCommand";
-import type { ICommand } from "../../types/macros/ICommand";
+import { createObsidianCommand } from "../../types/macros/createCommand";
+import type { ICommand } from "../../types/macros/commands";
 
 
 describe("CommandList keyboard reorder", () => {
@@ -13,9 +13,9 @@ describe("CommandList keyboard reorder", () => {
 		["ArrowDown on a row's drag handle moves it down and persists the new order", "Alpha", "ArrowDown", [1, 0, 2]],
 		["ArrowUp on the last row moves it up", "Gamma", "ArrowUp", [0, 2, 1]],
 	] as const)("%s", async (_name, name, key, order) => {
-		const a = new ObsidianCommand("Alpha", "a");
-		const b = new ObsidianCommand("Beta", "b");
-		const c = new ObsidianCommand("Gamma", "c");
+		const a = createObsidianCommand("Alpha", "a");
+		const b = createObsidianCommand("Beta", "b");
+		const c = createObsidianCommand("Gamma", "c");
 		const saveCommands = vi.fn();
 
 		const { getByLabelText } = render(CommandList, {
@@ -31,8 +31,8 @@ describe("CommandList keyboard reorder", () => {
 	});
 
 	it("clamps at the ends — ArrowUp on the first row is a no-op", async () => {
-		const a = new ObsidianCommand("Alpha", "a");
-		const b = new ObsidianCommand("Beta", "b");
+		const a = createObsidianCommand("Alpha", "a");
+		const b = createObsidianCommand("Beta", "b");
 		const saveCommands = vi.fn();
 
 		const { getByLabelText } = render(CommandList, {
