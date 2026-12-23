@@ -86,7 +86,7 @@ export const MALFORMED_COMMANDS_SHAPES: {
 	{ key: "number", value: 7, lossy: true },
 ];
 
-export function waitCommand(id: string, name = "Wait"): unknown {
+function waitCommand(id: string, name = "Wait"): unknown {
 	return { id, name, type: "Wait", time: 100 };
 }
 
@@ -96,7 +96,7 @@ export function waitCommand(id: string, name = "Wait"): unknown {
  * choice with no macro object at all - the shape that used to make "Configure"
  * do nothing whatsoever.
  */
-export function macroChoice(
+function macroChoice(
 	name: string,
 	id: string,
 	commands: unknown,
@@ -121,7 +121,7 @@ export function macroChoice(
 }
 
 /** A Conditional command whose branches are whatever they are handed. */
-export function conditionalCommand(
+function conditionalCommand(
 	id: string,
 	thenCommands: unknown,
 	elseCommands: unknown,

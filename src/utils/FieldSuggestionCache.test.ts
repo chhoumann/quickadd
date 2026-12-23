@@ -124,18 +124,6 @@ describe("FieldSuggestionCache", () => {
 			
 			expect(mockRegisterInterval).toHaveBeenCalledTimes(1);
 		});
-
-		it("should provide cache statistics", () => {
-			cache.set("field1", new Set(["value1"]));
-			
-			const stats = cache.getStats();
-			
-			expect(stats).toEqual({
-				size: 1,
-				maxSize: 100,
-				cleanupInterval: null // No interval started in test
-			});
-		});
 	});
 
 	describe("vault invalidation", () => {

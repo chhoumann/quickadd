@@ -126,18 +126,6 @@ export class FieldSuggestionCache {
 		}
 	}
 
-	getStats(): {
-		size: number;
-		maxSize: number;
-		cleanupInterval: number | null;
-	} {
-		return {
-			size: this.cache.size,
-			maxSize: this.MAX_CACHE_ENTRIES,
-			cleanupInterval: this.cleanupInterval,
-		};
-	}
-
 	destroy(): void {
 		this.cleanupInterval = null;
 		this.clear();

@@ -27,13 +27,6 @@
 	}
 }
 
-.captureToActiveFileContainer {
-	display: flex;
-	align-content: center;
-	justify-content: space-between;
-	margin-bottom: 10px;
-}
-
 /* Keyboard-operable rename affordance inside a modal <h2> title (#1250). Resets
    the native <button> chrome so it reads as the heading text it replaced. Doubled
    selector (0,2,0) so theme `.modal button` rules can't re-skin the title. */

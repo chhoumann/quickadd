@@ -183,7 +183,7 @@ export function clearEmptyFormatFlag(choice: IChoice): void {
 	if (format.enabled === true && text.trim() === "") format.enabled = false;
 }
 
-export interface RepairedChoiceId {
+interface RepairedChoiceId {
 	/** The id the choice had, exactly as `data.json` held it. */
 	previousId: unknown;
 	/** The choice as it is now, under an id that can be keyed. */

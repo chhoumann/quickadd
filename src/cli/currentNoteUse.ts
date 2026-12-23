@@ -20,7 +20,7 @@ export type CurrentNoteUse = "none" | "optional" | "required";
 type FormatContext = "content" | "path" | "line" | "property";
 
 /** A text the run formats, and what the formatted text becomes. */
-export type Formatted = [text: string, context: FormatContext];
+type Formatted = [text: string, context: FormatContext];
 
 /** What the classification reads beyond the choice's own settings. */
 export interface CurrentNoteUseContext {

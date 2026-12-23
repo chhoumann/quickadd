@@ -1,4 +1,4 @@
-export type InputPromptDraftKind = "single" | "multi";
+type InputPromptDraftKind = "single" | "multi";
 
 export interface InputPromptDraftKey {
 	kind: InputPromptDraftKind;
@@ -130,10 +130,6 @@ export class InputPromptDraftStore {
 		for (const scope of this.executionScopes) {
 			scope.failed = true;
 		}
-	}
-
-	hasActiveExecutionScope(): boolean {
-		return this.executionScopes.length > 0;
 	}
 
 	clear(key: string): void {

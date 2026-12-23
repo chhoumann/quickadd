@@ -76,7 +76,7 @@ async function collectFieldValuesCached(
 	return collectedValues;
 }
 
-export async function collectFieldValuesRaw(
+async function collectFieldValuesRaw(
 	app: App,
 	fieldName: string,
 	filters: FieldFilter,

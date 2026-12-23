@@ -40,8 +40,4 @@ export class ConsoleErrorLogger extends QuickAddLogger {
 			this.ErrorLog = this.ErrorLog.slice(-MAX_ERROR_LOG_SIZE);
 		}
 	}
-	
-	public clearErrorLog(): void {
-		this.ErrorLog = [];
-	}
 }

@@ -18,7 +18,7 @@ type FileExistsModeCategoryId = Exclude<
 	"prompt"
 >;
 
-export const fileExistsModes = [
+const fileExistsModes = [
 	{
 		id: "appendBottom",
 		category: "update",

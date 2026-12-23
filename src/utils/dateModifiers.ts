@@ -16,7 +16,7 @@ type StartOf = NonNullable<Parameters<Moment["startOf"]>[0]>;
  * uses Monday (matching `W`/`GGGG`) — so there is no implicit anchor guessing.
  */
 
-export type DateSnapBoundary = "start" | "end";
+type DateSnapBoundary = "start" | "end";
 
 export interface DateSnap {
 	boundary: DateSnapBoundary;

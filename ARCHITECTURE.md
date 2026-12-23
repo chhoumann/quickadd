@@ -49,5 +49,3 @@ flowchart LR
 `pnpm run build-with-lint`, `pnpm run check`, and `pnpm run test:coverage` cover types, lint, Svelte, and unit behavior. Shared fixtures live in `tests/helpers/`; production behavior should be asserted through production entrypoints, with Obsidian and external services stubbed only at their boundaries.
 
 `pnpm run test:e2e` drives a real Obsidian instance. Worktrees use isolated vaults through the repository's E2E runner. See `AGENTS.md` for provisioning, routing, and teardown.
-
-The simplification measurement is reproducible with `python3 .audit/measure-lines.py e15ee783 HEAD`. It counts all tracked UTF-8 text, reports production and tests separately, and includes extracted modules and new helpers.

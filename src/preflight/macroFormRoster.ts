@@ -10,7 +10,7 @@ import type { FieldGroup } from "./RequirementCollector";
 import { isTemplateChoice } from "src/types/choices/choiceGuards";
 import { classifyStep, type DeferralReason } from "./macroCommandRole";
 
-export type FormRosterEntry =
+type FormRosterEntry =
 	| {
 			kind: "choice";
 			occurrenceId: string;
