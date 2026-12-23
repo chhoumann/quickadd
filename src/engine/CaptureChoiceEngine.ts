@@ -3,7 +3,6 @@ import { prepareCapture, type CaptureCursor } from "../utils/capturePlacement";
 import { restoreUserText, restoreUserTextInCapture } from "../formatters/helpers/userText";
 import { insertCaptureInEditor, setMarkdownCursorsAtOffsets, appendToCurrentLine, insertOnNewLineAbove, insertOnNewLineBelow, setMarkdownCursorAtOffset } from "../utils/editorInsertion";
 import { mapEditorCursorPlacement, type EditorCursorPlacement, type EditorTextMutationObserver } from "../utils/editorCursorPlacement";
-import { normalizeFileOpening } from "../utils/fileOpeningDefaults";
 import { getAppendLinkDestinationFile } from "../utils/fileLinks";
 import { appendLinkDestinationError, insertChoiceFileLink, copyChoiceFileLink, openChoiceFile } from "./choiceFileActions";
 import {
@@ -13,41 +12,15 @@ import {
 	type WorkspaceLeaf,
 } from "obsidian";
 import { getActiveMarkdownEditorView } from "src/utils/activeMarkdownEditor";
-import InputSuggester from "src/gui/InputSuggester/inputSuggester";
-import invariant from "src/utils/invariant";
 import { flushNote, processNote, readNote, writeNote } from "../utils/noteContent";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
-import {
-	CANVAS_FILE_EXTENSION_REGEX,
-	CREATE_IF_NOT_FOUND_ORDERED,
-	MARKDOWN_FILE_EXTENSION_REGEX,
-	VALUE_SYNTAX,
-} from "../constants";
+import { CANVAS_FILE_EXTENSION_REGEX, CREATE_IF_NOT_FOUND_ORDERED, VALUE_SYNTAX } from "../constants";
 import { CaptureChoiceFormatter } from "../formatters/captureChoiceFormatter";
-import { extractHeadingsFromLines } from "../utils/sectionLink";
 import { log } from "../logger/logManager";
 import type { ChoiceRuntimePlugin } from "../types/pluginContext";
 import type { FormatterExecutionRuntime } from "../formatters/formatterRuntime";
 import type ICaptureChoice from "../types/choices/ICaptureChoice";
-import { parsePropertyCapture, type PropertyCapture } from "../types/choices/ICaptureChoice";
-import {
-	capturesListItems,
-	formatContainsPropertyToken,
-	isEmptyCaptureListValue,
-	planPropertyUpdate,
-	readCaptureFrontmatter,
-	resolveCapturePropertyKey,
-	restorePropertyCaptureSeeds,
-	seedPropertyCaptureVariables,
-	serializeCaptureFrontmatter,
-	snapshotPropertyCaptureSeeds,
-	validatePropertyName,
-	validatePropertyTarget,
-} from "./captureProperty";
-import { resolveObsidianPropertyType } from "../utils/obsidianPropertyTypes";
-import { TemplatePropertyCollector } from "../utils/TemplatePropertyCollector";
-import { coerceYamlValue } from "../utils/yamlValues";
-import { inheritPropertyValueType } from "../utils/propertyCaptureFormat";
+import { parsePropertyCapture } from "../types/choices/ICaptureChoice";
 import { warnDeprecatedOnce } from "../utils/templaterRerunDeprecation";
 import {
 	normalizeAppendLinkOptions,
@@ -58,7 +31,6 @@ import {
 	createNoteAfterTemplaterTrigger,
 	finishTemplaterExecution,
 	hasPendingTemplaterExecution,
-	isTemplaterTriggerOnCreateEnabled,
 	jumpToNextTemplaterCursorIfPossible,
 	overwriteTemplaterOnce,
 	templaterParseTemplate,
@@ -68,23 +40,14 @@ import {
 	ChoiceOutcomeRecorder,
 	failureReason,
 } from "./choiceOutcomeRecorder";
-import {
-	executeCaptureCommitLifecycle,
-	type CaptureCommitOutcome,
-	type CommittedCaptureDetails,
-	type PreparedCapture,
-} from "./captureLifecycle";
 import type { ChoiceEffect } from "../types/ChoiceOutcome";
-import { routePrompt } from "../interactive/routePrompt";
-import { promptEngineChoice } from "../interactive/engineChoice";
 import { InputPromptDraftStore } from "../utils/InputPromptDraftStore";
-import { basenameWithoutMdOrCanvas, parentFolderPath } from "../utils/pathUtils";
-import { CaptureTargetEngine } from "./CaptureTargetEngine";
-import {
-	postProcessFrontMatter,
-	shouldPostProcessFrontMatter,
-	assignFrontmatterValue,
-} from "./helpers/frontmatterPostProcessor";
+import { basenameWithoutMdOrCanvas } from "../utils/pathUtils";
+import { CaptureTarget } from "./CaptureTarget";
+import { pickCaptureHeading } from "./captureHeadingPicker";
+import { capturedNotice, nothingCapturedNotice } from "./captureNotices";
+import { captureToProperty, type PropertyCaptureResult } from "./capturePropertyWrite";
+import { postProcessFrontMatter, shouldPostProcessFrontMatter } from "./helpers/frontmatterPostProcessor";
 import { ChoiceAbortError } from "../errors/ChoiceAbortError";
 import { assertCreatableFilePath } from "./assertCreatableFilePath";
 import { SingleTemplateEngine } from "./SingleTemplateEngine";
@@ -131,16 +94,9 @@ function hasContextualMultiSelectToken(input: string): boolean {
 	);
 }
 
-function valueContainsTemplaterTag(value: unknown): boolean {
-	if (typeof value === "string") return value.includes("<%");
-	if (Array.isArray(value)) {
-		return value.some((item) => typeof item === "string" && item.includes("<%"));
-	}
-	return false;
-}
-
 type NormalizedAppendLinkOptions = ReturnType<typeof normalizeAppendLinkOptions>;
 
+/** Where a formatted capture goes in a note, ready to be written. */
 type CaptureWriteResult = {
 	file: TFile;
 	newFileContent: string;
@@ -156,32 +112,54 @@ type CaptureWriteResult = {
 	templaterCursors?: string[];
 };
 
-export class CaptureChoiceEngine extends CaptureTargetEngine {
-	choice: ICaptureChoice;
-	protected formatter: CaptureChoiceFormatter;
-	private readonly plugin: ChoiceRuntimePlugin;
-	private templatePropertyVars?: Map<string, unknown>;
-	private capturePropertyVars: Map<string, unknown> = new Map();
+interface CommittedCapture {
+	kind: "committed";
+	effect: ChoiceEffect;
+	captureIsNoOp: boolean;
+	/** Where a `{{CURSOR}}` marker (`marked`) or the insertion left the cursor. */
+	cursor: EditorCursorPlacement | null;
+	marked: boolean;
+	templaterCursors?: string[];
+}
+
+/** A capture into a note or a Canvas text card, formatted and with every prompt answered. */
+type PreparedCapture =
+	/** Nothing to capture, and no note was created for it. */
+	| { kind: "empty" }
+	/** The capture is only a `{{CURSOR}}` marker. */
+	| { kind: "markerOnly"; file: TFile; wasNewFile: boolean }
+	| {
+			kind: "ready";
+			file: TFile;
+			wasNewFile: boolean;
+			isCanvasTriggered: boolean;
+			/** Calls `onCommit` itself only when it can still fail once the target holds the capture. */
+			write: (onCommit: () => void) => Promise<
+				CommittedCapture | { kind: "markerOnly" } | { kind: "failed"; reason: string }
+			>;
+	  };
+
+export class CaptureChoiceEngine {
+	private readonly formatter: CaptureChoiceFormatter;
+	private readonly target: CaptureTarget;
+	private readonly capturePropertyVars = new Map<string, unknown>();
 	// True when the capture lands in a note body rather than becoming the file's
 	// own front matter. Collection is then suppressed so containers are not
 	// stranded as "[]" placeholders.
 	private suppressFrontmatterCollection = false;
 	// Heading text (without `#`) picked by "Choose heading when capturing", for the notice.
-	private resolvedInsertAfterHeading: string | null = null;
+	private pickedHeading: string | null = null;
 	private readonly outcome: ChoiceOutcomeRecorder;
 
 	constructor(
-		app: App,
-		plugin: ChoiceRuntimePlugin,
+		private readonly app: App,
+		private readonly plugin: ChoiceRuntimePlugin,
 		private readonly runtime: FormatterExecutionRuntime,
-		choice: ICaptureChoice,
-		protected choiceExecutor: IChoiceExecutor,
+		private choice: ICaptureChoice,
+		private readonly choiceExecutor: IChoiceExecutor,
 		private readonly originLeaf: WorkspaceLeaf | null = null,
 		private readonly chain: ChoiceChain = [choice],
 	) {
-		super(app);
-		this.choice = choice;
-		this.plugin = plugin;
 		this.outcome = new ChoiceOutcomeRecorder(choiceExecutor);
 		this.formatter = new CaptureChoiceFormatter(app, plugin, choiceExecutor, runtime);
 		this.formatter.choiceChain = chain;
@@ -189,96 +167,11 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 			draftScopeId: choice.id,
 			choiceName: choice.name,
 		});
+		this.target = new CaptureTarget(app, choice, this.formatter, choiceExecutor);
 	}
 
-	/**
-	 * Lets the success notice of an ordered capture name the resolved heading
-	 * instead of the raw `{{DATE:…}}` token.
-	 */
-	private captureResolvedOrderedHeading(position: CaptureWritePosition): void {
-		if (
-			position.kind === "insertAfter" &&
-			position.insertAfter.createIfNotFoundLocation ===
-				CREATE_IF_NOT_FOUND_ORDERED
-		) {
-			const resolved = this.formatter.getResolvedInsertAfterHeading();
-			if (resolved) this.resolvedInsertAfterHeading = resolved;
-		}
-	}
-
-	private showSuccessNotice(
-		file: TFile,
-		{ wasNewFile, position }: { wasNewFile: boolean; position: CaptureWritePosition },
-	) {
-		const fileName = `'${file.basename}'`;
-
-		if (wasNewFile) {
-			new Notice(
-				`Created and captured to ${fileName}`,
-				DEFAULT_NOTICE_DURATION,
-			);
-			return;
-		}
-
-		let msg = "";
-		switch (position.kind) {
-			case "currentLine":
-				msg = `Captured to current line in ${fileName}`;
-				break;
-			case "newLine":
-				msg = position.direction === "above"
-					? `Captured on a new line above cursor in ${fileName}`
-					: `Captured on a new line below cursor in ${fileName}`;
-				break;
-			case "top":
-				msg = `Captured to top of ${fileName}`;
-				break;
-			case "bottom":
-				msg = `Captured to bottom of ${fileName}`;
-				break;
-			case "insertAfter": {
-				const heading =
-					this.resolvedInsertAfterHeading ?? position.insertAfter.after;
-				msg = heading
-					? `Captured to ${fileName} under '${heading}'`
-					: `Captured to ${fileName}`;
-				break;
-			}
-			case "insertBefore": {
-				const heading = position.insertBefore.before;
-				msg = heading
-					? `Captured to ${fileName} before '${heading}'`
-					: `Captured to ${fileName}`;
-				break;
-			}
-			case "property":
-				msg = `Captured to ${fileName}`;
-				break;
-		}
-
-		new Notice(msg, DEFAULT_NOTICE_DURATION);
-	}
-
-	/**
-	 * Replaces the success notice when the payload is blank and the file is
-	 * unchanged. `wasNewFile` keeps the "note created" fact when
-	 * create-if-not-found still made an empty file.
-	 */
-	private showNothingToCaptureNotice(
-		file: TFile,
-		{ wasNewFile }: { wasNewFile: boolean },
-	) {
-		const fileName = `'${file.basename}'`;
-		new Notice(
-			wasNewFile
-				? `Created ${fileName} — nothing to capture (no content)`
-				: `Nothing to capture — ${fileName} unchanged`,
-			DEFAULT_NOTICE_DURATION,
-		);
-	}
-
-	private hasActiveMarkdownCaptureContext(): boolean {
-		return !!currentFile(this.app, this.choiceExecutor) && !!getActiveMarkdownEditorView(this.app);
+	private notify(message: string): void {
+		if (this.plugin.settings.showCaptureNotification) new Notice(message, DEFAULT_NOTICE_DURATION);
 	}
 
 	/** A note named with `current=` is Markdown but no active editor shows it: a cursor write cannot land, a vault write can. */
@@ -288,50 +181,21 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 			&& !currentEditorView(this.app, this.choiceExecutor);
 	}
 
-	private shouldSkipRequiredCanvasLinkInsertion(
-		linkOptions: AppendLinkOptions,
-		isCanvasTriggered: boolean,
-	): boolean {
-		return (
-			isCanvasTriggered &&
-			linkOptions.destination?.type !== "specifiedFile" &&
-			linkOptions.requireActiveFile &&
-			!this.hasActiveMarkdownCaptureContext()
-		);
-	}
-
 	private async insertCaptureLink(
 		file: TFile,
 		linkOptions: AppendLinkOptions,
 		{ isCanvasTriggered, onEditorTextMutation }: { isCanvasTriggered: boolean; onEditorTextMutation?: EditorTextMutationObserver },
 	): Promise<void> {
-		if (!linkOptions.enabled) {
-			return;
-		}
-
-		if (
+		if (!linkOptions.enabled) return;
+		const requiresEditor = linkOptions.requireActiveFile &&
 			linkOptions.destination?.type !== "specifiedFile" &&
-			!placementSupportsFrontmatter(linkOptions.placement) &&
-			this.shouldSkipRequiredCanvasLinkInsertion(linkOptions, isCanvasTriggered)
-		) {
-			if (this.plugin.settings.showCaptureNotification) {
-				new Notice(
-					"Canvas capture skipped link insertion because no Markdown editor is focused.",
-					DEFAULT_NOTICE_DURATION,
-				);
-			}
+			!placementSupportsFrontmatter(linkOptions.placement);
+		const hasEditor = !!currentFile(this.app, this.choiceExecutor) && !!getActiveMarkdownEditorView(this.app);
+		if (isCanvasTriggered && requiresEditor && !hasEditor) {
+			this.notify("Canvas capture skipped link insertion because no Markdown editor is focused.");
 			return;
 		}
-
 		await insertChoiceFileLink(this.app, file, linkOptions, this.choiceExecutor, onEditorTextMutation);
-	}
-
-	private async copyCapturedFileLinkToClipboard(file: TFile): Promise<void> {
-		if (!this.choice.copyLinkToClipboard) {
-			return;
-		}
-
-		await copyChoiceFileLink(file);
 	}
 
 	private configureFormatter(linkOptions: NormalizedAppendLinkOptions): void {
@@ -393,7 +257,7 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 				? canvasTarget.source === "configured"
 					? canvasTarget.targetFile?.path ?? canvasTarget.targetPath
 					: canvasTarget.targetFile.path
-				: await this.getFormattedPathToCaptureTo(this.choice.captureToActiveFile);
+				: await this.target.resolvePath();
 
 		if (
 			!canvasTarget &&
@@ -429,14 +293,11 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 		position: CaptureWritePosition,
 	): Promise<void> {
 		// Canvas text cards pick their heading in prepareCanvasTextCapture.
-		if (
-			this.isInsertAfterHeadingMode(position) &&
-			!CANVAS_FILE_EXTENSION_REGEX.test(filePath)
-		) {
-			await this.maybeResolveInsertAfterHeading(
-				await this.readNoteBodyForHeadingPicker(filePath, fileAlreadyExists),
-				position,
-			);
+		if (!CANVAS_FILE_EXTENSION_REGEX.test(filePath)) {
+			await this.pickHeading(position, async () => {
+				const file = fileAlreadyExists ? this.app.vault.getAbstractFileByPath(filePath) : null;
+				return file instanceof TFile ? readNote(this.app, file) : "";
+			});
 		}
 
 		// Collect property types only when the capture becomes a new file's own
@@ -444,8 +305,8 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 		// write the values to the wrong note.
 		const captureBecomesOwnFrontmatter =
 			!fileAlreadyExists &&
-			!!this.choice?.createFileIfItDoesntExist?.enabled &&
-			!this.choice?.createFileIfItDoesntExist?.createWithTemplate &&
+			!!this.choice.createFileIfItDoesntExist?.enabled &&
+			!this.choice.createFileIfItDoesntExist.createWithTemplate &&
 			// A periodic note created from its template has that template's front matter.
 			!this.periodicNoteFor(filePath)?.settings.template;
 		this.suppressFrontmatterCollection = !captureBecomesOwnFrontmatter;
@@ -454,14 +315,14 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 		// elsewhere it degrades to a comma-joined string, so warn.
 		if (
 			this.suppressFrontmatterCollection &&
-			hasContextualMultiSelectToken(this.choice?.format?.format ?? "")
+			hasContextualMultiSelectToken(this.choice.format?.format ?? "")
 		) {
 			log.logWarning(
 				"QuickAdd: {{VALUE:…|multi}}, {{FILE:…|multi}} and {{FIELD:…|multi}} in this capture write comma-separated strings by default. Add |format:yaml, |format:markdown, |format:inline or |format:spaced to choose the output explicitly.",
 			);
 		}
 
-		if (!fileAlreadyExists && !this.choice?.createFileIfItDoesntExist?.enabled) {
+		if (!fileAlreadyExists && !this.choice.createFileIfItDoesntExist?.enabled) {
 			throw new ChoiceAbortError(
 				`Target file missing: ${filePath}. Enable "Create file if it doesn't exist" or choose an existing file.`,
 			);
@@ -501,15 +362,18 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 				// Refuse an impossible name before the heading picker asks about a note
 				// that cannot be created. An existing file with a colon (legal outside
 				// Obsidian on macOS/Linux) keeps working.
-				if (!fileAlreadyExists && this.choice?.createFileIfItDoesntExist?.enabled) {
+				if (!fileAlreadyExists && this.choice.createFileIfItDoesntExist?.enabled) {
 					assertCreatableFilePath(filePath);
 				}
 				if (position.kind === "property") {
-					await this.captureToProperty({
-						filePath, fileAlreadyExists, config: position.propertyCapture, linkOptions,
-						isCanvasTriggered,
+					const result = await captureToProperty({
+						app: this.app, choice: this.choice, config: position.propertyCapture,
+						formatter: this.formatter, executor: this.choiceExecutor,
+						filePath, fileAlreadyExists,
+						renderNewNote: () => this.renderNewNote(filePath, linkOptions, false),
 						onCommit: () => { contentCommitted = true; },
 					});
+					await this.finishPropertyCapture(result, { linkOptions, isCanvasTriggered });
 					return;
 				}
 
@@ -522,32 +386,10 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 				});
 			}
 
-			await executeCaptureCommitLifecycle(prepared, {
+			await this.commitCapture(prepared, {
+				position,
+				linkOptions,
 				onCommit: () => { contentCommitted = true; },
-				onBeforeCommit: () => this.captureResolvedOrderedHeading(position),
-				onEmptyNoOp: () => {
-					if (this.plugin.settings.showCaptureNotification) {
-						new Notice("Nothing to capture (no content)", DEFAULT_NOTICE_DURATION);
-					}
-					this.outcome.success(undefined, "unchanged");
-				},
-				onMarkerOnlyNoOp: (file, wasNewFile) => {
-					if (this.plugin.settings.showCaptureNotification) {
-						this.showNothingToCaptureNotice(file, { wasNewFile });
-					}
-					this.outcome.success(file, wasNewFile ? "created" : "unchanged");
-				},
-				onCommitFailure: async (reason) => {
-					await this.cleanupCreatedClipboardAttachments();
-					this.outcome.fail(reason);
-				},
-				onFinish: (file, committed, meta) => this.finishCapture(file, {
-					...committed,
-					position,
-					wasNewFile: meta.wasNewFile,
-					linkOptions,
-					isCanvasTriggered: meta.isCanvasTriggered,
-				}),
 			});
 		} catch (err) {
 			if (!contentCommitted) {
@@ -580,13 +422,49 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 		}
 	}
 
+	/** Writes a prepared capture and records what it did. */
+	private async commitCapture(prepared: PreparedCapture, { position, linkOptions, onCommit }: {
+		position: CaptureWritePosition;
+		linkOptions: NormalizedAppendLinkOptions;
+		onCommit: () => void;
+	}): Promise<void> {
+		if (prepared.kind === "empty") {
+			this.notify("Nothing to capture (no content)");
+			this.outcome.success(undefined, "unchanged");
+			return;
+		}
+
+		const { file, wasNewFile } = prepared;
+		const result = prepared.kind === "ready" ? await prepared.write(onCommit) : prepared;
+		switch (result.kind) {
+			case "markerOnly":
+				if (wasNewFile) onCommit();
+				this.notify(nothingCapturedNotice(file, wasNewFile));
+				this.outcome.success(file, wasNewFile ? "created" : "unchanged");
+				return;
+			case "failed":
+				await this.cleanupCreatedClipboardAttachments();
+				this.outcome.fail(result.reason);
+				return;
+			case "committed":
+				// In one place for every kind of write, so no later step runs uncommitted.
+				onCommit();
+				await this.finishCapture(file, {
+					...result,
+					position,
+					wasNewFile,
+					linkOptions,
+					isCanvasTriggered: prepared.kind === "ready" && prepared.isCanvasTriggered,
+				});
+		}
+	}
+
 	/**
 	 * Everything after the capture is written, for a note and a Canvas text card:
 	 * record the outcome, tell the user, copy and insert the link, open the file
-	 * and place the cursor. `cursor` is where a `{{CURSOR}}` marker (`marked`) or
-	 * the insertion left it, or null.
+	 * and place the cursor.
 	 */
-	private async finishCapture(file: TFile, result: CommittedCaptureDetails & {
+	private async finishCapture(file: TFile, result: CommittedCapture & {
 		position: CaptureWritePosition;
 		wasNewFile: boolean;
 		linkOptions: NormalizedAppendLinkOptions;
@@ -597,25 +475,21 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 		// Commit success before links/navigation so later failures cannot invite duplicate writes.
 		this.outcome.success(file, result.effect);
 
-		if (this.plugin.settings.showCaptureNotification) {
-			if (captureIsNoOp) {
-				this.showNothingToCaptureNotice(file, {
-					wasNewFile,
-				});
-			} else {
-				this.showSuccessNotice(file, {
-					wasNewFile,
-					position,
-				});
-			}
-		}
+		// An ordered capture's heading is known only once it is placed; name it
+		// instead of the raw `{{DATE:…}}` token.
+		const orderedHeading = position.kind === "insertAfter" &&
+			position.insertAfter.createIfNotFoundLocation === CREATE_IF_NOT_FOUND_ORDERED
+			? this.formatter.getResolvedInsertAfterHeading()
+			: null;
+		this.notify(
+			captureIsNoOp
+				? nothingCapturedNotice(file, wasNewFile)
+				: capturedNotice(file, { position, wasNewFile, heading: orderedHeading || this.pickedHeading }),
+		);
 
 		let templaterHandled = false;
-		let postCommitError: unknown;
-		let hasPostCommitError = false;
+		let failure: { error: unknown } | null = null;
 		try {
-			await this.copyCapturedFileLinkToClipboard(file);
-
 			if (cursor && linkOptions.enabled) {
 				const rewriteTarget = linkOptions.destination.type === "specifiedFile"
 					? getAppendLinkDestinationFile(this.app, linkOptions.destination)
@@ -624,19 +498,12 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 						: this.choiceExecutor.focusedProperty?.file;
 				if (rewriteTarget?.path === file.path) cursor = null;
 			}
-			await this.insertCaptureLink(file, linkOptions, {
+			const openedWithFocus = await this.linkAndOpen(file, linkOptions, {
 				isCanvasTriggered,
 				onEditorTextMutation: marked && cursor && !placementSupportsFrontmatter(linkOptions.placement) ? mutation => {
 					if (marked && cursor && mutation.filePath === file.path) cursor = mapEditorCursorPlacement(cursor, mutation);
 				} : undefined,
 			});
-
-			let focus = normalizeFileOpening(this.choice.fileOpening).focus ?? true;
-			if (this.choice.openFile) {
-				focus = await openChoiceFile({
-					app: this.app, file, opening: this.choice.fileOpening, originLeaf: this.originLeaf,
-				});
-			}
 			const view = getActiveMarkdownEditorView(this.app);
 			const activeDestination = view?.file?.path === file.path;
 			if (this.choice.openFile || (activeDestination && !captureIsNoOp)) {
@@ -647,14 +514,13 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 				)) {
 					templaterHandled = await jumpToNextTemplaterCursorIfPossible(this.app, file);
 				}
-				if (!templaterHandled && cursor && ((this.choice.openFile && focus) || (marked && activeDestination))) {
+				if (!templaterHandled && cursor && (openedWithFocus || (marked && activeDestination))) {
 					if (cursor.offsets.length === 1) setMarkdownCursorAtOffset(this.app, file, cursor.offsets[0], cursor.content);
 					else setMarkdownCursorsAtOffsets(this.app, file, cursor.offsets, cursor.content);
 				}
 			}
-		} catch (err) {
-			postCommitError = err;
-			hasPostCommitError = true;
+		} catch (error) {
+			failure = { error };
 		}
 		if (hasPendingTemplaterExecution(this.app, this.formatter)) {
 			if ((isCursorWritePosition(position) && !captureIsNoOp) || templaterHandled) {
@@ -665,12 +531,12 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 						trigger: false,
 						owner: this.formatter,
 					});
-					throw hasPostCommitError ? postCommitError : flushErr;
+					throw failure ? failure.error : flushErr;
 				}
 			}
 			await finishTemplaterExecution(this.app, { owner: this.formatter });
 		}
-		if (hasPostCommitError) throw postCommitError;
+		if (failure) throw failure.error;
 	}
 
 	private async prepareNoteCapture(args: {
@@ -685,8 +551,8 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 		await this.prepareNoteWrite(filePath, fileAlreadyExists, position);
 
 		const write = fileAlreadyExists
-			? await this.onFileExists(filePath, content, isCursorWritePosition(position))
-			: await this.onCreateFileIfItDoesntExist(filePath, content, linkOptions);
+			? await this.prepareExistingNote(filePath, content, isCursorWritePosition(position))
+			: await this.prepareNewNote(filePath, content, linkOptions);
 		if (write === null) {
 			return { kind: "empty" };
 		}
@@ -698,19 +564,15 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 			file: write.file,
 			wasNewFile: !fileAlreadyExists,
 			isCanvasTriggered,
-			commit: (markCommitted) => this.commitNoteCapture(write, {
-				position,
-				fileAlreadyExists,
-				onCommit: markCommitted,
-			}),
+			write: (onCommit) => this.writeNoteCapture(write, { position, fileAlreadyExists, onCommit }),
 		};
 	}
 
-	private async commitNoteCapture(write: CaptureWriteResult, options: {
+	private async writeNoteCapture(write: CaptureWriteResult, options: {
 		position: CaptureWritePosition;
 		fileAlreadyExists: boolean;
 		onCommit: () => void;
-	}): Promise<CaptureCommitOutcome> {
+	}): ReturnType<Extract<PreparedCapture, { kind: "ready" }>["write"]> {
 		const { file, captureContent, newFileContent, priorContent, cursor: placement } = write;
 		let captureIsNoOp = isCaptureContentEmpty(captureContent);
 		const { position } = options;
@@ -739,7 +601,6 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 					};
 				}
 			}
-			options.onCommit();
 			return {
 				kind: "committed",
 				effect: captureIsNoOp ? "unchanged" : "changed",
@@ -751,6 +612,7 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 		}
 
 		const { content: written, merged } = await writeNote(this.app, file, priorContent, newFileContent);
+		// Reading the note back below can fail, and the capture is already in it.
 		options.onCommit();
 		const wholeFileTemplater = this.choice.templater?.afterCapture === "wholeFile";
 		if (wholeFileTemplater) {
@@ -777,191 +639,42 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 		};
 	}
 
-	private async captureToProperty(args: {
-		filePath: string;
-		fileAlreadyExists: boolean;
-		config: PropertyCapture;
+	private async finishPropertyCapture(result: PropertyCaptureResult, options: {
 		linkOptions: NormalizedAppendLinkOptions;
 		isCanvasTriggered: boolean;
-		onCommit: () => void;
 	}): Promise<void> {
-		const { filePath, fileAlreadyExists, config, linkOptions } = args;
-		if (!MARKDOWN_FILE_EXTENSION_REGEX.test(filePath)) {
-			throw new ChoiceAbortError("Property capture requires a Markdown note.");
-		}
-		if (!fileAlreadyExists && !this.choice.createFileIfItDoesntExist.enabled) {
-			throw new ChoiceAbortError(`Target file missing: ${filePath}. Enable "Create file if it doesn't exist" or choose an existing file.`);
-		}
-		let file = fileAlreadyExists ? getFileByPath(this.app, filePath) : undefined;
-		this.formatter.setTitle(basenameWithoutMdOrCanvas(filePath));
-		this.formatter.setTargetFolderPath(parentFolderPath(filePath));
-		this.formatter.setDestinationSourcePath(filePath);
-		if (file) this.formatter.setDestinationFile(file);
-		this.formatter.setPromptRunContext({
-			draftScopeId: this.choice.id, choiceName: this.choice.name,
-			destination: filePath, destinationKind: "file",
-		});
-
-		const createWithTemplate = !file && this.choice.createFileIfItDoesntExist.createWithTemplate;
-		let initialContent = file ? await readNote(this.app, file)
-			: createWithTemplate ? "" : await this.periodicNoteContent(filePath) ?? "";
-		let templateVars = new Map<string, unknown>();
-		if (createWithTemplate) {
-			({ content: initialContent, templateVars } = await this.renderCreateTemplate(filePath, linkOptions, false));
-		}
-		const frontmatter = readCaptureFrontmatter(initialContent);
-		for (const [key, value] of templateVars) {
-			assignFrontmatterValue(frontmatter, key.split(TemplatePropertyCollector.PATH_SEPARATOR), coerceYamlValue(value));
-		}
-		const key = resolveCapturePropertyKey(frontmatter, validatePropertyName(config.property.kind === "named"
-			? await this.formatter.formatPropertyName(config.property.format)
-			: await this.promptForCaptureProperty(frontmatter, config.createIfMissing)));
-		const registeredType = resolveObsidianPropertyType(this.app, key, { registeredOnly: true });
-		const existingValue = Object.prototype.hasOwnProperty.call(frontmatter, key) ? frontmatter[key] : undefined;
-		const inputType = registeredType ?? (typeof existingValue === "number" ? "number" : typeof existingValue === "boolean" ? "checkbox" : null);
-		const propertyFormat = this.choice.format.enabled ? this.choice.format.format : VALUE_SYNTAX;
-		const seedSnapshot = snapshotPropertyCaptureSeeds(this.choiceExecutor.variables);
-		try {
-			seedPropertyCaptureVariables(this.choiceExecutor.variables, key, existingValue);
-			// Consume any stale flag from an earlier format pass on this formatter.
-			this.formatter.consumePropertyTokenExpanded();
-			const rawValue = await this.formatter.formatPropertyValue(inheritPropertyValueType(
-				propertyFormat, inputType,
-			), {
-				listItems: capturesListItems({ key, action: config.action, registeredType, existing: existingValue }),
-				keepUserTextProtected: true,
-			});
-			// Raw-format detection covers the common case. The expansion flag covers
-			// {{PROPERTY}} injected by macros, templates, or global variables.
-			const compose = formatContainsPropertyToken(propertyFormat)
-				|| this.formatter.consumePropertyTokenExpanded();
-			const hasTemplaterValue = typeof rawValue === "string" && rawValue.includes("<%");
-			let value: unknown = rawValue;
-			if (typeof rawValue === "string") {
-				if (file && hasTemplaterValue) {
-					const parsed = await templaterParseTemplate(this.app, rawValue, file, this.formatter);
-					value = restoreUserText(typeof parsed === "string" ? parsed : rawValue);
-				} else if (!hasTemplaterValue) {
-					value = restoreUserText(rawValue);
-				}
-			}
-			const plan = (current: Record<string, unknown>) => planPropertyUpdate({
-				frontmatter: current, key, value, config,
-				registeredType: resolveObsidianPropertyType(this.app, key, { registeredOnly: true }),
-				compose,
-			});
-			const deferPropertyWrite = !file && (
-				createWithTemplate || isTemplaterTriggerOnCreateEnabled(this.app) || hasTemplaterValue
-			);
-			let prepared: ReturnType<typeof plan> | undefined;
-			if (!hasTemplaterValue || file) {
-				prepared = plan(frontmatter);
-				if (config.action === "addToList" && isEmptyCaptureListValue(value)) {
-					await finishTemplaterExecution(this.app, { owner: this.formatter });
-					this.outcome.success(file, "unchanged");
-					return;
-				}
-			} else if (!createWithTemplate && !isTemplaterTriggerOnCreateEnabled(this.app)) {
-				validatePropertyTarget({
-					frontmatter,
-					key,
-					config,
-					registeredType: resolveObsidianPropertyType(this.app, key, { registeredOnly: true }),
-				});
-			}
-
-			let priorContent = "";
-			if (file) {
-				priorContent = await readNote(this.app, file);
-				await this.app.fileManager.processFrontMatter(file, (current: Record<string, unknown>) => {
-					current[resolveCapturePropertyKey(current, key)] = plan(current);
-				});
-			} else {
-				let contentToCreate = initialContent;
-				const canWriteAtCreation = !deferPropertyWrite
-					|| (!hasTemplaterValue && !valueContainsTemplaterTag(prepared));
-				if (canWriteAtCreation) {
-					frontmatter[key] = prepared;
-					contentToCreate = serializeCaptureFrontmatter(initialContent, frontmatter);
-				} else if (templateVars.size > 0) {
-					contentToCreate = serializeCaptureFrontmatter(initialContent, frontmatter);
-				}
-				const create = () => createFileWithInput(this.app, filePath, contentToCreate, {
-					suppressTemplaterOnCreate: createWithTemplate,
-				});
-				file = createWithTemplate ? await create() : await createNoteAfterTemplaterTrigger(this.app, filePath, create);
-			}
-			args.onCommit();
-			let skippedEmptyListWrite = false;
-			if (deferPropertyWrite) {
-				let deferredStepCompleted = false;
-				try {
-					if (createWithTemplate) await overwriteTemplaterOnce(this.app, file, { owner: this.formatter });
-					if (hasTemplaterValue && typeof rawValue === "string") {
-						const parsed = await templaterParseTemplate(this.app, rawValue, file, this.formatter);
-						value = restoreUserText(typeof parsed === "string" ? parsed : rawValue);
-					}
-					if (config.action === "addToList" && isEmptyCaptureListValue(value)) {
-						plan(readCaptureFrontmatter(await this.app.vault.read(file)));
-						skippedEmptyListWrite = true;
-					} else {
-						await this.app.fileManager.processFrontMatter(file, (current: Record<string, unknown>) => {
-							current[resolveCapturePropertyKey(current, key)] = plan(current);
-						});
-					}
-					deferredStepCompleted = true;
-				} finally {
-					if (!deferredStepCompleted) {
-						await finishTemplaterExecution(this.app, {
-							trigger: false,
-							owner: this.formatter,
-						});
-					}
-				}
-			}
-			await finishTemplaterExecution(this.app, { owner: this.formatter });
-			if (skippedEmptyListWrite) {
-				if (this.plugin.settings.showCaptureNotification) {
-					this.showNothingToCaptureNotice(file, { wasNewFile: !fileAlreadyExists });
-				}
-				this.outcome.success(file, !fileAlreadyExists ? "created" : "unchanged");
+		switch (result.kind) {
+			case "nothingToAdd":
+				this.outcome.success(result.file, "unchanged");
 				return;
+			case "createdWithoutCapture":
+				this.notify(nothingCapturedNotice(result.file, true));
+				this.outcome.success(result.file, "created");
+				return;
+			case "written": {
+				const { file, key, effect } = result;
+				this.outcome.success(file, effect);
+				this.notify(`Captured to '${key}' in '${file.basename}'`);
+				await this.linkAndOpen(file, options.linkOptions, { isCanvasTriggered: options.isCanvasTriggered });
 			}
-			const persistedContent = await this.app.vault.read(file);
-			this.outcome.success(file, !fileAlreadyExists ? "created" : persistedContent === priorContent ? "unchanged" : "changed");
-			if (this.plugin.settings.showCaptureNotification) {
-				new Notice(`Captured to '${key}' in '${file.basename}'`, DEFAULT_NOTICE_DURATION);
-			}
-			await this.copyCapturedFileLinkToClipboard(file);
-			await this.insertCaptureLink(file, linkOptions, { isCanvasTriggered: args.isCanvasTriggered });
-			if (this.choice.openFile) {
-				await openChoiceFile({
-					app: this.app, file, opening: this.choice.fileOpening, originLeaf: this.originLeaf,
-				});
-			}
-		} finally {
-			restorePropertyCaptureSeeds(this.choiceExecutor.variables, seedSnapshot);
 		}
 	}
 
-	private async promptForCaptureProperty(frontmatter: Record<string, unknown>, allowCreate: boolean): Promise<string> {
-		const keys = Object.keys(frontmatter).filter((key) => key !== "__proto__").sort((a, b) => a.localeCompare(b));
-		if (!allowCreate && keys.length === 0) {
-			throw new ChoiceAbortError("The capture target has no properties. Enable 'Create property if missing' to add one.");
-		}
-		return await routePrompt(this.choiceExecutor, {
-			remote: (provider) => promptEngineChoice(provider, {
-				items: keys.map((key) => ({ value: key, title: key })),
-				placeholder: "Property", allowCustomInput: allowCreate, what: "the property picker",
-			}),
-			headless: async () => {
-				throw new ChoiceAbortError("Property capture needs a property selection. Configure a named property or run with the ui flag.");
-			},
-			app: () => InputSuggester.Suggest(this.app, keys, keys, {
-				placeholder: "Property", allowCustomValue: allowCreate,
-				customValueLabel: (key) => `Create property: ${key}`,
-				valueExists: (key) => keys.some((existing) => existing.trim().toLowerCase() === key.trim().toLowerCase()),
-			}),
+	/**
+	 * What the choice asks for once a file is captured to: its link copied, its
+	 * link inserted, the file opened. Whether it took focus, or null when it stays
+	 * closed.
+	 */
+	private async linkAndOpen(
+		file: TFile,
+		linkOptions: AppendLinkOptions,
+		insert: { isCanvasTriggered: boolean; onEditorTextMutation?: EditorTextMutationObserver },
+	): Promise<boolean | null> {
+		if (this.choice.copyLinkToClipboard) await copyChoiceFileLink(file);
+		await this.insertCaptureLink(file, linkOptions, insert);
+		if (!this.choice.openFile) return null;
+		return openChoiceFile({
+			app: this.app, file, opening: this.choice.fileOpening, originLeaf: this.originLeaf,
 		});
 	}
 
@@ -1006,9 +719,7 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 
 		// Heading mode on a canvas text card picks from the card's own text, or the
 		// formatter would abort on an empty `after`.
-		if (this.isInsertAfterHeadingMode(position)) {
-			await this.maybeResolveInsertAfterHeading(existingText, position);
-		}
+		await this.pickHeading(position, async () => existingText);
 
 		const { content: nextText, markerOnly } = await this.formatter.formatContentWithFile(
 			captureTemplate,
@@ -1026,7 +737,7 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 			file,
 			wasNewFile: false,
 			isCanvasTriggered: true,
-			commit: async (markCommitted) => {
+			write: async () => {
 				// A blank capture leaves the card text unchanged. Checked before the
 				// write because re-serialising the .canvas JSON can change its bytes
 				// even when the card text is identical.
@@ -1034,7 +745,6 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 				if (!captureIsNoOp) {
 					await setCanvasTextCaptureContent(this.app, target, nextText);
 				}
-				markCommitted();
 				return {
 					kind: "committed",
 					effect: captureIsNoOp ? "unchanged" : "changed",
@@ -1060,7 +770,7 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 			return null;
 		}
 
-		const targetPath = await this.formatFilePath(rawCaptureTo);
+		const targetPath = await this.target.formatPath(rawCaptureTo);
 		if (!CANVAS_FILE_EXTENSION_REGEX.test(targetPath)) {
 			return null;
 		}
@@ -1073,154 +783,59 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 		);
 	}
 
-	/**
-	 * Heading-picker mode: asks for one of the destination's headings and makes
-	 * its line the formatter's insert-after override. A custom heading is allowed
-	 * only when "Create line if not found" is on, since otherwise the override
-	 * could never match.
-	 */
-	private async maybeResolveInsertAfterHeading(
-		content: string,
-		position: CaptureWritePosition = resolveCaptureWritePosition(this.choice),
+	/** With "Choose heading when capturing", asks which heading of the target to insert after. */
+	private async pickHeading(
+		position: CaptureWritePosition,
+		readTarget: () => Promise<string>,
 	): Promise<void> {
 		if (position.kind !== "insertAfter" || !position.insertAfter.promptHeading) return;
-
-		const allowCreate = !!position.insertAfter.createIfNotFound;
-
-		const lines = content.split("\n");
-		// The headings Obsidian shows, minus setext ones: the picked line becomes
-		// the insert-after target, and a setext heading's line is its text, so a
-		// capture after it would split the heading from its underline. An ATX
-		// line always differs from its text by the `#` marker.
-		const headings = extractHeadingsFromLines(lines).filter(
-			(h) => lines[h.line].trim() !== h.heading,
-		);
-		// Without indentation or a CRLF `\r`: the insert-after search compares
-		// each note line with its leading whitespace trimmed, so an indented
-		// heading's own line would never match.
-		const headingLines = headings.map((h) => lines[h.line].trimStart().replace(/\r$/, ""));
-		const headingDisplay = headings.map(
-			(h) => `${"  ".repeat(Math.max(0, h.level - 1))}${h.heading}`,
-		);
-		const headingTexts = headings.map((h) => h.heading);
-
-		const placeholder = "Choose a heading to insert under";
-		const chosen = String(
-			await routePrompt(this.choiceExecutor, {
-				remote: (provider) =>
-					promptEngineChoice(provider, {
-						items: headingLines.map((line, index) => ({
-							value: line,
-							title: headingDisplay[index] ?? line,
-						})),
-						placeholder,
-						allowCustomInput: allowCreate,
-						what: "the heading picker",
-					}),
-				headless: () => {
-					throw new ChoiceAbortError(
-						`'${this.choice.name}' needs to ask which heading to capture under, but this run is non-interactive. ` +
-							`Turn off "Choose heading when capturing" and set a fixed heading, or re-run with the ui flag.`,
-					);
-				},
-				app: () =>
-					InputSuggester.Suggest(this.app, headingDisplay, headingLines, {
-						allowCustomValue: allowCreate,
-						placeholder,
-						emptyStateText: allowCreate
-							? "No headings found — type a heading to create"
-							: "No headings found in the target note",
-						customValueLabel: (value) => `Insert after new line: ${value}`,
-					}),
-			}),
-		);
-
-		invariant(
-			!!chosen && chosen.length > 0,
-			"No heading selected for capture.",
-		);
-
-		this.formatter.setInsertAfterTargetOverride(chosen);
-
-		const pickedIndex = headingLines.indexOf(chosen);
-		this.resolvedInsertAfterHeading =
-			pickedIndex >= 0 ? headingTexts[pickedIndex] : chosen;
-	}
-
-	private isInsertAfterHeadingMode(position: CaptureWritePosition): boolean {
-		return position.kind === "insertAfter" && !!position.insertAfter.promptHeading;
-	}
-
-	private async readNoteBodyForHeadingPicker(
-		filePath: string,
-		fileAlreadyExists: boolean,
-	): Promise<string> {
-		if (!fileAlreadyExists) return "";
-		const file = this.app.vault.getAbstractFileByPath(filePath);
-		return file instanceof TFile ? await readNote(this.app, file) : "";
+		const { line, heading } = await pickCaptureHeading(this.app, this.choiceExecutor, {
+			content: await readTarget(),
+			choiceName: this.choice.name,
+			allowCreate: !!position.insertAfter.createIfNotFound,
+		});
+		this.formatter.setInsertAfterTargetOverride(line);
+		this.pickedHeading = heading;
 	}
 
 	private getCaptureContent(): string {
-		let content: string;
-
-		if (!this.choice.format.enabled) content = VALUE_SYNTAX;
-		else content = this.choice.format.format;
-
-		if (this.choice.task) content = `- [ ] ${content}\n`;
-
-		return content;
+		const { enabled, format } = this.choice.format;
+		const content = enabled ? format : VALUE_SYNTAX;
+		return this.choice.task ? `- [ ] ${content}\n` : content;
 	}
 
-	private async onFileExists(
+	private async prepareExistingNote(
 		filePath: string,
 		content: string,
 		editorInsertion = false,
 	): Promise<CaptureWriteResult> {
-		const file: TFile = getFileByPath(this.app, filePath);
-		if (!file) throw new Error("File not found");
-
+		const file = getFileByPath(this.app, filePath);
 		this.formatter.setTitle(file.basename);
-
 		this.formatter.setDestinationFile(file);
 
-		const formatted = await this.collectIfFrontmatter(
-			() => this.formatter.formatContentOnly(content, { eachLine: this.choice.eachLine }),
+		const formatted = await this.formatCapture(() =>
+			this.formatter.formatContentOnly(content, { eachLine: this.choice.eachLine }),
 		);
-		this.mergeCapturePropertyVars(this.formatter.getAndClearTemplatePropertyVars());
+		const priorContent = await readNote(this.app, file);
+		const unplaced = { file, newFileContent: priorContent, priorContent, cursor: { kind: "none" } as const };
+		if (isCursorMarkerOnly(formatted)) return { ...unplaced, captureContent: "", markerOnly: true };
+		if (editorInsertion) return { ...unplaced, captureContent: formatted };
 
-		const fileContent = await readNote(this.app, file);
-		if (isCursorMarkerOnly(formatted)) {
-			return { file, newFileContent: fileContent, captureContent: "", priorContent: fileContent, cursor: { kind: "none" }, markerOnly: true };
-		}
-		if (editorInsertion) {
-			return { file, newFileContent: fileContent, captureContent: formatted, priorContent: fileContent, cursor: { kind: "none" } };
-		}
 		// The first pass ran every prompt before the note was read, so placement
 		// starts from the note's current content. This step only runs Templater
 		// and places the text; it does not format it again.
-		const placement =
-			await this.collectIfFrontmatter(() =>
-				this.formatter.insertFormattedContent(
-					formatted,
-					this.choice,
-					fileContent,
-					file,
-				),
-			);
-		this.mergeCapturePropertyVars(this.formatter.getAndClearTemplatePropertyVars());
-
-
-		if (placement.markerOnly) {
-			return { file, newFileContent: fileContent, captureContent: placement.captureContent, priorContent: fileContent, cursor: placement.cursor, markerOnly: true };
-		}
-
+		const placement = await this.formatCapture(() =>
+			this.formatter.insertFormattedContent(formatted, this.choice, priorContent, file),
+		);
+		const { captureContent, cursor } = placement;
+		if (placement.markerOnly) return { ...unplaced, captureContent, cursor, markerOnly: true };
 		// writeNote merges any edits made to the note while the capture was being formatted.
 		return {
 			file,
 			newFileContent: placement.content,
-			captureContent: placement.captureContent,
-			priorContent: fileContent,
-			cursor: placement.cursor,
+			captureContent,
+			priorContent,
+			cursor,
 			templaterCursors: placement.templaterCursors,
 		};
 	}
@@ -1255,12 +870,12 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 	 */
 	private async renderCreateTemplate(
 		filePath: string,
-		linkOptions: { enabled: boolean; requireActiveFile?: boolean } | undefined,
+		linkOptions: AppendLinkOptions,
 		keepUserTextProtected: boolean,
 	): Promise<{ content: string; templateVars: Map<string, unknown> }> {
 		const templatePath = this.choice.createFileIfItDoesntExist.template;
 		const engine = new SingleTemplateEngine(this.app, this.plugin, this.runtime, templatePath, this.choiceExecutor);
-		if (linkOptions?.enabled && !linkOptions.requireActiveFile) engine.setLinkToCurrentFileBehavior("optional");
+		if (linkOptions.enabled && !linkOptions.requireActiveFile) engine.setLinkToCurrentFileBehavior("optional");
 		engine.setDestinationPath(filePath);
 		engine.setPromptRunContext({
 			draftScopeId: `${this.choice.id}#${templatePath}`,
@@ -1272,92 +887,71 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 		return { content, templateVars: engine.getAndClearTemplatePropertyVars() };
 	}
 
-	private async onCreateFileIfItDoesntExist(
+	/** What a note this capture creates holds before the capture is placed in it. */
+	private async renderNewNote(
 		filePath: string,
-		captureContent: string,
-		linkOptions?: AppendLinkOptions,
+		linkOptions: AppendLinkOptions,
+		keepUserTextProtected: boolean,
+	): Promise<{ content: string; templateVars: Map<string, unknown> }> {
+		if (this.choice.createFileIfItDoesntExist.createWithTemplate) {
+			return this.renderCreateTemplate(filePath, linkOptions, keepUserTextProtected);
+		}
+		return { content: await this.periodicNoteContent(filePath) ?? "", templateVars: new Map() };
+	}
+
+	/** Creates the note and places the capture in it, or returns null when there is nothing to capture. */
+	private async prepareNewNote(
+		filePath: string,
+		content: string,
+		linkOptions: AppendLinkOptions,
 	): Promise<CaptureWriteResult | null> {
 		// Re-asserted at the one function that creates the file.
 		assertCreatableFilePath(filePath);
-
-		const fileBasename = basenameWithoutMdOrCanvas(filePath);
-		this.formatter.setTitle(fileBasename);
-
+		this.formatter.setTitle(basenameWithoutMdOrCanvas(filePath));
 		this.formatter.setDestinationSourcePath(filePath);
 
 		// Format before the file exists so Templater never runs before `{{VALUE}}`
 		// is substituted.
-		const formattedCaptureContent: string =
-			await this.collectIfFrontmatter(() =>
-				this.formatter.formatContentOnly(captureContent, { eachLine: this.choice.eachLine }),
-			);
-		this.mergeCapturePropertyVars(this.formatter.getAndClearTemplatePropertyVars());
-		if (isCursorMarkerOnly(formattedCaptureContent)) {
-			return null;
-		}
+		const formatted = await this.formatCapture(() =>
+			this.formatter.formatContentOnly(content, { eachLine: this.choice.eachLine }),
+		);
+		if (isCursorMarkerOnly(formatted)) return null;
 
+		// Answers to the template's prompts stay marked until Templater has run.
+		const { content: noteContent, templateVars } = await this.renderNewNote(filePath, linkOptions, true);
 
-		let fileContent = "";
-		if (!this.choice.createFileIfItDoesntExist.createWithTemplate) {
-			fileContent = await this.periodicNoteContent(filePath) ?? "";
-		} else {
-			// Answers to the template's prompts stay marked until Templater has run.
-			const { content, templateVars } = await this.renderCreateTemplate(filePath, linkOptions, true);
-			fileContent = content;
-
-			log.logMessage(`CaptureChoiceEngine: Collected ${templateVars.size} template property variables`);
-			if (templateVars.size > 0) {
-				log.logMessage(`Variables: ${Array.from(templateVars.keys()).join(', ')}`);
-			}
-
-			this.templatePropertyVars = templateVars;
-		}
-
-		// Create the new file with the (optional) template content. With a
-		// QuickAdd template, Templater's new-file trigger is suppressed and the
-		// template is rendered below; without one, the trigger may fill the note
+		// With a QuickAdd template, Templater's new-file trigger is suppressed and
+		// the template is rendered below; without one, the trigger may fill the note
 		// first, so the capture is placed once it is done.
-		const createWithTemplate = this.choice.createFileIfItDoesntExist.createWithTemplate;
-		const create = () => createFileWithInput(this.app, filePath, fileContent, {
+		const { createWithTemplate } = this.choice.createFileIfItDoesntExist;
+		const create = () => createFileWithInput(this.app, filePath, noteContent, {
 			suppressTemplaterOnCreate: createWithTemplate,
 		});
-		const file: TFile = createWithTemplate
+		const file = createWithTemplate
 			? await create()
 			: await createNoteAfterTemplaterTrigger(this.app, filePath, create);
 
 		try {
-			if (this.choice.createFileIfItDoesntExist.createWithTemplate &&
-				this.templatePropertyVars &&
-				shouldPostProcessFrontMatter(file, this.templatePropertyVars)) {
-				await postProcessFrontMatter(this.app, file, this.templatePropertyVars);
+			if (shouldPostProcessFrontMatter(file, templateVars)) {
+				await postProcessFrontMatter(this.app, file, templateVars);
 			}
-
-			if (createWithTemplate && fileContent) {
+			if (createWithTemplate && noteContent) {
 				await overwriteTemplaterOnce(this.app, file, { owner: this.formatter });
 			}
 		} finally {
-			if (fileContent) await this.restoreUserTextInNote(file);
+			if (noteContent) await this.restoreUserTextInNote(file);
 		}
 
 		// Read fresh: Templater may have rewritten the new file.
-		const updatedFileContent: string = await this.app.vault.read(file);
-		const placement =
-			await this.collectIfFrontmatter(() =>
-				this.formatter.insertFormattedContent(
-					formattedCaptureContent,
-					this.choice,
-					updatedFileContent,
-					file,
-				),
-			);
-		this.mergeCapturePropertyVars(this.formatter.getAndClearTemplatePropertyVars());
-
-
+		const priorContent = await this.app.vault.read(file);
+		const placement = await this.formatCapture(() =>
+			this.formatter.insertFormattedContent(formatted, this.choice, priorContent, file),
+		);
 		return {
 			file,
 			newFileContent: placement.content,
 			captureContent: placement.captureContent,
-			priorContent: updatedFileContent,
+			priorContent,
 			cursor: placement.cursor,
 			markerOnly: placement.markerOnly,
 		};
@@ -1371,47 +965,27 @@ export class CaptureChoiceEngine extends CaptureTargetEngine {
 	}
 
 	/**
-	 * Runs a formatting pass, collecting structured front matter values for a
-	 * later processFrontMatter pass — unless collection is suppressed (editor
-	 * insertion actions), in which case the value is substituted inline as text
-	 * so nothing is left stranded as a placeholder.
+	 * Runs a format pass and keeps the structured front matter values it collects
+	 * for {@link applyCapturePropertyVars}. With collection suppressed (the capture
+	 * is not the note's own front matter) a value is written inline as text, so
+	 * nothing is left stranded as a placeholder.
 	 */
-	private collectIfFrontmatter<T>(work: () => Promise<T>): Promise<T> {
-		if (this.suppressFrontmatterCollection) {
-			return work();
-		}
-		return this.formatter.withTemplatePropertyCollection(work);
-	}
-
-	private mergeCapturePropertyVars(vars: Map<string, unknown>): void {
-		if (!vars || vars.size === 0) {
-			return;
-		}
-
-		for (const [key, value] of vars) {
+	private async formatCapture<T>(work: () => Promise<T>): Promise<T> {
+		const result = this.suppressFrontmatterCollection
+			? await work()
+			: await this.formatter.withTemplatePropertyCollection(work);
+		for (const [key, value] of this.formatter.getAndClearTemplatePropertyVars()) {
 			this.capturePropertyVars.set(key, value);
 		}
-
-		log.logMessage(
-			`CaptureChoiceEngine: Accumulated ${this.capturePropertyVars.size} structured capture variables`
-		);
+		return result;
 	}
 
+	/** Whether the note's front matter was rewritten. */
 	private async applyCapturePropertyVars(file: TFile): Promise<boolean> {
-		if (this.capturePropertyVars.size === 0) {
-			return false;
-		}
-
-		if (!shouldPostProcessFrontMatter(file, this.capturePropertyVars)) {
-			this.capturePropertyVars.clear();
-			return false;
-		}
-
-		log.logMessage(
-			`CaptureChoiceEngine: Post-processing front matter with ${this.capturePropertyVars.size} capture variables`
-		);
-		await postProcessFrontMatter(this.app, file, this.capturePropertyVars);
+		const vars = new Map(this.capturePropertyVars);
 		this.capturePropertyVars.clear();
+		if (!shouldPostProcessFrontMatter(file, vars)) return false;
+		await postProcessFrontMatter(this.app, file, vars);
 		return true;
 	}
 }

@@ -186,7 +186,7 @@ const createEngine = (abortError: Error) => {
 		choiceExecutor,
 	);
 
-	(engine as any).getFormattedPathToCaptureTo = vi.fn(async () => {
+	(engine as any).target.resolvePath = vi.fn(async () => {
 		throw abortError;
 	});
 

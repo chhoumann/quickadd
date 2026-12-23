@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { TFile, TFolder, type TAbstractFile } from "obsidian";
 import {
+	namesExistingNote,
 	resolveCaptureTarget,
 	type CaptureTargetDeps,
 } from "./captureTargetResolution";
@@ -93,9 +94,18 @@ describe("resolveCaptureTarget", () => {
 	});
 
 	it("routes tag/folder filters to the filtered picker", () => {
-		expect(resolveCaptureTarget("#work|tag:project", deps()).kind).toBe(
-			"filter",
-		);
+		expect(resolveCaptureTarget("#work|tag:project", deps())).toEqual({
+			kind: "filter",
+			filter: { tags: ["work", "project"] },
+		});
+		expect(resolveCaptureTarget("folder:Goals|folder:Projects|tag:active", deps())).toEqual({
+			kind: "filter",
+			filter: { folder: "Goals", folders: ["Goals", "Projects"], tags: ["active"] },
+		});
+	});
+
+	it("normalizes control characters before deciding on a folder", () => {
+		expect(resolveCaptureTarget("journals\n/", deps())).toEqual({ kind: "folder", folder: "journals" });
 	});
 
 	it("rejects a multi-select filter as a capture destination", () => {
@@ -108,5 +118,12 @@ describe("resolveCaptureTarget", () => {
 		expect(() => resolveCaptureTarget("Data/table.base", deps())).toThrow(
 			ChoiceAbortError,
 		);
+	});
+});
+
+describe("namesExistingNote", () => {
+	it("reads a typed name the way the capture would write it", () => {
+		expect(namesExistingNote("Line\nBreak", new Set(["line break"]))).toBe(true);
+		expect(namesExistingNote("Other", new Set(["line break"]))).toBe(false);
 	});
 });

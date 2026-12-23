@@ -128,7 +128,6 @@ vi.mock("src/gui/InputSuggester/inputSuggester", () => ({
 vi.mock("../main", () => ({ default: class QuickAddMock {} }));
 
 import { TFile, type App, Notice } from "obsidian";
-import InputSuggester from "src/gui/InputSuggester/inputSuggester";
 import { CaptureChoiceEngine } from "./CaptureChoiceEngine";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import type ICaptureChoice from "../types/choices/ICaptureChoice";
@@ -224,77 +223,6 @@ const buildRunEngine = (choice: ICaptureChoice, app: App) =>
 		choice,
 		createExecutor(),
 	);
-
-// ---------------------------------------------------------------------------
-// Finding: capture-insert-after-heading-picker — the picker must not offer to
-// create a heading when "Create line if not found" is off (allowCustomValue).
-// ---------------------------------------------------------------------------
-describe("CaptureChoiceEngine heading picker create affordance gating", () => {
-	const HEADING_NOTE = "# Title\n\n## Tasks\n- a\n";
-
-	const headingChoice = (createIfNotFound: boolean): ICaptureChoice =>
-		createCaptureChoice({
-			insertAfter: {
-				enabled: true,
-				after: "",
-				insertAtEnd: false,
-				considerSubsections: false,
-				createIfNotFound,
-				createIfNotFoundLocation: "top",
-				inline: false,
-				replaceExisting: false,
-				blankLineAfterMatchMode: "auto",
-				promptHeading: true,
-			},
-		});
-
-	const headingEngine = (choice: ICaptureChoice) =>
-		new CaptureChoiceEngine(
-			{} as unknown as App,
-			{ settings: { useSelectionAsCaptureValue: false } } as any,
-			testFormatterRuntime(),
-			choice,
-			createExecutor(),
-		);
-
-	beforeEach(() => {
-		setInsertAfterTargetOverrideMock.mockClear();
-		delete (InputSuggester as any).Suggest;
-	});
-
-	type SuggestOptions = {
-		allowCustomValue: boolean;
-		emptyStateText: string;
-	};
-	const makeSuggestSpy = (returnValue: string) =>
-		vi.fn(async (..._args: unknown[]) => returnValue);
-
-	it("disables custom-value (no 'create heading' invite) when createIfNotFound is off", async () => {
-		const suggestSpy = makeSuggestSpy("## Tasks");
-		(InputSuggester as any).Suggest = suggestSpy;
-
-		await (headingEngine(headingChoice(false)) as any).maybeResolveInsertAfterHeading(
-			HEADING_NOTE,
-		);
-
-		const options = suggestSpy.mock.calls[0]![3] as SuggestOptions;
-		expect(options.allowCustomValue).toBe(false);
-		expect(options.emptyStateText).not.toMatch(/type a heading to create/i);
-	});
-
-	it("allows custom-value (offers to create a heading) when createIfNotFound is on", async () => {
-		const suggestSpy = makeSuggestSpy("## New Heading");
-		(InputSuggester as any).Suggest = suggestSpy;
-
-		await (headingEngine(headingChoice(true)) as any).maybeResolveInsertAfterHeading(
-			HEADING_NOTE,
-		);
-
-		const options = suggestSpy.mock.calls[0]![3] as SuggestOptions;
-		expect(options.allowCustomValue).toBe(true);
-		expect(options.emptyStateText).toMatch(/type a heading to create/i);
-	});
-});
 
 // ---------------------------------------------------------------------------
 // Finding: capture-empty-content-no-op — an empty/whitespace capture must not

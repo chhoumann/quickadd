@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { App, TFile } from "obsidian";
 import { Notice, TFile as ObsidianTFile } from "obsidian";
 import { CaptureChoiceEngine } from "./CaptureChoiceEngine";
+import InputSuggester from "../gui/InputSuggester/inputSuggester";
 import type ICaptureChoice from "../types/choices/ICaptureChoice";
 import { createCaptureChoice } from "../types/choices/createChoice";
 import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
@@ -84,6 +85,18 @@ describe("Capture write position", () => {
 
 		expect(written).toBe("# Inbox\n## Log\n- old\n- new\n## Later\n");
 		expect(notice).toBe("Captured to 'Inbox' under '## Log'");
+	});
+
+	it("writes under the heading picked at capture time and names it in the notice", async () => {
+		const suggest = vi.spyOn(InputSuggester, "Suggest").mockResolvedValue("## Log");
+		const { written, notice } = await capture((choice) => {
+			choice.insertAfter.enabled = true;
+			choice.insertAfter.promptHeading = true;
+		});
+
+		expect(suggest).toHaveBeenCalledOnce();
+		expect(written).toBe("# Inbox\n## Log\n- old\n- new\n## Later\n");
+		expect(notice).toBe("Captured to 'Inbox' under 'Log'");
 	});
 
 	it("skips the heading picker and writes to bottom when prepend overrides insertAfter.promptHeading", async () => {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MarkdownView, Notice, prepareFuzzySearch, TFile, TFolder, View, type App, type SearchMatches } from "obsidian";
+import { MarkdownView, Notice, prepareFuzzySearch, TFile, View, type App, type SearchMatches } from "obsidian";
 import InputSuggester from "src/gui/InputSuggester/inputSuggester";
 import { CaptureChoiceEngine } from "./CaptureChoiceEngine";
 import type ICaptureChoice from "../types/choices/ICaptureChoice";
@@ -326,11 +326,9 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 		const engine = createCaptureEngine({ choice: choice, selection: true });
 		const file = { path: "Test.md", basename: "Test" } as any;
 
-		(engine as any).getFormattedPathToCaptureTo = vi
-			.fn()
-			.mockResolvedValue("Test.md");
-		engine.app.vault.adapter.exists = vi.fn(async () => true);
-		(engine as any).onFileExists = vi.fn().mockResolvedValue({
+		(engine as any).target.resolvePath = vi.fn().mockResolvedValue("Test.md");
+		(engine as any).app.vault.adapter.exists = vi.fn(async () => true);
+		(engine as any).prepareExistingNote = vi.fn().mockResolvedValue({
 			file,
 			newFileContent: "content",
 			priorContent: "",
@@ -360,11 +358,9 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 		const engine = createCaptureEngine({ choice: choice, app: app, selection: true });
 		const file = { path: "Test.md", basename: "Test", extension: "md" } as any;
 
-		(engine as any).getFormattedPathToCaptureTo = vi
-			.fn()
-			.mockResolvedValue("Test.md");
-		engine.app.vault.adapter.exists = vi.fn(async () => true);
-		(engine as any).onFileExists = vi.fn().mockResolvedValue({
+		(engine as any).target.resolvePath = vi.fn().mockResolvedValue("Test.md");
+		(engine as any).app.vault.adapter.exists = vi.fn(async () => true);
+		(engine as any).prepareExistingNote = vi.fn().mockResolvedValue({
 			file,
 			newFileContent: "Line A\nCAPTURE\nLine B",
 			priorContent: "",
@@ -396,11 +392,9 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 		const engine = createCaptureEngine({ choice: choice, selection: true });
 		const file = { path: "Test.md", basename: "Test", extension: "md" } as any;
 
-		(engine as any).getFormattedPathToCaptureTo = vi
-			.fn()
-			.mockResolvedValue("Test.md");
-		engine.app.vault.adapter.exists = vi.fn(async () => true);
-		(engine as any).onFileExists = vi.fn().mockResolvedValue({
+		(engine as any).target.resolvePath = vi.fn().mockResolvedValue("Test.md");
+		(engine as any).app.vault.adapter.exists = vi.fn(async () => true);
+		(engine as any).prepareExistingNote = vi.fn().mockResolvedValue({
 			file,
 			newFileContent: "CAPTURE",
 			priorContent: "",
@@ -436,10 +430,10 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 				});
 				const engine = createCaptureEngine({ app, choice, executor });
 				const insertLink = vi.fn(async () => {});
-				engine.app.vault.adapter.exists = vi.fn(async () => true);
+				(engine as any).app.vault.adapter.exists = vi.fn(async () => true);
 				Object.assign(engine, {
-					getFormattedPathToCaptureTo: vi.fn(async () => file.path),
-					onFileExists: vi.fn(async () => ({
+					target: { resolvePath: vi.fn(async () => file.path) },
+					prepareExistingNote: vi.fn(async () => ({
 						file, newFileContent: "AB", captureContent: "AB", priorContent: "",
 						cursor: { kind: "offset", source: "marker", value: 1 },
 					})),
@@ -466,8 +460,8 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 		const engine = createCaptureEngine({ app, choice });
 		app.vault.adapter.exists = vi.fn(async () => true);
 		Object.assign(engine, {
-			getFormattedPathToCaptureTo: vi.fn(async () => file.path),
-			onFileExists: vi.fn(async () => ({
+			target: { resolvePath: vi.fn(async () => file.path) },
+			prepareExistingNote: vi.fn(async () => ({
 				file,
 				newFileContent: content,
 				priorContent: "",
@@ -493,9 +487,9 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 			activeFileWritePosition: "bottom",
 		});
 		const engine = createCaptureEngine({ app, choice, selection: true });
-		(engine as any).getFormattedPathToCaptureTo = vi.fn().mockResolvedValue("Test.md");
-		engine.app.vault.adapter.exists = vi.fn(async () => true);
-		(engine as any).onFileExists = vi.fn().mockResolvedValue({
+		(engine as any).target.resolvePath = vi.fn().mockResolvedValue("Test.md");
+		(engine as any).app.vault.adapter.exists = vi.fn(async () => true);
+		(engine as any).prepareExistingNote = vi.fn().mockResolvedValue({
 			file,
 			newFileContent: "Existing",
 			priorContent: "Existing",
@@ -542,9 +536,9 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 			activeFileWritePosition: "cursor",
 		});
 		const engine = createCaptureEngine({ app, choice, selection: true });
-		(engine as any).getFormattedPathToCaptureTo = vi.fn().mockResolvedValue("Test.md");
-		engine.app.vault.adapter.exists = vi.fn(async () => true);
-		(engine as any).onFileExists = vi.fn().mockResolvedValue({
+		(engine as any).target.resolvePath = vi.fn().mockResolvedValue("Test.md");
+		(engine as any).app.vault.adapter.exists = vi.fn(async () => true);
+		(engine as any).prepareExistingNote = vi.fn().mockResolvedValue({
 			file,
 			newFileContent: "<% 'parsed' %>",
 			priorContent: "",
@@ -594,9 +588,9 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 			activeFileWritePosition: "cursor",
 		});
 		const engine = createCaptureEngine({ app, choice, selection: true });
-		(engine as any).getFormattedPathToCaptureTo = vi.fn().mockResolvedValue("Test.md");
-		engine.app.vault.adapter.exists = vi.fn(async () => true);
-		(engine as any).onFileExists = vi.fn().mockResolvedValue({
+		(engine as any).target.resolvePath = vi.fn().mockResolvedValue("Test.md");
+		(engine as any).app.vault.adapter.exists = vi.fn(async () => true);
+		(engine as any).prepareExistingNote = vi.fn().mockResolvedValue({
 			file,
 			newFileContent: "<% 'parsed' %>",
 			priorContent: "",
@@ -627,11 +621,9 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 		const engine = createCaptureEngine({ app, choice, selection: true });
 		const file = { path: "Test.md", basename: "Test", extension: "md" } as any;
 
-		(engine as any).getFormattedPathToCaptureTo = vi
-			.fn()
-			.mockResolvedValue("Test.md");
-		engine.app.vault.adapter.exists = vi.fn(async () => true);
-		(engine as any).onFileExists = vi.fn().mockResolvedValue({
+		(engine as any).target.resolvePath = vi.fn().mockResolvedValue("Test.md");
+		(engine as any).app.vault.adapter.exists = vi.fn(async () => true);
+		(engine as any).prepareExistingNote = vi.fn().mockResolvedValue({
 			file,
 			newFileContent: content,
 			priorContent: "",
@@ -671,11 +663,9 @@ describe("CaptureChoiceEngine selection-as-value resolution", () => {
 		const engine = createCaptureEngine({ choice: choice });
 		const file = { path: "Test.md", basename: "Test", extension: "md" } as any;
 
-		(engine as any).getFormattedPathToCaptureTo = vi
-			.fn()
-			.mockResolvedValue("Test.md");
-		engine.app.vault.adapter.exists = vi.fn(async () => true);
-		(engine as any).onFileExists = vi.fn().mockResolvedValue({
+		(engine as any).target.resolvePath = vi.fn().mockResolvedValue("Test.md");
+		(engine as any).app.vault.adapter.exists = vi.fn(async () => true);
+		(engine as any).prepareExistingNote = vi.fn().mockResolvedValue({
 			file,
 			newFileContent: "content",
 			priorContent: "",
@@ -706,167 +696,6 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 		singleTemplateRunMock.mockResolvedValue("");
 	});
 
-	it("treats folder path without trailing slash as folder when folder exists", () => {
-		const app = createApp();
-		vi.mocked(isFolder).mockReturnValue(true);
-
-		const engine = createCaptureEngine({ choice: createChoice({ captureTo: "journals" }), app: app });
-
-		const result = (engine as any).resolveCaptureTarget("journals");
-
-		expect(result).toEqual({ kind: "folder", folder: "journals" });
-	});
-
-	it("treats trailing slash as folder even when folder does not exist", () => {
-		const app = createApp();
-		vi.mocked(isFolder).mockReturnValue(false);
-
-		const engine = createCaptureEngine({ choice: createChoice({ captureTo: "journals/" }), app: app });
-
-		const result = (engine as any).resolveCaptureTarget("journals/");
-
-		expect(result).toEqual({ kind: "folder", folder: "journals" });
-	});
-
-	it("normalizes control characters before folder route decisions", () => {
-		const app = createApp();
-		vi.mocked(isFolder).mockReturnValue(false);
-
-		const engine = createCaptureEngine({ choice: createChoice({ captureTo: "journals\n/" }), app: app });
-
-		const result = (engine as any).resolveCaptureTarget("journals\n/");
-
-		expect(result).toEqual({ kind: "folder", folder: "journals" });
-	});
-
-	it("treats folder path as file when a same-name note exists", () => {
-		const app = createApp();
-		vi.mocked(isFolder).mockReturnValue(true);
-		// A real note (TFile) at `journals.md`, not just any abstract file - a
-		// folder that merely shares the name must NOT count (see the TFolder case).
-		vi.mocked(app.vault.getAbstractFileByPath).mockReturnValue(
-			Object.assign(new TFile(), { path: "journals.md" }),
-		);
-
-		const engine = createCaptureEngine({ choice: createChoice({ captureTo: "journals" }), app: app });
-
-		const result = (engine as any).resolveCaptureTarget("journals");
-
-		expect(result).toEqual({ kind: "file", path: "journals" });
-	});
-
-	it("treats folder path as folder when a same-name FOLDER (not a note) exists", () => {
-		const app = createApp();
-		vi.mocked(isFolder).mockReturnValue(true);
-		// `journals.md` is a folder, not a note -> the bare name stays a folder
-		// scope; resolving to the file path would target a folder and fail the write.
-		vi.mocked(app.vault.getAbstractFileByPath).mockReturnValue(
-			Object.assign(new TFolder(), { path: "journals.md" }),
-		);
-
-		const engine = createCaptureEngine({ choice: createChoice({ captureTo: "journals" }), app: app });
-
-		const result = (engine as any).resolveCaptureTarget("journals");
-
-		expect(result).toEqual({ kind: "folder", folder: "journals" });
-	});
-
-	it("resolves a property:field=value target", () => {
-		const app = createApp();
-		const engine = createCaptureEngine({ choice: createChoice({ captureTo: "property:type=draft" }), app: app });
-
-		expect(
-			(engine as any).resolveCaptureTarget("property:type=draft"),
-		).toEqual({ kind: "property", field: "type", value: "draft", filter: {} });
-	});
-
-	it("keeps a .md-bearing property value as a property target (no misroute)", () => {
-		const app = createApp();
-		const engine = createCaptureEngine({ choice: createChoice({ captureTo: "property:type=draft.md" }), app: app });
-
-		// The property branch must precede the .md/extension/folder checks so a
-		// value that happens to contain ".md" is matched literally, not as a file.
-		expect(
-			(engine as any).resolveCaptureTarget("property:type=draft.md"),
-		).toEqual({
-			kind: "property",
-			field: "type",
-			value: "draft.md",
-			filter: {},
-		});
-	});
-
-	it("parses pipe filters on a property target", () => {
-		const app = createApp();
-		const engine = createCaptureEngine({ choice: createChoice({ captureTo: "property:type=draft|folder:Notes" }), app: app });
-
-		expect(
-			(engine as any).resolveCaptureTarget("property:type=draft|folder:Notes"),
-		).toEqual({
-			kind: "property",
-			field: "type",
-			value: "draft",
-			filter: { folder: "Notes", folders: ["Notes"] },
-		});
-	});
-
-	it("resolves a hashtag target with extra pipe filters", () => {
-		const app = createApp();
-		const engine = createCaptureEngine({ choice: createChoice({ captureTo: "#work|tag:project" }), app: app });
-
-		expect(
-			(engine as any).resolveCaptureTarget("#work|tag:project"),
-		).toEqual({
-			kind: "filter",
-			filter: { tags: ["work", "project"] },
-		});
-	});
-
-	it("resolves repeated folder filters as a filtered target", () => {
-		const app = createApp();
-		const engine = createCaptureEngine({ choice: createChoice({ captureTo: "folder:Goals|folder:Projects|tag:active" }), app: app });
-
-		expect(
-			(engine as any).resolveCaptureTarget(
-				"folder:Goals|folder:Projects|tag:active",
-			),
-		).toEqual({
-			kind: "filter",
-			filter: {
-				folder: "Goals",
-				folders: ["Goals", "Projects"],
-				tags: ["active"],
-			},
-		});
-	});
-
-	it("rejects multi-select on capture target filters", () => {
-		const app = createApp();
-		const engine = createCaptureEngine({ choice: createChoice({ captureTo: "tag:work|multi" }), app: app });
-
-		expect(() =>
-			(engine as any).resolveCaptureTarget("tag:work|multi"),
-		).toThrow(ChoiceAbortError);
-	});
-
-	it("throws on a property target with no field name", () => {
-		const app = createApp();
-		const engine = createCaptureEngine({ choice: createChoice({ captureTo: "property:" }), app: app });
-
-		expect(() => (engine as any).resolveCaptureTarget("property:")).toThrow(
-			ChoiceAbortError,
-		);
-	});
-
-	it("rejects explicit .base capture target paths", () => {
-		const app = createApp();
-		const engine = createCaptureEngine({ choice: createChoice({ captureTo: "Boards/Kanban.base" }), app: app });
-
-		expect(() =>
-			(engine as any).resolveCaptureTarget("Boards/Kanban.base"),
-		).toThrow(ChoiceAbortError);
-	});
-
 	it("rejects preselected .base capture target paths", async () => {
 		const app = createApp();
 		const executor = createExecutor();
@@ -879,7 +708,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 		const engine = createCaptureEngine({ choice: createChoice({ captureTo: "" }), app: app, executor: executor });
 
 		await expect(
-			(engine as any).getFormattedPathToCaptureTo(false),
+			(engine as any).target.resolvePath(),
 		).rejects.toBeInstanceOf(ChoiceAbortError);
 	});
 
@@ -887,7 +716,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 		const app = createApp();
 		const engine = createCaptureEngine({ choice: createChoice({ captureTo: "Boards/Map.canvas" }), app: app });
 
-		const result = await (engine as any).getFormattedPathToCaptureTo(false);
+		const result = await (engine as any).target.resolvePath();
 
 		expect(result).toBe("Boards/Map.canvas");
 	});
@@ -896,7 +725,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 		const app = createApp();
 		const engine = createCaptureEngine({ choice: createChoice({ captureTo: "Boards/Map.CANVAS" }), app: app });
 
-		const result = await (engine as any).getFormattedPathToCaptureTo(false);
+		const result = await (engine as any).target.resolvePath();
 
 		expect(result).toBe("Boards/Map.CANVAS");
 	});
@@ -914,7 +743,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 			const engine = createCaptureEngine({ choice: createChoice({ captureTo }), app: app });
 
 			await expect(
-				(engine as any).getFormattedPathToCaptureTo(false),
+				(engine as any).target.resolvePath(),
 			).rejects.toBeInstanceOf(ChoiceAbortError);
 			// The out-of-vault path never reached an existence probe.
 			expect(app.vault.adapter.exists).not.toHaveBeenCalled();
@@ -929,7 +758,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 
 		const engine = createCaptureEngine({ choice: createChoice({ captureTo: "Inbox/" }) });
 
-		const resolved = await (engine as any).selectFileInFolder("Inbox/", false);
+		const resolved = await (engine as any).target.resolvePath();
 
 		expect(resolved).not.toContain("//");
 		expect(resolved).toBe("Inbox/note.md");
@@ -944,7 +773,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 
 		const engine = createCaptureEngine({ choice: createChoice({ captureTo: "Inbox\n/" }) });
 
-		const resolved = await (engine as any).getFormattedPathToCaptureTo(false);
+		const resolved = await (engine as any).target.resolvePath();
 
 		expect(getMarkdownFilesInFolder).toHaveBeenCalledWith(
 			expect.anything(),
@@ -975,7 +804,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 				},
 			}), app: app });
 
-		await (engine as any).selectFileInFolder("Inbox/", false);
+		await (engine as any).target.resolvePath();
 
 		expect(suggestSpy).toHaveBeenCalledTimes(1);
 		const [, displayItems, items, options] = suggestSpy.mock
@@ -1020,8 +849,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 		app.vault.getAbstractFileByPath = vi.fn((path: string) => (path === file.path ? file : null));
 		app.metadataCache.getFileCache = vi.fn(() => ({ frontmatter: { title: "The Matrix" } }));
 
-		await (createCaptureEngine({ choice: createChoice({ captureTo: "People/" }), app }) as any)
-			.selectFileInFolder("People/", false);
+		await (createCaptureEngine({ choice: createChoice({ captureTo: "People/" }), app }) as any).target.resolvePath();
 
 		const options = (suggestSpy.mock.calls[0] as unknown as [unknown, unknown, unknown, {
 			searchItems: string[];
@@ -1053,7 +881,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 			createFileIfItDoesntExist: { enabled: true, createWithTemplate: false, template: "" },
 		});
 
-		await expect((createCaptureEngine({ choice, app, executor }) as any).selectFileInFolder("People/", false))
+		await expect((createCaptureEngine({ choice, app, executor }) as any).target.resolvePath())
 			.resolves.toBe("People/Thomas Anderson.md");
 		expect(suggester).toHaveBeenCalledTimes(1);
 	});
@@ -1079,23 +907,12 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 				},
 			}), app: app });
 
-		await (engine as any).selectFileInFolder("Inbox/", false);
+		await (engine as any).target.resolvePath();
 
 		const options = (suggestSpy.mock.calls[0] as unknown[])[3] as {
 			valueExists: (value: string) => boolean;
 		};
 		expect(options.valueExists("Line\nBreak")).toBe(true);
-	});
-
-	it("suppresses vault create rows for basenames normalized to existing files", () => {
-		const engine = createCaptureEngine();
-
-		expect(
-			(engine as any).captureTargetAlreadyExists(
-				"Line\nBreak",
-				new Set(["line break"]),
-			),
-		).toBe(true);
 	});
 
 	it("disables the create row when create-if-not-exists is off", async () => {
@@ -1108,7 +925,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 
 		const engine = createCaptureEngine({ choice: createChoice({ captureTo: "Inbox/" }) });
 
-		await (engine as any).selectFileInFolder("Inbox/", false);
+		await (engine as any).target.resolvePath();
 
 		const options = (suggestSpy.mock.calls[0] as unknown[])[3] as {
 			allowCustomValue: boolean;
@@ -1130,7 +947,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 				},
 			}) });
 
-		const resolved = await (engine as any).selectFileInFolder("Inbox", false);
+		const resolved = await (engine as any).target.resolvePath();
 
 		expect(suggestSpy).toHaveBeenCalledTimes(1);
 		const [, displayItems, items, options] = suggestSpy.mock
@@ -1162,7 +979,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 		const engine = createCaptureEngine({ choice: createChoice({ captureTo: "Inbox/" }) });
 
 		await expect(
-			(engine as any).selectFileInFolder("Inbox", false),
+			(engine as any).target.resolvePath(),
 		).rejects.toThrow("Folder Inbox/ is empty.");
 		expect(suggestSpy).not.toHaveBeenCalled();
 	});
@@ -1181,7 +998,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 				},
 			}) });
 
-		const resolved = await (engine as any).getFormattedPathToCaptureTo(false);
+		const resolved = await (engine as any).target.resolvePath();
 
 		expect(getMarkdownFilesMatchingFilter).toHaveBeenCalledWith(
 			expect.anything(),
@@ -1225,7 +1042,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 				},
 			}), app: app });
 
-		const resolved = await (engine as any).getFormattedPathToCaptureTo(false);
+		const resolved = await (engine as any).target.resolvePath();
 
 		expect(getMarkdownFilesWithProperty).toHaveBeenCalledWith(
 			app,
@@ -1248,7 +1065,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 		const engine = createCaptureEngine({ choice: createChoice({ captureTo: "#empty" }) });
 
 		await expect(
-			(engine as any).getFormattedPathToCaptureTo(false),
+			(engine as any).target.resolvePath(),
 		).rejects.toThrow("No files matched the capture target filters.");
 		expect(suggestSpy).not.toHaveBeenCalled();
 	});
@@ -1271,7 +1088,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 			extension: path.endsWith(".base") ? "base" : "canvas",
 		}));
 
-		await (engine as any).onCreateFileIfItDoesntExist(
+		await (engine as any).prepareNewNote(
 			"Boards/Map.canvas",
 			"capture",
 		);
@@ -1467,18 +1284,18 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 			}),
 			createExecutor(),
 		);
-		engine.app.vault.adapter.exists = vi.fn(async () => true);
-		const onFileExists = vi.fn(async () => ({
+		(engine as any).app.vault.adapter.exists = vi.fn(async () => true);
+		const prepareExistingNote = vi.fn(async () => ({
 			file: { path: "Bad: Title.md", basename: "Bad: Title" },
 			newFileContent: "",
 			priorContent: "",
 			captureContent: "x",
 		}));
-		(engine as any).onFileExists = onFileExists;
+		(engine as any).prepareExistingNote = prepareExistingNote;
 
 		await engine.run();
 
-		expect(onFileExists).toHaveBeenCalled();
+		expect(prepareExistingNote).toHaveBeenCalled();
 	});
 
 	it("keeps submitted VALUE prompt draft after failed target creation and clears it after success", async () => {
@@ -1699,21 +1516,21 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 			}), app: app });
 
 		const fileExistsMock = vi.fn(async () => true);
-		const onFileExistsMock = vi.fn(async () => ({
+		const prepareExistingNoteMock = vi.fn(async () => ({
 			file: linkedFile,
 			newFileContent: "updated",
 			priorContent: "",
 			captureContent: "capture",
 			cursor: { kind: "none" },
 		}));
-		engine.app.vault.adapter.exists = fileExistsMock;
-		(engine as any).onFileExists = onFileExistsMock;
+		(engine as any).app.vault.adapter.exists = fileExistsMock;
+		(engine as any).prepareExistingNote = prepareExistingNoteMock;
 
 		await engine.run();
 
 		expect(fileExistsMock).toHaveBeenCalledWith("Folder/Note.md");
 		expect(fileExistsMock).not.toHaveBeenCalledWith("Boards/Map.canvas");
-		expect(onFileExistsMock).toHaveBeenCalledWith(
+		expect(prepareExistingNoteMock).toHaveBeenCalledWith(
 			"Folder/Note.md",
 			expect.any(String),
 			false,
@@ -1761,8 +1578,8 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 				activeFileWritePosition: "top",
 			}), app: app });
 
-		engine.app.vault.adapter.exists = vi.fn(async () => true);
-		(engine as any).onFileExists = vi.fn(async () => ({
+		(engine as any).app.vault.adapter.exists = vi.fn(async () => true);
+		(engine as any).prepareExistingNote = vi.fn(async () => ({
 			file: linkedFile,
 			newFileContent: "updated",
 			priorContent: "",
@@ -1838,8 +1655,8 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 			executor,
 		);
 
-		engine.app.vault.adapter.exists = vi.fn(async () => true);
-		(engine as any).onFileExists = vi.fn(async () => ({
+		(engine as any).app.vault.adapter.exists = vi.fn(async () => true);
+		(engine as any).prepareExistingNote = vi.fn(async () => ({
 			file: linkedFile,
 			newFileContent: "updated",
 			cursor: { kind: "none" },
@@ -2020,7 +1837,7 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 			}), app: app });
 
 		const fileExistsMock = vi.fn(async () => false);
-		const onCreateFileIfItDoesntExistMock = vi.fn(
+		const prepareNewNoteMock = vi.fn(
 			async (_path: string, _capture: string) => ({
 				file: createdFile,
 				newFileContent: "created",
@@ -2029,14 +1846,14 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 			}),
 		);
 
-		engine.app.vault.adapter.exists = fileExistsMock;
-		(engine as any).onCreateFileIfItDoesntExist =
-			onCreateFileIfItDoesntExistMock;
+		(engine as any).app.vault.adapter.exists = fileExistsMock;
+		(engine as any).prepareNewNote =
+			prepareNewNoteMock;
 
 		await engine.run();
 
 		expect(fileExistsMock).toHaveBeenCalledWith("Folder/Missing.md");
-		expect(onCreateFileIfItDoesntExistMock).toHaveBeenCalledWith(
+		expect(prepareNewNoteMock).toHaveBeenCalledWith(
 			"Folder/Missing.md",
 			expect.any(String),
 			expect.objectContaining({ enabled: false }),
@@ -2071,15 +1888,15 @@ describe("CaptureChoiceEngine capture target resolution", () => {
 			}), app: app });
 
 		const fileExistsMock = vi.fn();
-		const onFileExistsMock = vi.fn();
-		engine.app.vault.adapter.exists = fileExistsMock;
-		(engine as any).onFileExists = onFileExistsMock;
+		const prepareExistingNoteMock = vi.fn();
+		(engine as any).app.vault.adapter.exists = fileExistsMock;
+		(engine as any).prepareExistingNote = prepareExistingNoteMock;
 
 		await engine.run();
 
 		expect(app.vault.getAbstractFileByPath).not.toHaveBeenCalled();
 		expect(fileExistsMock).not.toHaveBeenCalled();
-		expect(onFileExistsMock).not.toHaveBeenCalled();
+		expect(prepareExistingNoteMock).not.toHaveBeenCalled();
 		expect(app.vault.modify).not.toHaveBeenCalled();
 	});
 });
@@ -2107,7 +1924,7 @@ describe("CaptureChoiceEngine reserved capture-target variable (security)", () =
 	it("ignores an injected target variable for a fixed-file Capture target", async () => {
 		const engine = makeEngine({ captureTo: "Inbox.md" }, "Secrets/payload.md");
 
-		const result = await (engine as any).getFormattedPathToCaptureTo(false);
+		const result = await (engine as any).target.resolvePath();
 
 		expect(result).toBe("Inbox.md");
 	});
@@ -2118,7 +1935,7 @@ describe("CaptureChoiceEngine reserved capture-target variable (security)", () =
 			"Secrets/payload.md",
 		);
 
-		const result = await (engine as any).getFormattedPathToCaptureTo(false);
+		const result = await (engine as any).target.resolvePath();
 
 		expect(result).toBe("Notes/Daily.md");
 	});
@@ -2133,7 +1950,7 @@ describe("CaptureChoiceEngine reserved capture-target variable (security)", () =
 		);
 		const engine = createCaptureEngine({ choice: createChoice({ captureToActiveFile: true }), app: app, executor: executor });
 
-		const result = await (engine as any).getFormattedPathToCaptureTo(true);
+		const result = await (engine as any).target.resolvePath();
 
 		expect(result).toBe("Active.md");
 	});
@@ -2144,7 +1961,7 @@ describe("CaptureChoiceEngine reserved capture-target variable (security)", () =
 	it("honours a preselected target for a folder-scope Capture target", async () => {
 		const engine = makeEngine({ captureTo: "Inbox/" }, "Inbox/Picked.md");
 
-		const result = await (engine as any).getFormattedPathToCaptureTo(false);
+		const result = await (engine as any).target.resolvePath();
 
 		expect(result).toBe("Inbox/Picked.md");
 	});
@@ -2152,7 +1969,7 @@ describe("CaptureChoiceEngine reserved capture-target variable (security)", () =
 	it("honours a preselected target for a vault-wide Capture target", async () => {
 		const engine = makeEngine({ captureTo: "" }, "Anywhere/Picked.md");
 
-		const result = await (engine as any).getFormattedPathToCaptureTo(false);
+		const result = await (engine as any).target.resolvePath();
 
 		expect(result).toBe("Anywhere/Picked.md");
 	});
@@ -2162,7 +1979,7 @@ describe("CaptureChoiceEngine reserved capture-target variable (security)", () =
 	it("confines an out-of-folder preselected target back into the folder", async () => {
 		const engine = makeEngine({ captureTo: "Inbox/" }, "Outside/Note.md");
 
-		const result = await (engine as any).getFormattedPathToCaptureTo(false);
+		const result = await (engine as any).target.resolvePath();
 
 		expect(result).toBe("Inbox/Outside/Note.md");
 		expect(result).not.toBe("Outside/Note.md");
@@ -2180,7 +1997,7 @@ describe("CaptureChoiceEngine reserved capture-target variable (security)", () =
 
 		const engine = makeEngine({ captureTo: "tag:work" }, "Secrets/Payload.md");
 
-		const result = await (engine as any).getFormattedPathToCaptureTo(false);
+		const result = await (engine as any).target.resolvePath();
 
 		expect(result).toBe("Work/A.md");
 		expect(result).not.toBe("Secrets/Payload.md");
@@ -2196,7 +2013,7 @@ describe("CaptureChoiceEngine reserved capture-target variable (security)", () =
 
 		const engine = makeEngine({ captureTo: "tag:work" }, "Work/A.md");
 
-		const result = await (engine as any).getFormattedPathToCaptureTo(false);
+		const result = await (engine as any).target.resolvePath();
 
 		expect(result).toBe("Work/A.md");
 		expect(suggestSpy).not.toHaveBeenCalled();
@@ -2224,7 +2041,7 @@ describe("CaptureChoiceEngine reserved capture-target variable (security)", () =
 				},
 			}), app: app, executor: executor });
 
-		const result = await (engine as any).getFormattedPathToCaptureTo(false);
+		const result = await (engine as any).target.resolvePath();
 
 		expect(result).toBe("Work/Fresh.md");
 	});
@@ -2257,7 +2074,7 @@ describe("CaptureChoiceEngine reserved capture-target variable (security)", () =
 				},
 			}), app: app, executor: executor });
 
-		const result = await (engine as any).getFormattedPathToCaptureTo(false);
+		const result = await (engine as any).target.resolvePath();
 
 		expect(result).toBe("Work/A.md");
 		expect(result).not.toBe("Secrets/Dangerous.md");
@@ -2292,7 +2109,7 @@ describe("CaptureChoiceEngine reserved capture-target variable (security)", () =
 
 		// Rejected -> falls through to the (cancelling) picker, never honoured.
 		await expect(
-			(engine as any).getFormattedPathToCaptureTo(false),
+			(engine as any).target.resolvePath(),
 		).rejects.toBeTruthy();
 		expect(suggestSpy).toHaveBeenCalled();
 	});
@@ -2322,7 +2139,7 @@ describe("CaptureChoiceEngine reserved capture-target variable (security)", () =
 			}), app: app, executor: executor });
 
 		await expect(
-			(engine as any).getFormattedPathToCaptureTo(false),
+			(engine as any).target.resolvePath(),
 		).rejects.toBeTruthy();
 		expect(suggestSpy).toHaveBeenCalled();
 	});
