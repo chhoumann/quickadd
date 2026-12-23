@@ -1,48 +1,30 @@
 import { ValueFormatter } from "./valueFormatter";
-import { stripCursorMarkers } from "../utils/capturePlacement";
-import { unescapePipesInTokens } from "../utils/pipeEscapes";
 import { restoreUserText } from "./helpers/userText";
 import type { PromptScopeKind } from "./promptScope";
-import { replaceDateInString, replaceTimeInString, replaceDateVariableInString, renderStoredDateVariable, getDateVariableFormat } from "./helpers/dateTokens";
+import { askForDate, getDateVariableFormat, renderDateAnswer, renderStoredDateVariable } from "./helpers/dateTokens";
 import { decodeDateToken, defaultDateVariableFormat } from "../utils/dateTokenCodec";
-import { findInlineScriptSpans } from "../utils/inlineScriptSpans";
 import { replaceCurrentFileTokens, type CurrentFileTokenOptions } from "./helpers/currentFileTokens";
 import { TFile } from "obsidian";
-import { TITLE_REGEX, FILE_REGEX, MACRO_REGEX, MATH_VALUE_REGEX, TEMPLATE_REGEX, FIELD_VAR_REGEX_WITH_FILTERS, FIELD_VARIABLE_PREFIX, SELECTED_REGEX, CLIPBOARD_REGEX, RANDOM_REGEX, PROPERTY_REGEX, MAX_TEMPLATE_INCLUSION_DEPTH } from "../constants";
+import { PROPERTY_REGEX, TITLE_REGEX } from "../constants";
 import {
 	decodeFileValue,
 	fileLinkNameFromPath,
 	type ParsedFileToken,
-	parseFileToken,
 } from "../utils/fileSyntax";
 import { renderStoredFileValue } from "./helpers/fileTokenRendering";
-import { getPeriodicNoteSettings, PERIODIC_NOTE_REGEX, type Period, periodicNoteLink, periodicNotePath } from "../utils/periodicNotes";
-import type { RunClocks } from "../types/dateOrigin";
 import type { IDateParser } from "../parsers/IDateParser";
 import { escapeValueInsideQuotedYamlScalar, quoteYamlDouble, shouldQuoteTextScalar } from "../utils/yamlScalarQuoting";
-import { FieldSuggestionParser } from "../utils/FieldSuggestionParser";
 import { applyFieldOutput } from "../utils/fieldLinks";
-import { parseMacroToken } from "../utils/macroSyntax";
-import { resolveExistingVariableKey } from "../utils/valueSyntax";
 import { stringifyPropertyTokenValue } from "../utils/propertyCaptureFormat";
-import type { CompleteFormatter } from "./completeFormatter";
-import type { SettingsProvider } from "../types/pluginContext";
-import { expandGlobalVariables } from "./helpers/globalVariables";
-import { everyToken, replaceTokens, tokensIn } from "./helpers/tokenScan";
+import { everyToken, type TokenReplacement } from "./helpers/tokenScan";
+import { type DateToken, type FieldToken, type FileToken, type InputToken, reusedAnswerKey, type StoredInputToken } from "./inputTokens";
+import type { TokenPlace } from "./tokenPipeline";
 
 export type LinkToCurrentFileBehavior = "required" | "optional";
-export { type PromptContext } from "./valueFormatter";
+export type { PromptContext, TemplateInclusionState } from "./tokenPipeline";
 
-export interface TemplateInclusionState {
-	visited: Set<string>;
-	depth: number;
-	/** The formatter whose text this `{{TEMPLATE:}}` is spliced into. */
-	includer?: CompleteFormatter;
-}
-
+/** What a run or a preview puts in place of each placeholder. */
 export abstract class Formatter extends ValueFormatter {
-	/** Where the {{GLOBAL_VAR:name}} snippets come from; each formatter declares its own. */
-	protected declare readonly plugin?: SettingsProvider;
 	protected dateParser: IDateParser | undefined;
 	private linkToCurrentFileBehavior: LinkToCurrentFileBehavior = "required";
 	// The folder the note is being created in, supplied by the engine before
@@ -50,57 +32,46 @@ export abstract class Formatter extends ValueFormatter {
 	// (e.g. the QuickAdd API, the capture "Capture to" field) — {{FOLDER}}
 	// then resolves to an empty string rather than throwing.
 	protected targetFolderPath: string | null = null;
-	protected templateInclusion?: TemplateInclusionState;
-	protected clocks?: RunClocks;
-
-	protected runClocks(): RunClocks | undefined {
-		return this.clocks;
-	}
 
 	protected abstract format(input: string): Promise<string>;
 
-	/**
-	 * Every pass a format string goes through, in the order the run applies
-	 * them. The run and the file-name preview both format through here. They
-	 * differ in where a pass gets its value (a prompt or a stand-in, an engine
-	 * or an inert read), never in which passes run or in what order.
-	 */
-	protected async formatTokens(input: string): Promise<string> {
-		return this.formatScalarTokens(await this.expandCodeAndIncludes(input));
+	/** The key `token`'s answer is under, asking for one when there is none to reuse. */
+	protected override async settleInput(token: StoredInputToken): Promise<string> {
+		if (token.kind === "variable") this.warnOnNamedOptionConflict(token.parsed);
+		const reused = reusedAnswerKey(token, this.variables);
+		if (reused !== undefined) return reused;
+		this.variables.set(token.key, await this.ask(token));
+		return token.key;
 	}
 
-	/** The stage that runs code: inline scripts, macros, included templates, and global snippets. */
-	protected async expandCodeAndIncludes(input: string): Promise<string> {
-		// {{MACRO:}} is read in this stage, so its options must be decoded first.
-		let output = unescapePipesInTokens(input);
-
-		output = await this.replaceInlineJavascriptInString(output);
-		output = await this.replaceMacrosInString(output);
-		output = await this.expandTemplateIncludes(output);
-		// Expand global variables early so injected snippets can be further formatted
-		return this.replaceGlobalVarInString(output);
-	}
-
-	protected async formatScalarTokens(input: string): Promise<string> {
-		let output = input;
-		output = this.replaceDateInString(output);
-		output = this.replaceTimeInString(output);
-		output = await this.replaceValueInString(output);
-		output = await this.replaceSelectedInString(output);
-		output = await this.replaceClipboardInString(output);
-		output = await this.replaceDateVariableInString(output);
-		output = await this.replaceVariableInString(output);
-		output = await this.replaceFieldVarInString(output);
-		output = await this.replaceFileInString(output);
-		output = await this.replaceMathValueInString(output);
-		output = this.replaceRandomInString(output);
-		// PROPERTY last so seeded property text is never re-scanned as format
-		// tokens. Scripts, macros and globals above can still inject the token.
-		if (!this.defersPropertyExpansion()) {
-			output = this.replacePropertyInString(output);
+	private ask(token: StoredInputToken): Promise<unknown> | unknown {
+		switch (token.kind) {
+			case "variable":
+				return this.askForVariable(token.parsed);
+			case "date":
+				return askForDate(token, this.dateParser, (name, context) => this.promptForVariable(name, context));
+			case "field":
+				return this.suggestForField(token.specifier, token.parsed);
+			case "file":
+				return this.suggestForFile(token.parsed);
 		}
+	}
 
-		return this.keepsCursorMarkers() ? output : stripCursorMarkers(output);
+	protected override async fillInput(token: InputToken, place: TokenPlace): Promise<TokenReplacement> {
+		switch (token.kind) {
+			case "value":
+				return this.fillValue(place);
+			case "math":
+				return this.fillMathValue();
+			case "variable":
+				return this.renderVariable(token, await this.settleInput(token), place);
+			case "date":
+				return this.fillDate(token);
+			case "field":
+				return this.renderField(token, await this.settleInput(token), place);
+			case "file":
+				return this.renderFile(token, await this.settleInput(token), place);
+		}
 	}
 
 	/**
@@ -144,23 +115,8 @@ export abstract class Formatter extends ValueFormatter {
 		});
 	}
 
-	/** Runs the inline scripts in the text. A formatter that runs no code leaves them as written. */
-	protected async replaceInlineJavascriptInString(input: string): Promise<string> {
-		return input;
-	}
-
-	/** Splices in each `{{TEMPLATE:}}` body. */
-	protected async expandTemplateIncludes(input: string): Promise<string> {
-		return this.replaceTemplateInString(input);
-	}
-
 	/** True while the caller expands `{{PROPERTY}}` itself, after its later passes. */
 	protected defersPropertyExpansion(): boolean {
-		return false;
-	}
-
-	/** True when the caller places the cursor and so needs the `{{CURSOR}}` markers left in. */
-	protected keepsCursorMarkers(): boolean {
 		return false;
 	}
 
@@ -169,67 +125,6 @@ export abstract class Formatter extends ValueFormatter {
 		throw new Error(
 			"{{title}} cannot be used in file names as it would create a circular dependency. The title is derived from the filename itself.",
 		);
-	}
-
-	protected async replaceGlobalVarInString(input: string): Promise<string> {
-		return expandGlobalVariables(input, this.plugin?.settings?.globalVariables);
-	}
-
-	public setTemplateInclusionState(state: TemplateInclusionState): void {
-		this.templateInclusion = state;
-	}
-	protected replaceDateInString(input: string): string {
-		const output = replaceDateInString(input, {
-			clocks: () => this.runClocks(),
-			applyCase: (value, style, token) => this.applyCaseOption(value, style, token),
-		});
-		return PERIODIC_NOTE_REGEX.test(output) ? this.replacePeriodicNotesInString(output) : output;
-	}
-
-	/**
-	 * The periodic note {{DAILY}}, {{WEEKLY}}, ... named while formatting a
-	 * Capture target, so the engine can treat that target as the note even when
-	 * the token came from a global snippet.
-	 */
-	public periodicNoteTarget: { path: string; period: Period } | null = null;
-
-	/** The formatter whose text an included template's text finally lands in. */
-	private outermostIncluder(): Formatter {
-		return this.templateInclusion?.includer?.outermostIncluder() ?? this;
-	}
-
-	/** {{DAILY}}, {{WEEKLY}}, ... are dates too: they name the note for the run's Which day. */
-	private replacePeriodicNotesInString(input: string): string {
-		const clocks = this.runClocks();
-		const date = window.moment(clocks?.date ?? clocks?.now);
-		return input.replace(everyToken(PERIODIC_NOTE_REGEX), (_token, name: string, link?: string) => {
-			const period = name.toLowerCase() as Period;
-			const path = periodicNotePath(getPeriodicNoteSettings(this.app, period), period, date);
-			if (link && this.app) return periodicNoteLink(this.app, path, this.getLinkSourcePath() ?? "");
-			if (this.promptScope === "captureTarget") this.outermostIncluder().periodicNoteTarget = { path, period };
-			return path;
-		});
-	}
-	protected replaceTimeInString(input: string): string {
-		return replaceTimeInString(input, {
-			clocks: () => this.runClocks(),
-			applyCase: (value, style, token) => this.applyCaseOption(value, style, token),
-		});
-	}
-
-	protected async replaceSelectedInString(input: string): Promise<string> {
-		return this.replaceWithUserText(input, SELECTED_REGEX, () => this.getSelectedText());
-	}
-
-	protected async replaceClipboardInString(input: string): Promise<string> {
-		return this.replaceWithUserText(input, CLIPBOARD_REGEX, () => this.getClipboardContent());
-	}
-
-	/** `read` runs once, and only when the token is there. */
-	private async replaceWithUserText(input: string, token: RegExp, read: () => Promise<string>): Promise<string> {
-		if (!token.test(input)) return input;
-		const text = this.userText(await read());
-		return replaceTokens(input, token, () => text);
 	}
 
 	/** Active-folder path tokens must never silently retarget a write to the vault root. */
@@ -287,118 +182,72 @@ export abstract class Formatter extends ValueFormatter {
 		return null;
 	}
 
-	protected async replaceFieldVarInString(input: string): Promise<string> {
-		return replaceTokens(input, FIELD_VAR_REGEX_WITH_FILTERS, async (match, before) => {
-			const fieldSpecifier = match[1] + (match[2] ?? "");
-			if (!fieldSpecifier) return match[0];
+	/** The text one `{{FIELD:...}}` becomes, with its answer under `answerKey`. */
+	private renderField({ parsed }: FieldToken, answerKey: string, { match, before }: TokenPlace): string {
+		const { index: matchStart, input } = match;
+		const matchEnd = matchStart + match[0].length;
 
-			const matchStart = match.index;
-			const matchEnd = matchStart + match[0].length;
-			const parsed = FieldSuggestionParser.parse(fieldSpecifier, { warn: this.warnSink });
-			const fieldVariableKey = await this.resolveFieldVariable(fieldSpecifier, parsed);
-
-			// The FIELD key, not the bare specifier: the specifier would cross-read
-			// the {{VALUE}} namespace. A FIELD shares its answer only through its
-			// own `|name:`.
-			const stored = this.hasConcreteVariable(fieldVariableKey)
-				? this.variables.get(fieldVariableKey)
-				: this.getVariableValue(fieldVariableKey);
-			// Applied when writing, so an answer from a script, the CLI or the
-			// one-page form is written the same way as a pick.
-			const rawValue = parsed.output ? applyFieldOutput(stored, parsed.output) : stored;
-			if (!parsed.multiFormat || parsed.multiFormat === "auto") {
-				this.retainSingleTokenValue(input, matchStart, matchEnd, rawValue);
-			}
-
-			if (Array.isArray(rawValue)) {
-				return this.userText(
-					this.renderCollectedOrArrayValue({
-						input,
-						matchStart,
-						matchEnd,
-						rawValue,
-						fallbackKey: parsed.fieldName,
-						heuristicEnabled: false,
-						multiFormat: parsed.multiFormat ?? "auto",
-					}) ?? rawValue.join(","),
-				);
-			}
-
-			// A named FIELD reads as {{VALUE:<name>}} writes it, so a date stays formatted.
-			const answer = String((parsed.name ? this.getValueTokenText(fieldVariableKey) : stored) ?? "");
-			// In a vault path a link is written as its note's name, with or without a flag.
-			const text = this.pickTextAfter(
-				before,
-				parsed.output ? String(applyFieldOutput(answer, parsed.output)) : answer,
-			);
-			// `key: [[Note]]` is a nested YAML list, so a link that is a
-			// property's whole value is quoted for the author.
-			const quote = parsed.output === "link" && text && shouldQuoteTextScalar(input, matchStart, matchEnd);
-			return this.userText(
-				quote ? quoteYamlDouble(text) : escapeValueInsideQuotedYamlScalar(input, matchStart, matchEnd, text),
-			);
-		});
-	}
-
-	/** Asks for a FIELD that has no answer yet and returns the key its answer is under. */
-	private async resolveFieldVariable(
-		fieldSpecifier: string,
-		parsed: { fieldName: string; name?: string },
-	): Promise<string> {
-		// `|name:` shares a run variable, found as {{VALUE:<name>}} finds it.
-		const key = parsed.name
-			? (resolveExistingVariableKey(this.variables, parsed.name) ?? parsed.name)
-			: `${FIELD_VARIABLE_PREFIX}${fieldSpecifier}`;
-		if (!this.hasConcreteVariable(key)) {
-			this.variables.set(key, await this.suggestForField(fieldSpecifier, parsed));
+		// The FIELD key, not the bare specifier: the specifier would cross-read
+		// the {{VALUE}} namespace. A FIELD shares its answer only through its
+		// own `|name:`.
+		const stored = this.hasConcreteVariable(answerKey)
+			? this.variables.get(answerKey)
+			: this.getVariableValue(answerKey);
+		// Applied when writing, so an answer from a script, the CLI or the
+		// one-page form is written the same way as a pick.
+		const rawValue = parsed.output ? applyFieldOutput(stored, parsed.output) : stored;
+		if (!parsed.multiFormat || parsed.multiFormat === "auto") {
+			this.retainSingleTokenValue(input, matchStart, matchEnd, rawValue);
 		}
-		return key;
-	}
 
-	/**
-	 * A FIELD with a `|name:` asks before the named VALUEs, so a
-	 * `{{VALUE:<name>}}` anywhere in the same text reuses the pick instead of
-	 * asking for text.
-	 */
-	protected override async replaceVariableInString(input: string): Promise<string> {
-		for (const match of tokensIn(input, FIELD_VAR_REGEX_WITH_FILTERS)) {
-			const fieldSpecifier = match[1] + (match[2] ?? "");
-			const parsed = FieldSuggestionParser.parse(fieldSpecifier);
-			if (parsed.name) await this.resolveFieldVariable(fieldSpecifier, parsed);
-		}
-		return super.replaceVariableInString(input);
-	}
-
-	/** Resolve FILE tokens once per identity, retaining real picks and custom text as distinct values. */
-	protected async replaceFileInString(input: string): Promise<string> {
-		return replaceTokens(input, FILE_REGEX, async (match) => {
-			const parsed = parseFileToken(match[1] ?? "", { warn: this.warnSink });
-			// Empty folder / malformed: the token stays literal.
-			if (!parsed) return match[0];
-
-			const key = parsed.variableKey;
-			if (!this.hasConcreteVariable(key)) {
-				this.variables.set(key, await this.suggestForFile(parsed));
-			}
-
-			const rendered = renderStoredFileValue(
-				this.variables.get(key),
-				parsed.mode,
-				(stored) => this.getFileLinkForStoredValue(stored),
-			);
-			if (!Array.isArray(rendered)) return this.userText(rendered);
+		if (Array.isArray(rawValue)) {
 			return this.userText(
 				this.renderCollectedOrArrayValue({
 					input,
-					matchStart: match.index,
-					matchEnd: match.index + match[0].length,
-					rawValue: rendered,
-					fallbackKey: parsed.aliasName ?? parsed.folderPath,
+					matchStart,
+					matchEnd,
+					rawValue,
+					fallbackKey: parsed.fieldName,
 					heuristicEnabled: false,
-					multiFormat: parsed.multiFormat,
-				}) ?? rendered.join(","),
+					multiFormat: parsed.multiFormat ?? "auto",
+				}) ?? rawValue.join(","),
 			);
-		});
+		}
+
+		// A named FIELD reads as {{VALUE:<name>}} writes it, so a date stays formatted.
+		const answer = String((parsed.name ? this.getValueTokenText(answerKey) : stored) ?? "");
+		// In a vault path a link is written as its note's name, with or without a flag.
+		const text = this.pickTextAfter(
+			before,
+			parsed.output ? String(applyFieldOutput(answer, parsed.output)) : answer,
+		);
+		// `key: [[Note]]` is a nested YAML list, so a link that is a
+		// property's whole value is quoted for the author.
+		const quote = parsed.output === "link" && text && shouldQuoteTextScalar(input, matchStart, matchEnd);
+		return this.userText(
+			quote ? quoteYamlDouble(text) : escapeValueInsideQuotedYamlScalar(input, matchStart, matchEnd, text),
+		);
+	}
+
+	/** The text one `{{FILE:...}}` becomes: a real pick and custom text are distinct values. */
+	private renderFile({ parsed }: FileToken, answerKey: string, { match }: TokenPlace): string {
+		const rendered = renderStoredFileValue(
+			this.variables.get(answerKey),
+			parsed.mode,
+			(stored) => this.getFileLinkForStoredValue(stored),
+		);
+		if (!Array.isArray(rendered)) return this.userText(rendered);
+		return this.userText(
+			this.renderCollectedOrArrayValue({
+				input: match.input,
+				matchStart: match.index,
+				matchEnd: match.index + match[0].length,
+				rawValue: rendered,
+				fallbackKey: parsed.aliasName ?? parsed.folderPath,
+				heuristicEnabled: false,
+				multiFormat: parsed.multiFormat,
+			}) ?? rendered.join(","),
+		);
 	}
 
 	/** Only an encoded vault pick becomes a file link; custom input stays literal. */
@@ -426,15 +275,6 @@ export abstract class Formatter extends ValueFormatter {
 	}
 
 	/**
-	 * Source path used to resolve {{FILE:...|link}} (and other) wikilinks.
-	 * Defaults to none (resolve from the vault root); CaptureChoiceFormatter
-	 * overrides this with the capture destination so relative links are correct.
-	 */
-	protected getLinkSourcePath(): string | null {
-		return null;
-	}
-
-	/**
 	 * Prompts the user to pick a file matching the parsed FILE token and returns
 	 * the encoded stored value (`@file:<path>` for a pick, `@filecustom:<text>`
 	 * for a |custom type-in, or "" when skipped). Display/preview formatters
@@ -446,34 +286,15 @@ export abstract class Formatter extends ValueFormatter {
 
 	protected abstract promptForMathValue(): Promise<string>;
 
-	protected async replaceMathValueInString(input: string): Promise<string> {
-		// An already-collected answer (one-page form, `value-mvalue=`) wins. Read,
-		// never write, so `{{MVALUE}} {{MVALUE}}` still prompts per occurrence when
-		// nothing was collected.
-		const collected = this.variables.get("mvalue");
-		const collectedValue = typeof collected === "string" && collected.trim() ? collected : null;
-		return replaceTokens(input, MATH_VALUE_REGEX, async () =>
-			this.userText(collectedValue ?? (await this.promptForMathValue())),
-		);
-	}
-
 	/**
-	 * Expands every `{{MACRO:...}}` once, left to right. A macro's output is
-	 * inserted as text, not rescanned for macro tokens: a macro that returned
-	 * `{{MACRO:A}}` would otherwise run again under this formatter's own chain,
-	 * outside the re-entry guard, forever.
+	 * An already-collected answer (one-page form, `value-mvalue=`) wins. A typed
+	 * one is not stored, so `{{MVALUE}} {{MVALUE}}` asks for each.
 	 */
-	protected async replaceMacrosInString(input: string): Promise<string> {
-		return replaceTokens(input, MACRO_REGEX, async (match) => {
-			// An empty ({{MACRO:}}) or unparseable token is dropped.
-			const parsed = match[1] ? parseMacroToken(match[1]) : null;
-			if (!parsed) return "";
-			const output = await this.getMacroValue(
-				parsed.macroName,
-				parsed.label ? { label: parsed.label } : undefined,
-			);
-			return output ? output.toString() : "";
-		});
+	private async fillMathValue(): Promise<string> {
+		const collected = this.variables.get("mvalue");
+		return this.userText(
+			typeof collected === "string" && collected.trim() ? collected : await this.promptForMathValue(),
+		);
 	}
 
 	/**
@@ -485,11 +306,11 @@ export abstract class Formatter extends ValueFormatter {
 		variableName: string,
 		parsed: { fieldName: string },
 	): Promise<string | string[]>;
-	protected async replaceDateVariableInString(input: string): Promise<string> {
-		return replaceDateVariableInString(input, {
-			variables: this.variables, dateParser: this.dateParser, prompt: (name, options) => this.promptForVariable(name, options),
-			applyCase: (value, style, token) => this.applyCaseOption(value, style, token),
-		});
+	private async fillDate(token: DateToken): Promise<string> {
+		const isFreshAnswer = reusedAnswerKey(token, this.variables) === undefined;
+		await this.settleInput(token);
+		const text = renderDateAnswer(token, this.variables, this.dateParser, isFreshAnswer);
+		return this.applyCaseOption(text, token.caseStyle, token.raw);
 	}
 
 	protected getValueTokenText(variableName: string): string {
@@ -506,135 +327,6 @@ export abstract class Formatter extends ValueFormatter {
 			);
 		}
 		return super.getValueTokenText(variableName);
-	}
-
-	protected async replaceTemplateInString(input: string): Promise<string> {
-		let output = input;
-		let match: RegExpExecArray | null;
-		// Scanned from the start after each include, whose text can name another.
-		while ((match = TEMPLATE_REGEX.exec(output)) !== null) {
-			const content = await this.includeTemplate(match[1]);
-			output = output.slice(0, match.index) + content + output.slice(match.index + match[0].length);
-		}
-		return output;
-	}
-
-	private async includeTemplate(templatePath: string): Promise<string> {
-		const { visited, depth } = (this.templateInclusion ??= { visited: new Set(), depth: 0 });
-		const problem = visited.has(templatePath)
-			? `template inclusion cycle detected at "${templatePath}"`
-			: depth >= MAX_TEMPLATE_INCLUSION_DEPTH
-				? `max template inclusion depth (${MAX_TEMPLATE_INCLUSION_DEPTH}) exceeded at "${templatePath}"`
-				: null;
-		if (problem) {
-			const placeholder = `[QuickAdd: ${problem}]`;
-			this.reportProblem(placeholder);
-			return placeholder;
-		}
-
-		visited.add(templatePath);
-		try {
-			return await this.getTemplateContent(templatePath);
-		} finally {
-			visited.delete(templatePath);
-		}
-	}
-
-	/** Expand escapes outside tokens and inline scripts; their contents retain literal backslashes. */
-	protected expandLinebreakEscapesOutsideTokens(input: string): string {
-		const scriptSpans = findInlineScriptSpans(input);
-		let output = "";
-		let i = 0;
-		let spanIdx = 0;
-
-		while (i < input.length) {
-			while (spanIdx < scriptSpans.length && scriptSpans[spanIdx].end <= i) {
-				spanIdx++;
-			}
-			const nextSpan = scriptSpans[spanIdx];
-			if (nextSpan && nextSpan.start === i) {
-				output += input.slice(nextSpan.start, nextSpan.end);
-				i = nextSpan.end;
-				continue;
-			}
-
-			if (input[i] === "{" && input[i + 1] === "{") {
-				const close = input.indexOf("}}", i + 2);
-				// A `}}` that sits inside a script fence belongs to the script's
-				// code, not to this token — the fence wins and the `{{` is plain
-				// text. Otherwise the token skip would end mid-fence and the rest
-				// of the script would get its `\n` escapes expanded. Any fence can
-				// be the victim (the first `}}` may fall in a later fence), so
-				// check every span the skip could end inside of.
-				let cutsIntoScript = false;
-				if (close !== -1) {
-					const skipEnd = close + 2;
-					for (let k = spanIdx; k < scriptSpans.length; k++) {
-						const span = scriptSpans[k];
-						if (span.start >= skipEnd) break;
-						if (skipEnd < span.end && skipEnd > span.start) {
-							cutsIntoScript = true;
-							break;
-						}
-					}
-				}
-				if (close !== -1 && !cutsIntoScript) {
-					output += input.slice(i, close + 2);
-					i = close + 2;
-					continue;
-				}
-			}
-
-			const curr = input[i];
-			const next = input[i + 1];
-
-			if (curr === "\\") {
-				if (next === "n") {
-					output += "\n";
-					i += 2;
-				} else if (next === "\\") {
-					output += "\\";
-					i += 2;
-				} else {
-					// Invalid use of escape character, but we keep it anyway.
-					output += "\\";
-					i += 1;
-				}
-			} else {
-				output += curr;
-				i += 1;
-			}
-		}
-
-		return output;
-	}
-
-
-	protected abstract getMacroValue(
-		macroName: string,
-		context?: { label?: string },
-	): Promise<string> | string;
-
-	protected abstract getTemplateContent(templatePath: string): Promise<string>;
-
-	protected abstract getSelectedText(): Promise<string>;
-
-	protected abstract getClipboardContent(): Promise<string>;
-
-	protected replaceRandomInString(input: string): string {
-		return input.replace(everyToken(RANDOM_REGEX), (_token, digits: string) => {
-			const length = parseInt(digits);
-			if (length <= 0 || length > 100) {
-				throw new Error(`Random string length must be between 1 and 100. Got: ${length}`);
-			}
-			return this.randomString(length);
-		});
-	}
-
-	/** The text one `{{RANDOM:n}}` becomes, for a length already checked. */
-	protected randomString(length: number): string {
-		const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-		return Array.from({ length }, () => chars.charAt(Math.floor(Math.random() * chars.length))).join("");
 	}
 
 	/**
@@ -657,8 +349,8 @@ export abstract class Formatter extends ValueFormatter {
 	 * Captures only). Elsewhere the token is a hard error so it cannot leak as
 	 * literal text into a note body.
 	 */
-	protected replacePropertyInString(input: string): string {
-		if (!PROPERTY_REGEX.test(input)) return input;
+	protected override replacePropertyInString(input: string): string {
+		if (this.defersPropertyExpansion() || !PROPERTY_REGEX.test(input)) return input;
 		if (this.promptScope !== "propertyValue") {
 			throw new Error(
 				"{{PROPERTY}} can only be used in a property Capture format.",

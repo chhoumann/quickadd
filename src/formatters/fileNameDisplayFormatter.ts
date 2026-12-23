@@ -9,6 +9,7 @@ import { NLDParser } from "../parsers/NLDParser";
 import type { RunClocks } from "../types/dateOrigin";
 import { getSuggestionPreview, fileNameSafeStandIn } from "./helpers/previewHelpers";
 import { protectUserText } from "./helpers/userText";
+import { formatUnknownValue } from "../utils/conditionalHelpers";
 import {
 	describeIllegalFilePathChars,
 	findIllegalFilePathChars,
@@ -82,6 +83,23 @@ export async function previewFileName(
 	if (context.answers) formatter.seedAnswers(context.answers);
 	const text = await formatter.format(format);
 	return { text, diagnostics: formatter.diagnostics.list() };
+}
+
+/**
+ * What the run writes in a path for a placeholder it already has the answer to,
+ * without asking for anything or running code.
+ */
+export function writeAnswerInPath(
+	app: App,
+	plugin: FormatterPluginContext,
+	placeholder: string,
+	answers: ReadonlyMap<string, unknown>,
+): Promise<string> {
+	const formatter = new FileNameDisplayFormatter(app, plugin);
+	// The preview shows an example for an answer that is not text, so turn one into its text first.
+	formatter.seedAnswers(Object.fromEntries([...answers].map(([key, answer]) =>
+		[key, Array.isArray(answer) ? answer : formatUnknownValue(answer)])));
+	return formatter.formatFileName(placeholder, "filePath");
 }
 
 /**

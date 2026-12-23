@@ -1,7 +1,7 @@
 import type { App } from "obsidian";
 import type { IChoiceExecutor } from "../../IChoiceExecutor";
 import type { InputPromptOptions } from "../../types/inputPrompt";
-import type { PromptContext } from "../valueFormatter";
+import type { PromptContext } from "../tokenPipeline";
 import { buildPromptContextLine, scopeShowsDestination, type PromptScopeKind, type PromptRunContext } from "../promptScope";
 import InputPrompt from "../../gui/InputPrompt";
 import InputSuggester from "../../gui/InputSuggester/inputSuggester";

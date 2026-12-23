@@ -1,18 +1,7 @@
 import type { App } from "obsidian";
-import { NAME_VALUE_REGEX, VARIABLE_REGEX } from "../constants";
-import {
-	namesVaultPath,
-	valueAnswersWholeScope,
-	type PromptRunContext,
-	type PromptScopeKind,
-} from "./promptScope";
-import { log } from "../logger/logManager";
+import { namesVaultPath, type PromptRunContext } from "./promptScope";
 import { TemplatePropertyCollector } from "../utils/TemplatePropertyCollector";
-import {
-	isSupportedCaseStyle,
-	SUPPORTED_CASE_STYLES,
-	transformCase,
-} from "../utils/caseTransform";
+import { transformCase } from "../utils/caseTransform";
 import { getYamlPlaceholder } from "../utils/yamlValues";
 import {
 	escapeValueInsideQuotedYamlScalar,
@@ -27,34 +16,11 @@ import {
 } from "../utils/multiValueFormat";
 import { linkedNoteName, toWikiLink } from "../utils/linkWrap";
 import { isPropertyTarget } from "../utils/propertyTarget";
-import {
-	type ParsedValueToken,
-	parseAnonymousValueOptions,
-	parseValueToken,
-	resolveExistingVariableKey,
-} from "../utils/valueSyntax";
-import type {
-	NumericInputConfig,
-	SliderConfig,
-	ValueInputType,
-} from "../utils/valueSyntaxTypes";
-import { SILENT_WARN, type WarnSink } from "../utils/warnSink";
-import { everyToken, replaceTokens, type TokenReplacement, tokensIn } from "./helpers/tokenScan";
+import { type ParsedValueToken, parseAnonymousValueOptions } from "../utils/valueSyntax";
+import type { TokenReplacement } from "./helpers/tokenScan";
 import { formatUnknownValue } from "../utils/conditionalHelpers";
-
-export interface PromptContext {
-	type?: string;
-	dateFormat?: string;
-	defaultValue?: string;
-	label?: string;
-	placeholder?: string;
-	variableKey?: string;
-	inputTypeOverride?: ValueInputType; // Undefined means use global input prompt setting.
-	numericConfig?: NumericInputConfig;
-	sliderConfig?: SliderConfig;
-	optional?: boolean; // Token carries |optional: empty submissions are accepted as the answer.
-	withTime?: boolean; // VDATE |time/|datetime: render a date AND time picker.
-}
+import type { VariableToken } from "./inputTokens";
+import { type PromptContext, TokenPipeline, type TokenPlace } from "./tokenPipeline";
 
 const TYPED_SCALAR_OVERRIDES: ReadonlySet<string> = new Set([
 	"number",
@@ -62,18 +28,10 @@ const TYPED_SCALAR_OVERRIDES: ReadonlySet<string> = new Set([
 	"checkbox",
 ]);
 
-/** VALUE token resolution, prompt scope, and structured property collection. */
-export abstract class ValueFormatter {
+/** VALUE answers, how they are written, and structured property collection. */
+export abstract class ValueFormatter extends TokenPipeline {
 
 	protected value: string;
-	protected variables: Map<string, unknown> = new Map<string, unknown>();
-	protected valuePromptContext?: PromptContext;
-	/** The {{VALUE}} prompt's input type when the token sets none. */
-	protected defaultValueInputType?: ValueInputType;
-	/** Declared prompt scope, restored by withPromptScope across nested formatting. */
-	protected promptScope: PromptScopeKind = "generic";
-	/** Whether an anonymous {{VALUE}} answers the whole of what the scope names. */
-	protected promptScopeSoleValue = false;
 	/** Which choice is asking and, once known, where the answer lands. */
 	protected promptRunContext?: PromptRunContext;
 
@@ -132,22 +90,10 @@ export abstract class ValueFormatter {
 	private readonly namedSuggesterOptionSigs = new Map<string, string>();
 	private readonly namedSuggesterConflictsWarned = new Set<string>();
 
-	protected constructor(protected readonly app?: App) {
+	protected constructor(app?: App) {
+		super(app);
 		this.propertyCollector = new TemplatePropertyCollector(app);
 	}
-
-	/** Runtime warnings produce Notices; previews collect diagnostics and preflight may suppress them. */
-	protected warn(message: string): void {
-		log.logWarning(message);
-	}
-
-	/** Like {@link warn}, for a problem that stopped a token from resolving at all. */
-	protected reportProblem(message: string): void {
-		log.logError(message);
-	}
-
-	/** Bound warning sink because parsers invoke it without the formatter receiver. */
-	protected readonly warnSink: WarnSink = (message) => this.warn(message);
 
 	/**
 	 * Merges into the run context describing which choice is asking and where its
@@ -156,27 +102,6 @@ export abstract class ValueFormatter {
 	 */
 	public setPromptRunContext(context: PromptRunContext): void {
 		this.promptRunContext = { ...this.promptRunContext, ...context };
-	}
-
-	/**
-	 * Runs `fn` with the prompt scope set to what `input` will become. Restored
-	 * in a `finally` so a throwing pass cannot leak its scope into the next one.
-	 */
-	public async withPromptScope<T>(
-		scope: PromptScopeKind,
-		input: string,
-		fn: () => Promise<T>,
-	): Promise<T> {
-		const previousScope = this.promptScope;
-		const previousSoleValue = this.promptScopeSoleValue;
-		this.promptScope = scope;
-		this.promptScopeSoleValue = valueAnswersWholeScope(scope, input);
-		try {
-			return await fn();
-		} finally {
-			this.promptScope = previousScope;
-			this.promptScopeSoleValue = previousSoleValue;
-		}
 	}
 
 	/** Null and empty string count as intentional values; only undefined is missing. */
@@ -194,30 +119,6 @@ export abstract class ValueFormatter {
 
 	public getAnonymousValue(): string | undefined {
 		return this.value;
-	}
-
-	/**
-	 * Wraps text substituted from an answer, selection, clipboard or picked
-	 * value. CompleteFormatter marks it so later steps leave tokens and
-	 * Templater tags inside it alone (see helpers/userText).
-	 */
-	protected userText(text: string): string {
-		return text;
-	}
-
-	protected applyCaseOption(
-		value: string,
-		style: string | undefined,
-		tokenDisplay: string,
-	): string {
-		if (!style) return value;
-		if (!isSupportedCaseStyle(style)) {
-			this.warn(
-				`QuickAdd: Unsupported |case style "${style}" in token "${tokenDisplay}". Supported styles: ${SUPPORTED_CASE_STYLES.join(", ")}.`,
-			);
-			return value;
-		}
-		return transformCase(value, style);
 	}
 
 	/**
@@ -239,7 +140,10 @@ export abstract class ValueFormatter {
 	/** Settles the {{VALUE}} answer for `input`'s tokens, asking at most once per run. */
 	protected async resolveValue(input: string): Promise<string> {
 		this.valuePromptContext = this.getValuePromptContext(input);
+		return this.settleValue();
+	}
 
+	private async settleValue(): Promise<string> {
 		// Preserve programmatic VALUE injection via reserved variable name `value`.
 		if (this.hasConcreteVariable("value")) {
 			const existingValue = this.variables.get("value");
@@ -253,63 +157,40 @@ export abstract class ValueFormatter {
 		return this.value;
 	}
 
-	protected async replaceValueInString(input: string): Promise<string> {
-		if (!NAME_VALUE_REGEX.test(input)) return input;
-
-		await this.resolveValue(input);
-
-		// A replacer function, so `$` in user input stays literal.
-		return input.replace(everyToken(NAME_VALUE_REGEX), (...args) => {
-			const token = args[0];
-			const offset = args[args.length - 2] as number;
-			const source = args[args.length - 1] as string;
-			const inner = token.slice(2, -2);
-			const optionsIndex = inner.indexOf("|");
-			if (optionsIndex === -1) {
-				this.retainSingleTokenValue(source, offset, offset + token.length,
-					this.hasConcreteVariable("value") ? this.variables.get("value") : this.value);
-				return this.userText(escapeValueInsideQuotedYamlScalar(
-					source,
-					offset,
-					offset + token.length,
-					this.value,
-				));
-			}
-			const rawOptions = inner.slice(optionsIndex);
-			const parsed = parseAnonymousValueOptions(rawOptions, {
-				warn: this.warnSink,
-			});
-			// An empty submission takes the default unless |optional explicitly permits empty.
-			const effectiveValue =
-				this.value === "" && parsed.defaultValue && !parsed.optional
-					? parsed.defaultValue
-					: this.value;
-			const transformed = this.applyValueTextOptions(effectiveValue, parsed);
-			if (this.singleTokenValue) {
-				const rawValue = this.value === "" && parsed.defaultValue && !parsed.optional
-					? parsed.defaultValue
-					: this.hasConcreteVariable("value") ? this.variables.get("value") : this.value;
-				this.retainSingleTokenValue(source, offset, offset + token.length,
-					this.propertyTokenValue(this.applyValueTokenOptions(rawValue, parsed), parsed.inputTypeOverride));
-			}
-			// |type:text on the anonymous {{VALUE|...}} form quotes the same way
-			// as the named form (see replaceVariableInString).
-			if (
-				parsed.inputTypeOverride === "text" &&
-				transformed !== "" &&
-				shouldQuoteTextScalar(source, offset, offset + token.length)
-			) {
-				return this.userText(quoteYamlDouble(transformed));
-			}
-			// Same contract as the named form: a value substituted inside an
-			// author-quoted front matter scalar must be escaped for those quotes.
-			return this.userText(escapeValueInsideQuotedYamlScalar(
-				source,
-				offset,
-				offset + token.length,
-				transformed,
-			));
+	/** The text one `{{VALUE|...}}` or `{{NAME}}` becomes. */
+	protected async fillValue({ match }: TokenPlace): Promise<string> {
+		await this.settleValue();
+		const token = match[0];
+		const { index: start, input: source } = match;
+		const end = start + token.length;
+		const inner = token.slice(2, -2);
+		const optionsIndex = inner.indexOf("|");
+		if (optionsIndex === -1) {
+			this.retainSingleTokenValue(source, start, end,
+				this.hasConcreteVariable("value") ? this.variables.get("value") : this.value);
+			return this.userText(escapeValueInsideQuotedYamlScalar(source, start, end, this.value));
+		}
+		const parsed = parseAnonymousValueOptions(inner.slice(optionsIndex), {
+			warn: this.warnSink,
 		});
+		// An empty submission takes the default unless |optional explicitly permits empty.
+		const takesDefault = this.value === "" && parsed.defaultValue && !parsed.optional;
+		const transformed = this.applyValueTextOptions(takesDefault ? parsed.defaultValue : this.value, parsed);
+		if (this.singleTokenValue) {
+			const rawValue = takesDefault
+				? parsed.defaultValue
+				: this.hasConcreteVariable("value") ? this.variables.get("value") : this.value;
+			this.retainSingleTokenValue(source, start, end,
+				this.propertyTokenValue(this.applyValueTokenOptions(rawValue, parsed), parsed.inputTypeOverride));
+		}
+		// |type:text on the anonymous {{VALUE|...}} form quotes the same way
+		// as the named form (see renderVariable).
+		if (parsed.inputTypeOverride === "text" && transformed !== "" && shouldQuoteTextScalar(source, start, end)) {
+			return this.userText(quoteYamlDouble(transformed));
+		}
+		// Same contract as the named form: a value substituted inside an
+		// author-quoted front matter scalar must be escaped for those quotes.
+		return this.userText(escapeValueInsideQuotedYamlScalar(source, start, end, transformed));
 	}
 
 	private applyValueTextOptions(
@@ -336,45 +217,6 @@ export abstract class ValueFormatter {
 			return this.applyValueTextOptions(value, parsed);
 		}
 		return value;
-	}
-
-	private getValuePromptContext(input: string): PromptContext | undefined {
-		let context: PromptContext | undefined;
-
-		for (const [token] of tokensIn(input, NAME_VALUE_REGEX)) {
-			const inner = token.slice(2, -2);
-			const optionsIndex = inner.indexOf("|");
-			if (optionsIndex === -1) continue;
-			const rawOptions = inner.slice(optionsIndex);
-
-			// Silent: the replacer pass emits any |case warning, so it fires once.
-			const parsed = parseAnonymousValueOptions(rawOptions, {
-				warn: SILENT_WARN,
-			});
-			if (!context) context = {};
-
-			// An unnamed VALUE has no name of its own, so its |label: names it.
-			if (!context.label && parsed.label) {
-				context.label = parsed.label;
-			}
-			if (!context.defaultValue && parsed.defaultValue) {
-				context.defaultValue = parsed.defaultValue;
-			}
-			if (parsed.inputTypeOverride && !context.inputTypeOverride) {
-				context.inputTypeOverride = parsed.inputTypeOverride;
-			}
-			if (parsed.numericConfig && !context.numericConfig) {
-				context.numericConfig = parsed.numericConfig;
-			}
-			if (parsed.sliderConfig && !context.sliderConfig) {
-				context.sliderConfig = parsed.sliderConfig;
-			}
-			if (parsed.optional) {
-				context.optional = true;
-			}
-		}
-
-		return context;
 	}
 
 	/**
@@ -455,7 +297,7 @@ export abstract class ValueFormatter {
 		}
 	}
 
-	private warnOnNamedOptionConflict(parsed: ParsedValueToken): void {
+	protected warnOnNamedOptionConflict(parsed: ParsedValueToken): void {
 		if (!parsed.aliasName || !parsed.hasOptions) return;
 		const nameKey = parsed.variableKey.toLowerCase();
 		const signature = JSON.stringify([
@@ -478,63 +320,12 @@ export abstract class ValueFormatter {
 		}
 	}
 
-	/**
-	 * Resolves a parsed VALUE token into `this.variables`, prompting only when it
-	 * is not cached, and returns the key its value lives under.
-	 */
-	private async ensureValueVariableResolved(
-		parsed: ParsedValueToken,
-	): Promise<string> {
-		const {
-			variableName,
-			variableKey,
-			label,
-			defaultValue,
-			allowCustomInput,
-			suggestedValues,
-			displayValues,
-			hasOptions,
-		} = parsed;
-
-		this.warnOnNamedOptionConflict(parsed);
-		await this.resolveIncludingTextDate(variableKey);
-
-		const resolvedKey = resolveExistingVariableKey(
-			this.variables,
-			variableKey,
-		);
-
-		if (resolvedKey) return resolvedKey;
-
-		// A picker in a property Capture is answering for that property, so it is named after it.
-		const propertyKey = this.promptScope === "propertyValue" ? this.variables.get("propertyKey") : undefined;
-		const suggesterPlaceholder = hasOptions
-			? label || (typeof propertyKey === "string" ? propertyKey : undefined)
-			: undefined;
-
-		// |multi stores a real array so the property collector writes a YAML list.
-		if (hasOptions && parsed.multiSelect) {
-			const picked = await this.suggestForValueMulti(
-				suggestedValues,
-				allowCustomInput,
-				{
-					placeholder: suggesterPlaceholder,
-					variableKey,
-					displayValues,
-					optional: parsed.optional,
-				},
-			);
-			this.variables.set(
-				variableKey,
-				parsed.multiEmit === "linklist" ? picked.map(toWikiLink) : picked,
-			);
-			return variableKey;
-		}
-
-		let variableValue = "";
+	/** Asks for a `{{VALUE:<name>|...}}` that has no answer yet and returns the value to store. */
+	protected async askForVariable(parsed: ParsedValueToken): Promise<unknown> {
+		const { variableName, variableKey, label, defaultValue, hasOptions } = parsed;
 
 		if (!hasOptions) {
-			variableValue = await this.promptForVariable(variableName, {
+			const answer = await this.promptForVariable(variableName, {
 				defaultValue,
 				label,
 				inputTypeOverride: parsed.inputTypeOverride,
@@ -543,88 +334,41 @@ export abstract class ValueFormatter {
 				variableKey,
 				optional: parsed.optional,
 			});
-		} else {
-			variableValue = await this.suggestForValue(
-				suggestedValues,
-				allowCustomInput,
-				{
-					placeholder: suggesterPlaceholder,
-					variableKey,
-					displayValues,
-					optional: parsed.optional,
-				},
-			);
+			return this.orDefault(answer, parsed);
 		}
 
-		// Optional tokens take an empty submission at face value: the default was
-		// visibly pre-filled, so an empty box means the user cleared it.
-		if (!variableValue && defaultValue && !parsed.optional) {
-			variableValue = defaultValue;
+		// A picker in a property Capture is answering for that property, so it is named after it.
+		const propertyKey = this.promptScope === "propertyValue" ? this.variables.get("propertyKey") : undefined;
+		const context = {
+			placeholder: label || (typeof propertyKey === "string" ? propertyKey : undefined),
+			variableKey,
+			displayValues: parsed.displayValues,
+			optional: parsed.optional,
+		};
+		if (!parsed.multiSelect) {
+			const pick = await this.suggestForValue(parsed.suggestedValues, parsed.allowCustomInput, context);
+			return this.orDefault(pick, parsed);
 		}
-
-		this.variables.set(variableKey, variableValue);
-		return variableKey;
+		// |multi stores a real array so the property collector writes a YAML list.
+		const picks = await this.suggestForValueMulti(parsed.suggestedValues, parsed.allowCustomInput, context);
+		return parsed.multiEmit === "linklist" ? picks.map(toWikiLink) : picks;
 	}
 
-	/** Resolve named suggester definitions before references so ordering does not cause duplicate prompts. */
-	private async resolveNamedSuggesterDefinitions(
-		input: string,
-	): Promise<void> {
-		if (!/\|\s*name\s*:/i.test(input)) return;
-
-		const tokens: { parsed: ParsedValueToken; index: number }[] = [];
-		for (const match of tokensIn(input, VARIABLE_REGEX)) {
-			if (!match[1]) continue;
-			let parsed: ParsedValueToken | null;
-			try {
-				// Silent: the main pass parses again and owns the user-facing warnings.
-				parsed = parseValueToken(match[1], { warn: SILENT_WARN });
-			} catch {
-				// A malformed token throws in the main pass; abort hoisting so the
-				// error surfaces before any suggester is shown.
-				return;
-			}
-			if (parsed) tokens.push({ parsed, index: match.index });
-		}
-
-		// Track bare references only: counting definitions as uses would let later definitions win.
-		const firstUseIndex = new Map<string, number>();
-		for (const { parsed, index } of tokens) {
-			if (parsed.hasOptions && parsed.aliasName) continue;
-			const key = parsed.variableKey.toLowerCase();
-			if (!firstUseIndex.has(key)) firstUseIndex.set(key, index);
-		}
-
-		const seen = new Set<string>();
-		for (const { parsed, index } of tokens) {
-			if (!parsed.hasOptions || !parsed.aliasName) continue;
-			const key = parsed.variableKey.toLowerCase();
-			// Only hoist when a bare reuse precedes this definition.
-			if ((firstUseIndex.get(key) ?? index) >= index) continue;
-			if (seen.has(key)) continue;
-			seen.add(key);
-			await this.ensureValueVariableResolved(parsed);
-		}
+	/**
+	 * Optional tokens take an empty submission at face value: the default was
+	 * visibly pre-filled, so an empty box means the user cleared it.
+	 */
+	private orDefault(answer: string, { defaultValue, optional }: ParsedValueToken): string {
+		return !answer && defaultValue && !optional ? defaultValue : answer;
 	}
 
-	protected async replaceVariableInString(input: string): Promise<string> {
-		await this.resolveNamedSuggesterDefinitions(input);
-		return replaceTokens(input, VARIABLE_REGEX, (match, before) => this.renderVariableToken(match, before));
-	}
-
-	/** The text one `{{VALUE:<name>|...}}` becomes, asking for the value when it has none yet. */
-	private async renderVariableToken(match: RegExpExecArray, before: string): Promise<TokenReplacement> {
+	/** The text one `{{VALUE:<name>|...}}` becomes, with its answer under `answerKey`. */
+	protected renderVariable({ parsed }: VariableToken, answerKey: string, { match, before }: TokenPlace): TokenReplacement {
 		// What the token becomes depends on the YAML around it, with the tokens before it already replaced.
 		const text = before + match.input.slice(match.index);
 		const start = before.length;
 		const end = start + match[0].length;
-		const parsed = match[1] ? parseValueToken(match[1], { warn: this.warnSink }) : null;
-		if (!parsed) {
-			throw new Error(`Unable to parse variable. Invalid syntax in: "${text.substring(start - 10, start + 30)}..."`);
-		}
-
-		const effectiveKey = await this.ensureValueVariableResolved(parsed);
-		const effectiveRawValue = this.applyValueTokenOptions(this.variables.get(effectiveKey), parsed);
+		const effectiveRawValue = this.applyValueTokenOptions(this.variables.get(answerKey), parsed);
 		if (this.singleTokenValue && (!parsed.multiFormat || parsed.multiFormat === "auto")) {
 			this.retainSingleTokenValue(text, start, end,
 				this.propertyTokenValue(effectiveRawValue, parsed.inputTypeOverride));
@@ -650,7 +394,7 @@ export abstract class ValueFormatter {
 
 		const value = this.pickTextAfter(
 			before,
-			this.applyValueTextOptions(this.getValueTokenText(effectiveKey), parsed),
+			this.applyValueTextOptions(this.getValueTokenText(answerKey), parsed),
 		);
 		// |type:text quotes a sole-value front-matter position so Obsidian
 		// cannot retype it ("0042" -> 42, "true" -> boolean, "#todo" -> a comment).
@@ -665,13 +409,6 @@ export abstract class ValueFormatter {
 	}
 
 	protected abstract getVariableValue(variableName: string): string;
-
-	/**
-	 * Lets a `{{VALUE:<name>}}` in an included template reuse a
-	 * `{{VDATE:<name>,...}}` of the text that includes it. Only CompleteFormatter
-	 * renders includes.
-	 */
-	protected async resolveIncludingTextDate(_variableName: string): Promise<void> {}
 
 	/** The text a `{{VALUE:<name>}}` token renders for a resolved variable. */
 	protected getValueTokenText(variableName: string): string {

@@ -404,13 +404,7 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 	private async expandTemplateLinebreaksOnce(template: string): Promise<string> {
 		if (this.linebreaksProcessed) return template;
 		this.linebreaksProcessed = true;
-		return this.expandFormatTemplateEscapes(template);
-	}
-
-	/** Expand globals before escapes so snippet escapes behave like format-template escapes. */
-	private async expandFormatTemplateEscapes(template: string): Promise<string> {
-		const withGlobals = await this.replaceGlobalVarInString(template);
-		return this.expandLinebreakEscapesOutsideTokens(withGlobals);
+		return this.expandCaptureText(template);
 	}
 
 	private async insertAfterHandler(
@@ -423,7 +417,7 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 		// Expand escapes before validating inline targets. Picked headings always use the block path.
 		if (insertAfter.inline && override === null) {
 			const inlineTarget: string = await this.formatLocationString(
-				await this.expandFormatTemplateEscapes(insertAfter.after),
+				await this.expandCaptureText(insertAfter.after),
 			);
 			return await this.insertAfterInlineHandler(payload, inlineTarget, insertAfter);
 		}
@@ -432,7 +426,7 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 		const targetString: string =
 			override ??
 			(await this.formatLocationString(
-				await this.expandFormatTemplateEscapes(insertAfter.after),
+				await this.expandCaptureText(insertAfter.after),
 			));
 
 		// Record the resolved heading for the success notice (ordered captures show
@@ -510,7 +504,7 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 		// Expand `\n` escapes before searching (symmetric with the create path)
 		// and reuse the resolved string for create so they cannot diverge.
 		const targetString: string = await this.formatLocationString(
-			await this.expandFormatTemplateEscapes(insertBefore.before),
+			await this.expandCaptureText(insertBefore.before),
 		);
 
 		const targetLines = positioning.toTargetLines(targetString);
