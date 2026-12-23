@@ -208,11 +208,7 @@ describe("CaptureChoiceForm", () => {
 		expect(names).not.toContain("Open");
 	});
 
-	it("stays reactive for a freshly created class-instance choice (add-new flow)", () => {
-		// createChoice() returns `createCaptureChoice()` — a class instance. Svelte's
-		// proxy() leaves class instances un-proxied, so the form props factory must
-		// plain-clone the choice or conditional rows won't react. This test fails if
-		// the structuredClone in createChoiceFormProps is removed.
+	it("stays reactive for a freshly created choice (add-new flow)", () => {
 		const props = createChoiceFormProps<ICaptureChoice>({
 			choice: createCaptureChoice("New Capture"),
 			app: new App(),

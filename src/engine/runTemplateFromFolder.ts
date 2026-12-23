@@ -24,7 +24,7 @@ function templateDisplayName(path: string): string {
 }
 
 /**
- * Builds the throwaway TemplateChoice that powers "New note from template".
+ * Builds the throwaway Template choice that powers "New note from template".
  * Not persisted and never added to settings.choices — it exists only for the
  * duration of one ChoiceExecutor.execute() call.
  *
@@ -37,7 +37,7 @@ function templateDisplayName(path: string): string {
  */
 export function createFolderTemplateChoice(templatePath: string): ITemplateChoice {
 	const choice = createTemplateChoice(templateDisplayName(templatePath));
-	// TemplateChoice's constructor mints a fresh uuid, which would give the
+	// createTemplateChoice mints a fresh uuid, which would give the
 	// note-name prompt a new input-draft key on every run and break
 	// cancel-and-retry recovery. Derive a stable id from the template instead.
 	choice.id = `folder-template:${templatePath}`;

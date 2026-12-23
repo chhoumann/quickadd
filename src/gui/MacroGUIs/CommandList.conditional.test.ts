@@ -71,8 +71,7 @@ describe("CommandList conditional branch persistence", () => {
 	});
 });
 
-// A step added in this session is a class instance, which $state does not
-// proxy, so an in-place edit only shows if the list gets a new object (#2147).
+// The condition dialog and the branch pages edit the step in place (#2147).
 describe("CommandList conditional label after an edit", () => {
 	function renderWith(handlers: Partial<CommandListProps>) {
 		const props = reactiveProps<CommandListProps>({

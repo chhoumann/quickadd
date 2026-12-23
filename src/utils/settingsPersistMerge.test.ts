@@ -356,13 +356,12 @@ describe("threeWayMergeSettings", () => {
 		).toEqual(["gpt-4o", "gpt-5.5"]);
 	});
 
-	it("preserves non-conflicting concurrent edits on CaptureChoice and TemplateChoice instances", () => {
+	it("preserves non-conflicting concurrent edits on Capture and Template choices", () => {
 		const capture = createCaptureChoice("Inbox");
 		const template = createTemplateChoice("Daily");
 		const base = { choices: [capture, template] };
 
-		// Simulate in-memory class instances edited locally while disk (JSON plain
-		// objects) edited different fields on the same choices.
+		// The disk copy edited different fields on the same choices.
 		const localCapture = Object.assign(createCaptureChoice("Inbox"), {
 			id: capture.id,
 			format: { enabled: true, format: "- {{VALUE}}" },
@@ -398,7 +397,7 @@ describe("threeWayMergeSettings", () => {
 		});
 	});
 
-	it("merges MacroChoice and MultiChoice class instances and keyed additions without clobbering", () => {
+	it("merges Macro and Multi choices and keyed additions without clobbering", () => {
 		const macro = createMacroChoice("Sync");
 		const child = createCaptureChoice("Quick Note");
 		const folder = createMultiChoice("Folder", [child]);
