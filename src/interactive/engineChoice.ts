@@ -6,7 +6,7 @@
  * free text, so a reply the in-app modal could not have produced ends the run.
  */
 
-import { UserCancelError } from "../errors/UserCancelError";
+import { promptCancelled } from "../errors/UserCancelError";
 import type { PromptProvider } from "./promptProvider";
 
 /**
@@ -27,7 +27,7 @@ interface EngineChoiceItem<T> {
  * Ask the connected client to pick from a list the engine controls.
  *
  * Returns one of the `items` values, or — only when `allowCustomInput` is set — the
- * client's own string. Throws {@link UserCancelError} when the client answers nothing,
+ * client's own string. Throws {@link promptCancelled} when the client answers nothing,
  * matching what dismissing the equivalent Obsidian modal does.
  */
 export async function promptEngineChoice<T>(
@@ -59,7 +59,7 @@ export async function promptEngineChoice<T>(
 	// Not a handle, so the client either typed something or answered nothing. An
 	// empty reply is what `suggester` produces for a missing value; a client that
 	// means to cancel sends `{"cancelled": true}`, which rejects before we get here.
-	if (text === "") throw new UserCancelError("Input cancelled by user");
+	if (text === "") throw promptCancelled();
 
 	if (spec.allowCustomInput) return text;
 

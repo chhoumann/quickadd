@@ -230,7 +230,7 @@ export abstract class TemplateEngine {
 	 * return null, so callers that record the run's outcome read it here. Every
 	 * report-and-return-null helper must set it.
 	 */
-	protected lastTemplateFileFailure: string | null = null;
+	protected lastTemplateFileFailure = "";
 
 	/** Record the cause a report-and-return-null helper is about to swallow. */
 	protected noteTemplateFileFailure(err: unknown, fallback: string): void {
@@ -272,10 +272,6 @@ export abstract class TemplateEngine {
 		filePath: string,
 		resolvedTemplatePath: string
 	) {
-		// Clear the previous run's swallowed cause first, so the reset happens even
-		// when the guard below aborts.
-		this.lastTemplateFileFailure = null;
-
 		// Refuse a name Obsidian rejects before the template is read, so the user is
 		// not asked every prompt and inline scripts do not run for a doomed create.
 		// Throws its own ChoiceAbortError rather than recording into
@@ -364,7 +360,6 @@ export abstract class TemplateEngine {
 		file: TFile,
 		resolvedTemplatePath: string
 	) {
-		this.lastTemplateFileFailure = null;
 		try {
 			const templateContent: string = await this.getTemplateContent(
 				resolvedTemplatePath

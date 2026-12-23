@@ -6,7 +6,6 @@ import { setQuickAddInstance } from "../quickAddInstance";
 import { UserCancelError } from "../errors/UserCancelError";
 import { PEEK_HIDDEN_CLASS } from "../gui/promptPeek/InputPromptPeek";
 import { PromptPeekSession } from "../gui/promptPeek/PromptPeekSession";
-import { clearVisiblePrompts } from "../gui/promptPeek/visiblePrompts";
 import type { FieldRequirement } from "./RequirementCollector";
 import { OnePageInputModal } from "./OnePageInputModal";
 
@@ -85,7 +84,6 @@ describe("OnePageInputModal peek", () => {
 
 	afterEach(() => {
 		PromptPeekSession.discard();
-		clearVisiblePrompts();
 		for (const el of Array.from(document.body.children)) el.remove();
 	});
 

@@ -197,7 +197,7 @@ export class TemplateChoiceEngine extends TemplateEngine {
 			throw new ChoiceAbortError("Only Markdown templates can be applied to a selected note.");
 		}
 		const updated = await this.applyExistingFileUpdate(mode, file, templatePath, linkOptions);
-		if (!updated) return this.failWrite(`Could not apply template to '${file.path}'.`);
+		if (!updated) return this.failWrite();
 		return { file: updated, effect: "changed", opens: this.choice.openFile };
 	}
 
@@ -210,7 +210,7 @@ export class TemplateChoiceEngine extends TemplateEngine {
 		const { openFile } = this.choice;
 		if (!(await this.app.vault.adapter.exists(path))) {
 			const file = await this.createFileWithTemplate(path, templatePath);
-			if (!file) return this.failWrite(`Could not create file '${path}'.`);
+			if (!file) return this.failWrite();
 			return { file, effect: "created", opens: openFile, quietNotice: `Created '${file.basename}'.` };
 		}
 
@@ -250,8 +250,8 @@ export class TemplateChoiceEngine extends TemplateEngine {
 	}
 
 	/** Records a failure the write helper has already shown, so it is not shown twice. */
-	private failWrite(fallback = "Could not write the note."): null {
-		this.outcome.fail(this.lastTemplateFileFailure ?? fallback, "none");
+	private failWrite(): null {
+		this.outcome.fail(this.lastTemplateFileFailure, "none");
 		return null;
 	}
 

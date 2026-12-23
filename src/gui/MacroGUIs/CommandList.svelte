@@ -1,5 +1,5 @@
 <script lang="ts">
-import { CommandType, type ICommand, type IConditionalCommand, type INestedChoiceCommand, type IOpenFileCommand, type IUserScript, type IWaitCommand } from "../../types/macros/commands";
+import { CommandType, type IAIAssistantCommand, type ICommand, type IConditionalCommand, type INestedChoiceCommand, type IOpenFileCommand, type IUserScript, type IWaitCommand } from "../../types/macros/commands";
 import { type DndEvent, dndzone, SOURCES, TRIGGERS } from "svelte-dnd-action";
 import { baseDndOptions, createDropRecovery, keyedItems, replaceById, showDragPillOnStart, stripShadow } from "../shared/dndReorder";
 import { moveByKeyboard } from "../shared/keyboardReorder";
@@ -17,7 +17,6 @@ import type IChoice from "../../types/choices/IChoice";
 import { UserScriptSettingsModal } from "./UserScriptSettingsModal";
 import { log } from "../../logger/logManager";
 import { isUserScriptLoadError, loadUserScript } from "src/utils/userScript";
-import type { IAIAssistantCommand } from "src/types/macros/commands";
 import { AIAssistantCommandSettingsModal } from "./AIAssistantCommandSettingsModal";
 import { OpenFileCommandSettingsModal } from "./OpenFileCommandSettingsModal";
 import ConditionalCommand from "./Components/ConditionalCommand.svelte";

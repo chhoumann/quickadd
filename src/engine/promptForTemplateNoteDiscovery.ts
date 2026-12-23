@@ -7,7 +7,7 @@ import {
 import { promptEngineChoice } from "../interactive/engineChoice";
 import { ChoiceAbortError } from "../errors/ChoiceAbortError";
 import { isCancellationError } from "src/utils/errorUtils";
-import { UserCancelError } from "src/errors/UserCancelError";
+import { promptCancelled } from "src/errors/UserCancelError";
 import type ITemplateChoice from "src/types/choices/ITemplateChoice";
 import { existingNoteActionVerb } from "src/template/fileExistsPolicy";
 
@@ -59,7 +59,7 @@ export async function promptForTemplateNoteDiscovery(
 		return resolveTemplateNoteSelection(app, selected);
 	} catch (error) {
 		if (isCancellationError(error)) {
-			throw new UserCancelError("Input cancelled by user");
+			throw promptCancelled();
 		}
 		throw error;
 	}

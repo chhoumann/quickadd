@@ -92,11 +92,7 @@ const MAX_CONTEXT_RETRY_DEPTH = 12;
 const MAX_CHUNKED_PROMPTS = 500;
 const CHUNK_PROBE_VALUE = "quickadd_chunk_probe_123456789";
 
-/**
- * The probe as each `|case:` style writes it, longest first. Worked out when a
- * chunked prompt needs it: the case rules are a third of what loading QuickAdd
- * would otherwise compute.
- */
+/** The probe as each `|case:` style writes it, longest first. */
 function chunkProbeVariants(): string[] {
 	const variants = SUPPORTED_CASE_STYLES.map((style) => transformCase(CHUNK_PROBE_VALUE, style));
 	return [...new Set([CHUNK_PROBE_VALUE, ...variants])].sort((a, b) => b.length - a.length);

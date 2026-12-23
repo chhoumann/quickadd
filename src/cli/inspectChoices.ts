@@ -46,7 +46,7 @@ function describeWrites(choice: IChoice): CliChoiceSummary["writes"] {
 			writes.property = property.kind === "named" ? property.format : "<ask>";
 		}
 		writes.format = choice.format?.enabled ? choice.format.format : "{{VALUE}}";
-		// Task and One entry per line don't apply to a property choice.
+		// Task and One entry per line don't apply to a property capture.
 		if (resolved.kind !== "property") {
 			if (choice.task) writes.task = true;
 			if (choice.eachLine) writes.eachLine = true;

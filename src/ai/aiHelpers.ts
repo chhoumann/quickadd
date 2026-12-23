@@ -72,11 +72,6 @@ function warnOnce(key: string, message: string): void {
 	log.logWarning(message);
 }
 
-/** Test seam: clears the warn-once memory between test cases. */
-export function resetModelResolutionWarnings(): void {
-	warnedResolutions.clear();
-}
-
 /**
  * Resolves a model reference to the model and the provider that serves it.
  *

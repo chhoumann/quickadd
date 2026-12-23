@@ -5,7 +5,6 @@ import { setQuickAddInstance } from "../../quickAddInstance";
 import GenericInputPrompt from "./GenericInputPrompt";
 import { PEEK_HIDDEN_CLASS } from "../promptPeek/InputPromptPeek";
 import { PromptPeekSession } from "../promptPeek/PromptPeekSession";
-import { clearVisiblePrompts } from "../promptPeek/visiblePrompts";
 import { UserCancelError } from "../../errors/UserCancelError";
 
 import { makeFakeApp } from "../../../tests/helpers/prompts/app";
@@ -24,7 +23,6 @@ describe("GenericInputPrompt peek", () => {
 
 	afterEach(() => {
 		PromptPeekSession.discard();
-		clearVisiblePrompts();
 		for (const el of Array.from(document.body.children)) el.remove();
 	});
 

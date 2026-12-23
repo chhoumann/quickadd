@@ -1,15 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "src/settings";
-import { settingsStore } from "src/settingsStore";
 import { deepClone } from "src/utils/deepClone";
-import { log } from "src/logger/logManager";
+import type * as LogManager from "src/logger/logManager";
+import type * as SettingsStore from "src/settingsStore";
+import type * as AiHelpers from "./aiHelpers";
 import type { AIProvider } from "./Provider";
-import {
-	resetModelResolutionWarnings,
-	resolveModel,
-	resolveModelInputOrThrow,
-	resolveModelScoped,
-} from "./aiHelpers";
+
+let settingsStore: typeof SettingsStore.settingsStore;
+let log: typeof LogManager.log;
+let resolveModel: typeof AiHelpers.resolveModel;
+let resolveModelInputOrThrow: typeof AiHelpers.resolveModelInputOrThrow;
+let resolveModelScoped: typeof AiHelpers.resolveModelScoped;
 
 function provider(overrides: Partial<AIProvider>): AIProvider {
 	return {
@@ -53,10 +54,13 @@ function setProviders(providers: AIProvider[]): void {
 	settingsStore.setState({ ai: { ...current.ai, providers } });
 }
 
-beforeEach(() => {
+// A warning is shown once per QuickAdd load, so each test loads its own.
+beforeEach(async () => {
+	vi.resetModules();
+	({ settingsStore } = await import("src/settingsStore"));
+	({ log } = await import("src/logger/logManager"));
+	({ resolveModel, resolveModelInputOrThrow, resolveModelScoped } = await import("./aiHelpers"));
 	settingsStore.replaceState(deepClone(DEFAULT_SETTINGS));
-	resetModelResolutionWarnings();
-	vi.restoreAllMocks();
 });
 
 describe("resolveModel — object refs (pinned commands)", () => {
