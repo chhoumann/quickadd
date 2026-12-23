@@ -1,0 +1,194 @@
+{
+	"choices": [
+		{
+			"id": "00000100-0000-4000-8000-000000000001",
+			"name": "Meeting",
+			"type": "Template",
+			"command": true,
+			"templatePath": "Templates/Meeting.md",
+			"fileNameFormat": {
+				"enabled": true,
+				"format": "{{DATE:gggg-[W]WW}} {{VALUE:topic}}"
+			},
+			"folder": {
+				"enabled": true,
+				"folders": [
+					"Meetings"
+				],
+				"chooseWhenCreatingNote": false,
+				"createInSameFolderAsActiveFile": false,
+				"chooseFromSubfolders": true
+			},
+			"appendLink": true,
+			"openFileInNewTab": {
+				"enabled": true,
+				"direction": "horizontal",
+				"focus": false
+			},
+			"openFile": true,
+			"openFileInMode": "source",
+			"fileExistsMode": "Append to the bottom of the file",
+			"setFileExistsBehavior": true
+		},
+		{
+			"id": "00000100-0000-4000-8000-000000000002",
+			"name": "Ask on collision",
+			"type": "Template",
+			"command": true,
+			"templatePath": "Templates/Meeting.md",
+			"fileNameFormat": {
+				"enabled": true,
+				"format": "{{DATE:gggg-[W]WW}} {{VALUE:topic}}"
+			},
+			"folder": {
+				"enabled": true,
+				"folders": [
+					"Meetings",
+					"Archive/Meetings"
+				],
+				"chooseWhenCreatingNote": true,
+				"createInSameFolderAsActiveFile": false,
+				"chooseFromSubfolders": false
+			},
+			"appendLink": true,
+			"openFileInNewTab": {
+				"enabled": false,
+				"direction": "vertical",
+				"focus": true
+			},
+			"openFile": true,
+			"openFileInMode": "default",
+			"fileExistsMode": "Increment the file name",
+			"setFileExistsBehavior": false
+		},
+		{
+			"id": "00000100-0000-4000-8000-000000000003",
+			"name": "Empty format",
+			"type": "Capture",
+			"command": false,
+			"appendLink": false,
+			"captureTo": "Journal/{{DATE}}.md",
+			"captureToActiveFile": false,
+			"createFileIfItDoesntExist": {
+				"enabled": true,
+				"createWithTemplate": true,
+				"template": "Templates/Daily.md"
+			},
+			"format": {
+				"enabled": true,
+				"format": ""
+			},
+			"insertAfter": {
+				"enabled": true,
+				"after": "## Log",
+				"insertAtEnd": true,
+				"considerSubsections": false,
+				"createIfNotFound": true,
+				"createIfNotFoundLocation": "bottom"
+			},
+			"prepend": false,
+			"task": false,
+			"openFileInNewTab": {
+				"enabled": false,
+				"direction": "vertical",
+				"focus": true
+			},
+			"openFile": false,
+			"openFileInMode": "default"
+		},
+		{
+			"id": "00000100-0000-4000-8000-000000000008",
+			"name": "Summarize",
+			"type": "Macro",
+			"command": true,
+			"macroId": "00000100-0000-4000-8000-000000000004"
+		}
+	],
+	"macros": [
+		{
+			"name": "Summarize",
+			"id": "00000100-0000-4000-8000-000000000004",
+			"commands": [
+				{
+					"name": "AI Assistant",
+					"type": "AIAssistant",
+					"id": "00000100-0000-4000-8000-000000000005",
+					"model": "gpt-4",
+					"systemPrompt": "Be brief.",
+					"outputVariableName": "output",
+					"promptTemplate": {
+						"enable": true,
+						"name": "Summarize"
+					},
+					"modelParameters": {
+						"temperature": 1,
+						"top_p": 1,
+						"frequency_penalty": 0,
+						"presence_penalty": 0
+					}
+				},
+				{
+					"name": "Save summary",
+					"type": "NestedChoice",
+					"id": "00000100-0000-4000-8000-000000000007",
+					"choice": {
+						"id": "00000100-0000-4000-8000-000000000006",
+						"name": "Save summary",
+						"type": "Capture",
+						"command": false,
+						"appendLink": false,
+						"captureTo": "Summaries.md",
+						"captureToActiveFile": false,
+						"createFileIfItDoesntExist": {
+							"enabled": false,
+							"createWithTemplate": false,
+							"template": ""
+						},
+						"format": {
+							"enabled": false,
+							"format": ""
+						},
+						"insertAfter": {
+							"enabled": false,
+							"after": "",
+							"insertAtEnd": false,
+							"considerSubsections": false,
+							"createIfNotFound": false,
+							"createIfNotFoundLocation": "top"
+						},
+						"prepend": true,
+						"task": false,
+						"openFileInNewTab": {
+							"enabled": false,
+							"direction": "vertical",
+							"focus": true
+						},
+						"openFile": false,
+						"openFileInMode": "default"
+					}
+				}
+			],
+			"runOnStartup": false
+		}
+	],
+	"inputPrompt": "multi-line",
+	"devMode": false,
+	"templateFolderPath": "Templates/",
+	"announceUpdates": false,
+	"version": "1.0.0",
+	"disableOnlineFeatures": false,
+	"ai": {
+		"OpenAIApiKey": "sk-legacy-key",
+		"defaultModel": "gpt-4",
+		"defaultSystemPrompt": "Be brief.",
+		"promptTemplatesFolderPath": "Templates/AI",
+		"showAssistant": true
+	},
+	"migrations": {
+		"migrateToMacroIDFromEmbeddedMacro": true,
+		"useQuickAddTemplateFolder": true,
+		"incrementFileNameSettingMoveToDefaultBehavior": true,
+		"mutualExclusionInsertAfterAndWriteToBottomOfFile": true,
+		"setVersionAfterUpdateModalRelease": true
+	}
+}

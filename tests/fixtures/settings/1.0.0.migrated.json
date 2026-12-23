@@ -1,0 +1,231 @@
+{
+	"choices": [
+		{
+			"id": "00000100-0000-4000-8000-000000000001",
+			"name": "Meeting",
+			"type": "Template",
+			"command": true,
+			"templatePath": "Templates/Meeting.md",
+			"fileNameFormat": {
+				"enabled": true,
+				"format": "{{DATE:gggg-[W]WW}} {{VALUE:topic}}"
+			},
+			"folder": {
+				"enabled": true,
+				"folders": [
+					"Meetings"
+				],
+				"chooseWhenCreatingNote": false,
+				"createInSameFolderAsActiveFile": false,
+				"chooseFromSubfolders": true
+			},
+			"appendLink": true,
+			"openFileInNewTab": {
+				"enabled": true,
+				"direction": "horizontal",
+				"focus": false
+			},
+			"openFile": true,
+			"openFileInMode": "source",
+			"fileExistsBehavior": {
+				"kind": "apply",
+				"mode": "appendBottom"
+			},
+			"fileOpening": {
+				"location": "split",
+				"direction": "horizontal",
+				"focus": false,
+				"mode": "source"
+			}
+		},
+		{
+			"id": "00000100-0000-4000-8000-000000000002",
+			"name": "Ask on collision",
+			"type": "Template",
+			"command": true,
+			"templatePath": "Templates/Meeting.md",
+			"fileNameFormat": {
+				"enabled": true,
+				"format": "{{DATE:gggg-[W]WW}} {{VALUE:topic}}"
+			},
+			"folder": {
+				"enabled": true,
+				"folders": [
+					"Meetings",
+					"Archive/Meetings"
+				],
+				"chooseWhenCreatingNote": true,
+				"createInSameFolderAsActiveFile": false,
+				"chooseFromSubfolders": false
+			},
+			"appendLink": true,
+			"openFileInNewTab": {
+				"enabled": false,
+				"direction": "vertical",
+				"focus": true
+			},
+			"openFile": true,
+			"openFileInMode": "default",
+			"fileExistsBehavior": {
+				"kind": "prompt"
+			},
+			"fileOpening": {
+				"location": "tab",
+				"direction": "vertical",
+				"focus": true,
+				"mode": "default"
+			}
+		},
+		{
+			"id": "00000100-0000-4000-8000-000000000003",
+			"name": "Empty format",
+			"type": "Capture",
+			"command": false,
+			"appendLink": false,
+			"captureTo": "Journal/{{DATE}}.md",
+			"captureToActiveFile": false,
+			"createFileIfItDoesntExist": {
+				"enabled": true,
+				"createWithTemplate": true,
+				"template": "Templates/Daily.md"
+			},
+			"format": {
+				"enabled": false,
+				"format": ""
+			},
+			"insertAfter": {
+				"enabled": true,
+				"after": "## Log",
+				"insertAtEnd": true,
+				"considerSubsections": false,
+				"createIfNotFound": true,
+				"createIfNotFoundLocation": "bottom"
+			},
+			"prepend": false,
+			"task": false,
+			"openFileInNewTab": {
+				"enabled": false,
+				"direction": "vertical",
+				"focus": true
+			},
+			"openFile": false,
+			"openFileInMode": "default",
+			"fileOpening": {
+				"location": "tab",
+				"direction": "vertical",
+				"focus": true,
+				"mode": "default"
+			}
+		},
+		{
+			"id": "00000100-0000-4000-8000-000000000008",
+			"name": "Summarize",
+			"type": "Macro",
+			"command": true,
+			"macro": {
+				"id": "00000100-0000-4000-8000-000000000004",
+				"name": "Summarize",
+				"commands": [
+					{
+						"name": "AI Assistant",
+						"type": "AIAssistant",
+						"id": "00000100-0000-4000-8000-000000000005",
+						"model": "gpt-4",
+						"systemPrompt": "Be brief.",
+						"outputVariableName": "output",
+						"promptTemplate": {
+							"enable": true,
+							"name": "Summarize"
+						},
+						"modelParameters": {}
+					},
+					{
+						"name": "Save summary",
+						"type": "NestedChoice",
+						"id": "00000100-0000-4000-8000-000000000007",
+						"choice": {
+							"id": "00000100-0000-4000-8000-000000000006",
+							"name": "Save summary",
+							"type": "Capture",
+							"command": false,
+							"appendLink": false,
+							"captureTo": "Summaries.md",
+							"captureToActiveFile": false,
+							"createFileIfItDoesntExist": {
+								"enabled": false,
+								"createWithTemplate": false,
+								"template": ""
+							},
+							"format": {
+								"enabled": false,
+								"format": ""
+							},
+							"insertAfter": {
+								"enabled": false,
+								"after": "",
+								"insertAtEnd": false,
+								"considerSubsections": false,
+								"createIfNotFound": false,
+								"createIfNotFoundLocation": "top"
+							},
+							"prepend": true,
+							"task": false,
+							"openFileInNewTab": {
+								"enabled": false,
+								"direction": "vertical",
+								"focus": true
+							},
+							"openFile": false,
+							"openFileInMode": "default",
+							"fileOpening": {
+								"location": "tab",
+								"direction": "vertical",
+								"focus": true,
+								"mode": "default"
+							}
+						}
+					}
+				]
+			},
+			"runOnStartup": false
+		}
+	],
+	"inputPrompt": "multi-line",
+	"persistInputPromptDrafts": true,
+	"useSelectionAsCaptureValue": true,
+	"namePastedImagesAfterNoteTitle": false,
+	"searchNestedChoices": true,
+	"templateFolderLauncherRow": "bottom",
+	"devMode": false,
+	"templateFolderPaths": [
+		"Templates"
+	],
+	"announceUpdates": "none",
+	"version": "1.0.0",
+	"globalVariables": {},
+	"onePageInputEnabled": false,
+	"disableOnlineFeatures": false,
+	"enableUriCallbacks": false,
+	"enableRibbonIcon": false,
+	"showCaptureNotification": true,
+	"showInputCancellationNotification": false,
+	"enableTemplatePropertyTypes": false,
+	"dateAliases": {
+		"t": "today",
+		"tm": "tomorrow",
+		"yd": "yesterday",
+		"nw": "next week",
+		"nm": "next month",
+		"ny": "next year",
+		"lw": "last week",
+		"lm": "last month",
+		"ly": "last year"
+	},
+	"showDateCalendar": true,
+	"ai": {
+		"defaultModel": "gpt-4",
+		"defaultSystemPrompt": "Be brief.",
+		"promptTemplatesFolderPath": "Templates/AI",
+		"showAssistant": true
+	}
+}
