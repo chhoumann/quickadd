@@ -45,6 +45,16 @@ import { withPreparedChoiceInputs, clearPreparedChoiceInputs, createPreparedChoi
 import { isTemplateChoice } from "./types/choices/choiceGuards";
 import { shouldRunTemplateNoteDiscovery } from "./utils/templateNoteDiscoveryEligibility";
 
+/**
+ * Only an involuntary abort (e.g. a non-interactive prompt guard) says why. A
+ * dismissal keeps its stable "cancelled by user" text and leaks no internals.
+ */
+function cancelledOutcome(abort: MacroAbortError): ChoiceOutcome {
+	return abort instanceof UserCancelError
+		? { status: "cancelled", cancelKind: "user" }
+		: { status: "cancelled", cancelKind: "aborted", reason: abort.message };
+}
+
 export class ChoiceExecutor implements IChoiceExecutor {
 	public variables: Map<string, unknown> = new Map<string, LoadedUserScript>();
 	public readonly preparedInputs = createPreparedChoiceInputState();
@@ -206,18 +216,19 @@ export class ChoiceExecutor implements IChoiceExecutor {
 		originLeaf: WorkspaceLeaf | null,
 		chain: ChoiceChain,
 	): Promise<void> {
+		const { app, plugin, formatterRuntime } = this;
 		switch (choice.type) {
 			case "Template":
-				await this.onChooseTemplateType(choice, originLeaf, chain);
+				await new TemplateChoiceEngine(app, plugin, formatterRuntime, choice, this, originLeaf, chain).run();
 				break;
 			case "Capture":
-				await this.onChooseCaptureType(choice, originLeaf, chain);
+				await new CaptureChoiceEngine(app, plugin, formatterRuntime, choice, this, originLeaf, chain).run();
 				break;
 			case "Macro":
-				await this.onChooseMacroType(choice, originLeaf, chain);
+				await this.runMacro(choice, originLeaf, chain);
 				break;
 			case "Multi":
-				await this.onChooseMultiType(choice, chain);
+				await this.pickFromFolder(choice, chain);
 				break;
 		}
 	}
@@ -256,13 +267,7 @@ export class ChoiceExecutor implements IChoiceExecutor {
 		try {
 			await this.runChoice(choice, (chain) => this.runEngine(choice, originLeaf, chain));
 		} catch (error) {
-			if (error instanceof UserCancelError) {
-				// Stable user-facing text; no internal message surfaced.
-				return { status: "cancelled", cancelKind: "user" };
-			}
-			if (error instanceof MacroAbortError) {
-				return { status: "cancelled", cancelKind: "aborted", reason: error.message };
-			}
+			if (error instanceof MacroAbortError) return cancelledOutcome(error);
 			reportError(error, "Error executing choice from URI");
 			return {
 				status: "error",
@@ -271,17 +276,7 @@ export class ChoiceExecutor implements IChoiceExecutor {
 		}
 
 		const abort = this.consumeAbortSignal();
-		if (abort) {
-			const isUser = abort instanceof UserCancelError;
-			return {
-				status: "cancelled",
-				cancelKind: isUser ? "user" : "aborted",
-				// Only surface the message for an involuntary abort (e.g. the
-				// non-interactive prompt guards). A user dismissal keeps its stable
-				// "cancelled by user" text and leaks no internals.
-				reason: isUser ? undefined : abort.message,
-			};
-		}
+		if (abort) return cancelledOutcome(abort);
 
 		const result = this.pendingResult;
 		this.pendingResult = null;
@@ -388,98 +383,41 @@ export class ChoiceExecutor implements IChoiceExecutor {
 	}
 
 	private async runOnePagePreflightIfEnabled(choice: IChoice): Promise<void> {
-		const globalEnabled = settingsStore.getState().onePageInputEnabled;
-		const override = choice.onePageInput ?? this.macroOnePageInput;
+		if (choice.type !== "Template" && choice.type !== "Capture" && choice.type !== "Macro") return;
 		// A remote run has no in-app fallback, so it collects declared inputs up
 		// front regardless of the one-page setting.
-		const remote = this.promptProvider != null;
-		const shouldUseOnePager =
-			override === "always" ||
-			(override !== "never" && (globalEnabled || remote));
-		if (
-			shouldUseOnePager &&
-			(choice.type === "Template" ||
-				choice.type === "Capture" ||
-				choice.type === "Macro")
-		) {
-			try {
-				await runOnePagePreflight(
-					this.app,
-					this.plugin,
-					this,
-					choice,
-				);
-			} catch (error) {
-				if (isCancellationError(error)) {
-					throw new UserCancelError("One-page input cancelled by user");
-				}
-				throw error;
-			}
-		}
-	}
+		const byDefault = settingsStore.getState().onePageInputEnabled || this.promptProvider != null;
+		const setting = choice.onePageInput ?? this.macroOnePageInput;
+		if (setting === "never" || (setting !== "always" && !byDefault)) return;
 
-	private async onChooseTemplateType(
-		templateChoice: ITemplateChoice,
-		originLeaf: WorkspaceLeaf | null,
-		chain: ChoiceChain,
-	): Promise<void> {
-		await new TemplateChoiceEngine(
-			this.app,
-			this.plugin,
-			this.formatterRuntime,
-			templateChoice,
-			this,
-			originLeaf,
-			chain,
-		).run();
-	}
-
-	private async onChooseCaptureType(
-		captureChoice: ICaptureChoice,
-		originLeaf: WorkspaceLeaf | null,
-		chain: ChoiceChain,
-	) {
-		await new CaptureChoiceEngine(
-			this.app,
-			this.plugin,
-			this.formatterRuntime,
-			captureChoice,
-			this,
-			originLeaf,
-			chain,
-		).run();
-	}
-
-	private async onChooseMacroType(
-		macroChoice: IMacroChoice,
-		originLeaf: WorkspaceLeaf | null,
-		chain: ChoiceChain,
-	) {
-		const macroEngine = new MacroChoiceEngine(
-			this.app,
-			this.plugin,
-			this.formatterRuntime,
-			macroChoice,
-			this,
-			this.variables,
-			{ preloadedUserScripts: this.preloadedUserScripts, originLeaf, chain },
-		);
-		const previousOverride = this.macroOnePageInput;
-		this.macroOnePageInput = macroChoice.onePageInput ?? previousOverride;
 		try {
-			await macroEngine.run();
-		} finally {
-			this.macroOnePageInput = previousOverride;
+			await runOnePagePreflight(this.app, this.plugin, this, choice);
+		} catch (error) {
+			if (isCancellationError(error)) throw new UserCancelError("One-page input cancelled by user");
+			throw error;
 		}
 	}
 
-	private async onChooseMultiType(
-		multiChoice: IMultiChoice,
-		chain: ChoiceChain,
-	): Promise<void> {
+	private async runMacro(choice: IMacroChoice, originLeaf: WorkspaceLeaf | null, chain: ChoiceChain): Promise<void> {
+		const engine = new MacroChoiceEngine(this.app, this.plugin, this.formatterRuntime, choice, this, this.variables, {
+			preloadedUserScripts: this.preloadedUserScripts,
+			originLeaf,
+			chain,
+		});
+		// The macro's one-page setting is the default of the choices it runs.
+		const enclosingOnePageInput = this.macroOnePageInput;
+		this.macroOnePageInput = choice.onePageInput ?? enclosingOnePageInput;
+		try {
+			await engine.run();
+		} finally {
+			this.macroOnePageInput = enclosingOnePageInput;
+		}
+	}
+
+	private async pickFromFolder(folder: IMultiChoice, chain: ChoiceChain): Promise<void> {
 		// Read through the accessor, not `.length`: a non-array such as `{}` has an
 		// undefined length and would slip past a bare `=== 0` check.
-		const children = childChoicesOf(multiChoice);
+		const children = childChoicesOf(folder);
 
 		// Nobody in front of the Obsidian window could answer the folder picker, so
 		// refuse. Signalled rather than thrown so the CLI serializes the same
@@ -492,8 +430,8 @@ export class ChoiceExecutor implements IChoiceExecutor {
 			this.signalAbort(
 				new ChoiceAbortError(
 					children.length === 0
-						? emptyFolderNoticeText(multiChoice)
-						: `"${multiChoice.name}" is a folder of choices, and picking from it needs someone at the window. ${remedy}`,
+						? emptyFolderNoticeText(folder)
+						: `"${folder.name}" is a folder of choices, and picking from it needs someone at the window. ${remedy}`,
 				),
 			);
 			return;
@@ -501,7 +439,7 @@ export class ChoiceExecutor implements IChoiceExecutor {
 
 		// An empty folder would open a dead picker that reads as a broken command.
 		if (children.length === 0) {
-			new Notice(emptyFolderNoticeText(multiChoice));
+			new Notice(emptyFolderNoticeText(folder));
 			return;
 		}
 
@@ -514,7 +452,7 @@ export class ChoiceExecutor implements IChoiceExecutor {
 				focusedProperty: this.focusedProperty,
 				triggerContext: this.triggerContext,
 				// Falls back to the folder name, matching the picker drill-down.
-				placeholder: multiChoice.placeholder?.trim() || multiChoice.name,
+				placeholder: folder.placeholder?.trim() || folder.name,
 				ancestry: chain,
 				completion: (error) =>
 					error === undefined ? resolve() : reject(error),

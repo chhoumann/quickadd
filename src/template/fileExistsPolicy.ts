@@ -24,7 +24,6 @@ const fileExistsModes = [
 		category: "update",
 		label: "Append to bottom",
 		description: "Adds the template content to the end of the existing file.",
-		requiresExistingFile: true,
 		resolutionKind: "modifyExisting",
 	},
 	{
@@ -33,7 +32,6 @@ const fileExistsModes = [
 		label: "Append to top",
 		description:
 			"Adds the template content to the beginning of the existing file.",
-		requiresExistingFile: true,
 		resolutionKind: "modifyExisting",
 	},
 	{
@@ -41,7 +39,6 @@ const fileExistsModes = [
 		category: "update",
 		label: "Overwrite file",
 		description: "Replaces the existing file content with the template.",
-		requiresExistingFile: true,
 		resolutionKind: "modifyExisting",
 	},
 	{
@@ -50,7 +47,6 @@ const fileExistsModes = [
 		label: "Increment trailing number",
 		description:
 			"Changes trailing digits only. Example: Draft009.md -> Draft010.md.",
-		requiresExistingFile: false,
 		resolutionKind: "createNew",
 	},
 	{
@@ -59,7 +55,6 @@ const fileExistsModes = [
 		label: "Append duplicate suffix",
 		description:
 			"Keeps the original name and adds a duplicate marker. Example: Project Plan.md -> Project Plan (1).md.",
-		requiresExistingFile: false,
 		resolutionKind: "createNew",
 	},
 	{
@@ -69,7 +64,6 @@ const fileExistsModes = [
 		category: "keep",
 		label: "Open existing file",
 		description: "Leaves the existing file unchanged and opens it, even when Open is off.",
-		requiresExistingFile: true,
 		resolutionKind: "reuseExisting",
 		opensExistingFile: true,
 	},
@@ -80,7 +74,6 @@ const fileExistsModes = [
 		category: "keep",
 		label: "Do nothing",
 		description: "Leaves the existing file unchanged and closed, even when Open is on.",
-		requiresExistingFile: true,
 		resolutionKind: "reuseExisting",
 		opensExistingFile: false,
 	},
