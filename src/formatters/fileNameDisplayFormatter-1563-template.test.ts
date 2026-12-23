@@ -261,10 +261,9 @@ describe("#1563 the file-name preview bounds and reports include failures", () =
 		expect(reported).toEqual([]);
 	});
 
-	it("terminates when a global snippet keeps re-arming the include", async () => {
-		// The template pass runs BEFORE global expansion (matching the run), so
-		// each expansion hands `replaceTemplateInString` a fresh token with the
-		// cycle set already unwound. Only the per-pass budget ends this.
+	it("reports a cycle that goes through a global snippet", async () => {
+		// The template pass runs BEFORE global expansion (matching the run), so the
+		// snippet's include is expanded by the text that included A.md.
 		(plugin as unknown as { settings: { globalVariables: Record<string, string> } })
 			.settings.globalVariables = { g: "{{TEMPLATE:A.md}}" };
 		templates["A.md"] = "{{GLOBAL_VAR:g}}";
@@ -272,10 +271,20 @@ describe("#1563 the file-name preview bounds and reports include failures", () =
 
 		const out = await f.format("{{TEMPLATE:A.md}}");
 
-		expect(out).toContain("too many template includes");
+		expect(out).toContain("template inclusion cycle detected");
 		expect(f.diagnostics.hasError).toBe(true);
 		(plugin as unknown as { settings: { globalVariables: Record<string, string> } })
 			.settings.globalVariables = {};
+	});
+
+	it("stops expanding a wide include tree after a budget", async () => {
+		templates["A.md"] = "a";
+		const f = makeFormatter();
+
+		const out = await f.format("{{TEMPLATE:A.md}}".repeat(30));
+
+		expect(out).toContain("too many template includes");
+		expect(f.diagnostics.hasError).toBe(true);
 	});
 
 	it("leaves a {{TEMPLATE:}} produced by a global literal, as the run does", async () => {

@@ -111,12 +111,9 @@ export abstract class PreviewFormatter extends Formatter {
 			return `[QuickAdd: template preview unavailable] ${templatePath}`;
 		}
 
-		// Depth and cycle detection (in the shared `replaceTemplateInString`) both
-		// unwind per include, so neither bounds a format string that keeps
-		// producing NEW includes - a global snippet holding a {{TEMPLATE:}} token
-		// re-arms the loop with an empty `visited` set. One budget for the whole
-		// pass terminates that, and bounds the fan-out of a wide include tree on a
-		// field that resolves on every keystroke.
+		// Depth and cycle detection (in the shared `replaceTemplateInString`) end
+		// every include tree, but not soon enough for a wide one on a field that
+		// resolves on every keystroke. One budget for the whole pass bounds it.
 		if (this.templateIncludeBudget <= 0) {
 			const placeholder = `[QuickAdd: too many template includes to preview]`;
 			this.reportProblem(placeholder);

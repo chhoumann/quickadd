@@ -413,14 +413,7 @@ export abstract class TokenPipeline {
 	}
 
 	protected async replaceTemplateInString(input: string): Promise<string> {
-		let output = input;
-		let match: RegExpExecArray | null;
-		// Scanned from the start after each include, whose text can name another.
-		while ((match = TEMPLATE_REGEX.exec(output)) !== null) {
-			const content = await this.includeTemplate(match[1]);
-			output = output.slice(0, match.index) + content + output.slice(match.index + match[0].length);
-		}
-		return output;
+		return replaceTokens(input, TEMPLATE_REGEX, (match) => this.includeTemplate(match[1]));
 	}
 
 	private async includeTemplate(templatePath: string): Promise<string> {
@@ -438,7 +431,9 @@ export abstract class TokenPipeline {
 
 		visited.add(templatePath);
 		try {
-			return await this.getTemplateContent(templatePath);
+			// A global snippet in the template can name another one. It is included
+			// from inside this one, so a snippet that names this one is a cycle.
+			return await this.replaceTemplateInString(await this.getTemplateContent(templatePath));
 		} finally {
 			visited.delete(templatePath);
 		}
