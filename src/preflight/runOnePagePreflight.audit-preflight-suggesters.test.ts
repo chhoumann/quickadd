@@ -11,7 +11,7 @@ vi.mock("src/main", () => ({
 	default: class QuickAddMock {},
 }));
 
-import { splitMultiSelectLabels } from "./runOnePagePreflight";
+import { splitMultiSelectLabels } from "./formAnswers";
 
 // Finding: prompts-gui-multi-suggester — the one-page |multi field stores a
 // ", "-joined string of DISPLAY labels. A naive split(",") loses options whose

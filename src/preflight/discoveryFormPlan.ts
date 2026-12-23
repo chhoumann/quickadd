@@ -11,7 +11,7 @@ import { getExistingNoteAction } from "src/template/fileExistsPolicy";
 import { commandListOf, isCommandLike } from "src/utils/macroUtils";
 import { currentSelection } from "src/utils/currentFile";
 import { classifyStep } from "./macroCommandRole";
-import { collectRunRequirements, fieldsForExistingNote, stepFields, unresolvedRequirementIds } from "./collectChoiceRequirements";
+import { collectRunRequirements, fieldsForExistingNote, stepFields, type StepRequirements, unresolvedRequirementIds } from "./collectChoiceRequirements";
 import type { FieldGroup, FieldRequirement } from "./fieldRequirements";
 import { mergeRepeatedRequirement } from "./fieldRequirements";
 import { isDiscoveryMacro, markDiscoveryMacro, setPreparedChoiceInputs } from "./preparedChoiceInputs";
@@ -29,15 +29,13 @@ export interface DiscoveryFormConfig {
 	fieldUsages: Map<string, DiscoveryFieldUsage[]>;
 }
 
-type DiscoveryFieldMetadata = FieldRequirement;
-
 type DiscoveryFieldUsage =
-	| { kind: "always"; metadata: DiscoveryFieldMetadata }
+	| { kind: "always"; metadata: FieldRequirement }
 	| {
 		kind: "note";
 		noteId: string;
-		create: DiscoveryFieldMetadata;
-		existing: DiscoveryFieldMetadata | null;
+		create: FieldRequirement;
+		existing: FieldRequirement | null;
 	};
 
 export function resolveDiscoveryFieldRequirement(
@@ -64,10 +62,6 @@ export function resolveDiscoveryFieldRequirement(
 	return resolved;
 }
 
-function fieldMetadata(requirement: FieldRequirement): DiscoveryFieldMetadata {
-	return { ...requirement };
-}
-
 interface DiscoveryInputCondition {
 	noteId: string;
 	includeExisting: boolean;
@@ -88,7 +82,7 @@ interface DiscoveryFormStep {
 	bindings: Map<string, { variable: string; condition: DiscoveryInputCondition | null }>;
 }
 
-interface DiscoveryFormPlan {
+export interface DiscoveryFormPlan {
 	requirements: FieldRequirement[];
 	config: DiscoveryFormConfig;
 	steps: DiscoveryFormStep[];
@@ -102,6 +96,18 @@ function needsDiscovery(choice: IChoice, executor: IChoiceExecutor): choice is I
 	);
 }
 
+/** Whether the choice, or a step of the macro, picks an existing note or a new title before anything else. */
+function opensOnNotePicker(plugin: PreflightPlugin, executor: IChoiceExecutor, choice: IChoice): boolean {
+	if (!isMacroChoice(choice)) return needsDiscovery(choice, executor);
+	const steps = commandListOf(choice.macro?.commands)
+		.filter(isCommandLike)
+		.map((command) => classifyStep(command, (id) => plugin.findChoiceById(id)).collect);
+	if (steps.some((step) => step.kind === "scanChoice" && needsDiscovery(step.choice, executor))) {
+		markDiscoveryMacro(executor, choice.id);
+	}
+	return isDiscoveryMacro(executor, choice.id);
+}
+
 /**
  * Lays the run's requirements out one step at a time, around the note each
  * discovery Template picks. It decides nothing about what a step needs: that
@@ -113,96 +119,110 @@ export async function buildDiscoveryFormPlan(
 	executor: IChoiceExecutor,
 	choice: IChoice,
 ): Promise<DiscoveryFormPlan | null> {
-	if (isMacroChoice(choice)) {
-		for (const command of commandListOf(choice.macro?.commands)) {
-			if (!isCommandLike(command)) continue;
-			const role = classifyStep(command, (id) => plugin.findChoiceById(id));
-			if (role.collect.kind === "scanChoice" && needsDiscovery(role.collect.choice, executor)) {
-				markDiscoveryMacro(executor, choice.id);
-			}
-		}
-		if (!isDiscoveryMacro(executor, choice.id)) return null;
-	} else if (!needsDiscovery(choice, executor)) {
-		return null;
-	}
-
+	if (!opensOnNotePicker(plugin, executor, choice)) return null;
 	const run = await collectRunRequirements(app, plugin, executor, choice, {
 		preloadedUserScripts: executor.preloadedUserScripts,
 	});
 	if (!run) return null;
 
-	const requirements = new Map<string, FieldRequirement>();
-	const consumers = new Map<string, Array<DiscoveryInputCondition | null>>();
-	const config: DiscoveryFormConfig = { notes: [], visibleForNotes: new Map(), fieldUsages: new Map() };
-	const steps: DiscoveryFormStep[] = [];
-	const stepsAreNested = isMacroChoice(choice);
+	const planner = new DiscoveryPlanner(app, plugin, executor);
 	const unresolved = unresolvedRequirementIds(run, executor.variables);
 	for (const asker of [run.self, ...run.steps]) {
-		const collected = stepFields(asker).filter((field) => unresolved.has(field.id));
+		const inputs = stepFields(asker).filter((field) => unresolved.has(field.id));
 		// A macro with nothing of its own to ask prepares nothing, so the form
 		// for the steps after a discovery boundary still opens.
-		if (asker === run.self && stepsAreNested && collected.length === 0) continue;
+		if (asker === run.self && isMacroChoice(choice) && inputs.length === 0) continue;
+		await planner.addStep(asker, inputs);
+	}
+	return planner.plan();
+}
 
-		const group = asker.group ? { ...asker.group, id: asker.occurrenceId } : undefined;
-		const child = asker.choice;
-		const discovery = child !== null && needsDiscovery(child, executor) ? child : null;
-		const noteId = discovery ? `${RESERVED_VARIABLE_PREFIX}note.${asker.occurrenceId}` : null;
-		const step: DiscoveryFormStep = {
-			occurrenceId: asker.occurrenceId,
-			choiceId: child?.id ?? asker.occurrenceId,
-			noteId,
-			bindings: new Map(),
-		};
-		steps.push(step);
+class DiscoveryPlanner {
+	private readonly fields = new Map<string, FieldRequirement>();
+	private readonly notes: DiscoveryNoteField[] = [];
+	private readonly usages = new Map<string, DiscoveryFieldUsage[]>();
+	private readonly steps: DiscoveryFormStep[] = [];
+
+	constructor(
+		private readonly app: App,
+		private readonly plugin: PreflightPlugin,
+		private readonly executor: IChoiceExecutor,
+	) {}
+
+	async addStep(asker: StepRequirements, inputs: FieldRequirement[]): Promise<void> {
+		const { occurrenceId, choice, group: asked } = asker;
+		const group = asked && { ...asked, id: occurrenceId };
+		const discovery = choice && needsDiscovery(choice, this.executor) ? choice : null;
+		const noteId = discovery ? `${RESERVED_VARIABLE_PREFIX}note.${occurrenceId}` : null;
+		const step: DiscoveryFormStep = { occurrenceId, choiceId: choice?.id ?? occurrenceId, noteId, bindings: new Map() };
+		this.steps.push(step);
 		if (discovery && noteId && group) {
-			config.notes.push({ id: noteId, choice: discovery, group });
-			requirements.set(noteId, { id: noteId, label: "Note", type: "text", pathContext: true, group });
+			this.notes.push({ id: noteId, choice: discovery, group });
+			this.fields.set(noteId, { id: noteId, label: "Note", type: "text", pathContext: true, group });
 		}
-		const existingNoteInputs = new Map<string, FieldRequirement>();
-		if (discovery && getExistingNoteAction(discovery.existingNoteAction) !== "open") {
-			const earlier = new Map([...requirements, ...collected.map((field) => [field.id, field] as const)]);
-			for (const requirement of await fieldsForExistingNote(app, plugin, executor, asker, discovery, earlier)) {
-				existingNoteInputs.set(requirement.id, requirement);
+
+		const forExistingNote = discovery ? await this.existingNoteInputs(asker, discovery, inputs) : null;
+		const selection = this.selectionAnsweringValue(choice);
+		for (const input of inputs) {
+			const field: FieldRequirement = { ...input, ...(group ? { group } : {}) };
+			if (input.id === "value") {
+				// The note picker answers the title of the note it creates.
+				if (discovery) continue;
+				// Each step's {{VALUE}} has its own answer. Every other name is shared.
+				field.id = `${RESERVED_VARIABLE_PREFIX}value.${occurrenceId}`;
+				field.defaultValue = selection ?? field.defaultValue;
 			}
-		}
-		const captureSelection = child && isCaptureChoice(child) && usesSelectionAsCaptureValue(child, plugin.settings)
-			? currentSelection(app, executor)
-			: "";
-		for (const requirement of collected) {
-			if (discovery && requirement.id === "value") continue;
-			const id = requirement.id === "value" ? `${RESERVED_VARIABLE_PREFIX}value.${asker.occurrenceId}` : requirement.id;
-			const condition = noteId ? { noteId, includeExisting: existingNoteInputs.has(requirement.id) } : null;
-			step.bindings.set(id, { variable: requirement.id, condition });
-			const usages = config.fieldUsages.get(id) ?? [];
-			const existingNoteRequirement = existingNoteInputs.get(requirement.id);
-			const field: FieldRequirement = {
-				...requirement, id,
-				...(group ? { group } : {}),
-				...(requirement.id === "value" && captureSelection.trim()
-					? { defaultValue: captureSelection } : {}),
-			};
-			usages.push(noteId ? {
-				kind: "note", noteId, create: fieldMetadata(field),
-				existing: existingNoteRequirement ? fieldMetadata(existingNoteRequirement) : null,
-			} : { kind: "always", metadata: fieldMetadata(field) });
-			config.fieldUsages.set(id, usages);
-			const existing = requirements.get(id);
-			if (existing) {
-				mergeRepeatedRequirement(existing, requirement);
-			} else {
-				requirements.set(id, field);
-			}
-			const owners = consumers.get(id) ?? [];
-			owners.push(condition);
-			consumers.set(id, owners);
+			this.addUse(step, input.id, field, forExistingNote?.get(input.id) ?? null);
 		}
 	}
-	for (const [id, owners] of consumers) {
-		if (!owners.includes(null)) {
-			config.visibleForNotes.set(id, owners.filter((owner): owner is DiscoveryInputCondition => owner !== null));
-		}
+
+	/** `existing` is the field as the step asks for it when an existing note is picked, or null when it does not. */
+	private addUse(step: DiscoveryFormStep, variable: string, field: FieldRequirement, existing: FieldRequirement | null): void {
+		const { noteId } = step;
+		step.bindings.set(field.id, {
+			variable,
+			condition: noteId === null ? null : { noteId, includeExisting: existing !== null },
+		});
+		this.usages.set(field.id, [...(this.usages.get(field.id) ?? []), noteId === null
+			? { kind: "always", metadata: { ...field } }
+			: { kind: "note", noteId, create: { ...field }, existing: existing && { ...existing } }]);
+		const shared = this.fields.get(field.id);
+		if (shared) mergeRepeatedRequirement(shared, field);
+		else this.fields.set(field.id, field);
 	}
-	return { requirements: [...requirements.values()], config, steps };
+
+	/** What `step` asks for, out of `inputs`, when an existing note is picked for it. */
+	private async existingNoteInputs(
+		step: StepRequirements,
+		template: ITemplateChoice,
+		inputs: FieldRequirement[],
+	): Promise<Map<string, FieldRequirement>> {
+		if (getExistingNoteAction(template.existingNoteAction) === "open") return new Map();
+		const earlier = new Map([...this.fields, ...inputs.map((field) => [field.id, field] as const)]);
+		const fields = await fieldsForExistingNote(this.app, this.plugin, this.executor, step, template, earlier);
+		return new Map(fields.map((field) => [field.id, field]));
+	}
+
+	private selectionAnsweringValue(choice: StepRequirements["choice"]): string | undefined {
+		if (!choice || !isCaptureChoice(choice) || !usesSelectionAsCaptureValue(choice, this.plugin.settings)) return undefined;
+		const selection = currentSelection(this.app, this.executor);
+		return selection.trim() ? selection : undefined;
+	}
+
+	plan(): DiscoveryFormPlan {
+		// A field only notes ask for is shown once one of them is picked.
+		const visibleForNotes = new Map<string, DiscoveryInputCondition[]>();
+		for (const [id, usages] of this.usages) {
+			const conditions = usages.flatMap((usage) =>
+				usage.kind === "note" ? [{ noteId: usage.noteId, includeExisting: usage.existing !== null }] : []);
+			if (conditions.length === usages.length) visibleForNotes.set(id, conditions);
+		}
+		return {
+			requirements: [...this.fields.values()],
+			config: { notes: this.notes, visibleForNotes, fieldUsages: this.usages },
+			steps: this.steps,
+		};
+	}
 }
 
 export function storeDiscoveryFormAnswers(

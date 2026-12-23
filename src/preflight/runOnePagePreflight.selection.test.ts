@@ -3,10 +3,8 @@ import { captureChoiceInto, templateChoiceUsing as templateChoiceFixture } from 
 import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TFile, type App } from "obsidian";
-import {
-	orderOnePageFilePicks,
-	runOnePagePreflight,
-} from "./runOnePagePreflight";
+import { orderOnePageFilePicks } from "./formAnswers";
+import { runOnePagePreflight } from "./runOnePagePreflight";
 import { UserCancelError } from "../errors/UserCancelError";
 import type ICaptureChoice from "../types/choices/ICaptureChoice";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
@@ -33,7 +31,9 @@ vi.mock("./OnePageInputModal", () => ({
 		fileSelections = modalFileSelections;
 		multiSelections = modalMultiSelections;
 		discoverySelections = modalDiscoverySelections;
+		activeRequirements: unknown;
 		constructor(...args: unknown[]) {
+			this.activeRequirements = args[1];
 			modalOpenMock(...args);
 		}
 	},

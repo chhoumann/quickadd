@@ -346,60 +346,62 @@ export class OnePageInputModal extends Modal {
 		if (updatePreview) this.updatePreviewDebounced();
 	}
 
+	/** Gives each field what the steps that ask for it say about it, given the notes picked so far. */
 	private updateFieldMetadata(): void {
-		for (let index = 0; index < this.requirements.length; index++) {
-			let req = this.requirements[index];
+		for (const [index, req] of this.requirements.entries()) {
 			const usages = this.discoveryForm?.fieldUsages.get(req.id);
-			if (!usages) continue;
-			const resolved = resolveDiscoveryFieldRequirement(usages, this.discoverySelections);
+			const resolved = usages && resolveDiscoveryFieldRequirement(usages, this.discoverySelections);
 			if (!resolved) continue;
 			const next = { ...resolved, id: req.id, group: req.group };
 			if (!this.fieldElements.has(req.id)) {
 				this.requirements[index] = next;
 				continue;
 			}
-			if (controlDefinition(req) !== controlDefinition(next)) {
-				const previous = this.controlFor(req);
-				previous.value = this.result.get(req.id) ?? previous.value;
-				for (const suggester of previous.suggesters) suggester.close();
-				for (const element of previous.elements) {
-					element.hidden = true;
-					element.remove();
-				}
-				const cached = Array.from(this.fieldControls.values()).find((control) =>
-					control.requirement.id === req.id && controlDefinition(control.requirement) === controlDefinition(next));
-				req = cached?.requirement ?? next;
-				this.requirements[index] = req;
-				if (cached) {
-					for (const element of cached.elements) {
-						this.contentEl.insertBefore(element, this.fieldAnchors.get(req.id) ?? null);
-					}
-					this.fieldElements.set(req.id, cached.elements);
-					this.publishControl(cached);
-				} else {
-					this.renderField(req);
-				}
+			const shown = controlDefinition(req) === controlDefinition(next) ? req : this.swapControl(index, next);
+			Object.assign(shown, { optional: next.optional, pathContext: next.pathContext, runtimeOnly: next.runtimeOnly });
+			for (const element of this.fieldElements.get(shown.id) ?? []) {
+				element.querySelector(".setting-item-name")?.replaceChildren(this.decorateLabel(shown));
+				const select = shown.type === "dropdown" && !shown.options?.includes("") ? element.querySelector("select") : null;
+				if (select) this.syncSkipOption(shown, select);
 			}
-			Object.assign(req, { optional: next.optional, pathContext: next.pathContext, runtimeOnly: next.runtimeOnly });
-			for (const element of this.fieldElements.get(req.id) ?? []) {
-				element.querySelector(".setting-item-name")?.replaceChildren(this.decorateLabel(req));
-				if (req.type !== "dropdown") continue;
-				const select = element.querySelector("select");
-				if (!select || req.options?.includes("")) continue;
-				const skip = Array.from(select.options).find((option) => option.value === "");
-				if (req.optional && !skip) {
-					select.createEl("option", {
-						value: "",
-						text: SKIP_EMPTY_LABEL,
-						prepend: true,
-					});
-				} else if (!req.optional && skip) {
-					skip.remove();
-					const control = this.controlFor(req);
-					control.value = select.value;
-					this.publishControl(control);
-				}
+		}
+	}
+
+	/** Shows `next`'s control in place of the current one, whose draft is kept for when it comes back. */
+	private swapControl(index: number, next: FieldRequirement): FieldRequirement {
+		const previous = this.controlFor(this.requirements[index]);
+		previous.value = this.result.get(next.id) ?? previous.value;
+		for (const suggester of previous.suggesters) suggester.close();
+		for (const element of previous.elements) {
+			element.hidden = true;
+			element.remove();
+		}
+		const cached = Array.from(this.fieldControls.values()).find((control) =>
+			control.requirement.id === next.id && controlDefinition(control.requirement) === controlDefinition(next));
+		const shown = cached?.requirement ?? next;
+		this.requirements[index] = shown;
+		if (cached) {
+			for (const element of cached.elements) {
+				this.contentEl.insertBefore(element, this.fieldAnchors.get(shown.id) ?? null);
 			}
+			this.fieldElements.set(shown.id, cached.elements);
+			this.publishControl(cached);
+		} else {
+			this.renderField(shown);
+		}
+		return shown;
+	}
+
+	/** An optional dropdown offers leaving it empty. */
+	private syncSkipOption(req: FieldRequirement, select: HTMLSelectElement): void {
+		const skip = Array.from(select.options).find((option) => option.value === "");
+		if (req.optional && !skip) {
+			select.createEl("option", { value: "", text: SKIP_EMPTY_LABEL, prepend: true });
+		} else if (!req.optional && skip) {
+			skip.remove();
+			const control = this.controlFor(req);
+			control.value = select.value;
+			this.publishControl(control);
 		}
 	}
 
