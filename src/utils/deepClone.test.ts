@@ -1,3 +1,4 @@
+import moment from "moment";
 import { describe, expect, it } from "vitest";
 import { deepClone } from "./deepClone";
 
@@ -20,19 +21,29 @@ describe("deepClone", () => {
 		expect(cloned.since).toEqual(new Date("2026-01-02T03:04:05Z"));
 	});
 
-	it("copies any other object as what it saves as, so changing one leaves the other", () => {
-		class Price {
-			constructor(public cents: number) {}
-			toJSON() { return this.cents / 100; }
-		}
-		class Unsaved {
-			toJSON() { return undefined; }
-		}
-		const value = { price: new Price(250), seen: new Set(["a"]), cache: new Unsaved() };
+	it("copies a moment as a moment, so changing one leaves the other", () => {
+		const value = { due: moment.utc("2026-01-02T00:00:00.000Z").locale("fr") };
 		const cloned = deepClone(value);
-		value.price.cents = 900;
 
-		expect(cloned).toStrictEqual({ price: 2.5, seen: {}, cache: undefined });
+		expect(moment.isMoment(cloned.due)).toBe(true);
+		cloned.due.add(1, "month");
+		expect(cloned.due.format("D MMMM YYYY")).toBe("2 février 2026");
+		expect(value.due.format("D MMMM YYYY")).toBe("2 janvier 2026");
+	});
+
+	it("shares an instance of any other class, which only the class itself could copy", () => {
+		class Habit {
+			count = 0;
+			self = this;
+			bump = () => { this.count++; };
+			toJSON() { return this.count; }
+		}
+		const value = { habit: new Habit(), seen: new Set(["a"]) };
+		const cloned = deepClone(value);
+
+		expect(cloned).not.toBe(value);
+		expect(cloned.habit).toBe(value.habit);
+		expect(cloned.seen).toBe(value.seen);
 	});
 
 	it("keeps a __proto__ key from data.json as data", () => {

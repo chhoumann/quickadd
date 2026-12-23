@@ -1,3 +1,4 @@
+import realMoment from "moment";
 import { stringify } from "yaml";
 
 // Stub module for Obsidian API used during tests
@@ -17,6 +18,7 @@ const moment = (...args: any[]) => {
     toISOString: () => "2025-06-21T00:00:00.000Z",
   };
 };
+moment.isMoment = realMoment.isMoment;
 
 export class BaseComponent {
   disabled = false;

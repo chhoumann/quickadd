@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createCaptureChoice, createMacroChoice, createMultiChoice, createTemplateChoice } from "../types/choices/createChoice";
 import { deepClone } from "./deepClone";
 import {
+	keepLiveValues,
 	reconcileSettingsPersistPlan,
 	resolveSettingsToPersist,
 	settingsValuesEqual,
@@ -33,6 +34,31 @@ describe("settingsValuesEqual", () => {
 			expect(settingsValuesEqual({ value }, { value: other })).toBe(false);
 			expect(settingsValuesEqual({ value }, { value: {} })).toBe(false);
 		}
+	});
+
+	it("gives toJSON the key JSON.stringify would, also next to a moment", () => {
+		class KeyAware {
+			toJSON(key: string) { return `key=${key}`; }
+		}
+		const live = { price: new KeyAware(), list: [new KeyAware(), { at: new KeyAware() }], due: moment.utc("2026-01-02") };
+
+		expect(settingsValuesEqual(live, JSON.parse(JSON.stringify(live)))).toBe(true);
+		expect(settingsValuesEqual(new KeyAware(), "key=")).toBe(true);
+	});
+
+	it("ignores what JSON leaves out: undefined values and functions", () => {
+		const live = { count: 1, note: undefined, bump() { this.count++; }, list: [undefined, Number.NaN] };
+		expect(settingsValuesEqual(live, { count: 1, list: [null, null] })).toBe(true);
+		expect(settingsValuesEqual(live, { count: 1, note: null, list: [null, null] })).toBe(false);
+	});
+});
+
+describe("keepLiveValues", () => {
+	it("keeps a __proto__ key from data.json as data", () => {
+		const kept = keepLiveValues({ a: 1 }, JSON.parse('{"__proto__": {}, "a": 2}'));
+
+		expect(Object.keys(kept)).toEqual(["__proto__", "a"]);
+		expect(Object.getOwnPropertyDescriptor(kept, "__proto__")?.value).not.toBe(Object.prototype);
 	});
 });
 

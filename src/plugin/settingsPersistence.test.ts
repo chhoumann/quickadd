@@ -285,10 +285,15 @@ describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
 			raise() { this.cents += 100; }
 			toJSON() { return this.cents / 100; }
 		}
+		class Streak {
+			#days = 1;
+			extend() { this.#days++; }
+			toJSON() { return this.#days; }
+		}
 
 		/** Run a macro once: its script gets `defaultValue` as its setting, and QuickAdd saves it. */
 		async function saveScriptDefault(defaultValue: unknown) {
-			const { vault, persistence, getSettings } = createHarness();
+			const { vault, persistence, getSettings, onChoicesReplacedFromDisk } = createHarness();
 			const macro = createMacroChoice("Review");
 			const script = createUserScript("review", "review.js");
 			macro.macro.commands = [script];
@@ -296,7 +301,8 @@ describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
 			await persistence.load();
 
 			const readDisk = () => JSON.parse(vault.files.get(DATA_PATH)!);
-			const macroIn = (settings: QuickAddSettings) => settings.choices[0] as typeof macro;
+			const macroIn = (settings: QuickAddSettings) =>
+				settings.choices.find((choice) => choice.id === macro.id) as typeof macro;
 			const settingsIn = (settings: QuickAddSettings) =>
 				(macroIn(settings).macro.commands[0] as typeof script).settings;
 			initializeUserScriptSettings(settingsIn(getSettings()), {
@@ -311,8 +317,11 @@ describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
 			return {
 				vault,
 				persistence,
+				onChoicesReplacedFromDisk,
 				save,
 				live: () => macroIn(getSettings()),
+				/** What the script finds in its settings on its next run. */
+				liveValue: () => settingsIn(getSettings()).Value,
 				saved: () => settingsIn(readDisk()).Value,
 				/** What a sync tool does: write data.json without telling QuickAdd. */
 				sync: (edit: (data: QuickAddSettings, scriptSettings: Record<string, unknown>) => void) => {
@@ -326,10 +335,11 @@ describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
 
 		const jan = (day: number) => `2026-01-0${day}T00:00:00.000Z`;
 		const KINDS = [
-			{ kind: "Date", make: () => new Date(jan(1)), change: (v: Date) => v.setUTCDate(2), before: jan(1), after: jan(2), synced: jan(9) },
-			{ kind: "moment", make: () => moment.utc(jan(1)), change: (v: moment.Moment) => v.add(1, "day"), before: jan(1), after: jan(2), synced: jan(9) },
-			{ kind: "class instance", make: () => new Tally(1), change: (v: Tally) => v.count++, before: { count: 1 }, after: { count: 2 }, synced: { count: 9 } },
-			{ kind: "class instance with toJSON", make: () => new Price(250), change: (v: Price) => v.raise(), before: 2.5, after: 3.5, synced: 9.5 },
+			{ kind: "Date", make: () => new Date(jan(1)), change: (v: Date) => v.setUTCDate(v.getUTCDate() + 1), before: jan(1), after: jan(2), later: jan(3), synced: jan(9) },
+			{ kind: "moment", make: () => moment.utc(jan(1)), change: (v: moment.Moment) => v.add(1, "day"), before: jan(1), after: jan(2), later: jan(3), synced: jan(9) },
+			{ kind: "class instance", make: () => new Tally(1), change: (v: Tally) => v.count++, before: { count: 1 }, after: { count: 2 }, later: { count: 3 }, synced: { count: 9 } },
+			{ kind: "class instance with toJSON", make: () => new Price(250), change: (v: Price) => v.raise(), before: 2.5, after: 3.5, later: 4.5, synced: 9.5 },
+			{ kind: "class instance with a private field", make: () => new Streak(), change: (v: Streak) => v.extend(), before: 1, after: 2, later: 3, synced: 9 },
 		];
 
 		it.each(KINDS)("saves a $kind the script changed in place", async ({ make, change, before, after }) => {
@@ -353,7 +363,7 @@ describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
 			expect(readDisk().showCaptureNotification).toBe(!DEFAULT_SETTINGS.showCaptureNotification);
 		});
 
-		it.each(KINDS)("saves a $kind the script changes while a save is reading data.json", async ({ make, change, after }) => {
+		it.each(KINDS)("saves a $kind the script changes while a save is reading data.json", async ({ make, change, after, later }) => {
 			const value = make();
 			const { vault, save, saved } = await saveScriptDefault(value);
 			const read = vault.loadData.getMockImplementation()!;
@@ -365,6 +375,10 @@ describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
 
 			await save();
 			expect(saved()).toEqual(after);
+
+			change(value as never);
+			await save();
+			expect(saved()).toEqual(later);
 		});
 
 		it.each(KINDS)("keeps another device's value for a $kind the script left alone when it saves", async ({ make, synced }) => {
@@ -385,6 +399,64 @@ describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
 			await persistence.onExternalSettingsChange();
 			expect(live()).toMatchObject({ name: "Weekly review", macro: { commands: [{ settings: { Value: synced } }] } });
 			persistence.requestSave.cancel();
+		});
+
+		it.each(KINDS)("leaves a changed $kind in the live settings when a save merges another device's edit", async ({ make, change, after }) => {
+			const value = make();
+			const { save, saved, liveValue, sync, readDisk, onChoicesReplacedFromDisk } = await saveScriptDefault(value);
+
+			change(value as never);
+			sync((data) => { data.showCaptureNotification = !DEFAULT_SETTINGS.showCaptureNotification; });
+			await save();
+			expect(liveValue()).toBe(value);
+			expect(onChoicesReplacedFromDisk).not.toHaveBeenCalled();
+			expect(saved()).toEqual(after);
+			expect(readDisk().showCaptureNotification).toBe(!DEFAULT_SETTINGS.showCaptureNotification);
+		});
+
+		it.each(KINDS)("leaves a $kind in the live settings when another device renames its macro and adds a copy", async ({ make, change, before, after }) => {
+			const value = make();
+			const { persistence, save, saved, live, liveValue, sync, readDisk } = await saveScriptDefault(value);
+
+			sync((data) => {
+				data.choices[0].name = "Weekly review";
+				data.choices.unshift({ ...structuredClone(data.choices[0]), id: "copy" });
+			});
+			await persistence.onExternalSettingsChange();
+			expect(live().name).toBe("Weekly review");
+			expect(liveValue()).toBe(value);
+
+			change(value as never);
+			await save();
+			expect(saved()).toEqual(after);
+			expect(readDisk().choices[0]).toMatchObject({ id: "copy", macro: { commands: [{ settings: { Value: before } }] } });
+		});
+
+		it("leaves the other moments in a list alone when another device changes one", async () => {
+			const dates = [moment.utc(jan(1)), moment.utc(jan(2))];
+			const { persistence, liveValue, sync } = await saveScriptDefault(dates);
+
+			sync((_data, scriptSettings) => { scriptSettings.Value = [jan(9), jan(2)]; });
+			await persistence.onExternalSettingsChange();
+			const live = liveValue() as unknown[];
+			expect(live[0]).toBe(jan(9));
+			expect(live[1]).toBe(dates[1]);
+		});
+
+		it("gives toJSON the key or index its value is saved under, also next to a moment", async () => {
+			class KeyAware {
+				toJSON(key: string) { return `key=${key}`; }
+			}
+			const [price, item] = [new KeyAware(), new KeyAware()];
+			const { persistence, saved, liveValue, sync } = await saveScriptDefault({ price, list: [item, "a"], due: moment.utc(jan(2)) });
+			expect(saved()).toEqual({ price: "key=price", list: ["key=0", "a"], due: jan(2) });
+
+			sync((_data, scriptSettings) => { scriptSettings.Value = { price: "key=price", list: ["key=0", "synced"], due: jan(9) }; });
+			await persistence.onExternalSettingsChange();
+			const live = liveValue() as { price: unknown; list: unknown[]; due: unknown };
+			expect(live.price).toBe(price);
+			expect(live.list[0]).toBe(item);
+			expect([live.list[1], live.due]).toEqual(["synced", jan(9)]);
 		});
 	});
 

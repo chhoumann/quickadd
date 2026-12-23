@@ -1,3 +1,4 @@
+import moment from "moment";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	buildPackage,
@@ -525,6 +526,37 @@ describe("buildPackage", () => {
 		expect(JSON.stringify(result.pkg)).not.toContain("legacy-secret");
 		expect(JSON.stringify(result.pkg)).not.toContain("local-secret-ref");
 		expect(JSON.stringify(result.pkg)).not.toContain("__quickaddSecret");
+	});
+
+	it("keeps the dates in a missing script's settings and strips its text, which may be secret", async () => {
+		const macro = makeMacroChoice("macro1", "Macro", [
+			{
+				id: "cmd-us",
+				name: "Run script",
+				type: CommandType.UserScript,
+				path: "Scripts/gone.js",
+				settings: {
+					Due: moment.utc("2026-01-01"),
+					Since: new Date("2026-01-02"),
+					Runs: { count: 0 },
+					Token: "maybe-a-secret",
+				},
+			} as never,
+		]);
+		const { app, writes } = makeFakeApp();
+
+		const { pkg, missingAssets } = await buildPackage(
+			app as never,
+			buildOptions({ choices: [macro], rootChoiceIds: ["macro1"] }),
+		);
+		await writePackageToVault(app as never, pkg, "review.quickadd.json", { confirmOverwrite: async () => true });
+
+		expect(missingAssets).toEqual([{ path: "Scripts/gone.js", kind: "user-script" }]);
+		const [exported] = (JSON.parse(writes[0].content) as QuickAddPackage).choices;
+		expect((exported.choice as IMacroChoice).macro.commands[0]).toMatchObject({
+			settings: { Due: "2026-01-01T00:00:00.000Z", Since: "2026-01-02T00:00:00.000Z", Runs: { count: 0 } },
+		});
+		expect(writes[0].content).not.toContain("maybe-a-secret");
 	});
 
 	it("collects capture-template assets from a Capture choice", async () => {

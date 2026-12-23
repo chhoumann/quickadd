@@ -7,7 +7,9 @@ import { walkChoicesInSettings } from "../utils/choiceTraversal";
 import { clearEmptyFormatFlag, dedupeChoicesById } from "../utils/choiceUtils";
 import { deepClone } from "../utils/deepClone";
 import {
+	keepLiveValues,
 	reconcileSettingsPersistPlan,
+	savedForm,
 	settingsValuesEqual,
 	shouldApplyPersistedWriteToStore,
 	threeWayMergeSettings,
@@ -370,7 +372,7 @@ export class SettingsPersistence {
 				// Capture local AFTER the disk read so updates that landed while
 				// loadData() was in flight are included, then fold any further
 				// live-store drift onto that plan.
-				const local = deepClone(this.host.getSettings());
+				const local = savedForm(this.host.getSettings());
 				return reconcileSettingsPersistPlan({
 					base,
 					disk: diskSnapshot,
@@ -419,7 +421,7 @@ export class SettingsPersistence {
 
 			// Fold any last-moment store drift onto the planned write, using the
 			// plan's local snapshot as the 3-way base so disk-only fields survive.
-			const storeAtFinalMerge = deepClone(this.host.getSettings());
+			const storeAtFinalMerge = savedForm(this.host.getSettings());
 			let toWrite = plan.toWrite;
 			if (!settingsValuesEqual(storeAtFinalMerge, plan.local)) {
 				toWrite = threeWayMergeSettings(
@@ -503,12 +505,10 @@ export class SettingsPersistence {
 			if (base && settingsValuesEqual(disk, base)) return;
 
 			const merged = base
-				? threeWayMergeSettings(base, deepClone(this.host.getSettings()), disk)
+				? threeWayMergeSettings(base, savedForm(this.host.getSettings()), disk)
 				: disk;
 			this.lastPersistedSettings = deepClone(disk);
-			if (!settingsValuesEqual(merged, this.host.getSettings())) {
-				this.publishSettingsFromDisk(merged);
-			}
+			this.publishSettingsFromDisk(merged);
 			if (settingsValuesEqual(merged, disk)) {
 				// Everything this instance holds is on disk already.
 				this.requestSave.cancel();
@@ -565,12 +565,13 @@ export class SettingsPersistence {
 	}
 
 	/**
-	 * Replace the live settings with values that came from disk, without
+	 * Replace the live settings that differ from the ones on disk, without
 	 * scheduling a save of them, and tell the host when the choices changed:
 	 * they may have been added, removed or renamed elsewhere.
 	 */
-	private publishSettingsFromDisk(next: QuickAddSettings): void {
-		const previousChoices = this.host.getSettings().choices;
+	private publishSettingsFromDisk(fromDisk: QuickAddSettings): void {
+		const live = this.host.getSettings();
+		const next = keepLiveValues(live, fromDisk);
 		this.suppressSettingsSave = true;
 		try {
 			settingsStore.replaceState(next);
@@ -578,7 +579,6 @@ export class SettingsPersistence {
 		} finally {
 			this.suppressSettingsSave = false;
 		}
-		if (settingsValuesEqual(previousChoices, next.choices)) return;
-		this.host.onChoicesReplacedFromDisk(previousChoices);
+		if (next.choices !== live.choices) this.host.onChoicesReplacedFromDisk(live.choices);
 	}
 }
