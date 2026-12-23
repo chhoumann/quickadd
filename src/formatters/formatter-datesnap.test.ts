@@ -155,6 +155,12 @@ describe("date and time case transforms", () => {
 		).resolves.toBe("tuesday, august 11th, 2026.");
 	});
 
+	it("writes a DATE token with a format as text inside the brackets of another one, and TIME likewise", () => {
+		const f = new TestFormatter();
+		expect(f.renderDate("{{DATE:YYYY [{{DATE:YY}}]}}")).toBe("2023 {{DATE:YY}}");
+		expect(f.renderTime("{{TIME:[{{TIME:HH}}]}}")).toBe("{{TIME:HH}}");
+	});
+
 	it("preserves literal pipes in TIME formats and brackets case-like literals", () => {
 		const f = new TestFormatter();
 		expect(f.renderTime("{{TIME:HH|mm}}"))
