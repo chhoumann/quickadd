@@ -5,6 +5,7 @@ import type ICaptureChoice from "../types/choices/ICaptureChoice";
 import type ITemplateChoice from "../types/choices/ITemplateChoice";
 import { SELECTED_REGEX } from "../constants";
 import { CURRENT_FOLDER_TOKEN_REGEX, CURRENT_NOTE_TOKEN_REGEX } from "../formatters/helpers/currentFileTokens";
+import { everyToken } from "../formatters/helpers/tokenScan";
 import { resolveCaptureWritePosition } from "../utils/captureAction";
 import { deriveFolderMode } from "../utils/folderMode";
 import { normalizeAppendLinkOptions } from "../types/linkPlacement";
@@ -151,8 +152,6 @@ function linkUse(link: Link): CurrentNoteUse {
 	return link.requireActiveFile ? "required" : "optional";
 }
 
-const FOLDER_TOKENS = new RegExp(CURRENT_FOLDER_TOKEN_REGEX.source, "gi");
-
 /**
  * What `{{LINKCURRENT}}`, `{{LINKSECTION}}`, `{{FILENAMECURRENT}}` and
  * `{{FOLDERCURRENT}}` do without a current note depends on where the format is
@@ -163,7 +162,7 @@ const FOLDER_TOKENS = new RegExp(CURRENT_FOLDER_TOKEN_REGEX.source, "gi");
  * `{{FOLDERCURRENT}}` literal, so that token alone needs no note there.
  */
 function tokenUse(format: string, context: FormatContext, link: Link): CurrentNoteUse {
-	const text = context === "line" ? format.replace(FOLDER_TOKENS, "") : format;
+	const text = context === "line" ? format.replace(everyToken(CURRENT_FOLDER_TOKEN_REGEX), "") : format;
 	if (!CURRENT_NOTE_TOKEN_REGEX.test(text)) return "none";
 	return context === "content" && link.enabled && !link.requireActiveFile ? "optional" : "required";
 }

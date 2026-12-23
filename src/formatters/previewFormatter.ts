@@ -12,6 +12,7 @@ import { findInlineScriptSpans } from "../utils/inlineScriptSpans";
 import { getTemplateFile } from "../utils/templateFolderUtils";
 import { parseVDateOptionsForPreview } from "../utils/vdateSyntax";
 import { DATE_VARIABLE_REGEX } from "../constants";
+import { everyToken } from "./helpers/tokenScan";
 import { describePreviewFailure } from "./previewDiagnostics";
 
 /**
@@ -155,7 +156,7 @@ export abstract class PreviewFormatter extends Formatter {
 	 * is what the run does with it, so its options are not read either.
 	 */
 	protected async replaceDateVariableInString(input: string): Promise<string> {
-		return input.replace(new RegExp(DATE_VARIABLE_REGEX.source, "gi"), (match, variableName, dateFormat, rawOptions) => {
+		return input.replace(everyToken(DATE_VARIABLE_REGEX), (match, variableName, dateFormat, rawOptions) => {
 			const name = variableName?.trim();
 			if (!name) return match;
 

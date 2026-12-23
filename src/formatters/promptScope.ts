@@ -1,4 +1,5 @@
 import { NAME_VALUE_REGEX } from "../constants";
+import { everyToken } from "./helpers/tokenScan";
 
 /**
  * What the string being formatted becomes once the user answers, so a prompt
@@ -125,8 +126,7 @@ const SOLE_VALUE_TOKEN_REGEX = new RegExp(
 	"i",
 );
 
-// Any remaining `{{...}}` token once the anonymous VALUE tokens are removed.
-const ANONYMOUS_VALUE_TOKEN_REGEX = new RegExp(NAME_VALUE_REGEX.source, "gi");
+// Any `{{...}}` token at all.
 const ANY_TOKEN_REGEX = /\{\{[^}\n\r]*\}\}/;
 
 /**
@@ -144,7 +144,7 @@ export function isSoleValueToken(input: string): boolean {
  * surround it.
  */
 export function isOnlyValueToken(input: string): boolean {
-	const withoutValue = input.replace(ANONYMOUS_VALUE_TOKEN_REGEX, "");
+	const withoutValue = input.replace(everyToken(NAME_VALUE_REGEX), "");
 	if (withoutValue === input) return false;
 	return !ANY_TOKEN_REGEX.test(withoutValue);
 }

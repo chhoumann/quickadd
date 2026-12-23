@@ -351,6 +351,39 @@ describe("CompleteFormatter - global variable expansion", () => {
 	});
 });
 
+describe("CompleteFormatter - answers that hold tokens", () => {
+	const ANSWER = "{{VALUE:a}} {{VALUE}} {{FIELD:status}} {{MVALUE}} {{CLIPBOARD}} {{SELECTED}} {{MACRO:m}} $&";
+
+	it.each([
+		["{{VALUE:a}}", mocks.inputPromptPrompt],
+		["{{VALUE:a|type:text}}", mocks.inputPromptPrompt],
+		["{{VALUE}}", mocks.inputPromptPrompt],
+		["{{MVALUE}}", mocks.mathPrompt],
+	])("asks for %s once and keeps the tokens in its answer as text", async (token, prompt) => {
+		prompt.mockResolvedValue(ANSWER);
+
+		await expect(defaultFormatter().formatFileContent(`<${token}>`)).resolves.toBe(`<${ANSWER}>`);
+
+		expect(prompt).toHaveBeenCalledTimes(1);
+		expect(mocks.macroRunAndGetOutput).not.toHaveBeenCalled();
+	});
+
+	it("writes a second token of the same name after an answer that holds it", async () => {
+		mocks.inputPromptPrompt.mockResolvedValue("{{VALUE:a}}!");
+
+		await expect(defaultFormatter().formatFileContent("{{VALUE:a}}, {{VALUE:a|case:upper}}, {{VALUE:a}}"))
+			.resolves.toBe("{{VALUE:a}}!, {{VALUE:A}}!, {{VALUE:a}}!");
+		expect(mocks.inputPromptPrompt).toHaveBeenCalledTimes(1);
+	});
+
+	it("replaces a quoted typed token between other tokens on its line", async () => {
+		mocks.inputPromptPrompt.mockResolvedValueOnce("7").mockResolvedValueOnce("x");
+
+		await expect(defaultFormatter().formatFileContent('---\nsize: "{{VALUE:n|type:number}}"\nnote: "{{VALUE:b}}"\n---\n'))
+			.resolves.toBe('---\nsize: 7\nnote: "x"\n---\n');
+	});
+});
+
 describe("CompleteFormatter - macro / template / inline-script integration", () => {
 	it("replaces {{MACRO:name}} with the macro engine output", async () => {
 		mocks.macroRunAndGetOutput.mockResolvedValue("MACRO_OUT");
