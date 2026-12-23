@@ -556,6 +556,16 @@ describe("RequirementCollector - which placeholder decides a shared field", () =
 		expect((await collect("{{VALUE:size|default:huge}}", "{{VALUE:a,b|name:size|custom}}"))[0].defaultValue).toBe("huge");
 	});
 
+	it("keeps the default picks of a multi-select whose name is used again", async () => {
+		const list = "{{VALUE:a,b,c|name:tags|multi|default:a, b}}";
+
+		for (const texts of [[`${list} {{VALUE:tags}}`], [list, "{{VALUE:tags}}"], [`${list} ${list}`], ["{{VALUE:a,b,c|name:tags|multi}}", "{{VALUE:tags|default:a, b}}"], ["{{VALUE:tags|default:a, b}}", "{{VALUE:a,b,c|name:tags|multi}}"]]) {
+			expect(await collect(...texts), texts.join(" + ")).toEqual([
+				expect.objectContaining({ id: "tags", type: "suggester", options: ["a", "b", "c"], defaultValue: "a, b" }),
+			]);
+		}
+	});
+
 	it("keeps the property picker that asks before a list of the same name", async () => {
 		// In one text a named FIELD asks before the named VALUEs.
 		for (const texts of [["{{VALUE:a,b|name:client}} {{FIELD:client|name:client}}"], ["{{FIELD:client|name:client}}", "{{VALUE:a,b|name:client}}"]]) {

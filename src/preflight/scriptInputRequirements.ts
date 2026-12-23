@@ -8,22 +8,29 @@ import type { IUserScript } from "src/types/macros/commands";
 import { log } from "src/logger/logManager";
 import { getUserScriptPreloadKey, isUserScriptLoadError, loadUserScript, type LoadedUserScript } from "src/utils/userScript";
 
-/** The inputs a user script declares in `quickadd.inputs`. One that cannot be read declares none. */
+/** The inputs a user script declares in `quickadd.inputs`, without those that cannot be read. */
 export async function collectUserScriptInputs(
 	app: App,
 	command: IUserScript,
 	preloaded?: Map<string, LoadedUserScript>,
 ): Promise<FieldRequirement[]> {
-	try {
-		const loaded = await loadOnce(app, command, preloaded);
-		return getQuickAddScriptInputs(loaded?.script)
-			.map(toFieldRequirement)
-			.filter((requirement) => requirement !== null);
-	} catch (error) {
+	const skip = (error: unknown): [] => {
 		const problem = `could not inspect user script '${command.path ?? command.id}': ${error instanceof Error ? error.message : String(error)}`;
 		if (isUserScriptLoadError(error)) log.logMessage(`QuickAdd preflight ${problem}`);
 		else log.logWarning(`Preflight ${problem}`);
 		return [];
+	};
+	try {
+		const loaded = await loadOnce(app, command, preloaded);
+		return getQuickAddScriptInputs(loaded?.script).flatMap((input) => {
+			try {
+				return toFieldRequirement(input) ?? [];
+			} catch (error) {
+				return skip(error);
+			}
+		});
+	} catch (error) {
+		return skip(error);
 	}
 }
 

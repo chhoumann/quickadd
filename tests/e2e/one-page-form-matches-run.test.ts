@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createCaptureChoice, createMacroChoice, createTemplateChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
-import { createNestedChoiceCommand } from "../../src/types/macros/createCommand";
+import { createNestedChoiceCommand, createUserScript } from "../../src/types/macros/createCommand";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { expectNoPrompt, jsLiteral, POLL_OPTS, pressKey, waitForElement } from "./uiHelpers";
 
@@ -274,6 +274,53 @@ describe("the one-page form and the run", () => {
 				.toMatchObject({ ok: false, missing: [expect.objectContaining({ id: "owner" })] });
 		}
 		expect(await files()).toEqual(before);
+	});
+
+	it("keeps the default picks of a multi-select whose name is used again", async () => {
+		const { sandbox } = getContext();
+		const choice = createCaptureChoice("Tag");
+		choice.captureTo = sandbox.path("tags.md");
+		choice.createFileIfItDoesntExist = { ...choice.createFileIfItDoesntExist, enabled: true };
+		choice.format = { enabled: true, format: "{{VALUE:a,b,c|name:tags|multi|default:a, b}} / {{VALUE:tags}}\n" };
+		await run(choice);
+
+		await fillIn({});
+		await expectNote("tags.md", "a,b / a,b\n");
+	});
+
+	it("leaves a list that a macro returns to the run, which offers it after the form", async () => {
+		const { obsidian, sandbox, plugin } = getContext();
+		const projects = createMacroChoice("projects");
+		projects.macro.commands = [createUserScript("list", await seedVaultFile(obsidian, sandbox, "projects.js", 'module.exports = () => "Atlas,Borealis";'))];
+		await plugin.data<QuickAddData>().patch((data) => { data.choices.push(projects); });
+		const choice = createCaptureChoice("Update");
+		choice.captureTo = sandbox.path("updates.md");
+		choice.createFileIfItDoesntExist = { ...choice.createFileIfItDoesntExist, enabled: true };
+		choice.format = { enabled: true, format: "{{VALUE:{{MACRO:projects}}|name:project}}: {{VALUE:update}}\n" };
+		await run(choice);
+
+		expect((await shownFields()).map(([label]) => label)).toEqual(["update"]);
+		expect(await obsidian.execJson("quickadd:check", { id: choice.id })).toMatchObject({
+			ok: false, missing: [expect.objectContaining({ id: "project" }), expect.objectContaining({ id: "update" })],
+		});
+		await fillIn({ update: "shipped" });
+		await waitForElement(obsidian, ".prompt .suggestion-item");
+		expect(await offeredNotes()).toEqual(["Atlas", "Borealis"]);
+		await pressKey(obsidian, "Enter");
+		await expectNote("updates.md", "Atlas: shipped\n");
+	});
+
+	it("asks for a script's other inputs when one of them cannot be read", async () => {
+		const { obsidian, sandbox } = getContext();
+		const inputs = '{ id: "before", type: "text" }, { id: "faulty", type: "dropdown", options: ["x"], displayOptions: () => { throw new Error("no labels"); } }, { id: "after", type: "text" }';
+		const macro = createMacroChoice("Script");
+		macro.macro.commands = [createUserScript("script", await seedVaultFile(obsidian, sandbox, "inputs.js", `module.exports = { entry: () => {}, quickadd: { inputs: [${inputs}] } };`))];
+		await run(macro);
+
+		expect((await shownFields()).map(([label]) => label)).toEqual(["before", "after"]);
+		expect(await obsidian.execJson("quickadd:check", { id: macro.id })).toMatchObject({
+			ok: false, missing: [expect.objectContaining({ id: "before" }), expect.objectContaining({ id: "after" })],
+		});
 	});
 
 	it("leaves a picker that depends on an answer to the run, which asks it with the answer in it", async () => {

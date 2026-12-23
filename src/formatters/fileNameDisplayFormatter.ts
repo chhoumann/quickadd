@@ -95,10 +95,10 @@ export function pathAnswerWriter(
 	plugin: FormatterPluginContext,
 	answers: ReadonlyMap<string, unknown>,
 ): (placeholder: string) => Promise<string> {
-	let formatter: FileNameDisplayFormatter | undefined;
+	let formatter: AnswerFormatter | undefined;
 	return (placeholder) => {
 		if (!formatter) {
-			formatter = new FileNameDisplayFormatter(app, plugin);
+			formatter = new AnswerFormatter(app, plugin);
 			// The preview shows an example for an answer that is not text, so turn one into its text first.
 			formatter.seedAnswers(Object.fromEntries([...answers].map(([key, answer]) =>
 				[key, Array.isArray(answer) ? answer : formatUnknownValue(answer)])));
@@ -262,4 +262,9 @@ export class FileNameDisplayFormatter extends PreviewFormatter {
 			`Template "${templatePath}" is ${lines.length} lines; a file name is one line, so they are joined with spaces.`,
 		);
 	}
+}
+
+/** Writes answers only, so the rest of a placeholder may still be open. */
+class AnswerFormatter extends FileNameDisplayFormatter {
+	protected override readonly isOpen = () => true;
 }

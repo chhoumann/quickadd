@@ -333,6 +333,23 @@ describe("registerQuickAddCliHandlers", () => {
 		expect(executors[0].execute).not.toHaveBeenCalled();
 	});
 
+	it.each(["quickadd:check", "quickadd:run"])("suggests no flag in %s for an input that only the run can name", async (command) => {
+		const { plugin, handlers } = createPlugin([templateChoice]);
+		registerQuickAddCliHandlers(plugin);
+		const missing = [
+			{ id: "title", label: "Title", type: "text" },
+			{ id: "note …", label: "note …", type: "text", runtimeOnly: true, unnamed: true },
+		];
+		collectChoiceRequirementsMock.mockResolvedValue(missing);
+		getUnresolvedRequirementsMock.mockReturnValue(missing);
+
+		const { handler } = handlers.find((entry) => entry.command === command)!;
+		const payload = JSON.parse(await handler({ choice: templateChoice.name }));
+
+		expect(payload.missing.map(({ id }: { id: string }) => id)).toEqual(["title", "note …"]);
+		expect(payload.missingFlags).toEqual(["value-title=<value>"]);
+	});
+
 	function withTemplateFile(plugin: QuickAdd, existingPath: string) {
 		(plugin as unknown as { app: unknown }).app = {
 			vault: {

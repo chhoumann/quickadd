@@ -683,6 +683,16 @@ describe("collectChoiceRequirements - macro script metadata", () => {
 		});
 	});
 
+	it("lists a script's other inputs when one of them cannot be read", async () => {
+		const faulty = { id: "faulty", type: "dropdown", options: ["x"], displayOptions: () => { throw new Error("no labels"); } };
+		getUserScriptMock.mockResolvedValue({ quickadd: { inputs: [{ id: "before", type: "text" }, faulty, { id: "after", type: "text" }] } });
+
+		const requirements = await collect(createMacroChoice(scriptCommand), choiceExecutor);
+
+		expect(requirements.map(({ id }) => id)).toEqual(["before", "after"]);
+		expect(logWarningMock.mock.calls).toEqual([[expect.stringMatching(/'script\.js'.*no labels/)]]);
+	});
+
 	// Answered in the form, it would also answer the {{VALUE}}, which takes a name in any letter case.
 	it("leaves a script's input to the run with a {{VALUE}} of the same name that waits, in another letter case", async () => {
 		getUserScriptMock.mockResolvedValue({ quickadd: { inputs: [{ id: "Due", type: "text" }, { id: "other", type: "text" }] } });

@@ -17,7 +17,7 @@ import { findInlineScriptSpans } from "../utils/inlineScriptSpans";
 import { parseMacroToken } from "../utils/macroSyntax";
 import { getPeriodicNoteSettings, PERIODIC_NOTE_REGEX, type Period, periodicNoteLink, periodicNotePath } from "../utils/periodicNotes";
 import { unescapePipesInTokens } from "../utils/pipeEscapes";
-import { parseAnonymousValueOptions } from "../utils/valueSyntax";
+import { type IsOpen, parseAnonymousValueOptions } from "../utils/valueSyntax";
 import type { NumericInputConfig, SliderConfig, ValueInputType } from "../utils/valueSyntaxTypes";
 import { SILENT_WARN, type WarnSink } from "../utils/warnSink";
 import { findDateVariableFormat, replaceDateInString, replaceTimeInString } from "./helpers/dateTokens";
@@ -80,6 +80,9 @@ export abstract class TokenPipeline {
 	protected valuePromptContext?: PromptContext;
 	/** The {{VALUE}} prompt's input type when the token sets none. */
 	protected defaultValueInputType?: ValueInputType;
+
+	/** A run fills in everything inside a placeholder before it reads it. The one-page form reads the same text earlier. */
+	protected readonly isOpen: IsOpen = () => false;
 
 	protected constructor(protected readonly app?: App) {}
 
@@ -276,7 +279,7 @@ export abstract class TokenPipeline {
 			await this.settleInput(definition);
 		}
 		return replaceTokens(input, inputTokenPattern("variable"), async (match, before) => {
-			const token = readInputToken("variable", match, this.warnSink);
+			const token = readInputToken("variable", match, this.warnSink, this.isOpen);
 			if (!token) {
 				const context = `${before.slice(-10)}${match.input.slice(match.index, match.index + 30)}`;
 				throw new Error(`Unable to parse variable. Invalid syntax in: "${context}..."`);
@@ -315,7 +318,7 @@ export abstract class TokenPipeline {
 
 		let tokens: VariableToken[];
 		try {
-			tokens = inputTokensIn(input, "variable");
+			tokens = inputTokensIn(input, "variable", this.isOpen);
 		} catch {
 			// The main pass throws for the malformed token, before any suggester is shown.
 			return [];
@@ -325,7 +328,8 @@ export abstract class TokenPipeline {
 		const definitions = new Map<string, VariableToken>();
 		for (const token of tokens) {
 			const key = token.key.toLowerCase();
-			if (!token.parsed.hasOptions || !token.parsed.aliasName) reused.add(key);
+			const isList = token.parsed.hasOptions || this.isOpen(token.parsed.variableName);
+			if (!isList || !token.parsed.aliasName) reused.add(key);
 			else if (reused.has(key) && !definitions.has(key)) definitions.set(key, token);
 		}
 		return [...definitions.values()];

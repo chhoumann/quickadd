@@ -177,11 +177,15 @@ function repeatVariable(field: FieldRequirement, { parsed }: VariableToken): Fie
 	};
 }
 
-/** `value` as a default of `field`: one a list does not offer is none. Read without its list, it is still quoted. */
+/**
+ * `value` as a default of `field`. A dropdown would show its first option for one
+ * it does not offer, so that is none. A suggester finds its picks in the text itself.
+ */
 function listedDefault(field: FieldRequirement, value: string | undefined): string | undefined {
 	if (value === undefined || !field.options?.length) return value;
+	// Read without its list, it is still quoted.
 	const option = unwrapQuotedValue(value);
-	return field.suggesterConfig?.allowCustomInput || field.options.includes(option) ? option : undefined;
+	return field.type !== "dropdown" || field.options.includes(option) ? option : undefined;
 }
 
 // == {{VDATE:<name>}} == //

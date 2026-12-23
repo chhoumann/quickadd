@@ -28,6 +28,9 @@ const MARK = /\uFDD1(\d*)\uFDD2/g;
 const UNKNOWN = "\uFDD1\uFDD2";
 const hasMark = (text: string | undefined) => text?.includes("\uFDD1") ?? false;
 const withoutMarks = (text: string) => text.replace(MARK, "");
+/** Whether an answer stands in the options of a pick list, or in their labels. */
+const listHoldsAnswer = (token: InputToken) =>
+	token.kind === "variable" && [token.parsed.variableName, ...(token.parsed.displayValues ?? [])].some(hasMark);
 /** For an error's text, which can quote part of a mark. */
 const withoutPartsOfMarks = (text: string) => text.replace(/\uFDD1\d*\uFDD2?|\d*\uFDD2/g, "");
 
@@ -63,6 +66,7 @@ export class RequirementCollector extends TokenPipeline {
 	private readonly markedIds: string[];
 	/** Each included template's result, and the depth it was read at. Without it a dense include graph fans out exponentially. */
 	private readonly includes: Map<string, { depth: number; output: string }>;
+	protected override readonly isOpen = hasMark;
 	private readonly dayIsUnknown: boolean;
 	private readonly isLater: boolean;
 	/** What the run has an answer for by now: names answered up front, by an earlier step, or by a field here. */
@@ -159,7 +163,8 @@ export class RequirementCollector extends TokenPipeline {
 		if (hasMark(written.key)) return written.key.includes(UNKNOWN) ? this.listUnnamed(written) : undefined;
 		if (UNLISTED_ONCE_ANSWERED.has(written.kind) && this.isAnswered(written)) return undefined;
 		const dependsOnAnswer = this.dependsOnAnswer(written);
-		const token = this.withAnswer(written, "");
+		// A blank label or default is none, but a blank list is no placeholder at all.
+		const token = this.withAnswer(written, listHoldsAnswer(written) ? "…" : "");
 
 		const id = reusedAnswerKey(token, this.known) ?? token.key;
 		let requirement = this.requirements.get(id);
@@ -188,9 +193,9 @@ export class RequirementCollector extends TokenPipeline {
 		return token.key;
 	}
 
-	/** `token` as it reads with `answer` where its marks stand. */
+	/** `token` as it reads with `answer` where its marks stand, also when its labels then no longer match its list. */
 	private withAnswer(token: InputToken, answer: string): InputToken {
-		return hasMark(token.raw) ? inputTokensIn(token.raw.replace(MARK, answer), token.kind)[0] : token;
+		return hasMark(token.raw) ? inputTokensIn(token.raw.replace(MARK, answer), token.kind, () => true)[0] : token;
 	}
 
 	/** Whether the prompt for `token`, such as its default, reads differently for different answers. The {{VALUE}}s of a text say it together. */
@@ -199,6 +204,8 @@ export class RequirementCollector extends TokenPipeline {
 			return hasMark(this.valuePromptContext?.defaultValue) || hasMark(this.valuePromptContext?.label);
 		}
 		if (!hasMark(token.raw)) return false;
+		// One answer can hold several options, which turn a text field into a pick list.
+		if (listHoldsAnswer(token)) return true;
 		const promptFor = (answer: string) => JSON.stringify(requirementFor(this.withAnswer(token, answer), this.inputContext()));
 		return promptFor("1") !== promptFor("2");
 	}

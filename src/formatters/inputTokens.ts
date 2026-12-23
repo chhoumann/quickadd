@@ -11,6 +11,7 @@ import { defaultDateVariableFormat } from "../utils/dateTokenCodec";
 import { FieldSuggestionParser } from "../utils/FieldSuggestionParser";
 import { type ParsedFileToken, parseFileToken } from "../utils/fileSyntax";
 import {
+	type IsOpen,
 	type ParsedValueToken,
 	parseValueToken,
 	resolveExistingVariableKey,
@@ -85,7 +86,7 @@ const PATTERNS: Record<InputToken["kind"], RegExp> = {
 };
 
 type Readers = {
-	[Kind in InputToken["kind"]]: (match: RegExpExecArray, warn: WarnSink) => InputTokenOf<Kind> | null;
+	[Kind in InputToken["kind"]]: (match: RegExpExecArray, warn: WarnSink, isOpen?: IsOpen) => InputTokenOf<Kind> | null;
 };
 
 const READERS: Readers = {
@@ -106,8 +107,8 @@ const READERS: Readers = {
 			usesDefaultFormat: !ownFormat,
 		};
 	},
-	variable: ([raw, inner], warn) => {
-		const parsed = inner ? parseValueToken(inner, { warn }) : null;
+	variable: ([raw, inner], warn, isOpen) => {
+		const parsed = inner ? parseValueToken(inner, { warn, isOpen }) : null;
 		return parsed && { kind: "variable", raw, key: parsed.variableKey, parsed };
 	},
 	field: ([raw, property, filters], warn) => {
@@ -138,14 +139,15 @@ export function readInputToken<Kind extends InputToken["kind"]>(
 	kind: Kind,
 	match: RegExpExecArray,
 	warn: WarnSink,
+	isOpen?: IsOpen,
 ): InputTokenOf<Kind> | null {
-	return READERS[kind](match, warn);
+	return READERS[kind](match, warn, isOpen);
 }
 
 /** Every complete placeholder of one kind, left to right. Silent, since filling them reports their mistakes. */
-export function inputTokensIn<Kind extends InputToken["kind"]>(input: string, kind: Kind): InputTokenOf<Kind>[] {
+export function inputTokensIn<Kind extends InputToken["kind"]>(input: string, kind: Kind, isOpen?: IsOpen): InputTokenOf<Kind>[] {
 	return tokensIn(input, PATTERNS[kind])
-		.map((match) => readInputToken(kind, match, SILENT_WARN))
+		.map((match) => readInputToken(kind, match, SILENT_WARN, isOpen))
 		.filter((token) => token !== null);
 }
 

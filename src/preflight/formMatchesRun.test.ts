@@ -506,6 +506,39 @@ describe("a plain {{VALUE}} whose default includes a template with a {{VALUE}} o
 	});
 });
 
+describe("a named list that only the run can know", () => {
+	it.each([
+		["is a macro's output", "{{VALUE:{{MACRO:projects}}|name:project}} {{VALUE:project}}"],
+		["is a macro's output, with a label", "{{VALUE:{{MACRO:projects}}|name:project|label:Project}}"],
+		["is a macro's output, shown as another macro's", "{{VALUE:{{MACRO:projects}}|name:project|text:{{MACRO:names}}}}"],
+		["comes after a use of its name", "{{VALUE:project}} {{VALUE:{{MACRO:projects}}|name:project}}"],
+	])("is asked after the form when it %s", async (_name, list) => {
+		const scenario = { choice: capture(`${list}: {{VALUE:other}}`) };
+		vi.spyOn(CompleteFormatter.prototype as unknown as { getMacroValue(): Promise<string> }, "getMacroValue").mockResolvedValue("Atlas,Borealis");
+
+		expect((await formFor(scenario)).map(({ id, runtimeOnly }) => [id, Boolean(runtimeOnly)])).toEqual([["project", true], ["other", false]]);
+		expect((await askedByRun(scenario)).map((ask) => ask.key)).toEqual(["project", "other"]);
+	});
+
+	it("is not asked for when it was answered up front", async () => {
+		const scenario = { choice: capture("{{VALUE:{{MACRO:projects}}|name:project|text:{{MACRO:names}}}}: {{VALUE:other}}"), variables: { project: "Atlas" } };
+		vi.spyOn(CompleteFormatter.prototype as unknown as { getMacroValue(): Promise<string> }, "getMacroValue").mockResolvedValue("Atlas,Borealis");
+
+		expect((await formFor(scenario)).map(({ id }) => id)).toEqual(["other"]);
+		expect((await askedByRun(scenario)).map((ask) => ask.key)).toEqual(["other"]);
+	});
+
+	it("is asked after the form when one of its labels holds an answer", async () => {
+		const scenario = { choice: capture("{{VALUE:a,b|name:size|text:{{VDATE:day,YYYY}},Big}}") };
+
+		expect(await formFor(scenario)).toEqual([
+			expect.objectContaining({ id: "size", runtimeOnly: true, options: ["a", "b"], displayOptions: ["…", "Big"] }),
+			expect.objectContaining({ id: "day", type: "date" }),
+		]);
+		expect((await askedByRun(scenario)).map((ask) => ask.key)).toEqual(["day", "size"]);
+	});
+});
+
 describe("a placeholder that depends on an answer in the form", () => {
 	it("is left out when the answer is part of its name, and the run asks it", async () => {
 		const scenario = { choice: capture("{{FILE:People/{{VALUE:team}}}} {{FIELD:{{VALUE:team}} role}}") };
