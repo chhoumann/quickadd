@@ -40,26 +40,18 @@ import { isObjectRecord } from "../utils/isRecord";
  */
 export function normalizeImportedChoice(choice: IChoice): void {
 	if (isTemplateChoice(choice)) normalizeTemplateChoice(choice);
-	if (choice.type === "Capture" || choice.type === "Template") {
-		// As migrateFileOpeningSettings does for data.json.
-		const legacy = choice as IChoice & { fileOpening?: unknown; openFileInNewTab?: unknown; openFileInMode?: unknown };
-		const fromLegacy = legacy.fileOpening ? null : fileOpeningFromLegacyFields(legacy);
-		if (fromLegacy) legacy.fileOpening = fromLegacy;
-	}
+	if (choice.type !== "Capture" && choice.type !== "Template") return;
+	// As migrateFileOpeningSettings does for data.json.
+	const legacyOpening = choice.fileOpening ? null : fileOpeningFromLegacyFields(choice);
+	if (legacyOpening) choice.fileOpening = legacyOpening;
 	// New Captures start with these on, but a package that leaves them out has
 	// always run with them off.
-	const insertAfter = (choice as IChoice & { insertAfter?: unknown }).insertAfter;
-	if (choice.type === "Capture" && isObjectRecord(insertAfter)) {
-		insertAfter.insertAtEnd ??= false;
-		insertAfter.createIfNotFound ??= false;
+	if (choice.type === "Capture" && isObjectRecord(choice.insertAfter)) {
+		choice.insertAfter.insertAtEnd ??= false;
+		choice.insertAfter.createIfNotFound ??= false;
 	}
-	const defaults =
-		choice.type === "Capture" || choice.type === "Template"
-			? createChoice(choice.type, choice.name)
-			: undefined;
-	if (!defaults) return;
 	const target = choice as unknown as Record<string, unknown>;
-	for (const [key, value] of Object.entries(defaults)) {
+	for (const [key, value] of Object.entries(createChoice(choice.type, choice.name))) {
 		if (value === undefined) continue;
 		const current = target[key];
 		if (current === undefined) target[key] = value;

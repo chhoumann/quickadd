@@ -20,11 +20,11 @@ import { choiceNoun } from "../../utils/choiceNoun";
 import {
 	clearUserScriptSecretsFromCommand,
 	detectUserScriptSecretOptions,
+	userScriptsInChoice,
 } from "../../utils/userScriptSecrets";
 import { log } from "../../logger/logManager";
 import { escapesVaultBoundary } from "../../utils/vaultPathBoundary";
 import {
-	collectUserScriptPathsFromChoice,
 	duplicateChoice,
 } from "../../services/choiceTree";
 
@@ -44,11 +44,11 @@ async function buildSecretOptionNamesByPath(
 	app: App,
 	choice: IChoice,
 ): Promise<Map<string, ReadonlySet<string> | null>> {
-	const paths = new Set<string>();
-	collectUserScriptPathsFromChoice(choice, paths);
+	const paths = new Set(Array.from(userScriptsInChoice(choice), (script) => script.path));
 	const secretOptionNamesByPath = new Map<string, ReadonlySet<string> | null>();
 
 	for (const path of paths) {
+		if (typeof path !== "string") continue;
 		try {
 			// The userscript path comes from data.json, untrusted on a synced or
 			// imported vault, so never stat an out-of-vault path.

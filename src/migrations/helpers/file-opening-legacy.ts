@@ -52,6 +52,7 @@ function createFileOpeningFromLegacy(
  * no legacy setting. Shared by the data.json migrations and package import.
  */
 export function fileOpeningFromLegacyFields(choice: {
+	fileOpening?: unknown;
 	openFileInNewTab?: unknown;
 	openFileInMode?: unknown;
 }): FileOpeningSettings | null {

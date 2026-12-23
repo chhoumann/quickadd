@@ -80,7 +80,7 @@ export function createCaptureChoice(name: string): ICaptureChoice {
 }
 
 export function createMacroChoice(name: string): IMacroChoice {
-	return { ...choiceBase("Macro", name), macro: createMacro(name), runOnStartup: false };
+	return { ...choiceBase("Macro", name), runOnStartup: false, macro: createMacro(name) };
 }
 
 export function createMultiChoice(name: string, choices: IChoice[] = []): IMultiChoice {

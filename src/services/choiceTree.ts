@@ -2,7 +2,7 @@ import { isMultiChoice } from "../types/choices/choiceGuards";
 import { createChoice } from "../types/choices/createChoice";
 import type IChoice from "../types/choices/IChoice";
 import type IMultiChoice from "../types/choices/IMultiChoice";
-import { macroCommandsValueOf, regenerateIds } from "../utils/macroUtils";
+import { regenerateIds } from "../utils/macroUtils";
 import {
 	childChoicesOf,
 	hasChildChoices,
@@ -11,7 +11,6 @@ import {
 } from "../utils/choiceUtils";
 import { excludeKeys } from "../utils/excludeKeys";
 import { deepClone } from "../utils/deepClone";
-import { isRecord } from "../utils/isRecord";
 import {
 	stripUserScriptSecretRefsFromChoice,
 	type UserScriptSecretSanitizerOptions,
@@ -22,88 +21,35 @@ import {
 // its prompts in gui/choiceList/choiceUiService.ts.
 
 /**
- * Recursively duplicates a choice, ensuring unique ids and deep-cloning macros.
+ * Recursively duplicates a choice, giving the copy and everything in it new ids.
+ * A setting the source lacks gets a new choice's default. What a folder or macro
+ * holds does not: contents that cannot be read are carried across as they are,
+ * so the copy can still be repaired by hand like the original.
  */
 export function duplicateChoice(
 	choice: IChoice,
 	secretSanitizerOptions?: UserScriptSecretSanitizerOptions,
 ): IChoice {
-	const newChoice = createChoice(choice.type, `${choice.name} (copy)`);
+	const defaults = createChoice(choice.type, `${choice.name} (copy)`);
+	const settings = excludeKeys(choice, ["id", "name"]);
+	const copyWith = (contents: object) => ({ ...defaults, ...settings, ...contents }) as IChoice;
 
 	if (choice.type === "Multi") {
-		return {
-			...newChoice,
-			// Preserve command/onePageInput/placeholder/collapsed etc. (symmetry with
-			// the other choice types).
-			...excludeKeys(choice, ["id", "name", "choices"]),
-			// Children get fresh ids too. Unreadable children are carried across
-			// verbatim rather than replaced by a fabricated [], so the copy is as
-			// faithful as the original and can still be repaired by hand.
-			choices: hasChildChoices(choice)
-				? choice.choices
-						.filter(isChoiceLike)
-						.map((child) => duplicateChoice(child, secretSanitizerOptions))
-				: choice.choices,
-		};
+		const choices = hasChildChoices(choice)
+			? choice.choices.filter(isChoiceLike).map((child) => duplicateChoice(child, secretSanitizerOptions))
+			: choice.choices;
+		return copyWith({ choices });
 	}
-
-	Object.assign(newChoice, excludeKeys(choice, ["id", "name"]));
-
-	if (newChoice.type === "Macro") {
-		newChoice.macro = deepClone(newChoice.macro);
-		regenerateIds(newChoice.macro);
-		stripUserScriptSecretRefsFromChoice(newChoice, secretSanitizerOptions);
-	}
-
-	return newChoice;
-}
-
-function collectUserScriptPathsFromCommand(
-	command: unknown,
-	paths: Set<string>,
-): void {
-	if (!isRecord(command)) return;
-
-	if (command.type === "UserScript" && typeof command.path === "string") {
-		paths.add(command.path);
-	}
-
-	if (Array.isArray(command.thenCommands)) {
-		for (const child of command.thenCommands) {
-			collectUserScriptPathsFromCommand(child, paths);
-		}
-	}
-
-	if (Array.isArray(command.elseCommands)) {
-		for (const child of command.elseCommands) {
-			collectUserScriptPathsFromCommand(child, paths);
-		}
-	}
-
-	collectUserScriptPathsFromChoice(command.choice, paths);
-}
-
-export function collectUserScriptPathsFromChoice(
-	choice: unknown,
-	paths: Set<string>,
-): void {
-	if (!isRecord(choice)) return;
 
 	if (choice.type === "Macro") {
-		// An array-valued `macro` is the command list, as the macro builder reads it.
-		const commands = macroCommandsValueOf(choice.macro);
-		if (Array.isArray(commands)) {
-			for (const command of commands) {
-				collectUserScriptPathsFromCommand(command, paths);
-			}
-		}
+		const macro = deepClone(choice.macro);
+		regenerateIds(macro);
+		const copy = copyWith({ macro });
+		stripUserScriptSecretRefsFromChoice(copy, secretSanitizerOptions);
+		return copy;
 	}
 
-	if (choice.type === "Multi" && Array.isArray(choice.choices)) {
-		for (const child of choice.choices) {
-			collectUserScriptPathsFromChoice(child, paths);
-		}
-	}
+	return copyWith({});
 }
 
 export function createToggleCommandChoice(choice: IChoice): IChoice {

@@ -1,53 +1,16 @@
-import { log } from "../logger/logManager";
-import type { MigrationContext } from "../types/pluginContext";
-import type { Migration, MigrationResult } from "./Migrations";
-import type ITemplateChoice from "../types/choices/ITemplateChoice";
-import type ICaptureChoice from "../types/choices/ICaptureChoice";
-import type IChoice from "../types/choices/IChoice";
-import {
-	settingsTreeHasUnreadableData,
-	walkChoicesInSettings,
-} from "../utils/choiceTraversal";
 import { fileOpeningFromLegacyFields } from "./helpers/file-opening-legacy";
-
-type LegacyFileOpeningChoice = (ITemplateChoice | ICaptureChoice) & {
-	openFileInNewTab?: unknown;
-	openFileInMode?: unknown;
-};
+import { migrateEveryChoice } from "./helpers/migrateEveryChoice";
+import type { Migration } from "./Migrations";
 
 const migrateFileOpeningSettings: Migration = {
 	description: "Migrate legacy openFileInNewTab settings to new fileOpening format",
-	migrate: async (plugin: MigrationContext): Promise<MigrationResult | void> => {
-		log.logMessage("Starting migration of file opening settings...");
 
-		// Legacy fields are not read at runtime, so skipped subtrees must retry.
-		// The migration runner saves once after the complete batch.
-		const unreadable = settingsTreeHasUnreadableData(plugin.settings);
-
-		let migratedCount = 0;
-
-		const migrateFileOpening = (choice: IChoice) => {
-			if (choice.type !== "Template" && choice.type !== "Capture") return;
-
-			const templateOrCaptureChoice = choice as LegacyFileOpeningChoice;
-
-			// Only migrate if new fileOpening doesn't exist but legacy settings do
-			if (templateOrCaptureChoice.fileOpening) return;
-			const migrated = fileOpeningFromLegacyFields(templateOrCaptureChoice);
-			if (migrated) {
-				templateOrCaptureChoice.fileOpening = migrated;
-
-				migratedCount++;
-				log.logMessage(`Migrated file opening settings for choice: ${choice.name}`);
-			}
-		};
-
-		walkChoicesInSettings(plugin.settings, migrateFileOpening);
-
-		log.logMessage(`Migration complete. Migrated ${migratedCount} choices.`);
-
-		if (unreadable) return { complete: false };
-	},
+	migrate: async (plugin) =>
+		migrateEveryChoice(plugin.settings, (choice) => {
+			if ((choice.type !== "Template" && choice.type !== "Capture") || choice.fileOpening) return;
+			const legacy = fileOpeningFromLegacyFields(choice);
+			if (legacy) choice.fileOpening = legacy;
+		}),
 };
 
 export default migrateFileOpeningSettings;

@@ -411,7 +411,8 @@ async function clearRefsFromSettings(
 	return results.every(Boolean);
 }
 
-function* userScriptsInChoice(choice: unknown): Generator<Record<string, unknown>> {
+/** Every user script step under a choice, read off untrusted data. */
+export function* userScriptsInChoice(choice: unknown): Generator<Record<string, unknown>> {
 	if (!isRecord(choice)) return;
 	if (choice.type === "Macro") {
 		yield* userScriptsInCommands(macroCommandsValueOf(choice.macro));
