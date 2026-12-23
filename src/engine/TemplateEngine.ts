@@ -4,7 +4,6 @@ import { stripCursorMarkers } from "../utils/capturePlacement";
 import { getBodyStartOffset } from "../utils/noteContentInsertion";
 import { getMarkdownEditorViewForFile, setMarkdownCursorsAtOffsets } from "../utils/editorInsertion";
 import { processNote } from "../utils/noteContent";
-import { QuickAddEngine } from "./QuickAddEngine";
 import { createFileWithInput, stripLeadingSlash } from "./vaultFiles";
 import {
 	postProcessFrontMatter,
@@ -38,7 +37,7 @@ import { log } from "../logger/logManager";
 import { assertCreatableFilePath } from "./assertCreatableFilePath";
 import { restoreUserTextAt } from "../formatters/helpers/userText";
 
-export abstract class TemplateEngine extends QuickAddEngine {
+export abstract class TemplateEngine {
 	protected formatter: CompleteFormatter;
 	protected cursorPlacement: EditorCursorPlacement | null = null;
 	protected templaterCursorHandled = false;
@@ -110,24 +109,17 @@ export abstract class TemplateEngine extends QuickAddEngine {
 	}
 
 	protected constructor(
-		app: App,
-		protected plugin: ChoiceRuntimePlugin,
+		protected readonly app: App,
+		protected readonly plugin: ChoiceRuntimePlugin,
 		protected readonly runtime: FormatterExecutionRuntime,
 		choiceExecutor?: IChoiceExecutor,
 		inclusion?: TemplateInclusionState,
 	) {
-		super(app);
 		this.formatter = new CompleteFormatter(app, plugin, choiceExecutor, runtime);
 		if (inclusion) {
 			this.formatter.setTemplateInclusionState(inclusion);
 		}
 	}
-
-	public abstract run():
-		| Promise<void>
-		| Promise<string>
-		| Promise<{ file: TFile; content: string }>;
-
 
 	/**
 	 * Strips the target folder from the start of a formatted file name so

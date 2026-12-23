@@ -462,10 +462,7 @@ export class ChoiceExecutor implements IChoiceExecutor {
 			macroChoice,
 			this,
 			this.variables,
-			this.preloadedUserScripts,
-			undefined,
-			originLeaf,
-			chain,
+			{ preloadedUserScripts: this.preloadedUserScripts, originLeaf, chain },
 		);
 		const previousOverride = this.macroOnePageInput;
 		this.macroOnePageInput = macroChoice.onePageInput ?? previousOverride;

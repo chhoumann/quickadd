@@ -1,12 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { validateStructuredVariables } from './helpers/frontmatterPostProcessor';
+import { validateStructuredVariables } from './frontmatterPostProcessor';
 
-describe('QuickAddEngine - Structured Variable Validation', () => {
-	const engine = {
-		testValidateStructuredVariables: (vars: Map<string, unknown>) =>
-			validateStructuredVariables(vars),
-	};
-
+describe('validateStructuredVariables', () => {
 	describe('Valid variables', () => {
 		it('should validate simple primitives', () => {
 			const vars = new Map<string, unknown>([
@@ -16,7 +11,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 				['null', null],
 			]);
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(true);
 			expect(result.errors).toHaveLength(0);
@@ -30,7 +25,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 				['mixedArray', [1, 'two', true, null]],
 			]);
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(true);
 			expect(result.errors).toHaveLength(0);
@@ -42,7 +37,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 				['nestedObject', { user: { name: 'test', active: true } }],
 			]);
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(true);
 			expect(result.errors).toHaveLength(0);
@@ -53,7 +48,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 				['dateString', '@date:2024-01-15T10:30:00.000Z'],
 			]);
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(true);
 			expect(result.errors).toHaveLength(0);
@@ -66,7 +61,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 				['func', () => {}],
 			]);
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(false);
 			expect(result.errors).toHaveLength(1);
@@ -79,7 +74,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 				['sym', Symbol('test')],
 			]);
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(false);
 			expect(result.errors).toHaveLength(1);
@@ -92,7 +87,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 				['bigNum', BigInt(123)],
 			]);
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(true); // Warning, not error
 			expect(result.warnings).toHaveLength(1);
@@ -105,7 +100,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 				['obj', { data: 'test', callback: () => {} }],
 			]);
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(false);
 			expect(result.errors).toHaveLength(1);
@@ -127,7 +122,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 				['obj', obj],
 			]);
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(true);
 			expect(result.errors).toHaveLength(0);
@@ -150,7 +145,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 				['obj', obj],
 			]);
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(true);
 			expect(result.errors).toHaveLength(0);
@@ -164,7 +159,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 				['circular', circular],
 			]);
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(false);
 			expect(result.errors).toHaveLength(1);
@@ -181,7 +176,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 				['nested', obj1],
 			]);
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(false);
 			expect(result.errors.length).toBeGreaterThan(0);
@@ -196,7 +191,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 				['arrayCircular', arr],
 			]);
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(false);
 			expect(result.errors).toHaveLength(1);
@@ -223,7 +218,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 				['deepObj', deepObj],
 			]);
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(true);
 			expect(result.errors).toHaveLength(0);
@@ -240,7 +235,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 				['tooDeep', deepObj],
 			]);
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(false);
 			expect(result.errors.length).toBeGreaterThan(0);
@@ -259,7 +254,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 				['deepArray', deepArr],
 			]);
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(false);
 			expect(result.errors.length).toBeGreaterThan(0);
@@ -278,7 +273,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 				['sym', Symbol('test')],
 			]);
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(false);
 			expect(result.errors.length).toBeGreaterThanOrEqual(3);
@@ -295,7 +290,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 				['problematic', problematic],
 			]);
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(false);
 			expect(result.errors.length).toBeGreaterThanOrEqual(2); // function and symbol
@@ -307,7 +302,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 		it('should handle empty Map', () => {
 			const vars = new Map<string, unknown>();
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(true);
 			expect(result.errors).toHaveLength(0);
@@ -320,7 +315,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 				['nullVal', null],
 			]);
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(true);
 			expect(result.errors).toHaveLength(0);
@@ -331,7 +326,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 				['date', new Date('2024-01-15')],
 			]);
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(true);
 			expect(result.errors).toHaveLength(0);
@@ -342,7 +337,7 @@ describe('QuickAddEngine - Structured Variable Validation', () => {
 				['event', { name: 'Meeting', date: new Date('2024-01-15'), attendees: ['Alice', 'Bob'] }],
 			]);
 
-			const result = engine.testValidateStructuredVariables(vars);
+			const result = validateStructuredVariables(vars);
 
 			expect(result.isValid).toBe(true);
 			expect(result.errors).toHaveLength(0);

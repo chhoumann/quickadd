@@ -236,7 +236,7 @@ describe("MacroChoiceEngine user script entry handling", () => {
 			macroChoice,
 			choiceExecutor,
 			variables,
-			preloaded,
+			{ preloadedUserScripts: preloaded },
 		);
 
 		await engine["executeUserScript"](userScriptCommand);
@@ -270,7 +270,7 @@ describe("MacroChoiceEngine user script entry handling", () => {
 			macroChoice,
 			choiceExecutor,
 			variables,
-			preloaded,
+			{ preloadedUserScripts: preloaded },
 		);
 
 		const barCommand = { ...userScriptCommand, name: "Script::bar" };

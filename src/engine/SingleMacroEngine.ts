@@ -136,10 +136,7 @@ export class SingleMacroEngine {
 			macroChoice,
 			this.choiceExecutor,
 			this.variables,
-			undefined,
-			context?.label,
-			null,
-			enterChoice(macroChoice, ancestry),
+			{ promptLabel: context?.label, chain: enterChoice(macroChoice, ancestry) },
 		);
 
 		if (memberAccess?.length) {

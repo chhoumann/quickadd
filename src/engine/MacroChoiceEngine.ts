@@ -9,7 +9,6 @@ import { reportError } from "../utils/errorUtils";
 import type { LoadedUserScript } from "../utils/userScript";
 import { executeUserScript, type ScriptParameters } from "./userScriptExecution";
 import { createScriptParameters } from "./scriptParameters";
-import { QuickAddEngine } from "./QuickAddEngine";
 import type { ChoiceRuntimePlugin } from "../types/pluginContext";
 import type { FormatterExecutionRuntime } from "../formatters/formatterRuntime";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
@@ -75,44 +74,46 @@ function getConditionalScriptCacheKey(condition: ScriptCondition): string {
 	return `${condition.scriptPath}::${condition.exportName ?? "default"}`;
 }
 
-export class MacroChoiceEngine extends QuickAddEngine {
-	public choice: IMacroChoice;
-	public params: ScriptParameters;
-	protected output: unknown;
+interface MacroRunOptions {
+	/** User scripts the requirement scan already loaded, so they do not run their top level twice. */
+	preloadedUserScripts?: Map<string, LoadedUserScript>;
+	/** Placeholder for the picker of a script that exports several members. */
+	promptLabel?: string;
+	originLeaf?: WorkspaceLeaf | null;
+	/** This run's {@link ChoiceChain}; a macro run on its own is the whole chain. */
+	chain?: ChoiceChain;
+}
+
+export class MacroChoiceEngine {
+	public readonly params: ScriptParameters;
+	private output: unknown;
 	/**
 	 * The last step that ran and was neither a Wait nor a Conditional, for the
 	 * Templater re-run notice. Kept on the engine so it carries across
 	 * Conditional branches, which run through a nested executeCommands.
 	 */
 	private previousStep: ICommand | undefined;
-	protected macro: IMacro;
-	protected choiceExecutor: IChoiceExecutor;
-	protected readonly plugin: ChoiceRuntimePlugin;
-	protected readonly runtime: FormatterExecutionRuntime;
-	private conditionalScriptCache = new Map<string, ConditionalScriptRunner>();
+	private readonly macro: IMacro;
+	private readonly conditionalScriptCache = new Map<string, ConditionalScriptRunner>();
 	private readonly preloadedUserScripts: Map<string, LoadedUserScript>;
-	private readonly promptLabel?: string;
+	private readonly promptLabel: string | undefined;
+	private readonly originLeaf: WorkspaceLeaf | null;
+	private readonly chain: ChoiceChain;
+
 	constructor(
-		app: App,
-		plugin: ChoiceRuntimePlugin,
-		runtime: FormatterExecutionRuntime,
-		choice: IMacroChoice,
-		choiceExecutor: IChoiceExecutor,
+		private readonly app: App,
+		private readonly plugin: ChoiceRuntimePlugin,
+		private readonly runtime: FormatterExecutionRuntime,
+		private readonly choice: IMacroChoice,
+		private readonly choiceExecutor: IChoiceExecutor,
 		variables: Map<string, unknown>,
-		preloadedUserScripts?: Map<string, LoadedUserScript>,
-		promptLabel?: string,
-		private readonly originLeaf: WorkspaceLeaf | null = null,
-		/** This run's {@link ChoiceChain}; a macro run on its own is the whole chain. */
-		protected readonly chain: ChoiceChain = [choice],
+		{ preloadedUserScripts = new Map(), promptLabel, originLeaf = null, chain = [choice] }: MacroRunOptions = {},
 	) {
-		super(app);
-		this.choice = choice;
-		this.plugin = plugin;
-		this.runtime = runtime;
-		this.macro = choice?.macro;
-		this.choiceExecutor = choiceExecutor;
-		this.preloadedUserScripts = preloadedUserScripts ?? new Map();
+		this.macro = choice.macro;
+		this.preloadedUserScripts = preloadedUserScripts;
 		this.promptLabel = promptLabel;
+		this.originLeaf = originLeaf;
+		this.chain = chain;
 		this.params = createScriptParameters({ app, plugin, runtime, choiceExecutor, variables, chain });
 	}
 
@@ -146,7 +147,7 @@ export class MacroChoiceEngine extends QuickAddEngine {
 		return this.output;
 	}
 
-	protected async executeCommands(commands: ICommand[]) {
+	private async executeCommands(commands: ICommand[]) {
 		try {
 			for (const [index, command] of commands.entries()) {
 				// A null entry is corruption, skipped silently as package import skips it.
@@ -247,7 +248,7 @@ export class MacroChoiceEngine extends QuickAddEngine {
 	}
 
 
-	protected async executeUserScript(command: IUserScript): Promise<void> {
+	private async executeUserScript(command: IUserScript): Promise<void> {
 		const result = await executeUserScript(command, {
 			app: this.app,
 			plugin: this.plugin,
@@ -260,7 +261,7 @@ export class MacroChoiceEngine extends QuickAddEngine {
 		if (result) this.output = result.output;
 	}
 
-	protected executeObsidianCommand(command: IObsidianCommand) {
+	private executeObsidianCommand(command: IObsidianCommand) {
 		const registry = getObsidianCommands(this.app);
 		// When the command registry is available, a missing id means the source
 		// plugin was disabled/uninstalled; executeCommandById would silently no-op,
@@ -277,7 +278,7 @@ export class MacroChoiceEngine extends QuickAddEngine {
 		);
 	}
 
-	protected async executeChoice(command: IChoiceCommand) {
+	private async executeChoice(command: IChoiceCommand) {
 		// A deleted choice is skipped with a message naming the stored command,
 		// rather than aborting the whole macro.
 		const targetChoice = this.plugin.findChoiceById(command.choiceId);
@@ -455,8 +456,8 @@ export class MacroChoiceEngine extends QuickAddEngine {
 			// a draft scope per command id: several Open File commands must not
 			// share one draft.
 			formatter.setPromptRunContext({
-				choiceName: this.choice?.name,
-				draftScopeId: `${this.choice?.id ?? "macro"}#openFile:${command.id}`,
+				choiceName: this.choice.name,
+				draftScopeId: `${this.choice.id ?? "macro"}#openFile:${command.id}`,
 			});
 			formatter.choiceChain = this.chain;
 
