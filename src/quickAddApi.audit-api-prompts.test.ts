@@ -81,7 +81,7 @@ vi.mock("./utils/errorUtils", async () => {
 	return { ...actual, reportError: mocks.reportError };
 });
 
-const { QuickAddApi } = await import("./quickAddApi");
+const { createQuickAddApi } = await import("./quickAddApi");
 
 type FakeFile = { path: string; basename?: string };
 
@@ -116,7 +116,7 @@ function getApi(
 	executor = makeChoiceExecutor(),
 ) {
 	return {
-		api: QuickAddApi.GetApi(app, plugin, executor as never, testFormatterRuntime(app, plugin)),
+		api: createQuickAddApi(app, plugin, executor as never, testFormatterRuntime(app, plugin)),
 		app,
 		plugin,
 		executor,
@@ -222,7 +222,7 @@ describe("getFieldValues frontmatter array safety", () => {
 });
 
 describe("script prompts in a non-interactive run", () => {
-	type Api = ReturnType<typeof QuickAddApi.GetApi>;
+	type Api = ReturnType<typeof createQuickAddApi>;
 	const prompts: Array<[string, (api: Api) => Promise<unknown>]> = [
 		["suggester", (api) => api.suggester(["a"], ["a"], "Pick a source")],
 		["inputPrompt", (api) => api.inputPrompt("Title")],

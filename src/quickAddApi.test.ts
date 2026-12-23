@@ -157,7 +157,7 @@ vi.mock("./utils/errorUtils", async () => {
 // helpers and InlineFieldParser are intentionally left REAL: they are pure and
 // deterministic, so testing the API through them validates real behavior.
 
-const { QuickAddApi } = await import("./quickAddApi");
+const { createQuickAddApi } = await import("./quickAddApi");
 const { MacroAbortError } = await import("./errors/MacroAbortError");
 const { promptCancelled } = await import("./errors/UserCancelError");
 const { FieldSuggestionCache } = await import("./utils/FieldSuggestionCache");
@@ -206,7 +206,7 @@ function getApi(
 	executor = makeChoiceExecutor(),
 ) {
 	return {
-		api: QuickAddApi.GetApi(app, plugin, executor as never, testFormatterRuntime(app, plugin)),
+		api: createQuickAddApi(app, plugin, executor as never, testFormatterRuntime(app, plugin)),
 		app,
 		plugin,
 		executor,
@@ -221,15 +221,15 @@ beforeEach(() => {
 });
 
 // ===========================================================================
-// Static prompt wrappers + cancellation semantics
+// Prompts + cancellation semantics
 // ===========================================================================
-describe("static prompt wrappers", () => {
-	const app = makeApp();
+describe("prompts", () => {
+	const { api: prompts, app } = getApi();
 
 	describe("inputPrompt", () => {
 		it("returns the resolved value on success", async () => {
 			mocks.genericInputPrompt.mockResolvedValue("hello");
-			const out = await QuickAddApi.inputPrompt(app, "Header", "ph", "val");
+			const out = await prompts.inputPrompt("Header", "ph", "val");
 			expect(out).toBe("hello");
 			expect(mocks.genericInputPrompt).toHaveBeenCalledWith(
 				app,
@@ -243,7 +243,7 @@ describe("static prompt wrappers", () => {
 
 		it("forwards cursor placement options", async () => {
 			mocks.genericInputPrompt.mockResolvedValue("hello");
-			await QuickAddApi.inputPrompt(app, "Header", "ph", "val", {
+			await prompts.inputPrompt("Header", "ph", "val", {
 				cursorAtEnd: true,
 			});
 
@@ -260,7 +260,7 @@ describe("static prompt wrappers", () => {
 		it("propagates a generic (non-cancellation) error", async () => {
 			const failure = new Error("boom");
 			mocks.genericInputPrompt.mockRejectedValue(failure);
-			await expect(QuickAddApi.inputPrompt(app, "Header")).rejects.toBe(
+			await expect(prompts.inputPrompt("Header")).rejects.toBe(
 				failure,
 			);
 		});
@@ -268,7 +268,7 @@ describe("static prompt wrappers", () => {
 		it("converts a cancellation string into a MacroAbortError", async () => {
 			// isCancellationError matches the literal string "No input given."
 			mocks.genericInputPrompt.mockRejectedValue("No input given.");
-			await expect(QuickAddApi.inputPrompt(app, "Header")).rejects.toBeInstanceOf(
+			await expect(prompts.inputPrompt("Header")).rejects.toBeInstanceOf(
 				MacroAbortError,
 			);
 		});
@@ -276,14 +276,14 @@ describe("static prompt wrappers", () => {
 		it("re-throws an existing MacroAbortError unchanged", async () => {
 			const abort = new MacroAbortError("aborted");
 			mocks.genericInputPrompt.mockRejectedValue(abort);
-			await expect(QuickAddApi.inputPrompt(app, "Header")).rejects.toBe(abort);
+			await expect(prompts.inputPrompt("Header")).rejects.toBe(abort);
 		});
 	});
 
 	describe("wideInputPrompt", () => {
 		it("passes args through and returns the value", async () => {
 			mocks.genericWideInputPrompt.mockResolvedValue("wide");
-			const out = await QuickAddApi.wideInputPrompt(app, "H", "p", "v");
+			const out = await prompts.wideInputPrompt("H", "p", "v");
 			expect(out).toBe("wide");
 			expect(mocks.genericWideInputPrompt).toHaveBeenCalledWith(
 				app,
@@ -297,7 +297,7 @@ describe("static prompt wrappers", () => {
 
 		it("forwards cursor placement options", async () => {
 			mocks.genericWideInputPrompt.mockResolvedValue("wide");
-			await QuickAddApi.wideInputPrompt(app, "H", "p", "v", {
+			await prompts.wideInputPrompt("H", "p", "v", {
 				cursorAtEnd: true,
 			});
 
@@ -314,7 +314,7 @@ describe("static prompt wrappers", () => {
 		it("propagates generic errors", async () => {
 			const failure = new Error("x");
 			mocks.genericWideInputPrompt.mockRejectedValue(failure);
-			await expect(QuickAddApi.wideInputPrompt(app, "H")).rejects.toBe(failure);
+			await expect(prompts.wideInputPrompt("H")).rejects.toBe(failure);
 		});
 	});
 
@@ -323,18 +323,18 @@ describe("static prompt wrappers", () => {
 	describe("yesNoPrompt", () => {
 		it("returns the boolean answer", async () => {
 			mocks.genericYesNoPromptAsk.mockResolvedValue(true);
-			expect(await QuickAddApi.yesNoPrompt(app, "H", "txt")).toBe(true);
+			expect(await prompts.yesNoPrompt("H", "txt")).toBe(true);
 			expect(mocks.genericYesNoPromptAsk).toHaveBeenCalledWith(app, "H", "txt");
 		});
 
 		it("returns false for an explicit No rather than aborting", async () => {
 			mocks.genericYesNoPromptAsk.mockResolvedValue(false);
-			expect(await QuickAddApi.yesNoPrompt(app, "H")).toBe(false);
+			expect(await prompts.yesNoPrompt("H")).toBe(false);
 		});
 
 		it("treats a dismissal as a cancellation abort", async () => {
 			mocks.genericYesNoPromptAsk.mockResolvedValue(null);
-			await expect(QuickAddApi.yesNoPrompt(app, "H")).rejects.toBeInstanceOf(
+			await expect(prompts.yesNoPrompt("H")).rejects.toBeInstanceOf(
 				MacroAbortError,
 			);
 		});
@@ -344,14 +344,14 @@ describe("static prompt wrappers", () => {
 		it("propagates generic errors instead of reading as a falsy No", async () => {
 			const failure = new Error("x");
 			mocks.genericYesNoPromptAsk.mockRejectedValue(failure);
-			await expect(QuickAddApi.yesNoPrompt(app, "H")).rejects.toBe(failure);
+			await expect(prompts.yesNoPrompt("H")).rejects.toBe(failure);
 		});
 	});
 
 	describe("infoDialog", () => {
 		it("forwards header and text and returns the result", async () => {
 			mocks.genericInfoDialog.mockResolvedValue(undefined);
-			await QuickAddApi.infoDialog(app, "H", ["a", "b"]);
+			await prompts.infoDialog("H", ["a", "b"]);
 			expect(mocks.genericInfoDialog).toHaveBeenCalledWith(app, "H", ["a", "b"]);
 		});
 
@@ -360,12 +360,12 @@ describe("static prompt wrappers", () => {
 		it("propagates a generic error", async () => {
 			const failure = new Error("dom exploded");
 			mocks.genericInfoDialog.mockRejectedValue(failure);
-			await expect(QuickAddApi.infoDialog(app, "H", "x")).rejects.toBe(failure);
+			await expect(prompts.infoDialog("H", "x")).rejects.toBe(failure);
 		});
 
 		it("converts a dismissal into a MacroAbortError", async () => {
 			mocks.genericInfoDialog.mockRejectedValue(promptCancelled());
-			await expect(QuickAddApi.infoDialog(app, "H", "x")).rejects.toBeInstanceOf(
+			await expect(prompts.infoDialog("H", "x")).rejects.toBeInstanceOf(
 				MacroAbortError,
 			);
 		});
@@ -374,19 +374,20 @@ describe("static prompt wrappers", () => {
 	describe("checkboxPrompt", () => {
 		it("forwards items and selected items", async () => {
 			mocks.genericCheckboxPrompt.mockResolvedValue(["a"]);
-			const out = await QuickAddApi.checkboxPrompt(app, ["a", "b"], ["a"]);
+			const out = await prompts.checkboxPrompt(["a", "b"], ["a"]);
 			expect(out).toEqual(["a"]);
 			expect(mocks.genericCheckboxPrompt).toHaveBeenCalledWith(
 				app,
 				["a", "b"],
 				["a"],
+				undefined,
 			);
 		});
 
 		it("propagates a generic error", async () => {
 			const failure = new Error("nope");
 			mocks.genericCheckboxPrompt.mockRejectedValue(failure);
-			await expect(QuickAddApi.checkboxPrompt(app, [])).rejects.toBe(failure);
+			await expect(prompts.checkboxPrompt([])).rejects.toBe(failure);
 		});
 	});
 });
@@ -395,17 +396,17 @@ describe("static prompt wrappers", () => {
 // datePrompt formatting logic
 // ===========================================================================
 describe("datePrompt", () => {
-	const app = makeApp();
+	const { api: prompts, app } = getApi();
 
 	it("returns the raw value when it has no @date: prefix", async () => {
 		mocks.vDateInputPrompt.mockResolvedValue("just text");
-		const out = await QuickAddApi.datePrompt(app, "Pick a date");
+		const out = await prompts.datePrompt("Pick a date");
 		expect(out).toBe("just text");
 	});
 
 	it("formats an @date: ISO value using the supplied dateFormat", async () => {
 		mocks.vDateInputPrompt.mockResolvedValue("@date:2025-06-21T00:00:00.000Z");
-		const out = await QuickAddApi.datePrompt(app, "Pick", {
+		const out = await prompts.datePrompt("Pick", {
 			dateFormat: "YYYY-MM-DD",
 		});
 		// real formatISODate -> stub moment formats YYYY-MM-DD to "2025-06-21"
@@ -414,13 +415,13 @@ describe("datePrompt", () => {
 
 	it("falls back to the raw ISO when no dateFormat is provided", async () => {
 		mocks.vDateInputPrompt.mockResolvedValue("@date:2025-06-21T00:00:00.000Z");
-		const out = await QuickAddApi.datePrompt(app, "Pick");
+		const out = await prompts.datePrompt("Pick");
 		expect(out).toBe("2025-06-21T00:00:00.000Z");
 	});
 
 	it("forwards placeholder, defaultValue and dateFormat to the prompt", async () => {
 		mocks.vDateInputPrompt.mockResolvedValue("x");
-		await QuickAddApi.datePrompt(app, "Header", {
+		await prompts.datePrompt("Header", {
 			placeholder: "ph",
 			defaultValue: "dv",
 			dateFormat: "YYYY",
@@ -437,12 +438,12 @@ describe("datePrompt", () => {
 	it("propagates a generic error", async () => {
 		const failure = new Error("fail");
 		mocks.vDateInputPrompt.mockRejectedValue(failure);
-		await expect(QuickAddApi.datePrompt(app, "H")).rejects.toBe(failure);
+		await expect(prompts.datePrompt("H")).rejects.toBe(failure);
 	});
 
 	it("converts a cancellation into a MacroAbortError", async () => {
 		mocks.vDateInputPrompt.mockRejectedValue("No input given.");
-		await expect(QuickAddApi.datePrompt(app, "H")).rejects.toBeInstanceOf(
+		await expect(prompts.datePrompt("H")).rejects.toBeInstanceOf(
 			MacroAbortError,
 		);
 	});
@@ -452,13 +453,11 @@ describe("datePrompt", () => {
 // suggester display-item normalization + routing
 // ===========================================================================
 describe("suggester", () => {
-	const app = makeApp();
+	const { api: prompts, app } = getApi();
 
 	it("maps an array of display items through normalizeDisplayItem and uses GenericSuggester", async () => {
 		mocks.genericSuggester.mockResolvedValue("picked");
-		const out = await QuickAddApi.suggester(
-			app,
-			["a", "b"],
+		const out = await prompts.suggester(["a", "b"],
 			["valA", "valB"],
 			"placeholder",
 		);
@@ -475,9 +474,7 @@ describe("suggester", () => {
 
 	it("derives display items from a mapping function over actualItems", async () => {
 		mocks.genericSuggester.mockResolvedValue("x");
-		await QuickAddApi.suggester(
-			app,
-			(value: string, index?: number) => `${value}-${index}`,
+		await prompts.suggester((value: string, index?: number) => `${value}-${index}`,
 			["one", "two"],
 		);
 		// display items computed from actualItems with index
@@ -492,9 +489,7 @@ describe("suggester", () => {
 
 	it("normalizes non-string display values to strings", async () => {
 		mocks.genericSuggester.mockResolvedValue("x");
-		await QuickAddApi.suggester(
-			app,
-			[1 as unknown as string, null as unknown as string, "c"],
+		await prompts.suggester([1 as unknown as string, null as unknown as string, "c"],
 			["a", "b", "c"],
 		);
 		expect(mocks.genericSuggester).toHaveBeenCalledWith(
@@ -508,9 +503,7 @@ describe("suggester", () => {
 
 	it("routes to InputSuggester when allowCustomInput is true", async () => {
 		mocks.inputSuggester.mockResolvedValue("custom");
-		const out = await QuickAddApi.suggester(
-			app,
-			["a"],
+		const out = await prompts.suggester(["a"],
 			["a"],
 			"ph",
 			true,
@@ -525,7 +518,7 @@ describe("suggester", () => {
 	it("omits placeholder key for InputSuggester when none is given but includes renderItem", async () => {
 		mocks.inputSuggester.mockResolvedValue("custom");
 		const renderItem = vi.fn();
-		await QuickAddApi.suggester(app, ["a"], ["a"], undefined, true, {
+		await prompts.suggester(["a"], ["a"], undefined, true, {
 			renderItem,
 		});
 		expect(mocks.inputSuggester).toHaveBeenCalledWith(app, ["a"], ["a"], {
@@ -536,7 +529,7 @@ describe("suggester", () => {
 	it("propagates a generic error", async () => {
 		const failure = new Error("boom");
 		mocks.genericSuggester.mockRejectedValue(failure);
-		await expect(QuickAddApi.suggester(app, ["a"], ["a"])).rejects.toBe(failure);
+		await expect(prompts.suggester(["a"], ["a"])).rejects.toBe(failure);
 	});
 
 	// The try also spans the caller-supplied display mapping, so a buggy display
@@ -544,9 +537,7 @@ describe("suggester", () => {
 	it("propagates a throwing display callback instead of returning undefined", async () => {
 		mocks.genericSuggester.mockResolvedValue("a");
 		await expect(
-			QuickAddApi.suggester(
-				app,
-				(value: string) => (value as unknown as { nope: string }).nope.trim(),
+			prompts.suggester((value: string) => (value as unknown as { nope: string }).nope.trim(),
 				["a"],
 			),
 		).rejects.toBeInstanceOf(TypeError);
@@ -554,9 +545,9 @@ describe("suggester", () => {
 });
 
 // ===========================================================================
-// GetApi() thin wrappers delegate to the static methods
+// The prompt functions a script calls pass its arguments to the prompts
 // ===========================================================================
-describe("GetApi prompt wrappers", () => {
+describe("prompt functions", () => {
 	it("inputPrompt delegates with app/header/placeholder/value", async () => {
 		mocks.genericInputPrompt.mockResolvedValue("v");
 		const { api, app } = getApi();

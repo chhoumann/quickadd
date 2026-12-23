@@ -58,11 +58,7 @@ vi.mock("../utils/userScriptSettings", () => ({
 	initializeUserScriptSettings: mockInitializeUserScriptSettings,
 }));
 
-vi.mock("../quickAddApi", () => ({
-	QuickAddApi: {
-		GetApi: vi.fn(() => ({})),
-	},
-}));
+vi.mock("../quickAddApi", () => ({ createQuickAddApi: vi.fn(() => ({})) }));
 
 vi.mock("../quickAddSettingsTab", () => ({
 	DEFAULT_SETTINGS: {},

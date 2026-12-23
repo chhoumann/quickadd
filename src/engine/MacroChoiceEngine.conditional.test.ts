@@ -1,10 +1,6 @@
 import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
 import { describe, expect, it, vi, beforeEach, afterEach, afterAll } from "vitest";
-vi.mock("../quickAddApi", () => ({
-	QuickAddApi: {
-		GetApi: vi.fn(),
-	},
-}));
+vi.mock("../quickAddApi", () => ({ createQuickAddApi: vi.fn() }));
 vi.mock("../gui/GenericSuggester/genericSuggester", () => ({
 	default: class GenericSuggesterMock {
 		static Suggest() {
@@ -48,7 +44,7 @@ import { createConditionalCommand, createNestedChoiceCommand, createObsidianComm
 import type { ICommand, IConditionalCommand, IMacro } from "../types/macros/commands";
 import type IMacroChoice from "../types/choices/IMacroChoice";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
-import { QuickAddApi } from "../quickAddApi";
+import { createQuickAddApi } from "../quickAddApi";
 import { createCaptureChoice, createTemplateChoice } from "../types/choices/createChoice";
 import { TEMPLATER_REPLACE_COMMAND_ID, warnDeprecatedOnce } from "../utils/templaterRerunDeprecation";
 import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
@@ -122,7 +118,7 @@ const createEngine = (
 };
 
 describe("MacroChoiceEngine conditional commands", () => {
-const getApiMock = QuickAddApi.GetApi as unknown as ReturnType<typeof vi.fn>;
+const getApiMock = createQuickAddApi as unknown as ReturnType<typeof vi.fn>;
 getApiMock.mockReturnValue({});
 
 	beforeEach(() => {

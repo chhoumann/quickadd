@@ -1,6 +1,6 @@
 import type { App } from "obsidian";
 import * as obsidian from "obsidian";
-import { QuickAddApi } from "../quickAddApi";
+import { createQuickAddApi } from "../quickAddApi";
 import { restoreDateVariableFormats } from "../formatters/helpers/dateTokens";
 import { MacroAbortError } from "../errors/MacroAbortError";
 import { createVariablesProxy } from "../utils/variablesProxy";
@@ -48,14 +48,14 @@ export function createScriptParameters(context: {
 	const sharedVariables = sharedVariablesFor(choiceExecutor, context.variables);
 	const variablesProxy = createVariablesProxy(sharedVariables);
 
-	const params = {
+	const params: Omit<ScriptParameters, "variables"> = {
 		app,
-		quickAddApi: QuickAddApi.GetApi(app, plugin, choiceExecutor, runtime, chain),
+		quickAddApi: createQuickAddApi(app, plugin, choiceExecutor, runtime, { chain }),
 		obsidian,
 		abort: (message?: string) => {
 			throw new MacroAbortError(message);
 		},
-	} as unknown as ScriptParameters;
+	};
 
 	// Backward compatibility: some scripts assign `QuickAdd.variables = {...}`
 	// or `params.variables = {...}`.
@@ -84,5 +84,5 @@ export function createScriptParameters(context: {
 		configurable: false,
 	});
 
-	return params;
+	return params as ScriptParameters;
 }

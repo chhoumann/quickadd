@@ -1,7 +1,7 @@
 import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../quickAddApi", () => ({ QuickAddApi: { GetApi: () => ({}) } }));
+vi.mock("../quickAddApi", () => ({ createQuickAddApi: () => ({}) }));
 vi.mock("../formatters/completeFormatter", () => ({
 	CompleteFormatter: class CompleteFormatterMock {},
 }));

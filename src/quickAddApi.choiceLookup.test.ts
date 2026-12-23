@@ -1,7 +1,7 @@
 import { createChoiceExecutor } from "../tests/helpers/createChoiceExecutor";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { App } from "obsidian";
-import { QuickAddApi } from "./quickAddApi";
+import { createQuickAddApi } from "./quickAddApi";
 import type QuickAdd from "./main";
 import type { IChoiceExecutor } from "./IChoiceExecutor";
 import type IChoice from "./types/choices/IChoice";
@@ -32,14 +32,14 @@ function folder(id: string, name: string, choices: IChoice[]): IMultiChoice {
 	return { id, name, type: "Multi", command: false, choices, collapsed: false };
 }
 
-describe("QuickAddApi choice lookup", () => {
+describe("quickAddApi choice lookup", () => {
 	const app = {} as App;
 	let executed: IChoice[];
 	let choiceExecutor: IChoiceExecutor;
 	let choices: IChoice[];
 
 	const api = () =>
-		QuickAddApi.GetApi(app, { settings: { choices } } as unknown as QuickAdd, choiceExecutor, testFormatterRuntime());
+		createQuickAddApi(app, { settings: { choices } } as unknown as QuickAdd, choiceExecutor, testFormatterRuntime());
 
 	beforeEach(() => {
 		vi.mocked(reportError).mockClear();

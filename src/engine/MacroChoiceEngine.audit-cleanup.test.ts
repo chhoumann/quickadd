@@ -12,11 +12,7 @@ const storeState = vi.hoisted(() => ({
 	showInputCancellationNotification: false,
 }));
 
-vi.mock("../quickAddApi", () => ({
-	QuickAddApi: {
-		GetApi: vi.fn().mockReturnValue({}),
-	},
-}));
+vi.mock("../quickAddApi", () => ({ createQuickAddApi: vi.fn().mockReturnValue({}) }));
 vi.mock("../gui/GenericSuggester/genericSuggester", () => ({
 	default: class GenericSuggesterMock {
 		static Suggest() {

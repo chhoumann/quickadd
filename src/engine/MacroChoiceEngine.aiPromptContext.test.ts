@@ -6,11 +6,7 @@ const { runAIAssistantMock, setPromptRunContextMock } = vi.hoisted(() => ({
 	setPromptRunContextMock: vi.fn(),
 }));
 
-vi.mock("../quickAddApi", () => ({
-	QuickAddApi: {
-		GetApi: vi.fn(() => ({})),
-	},
-}));
+vi.mock("../quickAddApi", () => ({ createQuickAddApi: vi.fn(() => ({})) }));
 vi.mock("../gui/GenericSuggester/genericSuggester", () => ({
 	default: class GenericSuggesterMock {
 		static Suggest() {

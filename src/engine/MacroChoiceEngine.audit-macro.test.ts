@@ -1,11 +1,7 @@
 import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
 import { describe, expect, it, vi, beforeEach, afterEach, afterAll } from "vitest";
 
-vi.mock("../quickAddApi", () => ({
-	QuickAddApi: {
-		GetApi: vi.fn(),
-	},
-}));
+vi.mock("../quickAddApi", () => ({ createQuickAddApi: vi.fn() }));
 vi.mock("../gui/GenericSuggester/genericSuggester", () => ({
 	default: class GenericSuggesterMock {
 		static Suggest() {
@@ -51,10 +47,10 @@ import type { ICommand, IMacro } from "../types/macros/commands";
 import type IMacroChoice from "../types/choices/IMacroChoice";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import { MacroAbortError } from "../errors/MacroAbortError";
-import { QuickAddApi } from "../quickAddApi";
+import { createQuickAddApi } from "../quickAddApi";
 import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
 
-const getApiMock = QuickAddApi.GetApi as unknown as ReturnType<typeof vi.fn>;
+const getApiMock = createQuickAddApi as unknown as ReturnType<typeof vi.fn>;
 
 /**
  * Minimal choice executor stub that mirrors the real ChoiceExecutor's

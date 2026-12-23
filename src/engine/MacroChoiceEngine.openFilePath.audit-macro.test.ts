@@ -10,11 +10,7 @@ const { formatFileNameMock, openFileMock, setPromptRunContextMock } =
 	),
 	}));
 
-vi.mock("../quickAddApi", () => ({
-	QuickAddApi: {
-		GetApi: vi.fn(),
-	},
-}));
+vi.mock("../quickAddApi", () => ({ createQuickAddApi: vi.fn() }));
 vi.mock("../gui/GenericSuggester/genericSuggester", () => ({
 	default: class GenericSuggesterMock {
 		static Suggest() {
@@ -73,11 +69,11 @@ import { createOpenFileCommand } from "../types/macros/createCommand";
 import type { IMacro } from "../types/macros/commands";
 import type IMacroChoice from "../types/choices/IMacroChoice";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
-import { QuickAddApi } from "../quickAddApi";
+import { createQuickAddApi } from "../quickAddApi";
 import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
 import { promptCancelled } from "../errors/UserCancelError";
 
-const getApiMock = QuickAddApi.GetApi as unknown as ReturnType<typeof vi.fn>;
+const getApiMock = createQuickAddApi as unknown as ReturnType<typeof vi.fn>;
 
 function makeFile(path: string): TFile {
 	const file = new TFile();

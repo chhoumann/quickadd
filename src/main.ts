@@ -14,7 +14,7 @@ import { createFormatterExecutionRuntime } from "./engine/formatterRuntime";
 import type IChoice from "./types/choices/IChoice";
 import { hasTemplateExtension, isPathWithinTemplateFolders, normalizeTemplateFolderPaths } from "./utils/templateFolderUtils";
 import { openChoiceLauncher } from "./gui/suggesters/openChoiceLauncher";
-import { QuickAddApi } from "./quickAddApi";
+import { createQuickAddApi, type QuickAddApi } from "./quickAddApi";
 import migrate from "./migrations/migrate";
 import { settingsStore } from "./settingsStore";
 import { UpdateModal } from "./gui/UpdateModal/UpdateModal";
@@ -63,9 +63,9 @@ export default class QuickAdd extends Plugin {
 		},
 	});
 	private readonly choiceCommands = new ChoiceCommandManager(this, () => this.unloaded);
-	private cachedApi: ReturnType<typeof QuickAddApi.GetApi> | null = null;
+	private cachedApi: QuickAddApi | null = null;
 
-	get api(): ReturnType<typeof QuickAddApi.GetApi> {
+	get api(): QuickAddApi {
 		if (!this.cachedApi) {
 			// Only the cached base executor runs with an empty dispatch so a first
 			// read inside a command dispatch doesn't retain stale ancestry; per-call
@@ -74,14 +74,12 @@ export default class QuickAdd extends Plugin {
 				{ chain: [] },
 				() => new ChoiceExecutor(this.app, this),
 			);
-			const createCallExecutor = () => new ChoiceExecutor(this.app, this);
-			this.cachedApi = QuickAddApi.GetApi(
+			this.cachedApi = createQuickAddApi(
 				this.app,
 				this,
 				baseExecutor,
 				createFormatterExecutionRuntime(this.app, this),
-				undefined,
-				createCallExecutor,
+				{ createCallExecutor: () => new ChoiceExecutor(this.app, this) },
 			);
 		}
 		return this.cachedApi;
