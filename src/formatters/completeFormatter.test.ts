@@ -351,6 +351,30 @@ describe("CompleteFormatter - global variable expansion", () => {
 	});
 });
 
+describe("CompleteFormatter - values scripts and pickers give", () => {
+	const withVariables = (variables: Record<string, unknown>) => {
+		const app = makeApp({ activeFile: null, selection: null, generatedLink: "" });
+		const executor = Object.assign(createChoiceExecutor(), { variables: new Map(Object.entries(variables)) });
+		return new CompleteFormatter(app as any, makePlugin() as any, executor, testFormatterRuntime(app, makePlugin()));
+	};
+
+	it("keeps the type of a FIELD that is a property's whole value", async () => {
+		mocks.fieldParse.mockReturnValue({ fieldName: "tags" });
+		expect(await withVariables({ "FIELD:tags": 412 }).formatPropertyValue("{{FIELD:tags}}")).toBe(412);
+		expect(await withVariables({ "FIELD:tags": ["a", "b"] }).formatPropertyValue("{{FIELD:tags}}")).toEqual(["a", "b"]);
+		expect(await withVariables({ "FIELD:tags": ["a", "b"] }).formatPropertyValue("Tags: {{FIELD:tags}}")).toBe("Tags: a,b");
+	});
+
+	it("formats a Date a script stored for a VDATE", async () => {
+		const formats = vi.fn(() => "June 21");
+		window.moment = vi.fn(() => ({ isValid: () => true, format: formats })) as never;
+		const due = new Date("2026-06-21T10:00:00Z");
+		expect(await withVariables({ due }).formatFileContent("{{VDATE:due,MMMM D}}")).toBe("June 21");
+		expect(window.moment).toHaveBeenCalledWith(due.toISOString());
+		expect(formats).toHaveBeenCalledWith("MMMM D");
+	});
+});
+
 describe("CompleteFormatter - answers that hold tokens", () => {
 	const ANSWER = "{{VALUE:a}} {{VALUE}} {{FIELD:status}} {{MVALUE}} {{CLIPBOARD}} {{SELECTED}} {{MACRO:m}} $&";
 

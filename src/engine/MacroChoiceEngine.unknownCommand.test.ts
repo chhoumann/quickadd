@@ -89,6 +89,22 @@ describe("MacroChoiceEngine over a command type it cannot run (#1571)", () => {
 		});
 	});
 
+	it("waits as long as a Wait step says before the next step", async () => {
+		vi.useFakeTimers();
+		try {
+			const { run, executeCommandById } = runMacro([
+				{ id: "wait", name: "Wait", type: CommandType.Wait, time: 250 }, obsidianCommand("after"),
+			]);
+			await vi.advanceTimersByTimeAsync(249);
+			expect(executeCommandById).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(1);
+			await run;
+			expect(executeCommandById).toHaveBeenCalledOnce();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("says so, instead of dropping the step silently", async () => {
 		const { run } = runMacro([
 			{ id: "c1", name: "From a newer QuickAdd", type: "SomeFutureThing" },

@@ -1,6 +1,7 @@
 import { Notice, type TFile, View } from "obsidian";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { captureRun, copyImageToClipboard } from "../../tests/helpers/captureRun";
+import InputSuggester from "../gui/InputSuggester/inputSuggester";
 import type ICaptureChoice from "../types/choices/ICaptureChoice";
 import { insertFileLinkToCurrentNote } from "../utils/editorInsertion";
 
@@ -103,6 +104,20 @@ describe("a capture with a Canvas text card selected", () => {
 		expect(capture.requestSave).toHaveBeenCalledOnce();
 		expect(insertFileLinkToCurrentNote).not.toHaveBeenCalled();
 		expect(capture.outcome.mock.calls).toEqual(succeeded(capture.board));
+	});
+
+	it("writes under the heading of the card that was picked", async () => {
+		const pickHeading = vi.spyOn(InputSuggester, "Suggest").mockResolvedValue("## Today");
+		const card = textCard("## Today\n- old\n## Later");
+		await captureToCard(card, (choice) => {
+			choice.activeFileWritePosition = "cursor";
+			choice.prepend = false;
+			choice.insertAfter = { ...choice.insertAfter, enabled: true, promptHeading: true, insertAtEnd: false };
+			choice.format = { enabled: true, format: "- new\n" };
+		}).run();
+		expect(pickHeading.mock.calls[0][2]).toEqual(["## Today", "## Later"]);
+		expect(card.text).toBe("## Today\n- new\n- old\n## Later");
+		pickHeading.mockRestore();
 	});
 
 	it("keeps an image it pasted when the link after it fails", async () => {

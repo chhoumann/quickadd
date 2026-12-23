@@ -31,6 +31,11 @@ describe("pickCaptureHeading (#738)", () => {
 		suggest.mockReset().mockResolvedValue("## Tasks");
 	});
 
+	it("stops when nothing was picked", async () => {
+		suggest.mockResolvedValue("");
+		await expect(pick()).rejects.toThrow("No heading selected for capture.");
+	});
+
 	it("offers each heading's own line, indented by level", async () => {
 		await pick();
 		expect(offered()).toEqual([

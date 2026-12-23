@@ -141,6 +141,7 @@ it("reports a property capture once, as done, when a step after it fails", async
 
 	expect(insertFileLinkToCurrentNote).toHaveBeenCalledOnce();
 	expect(capture.read("Inbox.md")).toBe("---\nstatus: captured\n---\nBody\n");
+	expect(notices[0].message).toBe("Captured to 'status' in 'Inbox'");
 	expect(capture.outcome.mock.calls).toEqual([[{ status: "success", file: capture.file("Inbox.md"), effect: "changed" }]]);
 });
 
@@ -223,6 +224,51 @@ describe("a note the capture creates", () => {
 		} });
 		await capture.run();
 		expect(capture.read("Issues/Issue 221.md")).toBe("# Issue 221");
+	});
+
+	it("is not created for a capture that is only a cursor marker", async () => {
+		const capture = captureRun({ notes: {}, choice: (choice) => {
+			createNote(choice);
+			choice.format = { enabled: true, format: "{{CURSOR}}" };
+		} });
+		await capture.run();
+		expect(capture.spies.vault.create).not.toHaveBeenCalled();
+		expect(notices.map(({ message }) => message)).toEqual(["Nothing to capture (no content)"]);
+		expect(capture.outcome.mock.calls).toEqual([[{ status: "success", file: undefined, effect: "unchanged" }]]);
+	});
+
+	it("keeps the lists in its template's properties as lists", async () => {
+		const capture = captureRun({
+			notes: { "Template.md": "---\ntags: {{VALUE:tags}}\n---\n" }, variables: { tags: ["a", "b"] }, choice: createFromTemplate,
+		});
+		await capture.run();
+		expect(capture.read("Inbox.md")).toBe("---\ntags:\n  - a\n  - b\n---\ncaptured");
+	});
+
+	it("holds an answer to its template as it was typed, even when nothing is captured into it", async () => {
+		const NOTHING = "<%* /* nothing */ %>";
+		const capture = captureRun({
+			notes: { "Template.md": "# {{VALUE:topic}}\n" }, variables: { topic: "{{x}} <% y %>" },
+			choice: (choice) => {
+				createFromTemplate(choice);
+				choice.format = { enabled: true, format: `{{CURSOR}}${NOTHING}` };
+			},
+		});
+		installTemplater(capture, (text) => text.replace(NOTHING, ""));
+		await capture.run();
+		expect(capture.read("Inbox.md")).toBe("# {{x}} <% y %>\n");
+	});
+
+	it.each([
+		[false, "From .\ncaptured"],
+		[true, undefined],
+	])("needs an active note for {{LINKCURRENT}} in its template when the link requires one: %s", async (requireActiveFile, written) => {
+		const capture = captureRun({ notes: { "Template.md": "From {{LINKCURRENT}}.\n" }, choice: (choice) => {
+			createFromTemplate(choice);
+			choice.appendLink = { enabled: true, requireActiveFile, placement: "replaceSelection" };
+		} });
+		await capture.run();
+		expect(capture.read("Inbox.md")).toBe(written);
 	});
 
 	// Nobody should answer prompts for a note that cannot be created (#1591).

@@ -376,9 +376,12 @@ describe("buildPackagePreview - choice flags & dedupe", () => {
 	it("flags an unknown CommandType instead of dropping it", () => {
 		const m = macro("m1", "Future", [
 			{ id: "c1", name: "Mystery", type: "FutureThing" as CommandType } as ICommand,
+			{ id: "c2", name: "Typeless" } as ICommand,
 		]);
 		const pkg = makePackage([pkgChoice(m, ["Future"])]);
 		const preview = buildPackagePreview(NO_EXISTING, pkg, NONE);
+		expect(preview.choices[0].flags).toContain("unknown-command");
+		expect(preview.choices[0].commands.map(({ type }) => type)).toEqual(["FutureThing", "undefined"]);
 		expect(
 			preview.capabilityRows.some((r) => r.flag === "unknown-command"),
 		).toBe(true);

@@ -359,6 +359,22 @@ describe("parseQuickAddPackage", () => {
 		);
 	});
 
+	it.each(["thenCommands", "elseCommands"])("rejects a diverging choice held by a condition's %s", (branch) => {
+		const listed = makeChoice("t", "Note", "Template", { templatePath: "Safe.md" } as never);
+		const held = { ...listed, templatePath: "Other.md" };
+		const macro = makeChoice("m", "M", "Macro", { macro: { id: "macro-m", name: "M", commands: [{
+			id: "if", name: "If", type: CommandType.Conditional,
+			condition: { mode: "variable", variableName: "x", operator: "isTruthy", valueType: "string" },
+			thenCommands: [], elseCommands: [],
+			[branch]: [{ id: "n", name: "Note", type: CommandType.NestedChoice, choice: held }],
+		}] } } as never);
+		const parse = (nested: IChoice) => parseQuickAddPackage(JSON.stringify(makePackage({
+			rootChoiceIds: ["m", "t"], choices: [makePackageChoice(macro), makePackageChoice(nested)],
+		})));
+		expect(() => parse(listed)).toThrow(/conflicting definitions for choice "t"/);
+		expect(() => parse(held)).not.toThrow();
+	});
+
 	it("rejects divergence even when only a single field (runOnStartup) differs", () => {
 		// The cleanest abuse needs no bundled asset: runOnStartup is a critical row
 		// derived purely from the choice during the walk. A one-bit divergence between
@@ -1934,6 +1950,31 @@ describe("applyPackageImport - assets", () => {
 
 		expect(result.writtenAssets).toEqual(["renamed/dest.md"]);
 		expect(state.writes.get("renamed/dest.md")).toBe("body");
+	});
+
+	it("points every step and choice at the asset's new place, in folders and both branches", async () => {
+		const { app } = createFakeApp();
+		const script = (id: string) => ({ id, name: "run", type: "UserScript", path: "scripts/run.js", settings: {} });
+		const macro = makeChoice("macro", "Macro", "Macro", { macro: { id: "m", name: "Macro", commands: [{
+			id: "if", name: "If", type: "Conditional",
+			condition: { mode: "variable", variableName: "x", operator: "isTruthy", valueType: "string" },
+			thenCommands: [script("then")], elseCommands: [script("else")],
+		}] } } as never);
+		const folder = makeMulti("folder", "Folder", [macro]);
+
+		const result = await importPackage({
+			app,
+			pkg: makePackage({
+				rootChoiceIds: ["folder"],
+				choices: [makePackageChoice(folder), makePackageChoice(macro, "folder")],
+				assets: [packageAsset("user-script", "scripts/run.js", encodeToBase64("module.exports = () => {};"))],
+			}),
+			assetDecisions: [{ originalPath: "scripts/run.js", destinationPath: "tools/run.js", mode: "write" }],
+		});
+
+		const text = JSON.stringify(result.updatedChoices);
+		expect(text.match(/tools\/run\.js/g)).toHaveLength(2);
+		expect(text).not.toContain("scripts/run.js");
 	});
 
 	it.each([

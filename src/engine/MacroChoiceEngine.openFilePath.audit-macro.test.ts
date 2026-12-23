@@ -62,7 +62,7 @@ vi.mock("../ai/aiHelpers", () => ({
 	getModelProvider: vi.fn().mockReturnValue({ apiKey: "" }),
 }));
 
-import type { App } from "obsidian";
+import type { App, WorkspaceLeaf } from "obsidian";
 import { TFile } from "obsidian";
 import { MacroChoiceEngine } from "./MacroChoiceEngine";
 import { createOpenFileCommand } from "../types/macros/createCommand";
@@ -81,7 +81,7 @@ function makeFile(path: string): TFile {
 	return file;
 }
 
-function createEngine(filePath: string | string[], existingPaths: Record<string, TFile>) {
+function createEngine(filePath: string | string[], existingPaths: Record<string, TFile>, originLeaf?: WorkspaceLeaf) {
 	const app = {
 		vault: {
 			getAbstractFileByPath: vi.fn(
@@ -122,7 +122,8 @@ function createEngine(filePath: string | string[], existingPaths: Record<string,
 		testFormatterRuntime(app, plugin),
 		choice,
 		choiceExecutor,
-		new Map<string, unknown>()
+		new Map<string, unknown>(),
+		{ originLeaf },
 	);
 
 	return { engine, choiceExecutor };
@@ -153,6 +154,12 @@ describe("MacroChoiceEngine executeOpenFile path validation", () => {
 
 		expect(openFileMock).toHaveBeenCalledTimes(1);
 		expect(openFileMock.mock.calls[0][1]).toBe(file);
+	});
+
+	it("opens it from the leaf the macro was started in", async () => {
+		const leaf = {} as WorkspaceLeaf;
+		await createEngine("Next.md", { "Next.md": makeFile("Next.md") }, leaf).engine.run();
+		expect(openFileMock).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.anything(), expect.objectContaining({ originLeaf: leaf }));
 	});
 
 	it("still rejects an actual '..' traversal segment", async () => {

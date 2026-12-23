@@ -48,6 +48,7 @@ export function createMemoryApp(notes: Record<string, string> = {}) {
 			getFiles: files,
 			getMarkdownFiles: () => files().filter((file) => file.extension === "md"),
 			getAllLoadedFiles: () => [...entries.values()],
+			getRoot: () => Object.assign(new TFolder(), { path: "/" }),
 			getConfig: () => undefined,
 			read: vi.fn(async (file: TFile) => read(file.path)),
 			cachedRead: vi.fn(async (file: TFile) => read(file.path)),

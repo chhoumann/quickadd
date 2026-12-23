@@ -46,7 +46,7 @@ export function captureRun({ notes = { "Inbox.md": "" }, choice: configure, sett
 }
 
 /** Shows Inbox.md in the active editor, with the cursor at the end of the note's text. */
-export function showInEditor({ spies, file, read, write }: ReturnType<typeof captureRun>, save: () => Promise<void> = async () => {}): void {
+export function showInEditor({ spies, file, read, write }: ReturnType<typeof createMemoryApp>, save: () => Promise<void> = async () => {}): void {
 	const text = () => read("Inbox.md") ?? "";
 	const posToOffset = ({ line, ch }: EditorPosition) =>
 		text().split("\n").slice(0, line).reduce((offset, before) => offset + before.length + 1, ch);

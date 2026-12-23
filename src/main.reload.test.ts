@@ -9,6 +9,8 @@ import { ConsoleErrorLogger } from "./logger/consoleErrorLogger";
 import { GuiLogger } from "./logger/guiLogger";
 import { log, LogManager } from "./logger/logManager";
 import { getQuickAddInstance, setQuickAddInstance } from "./quickAddInstance";
+import ObsidianIcon from "./gui/components/ObsidianIcon.svelte";
+import { mountComponent } from "./gui/svelte/mountComponent";
 
 // Disabling and enabling QuickAdd runs onunload and then onload again in the
 // same module scope, so whatever onload registers globally has to be gone
@@ -44,6 +46,16 @@ describe("unloading QuickAdd", () => {
 	it("clears the published plugin instance", () => {
 		loadedPlugin().onunload();
 		expect(() => getQuickAddInstance()).toThrow(/while QuickAdd is not loaded/);
+	});
+
+	it("removes the styles of the components it showed", () => {
+		const plugin = loadedPlugin();
+		mountComponent(document.createElement("div"), ObsidianIcon, { iconId: "trash", size: 16 });
+		document.head.appendChild(Object.assign(document.createElement("style"), { id: "quickadd-1a2b3c" }));
+
+		plugin.onunload();
+
+		expect(document.head.querySelector("style")).toBeNull();
 	});
 
 	it("caches plugin.api across reads and clears the cache on onunload", () => {
@@ -88,6 +100,14 @@ describe("unloading QuickAdd", () => {
 
 		expect(first).toBe("call=first");
 		expect(second).toBe("call=second");
+	});
+
+	it("reads the variables an earlier plugin.api.format call kept, and drops its own", async () => {
+		const { api } = loadedPlugin();
+		await api.format("{{VALUE:who}}", { who: "Ann" }, false);
+
+		expect(await api.format("{{VALUE:who}} {{VALUE:what}}", { what: "reads" })).toBe("Ann reads");
+		expect(await api.format("{{VALUE:who}} {{VALUE:what}}", { what: "writes" })).toBe("Ann writes");
 	});
 
 	it("preserves active command dispatch ancestry for plugin.api.executeChoice cycle detection", async () => {

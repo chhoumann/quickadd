@@ -173,6 +173,11 @@ describe("CaptureTarget with a folder, tag or property", () => {
 		expect(suggest).not.toHaveBeenCalled();
 	});
 
+	it("stops when nothing was picked", async () => {
+		picker("");
+		await expect(resolve({ captureTo: "Work/", notes: PROJECTS })).rejects.toThrow("No file selected for capture.");
+	});
+
 	it("offers no new name when it may not create a note", async () => {
 		const shown = picker("Work/A.md");
 		await resolve({ captureTo: "Work/", notes: PROJECTS });

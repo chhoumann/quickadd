@@ -368,6 +368,12 @@ describe("buildPackage", () => {
 		expect(assetPaths).not.toContain("Templates/drop.md");
 	});
 
+	it("exports a folder without a readable list as an empty folder", async () => {
+		const folder = { ...makeMultiChoice("m1", "Parent", []), choices: undefined };
+		const { pkg } = await buildPackage(makeFakeApp({ files: {} }).app as never, buildOptions({ choices: [folder], rootChoiceIds: ["m1"] }));
+		expect((pkg.choices[0].choice as IMultiChoice).choices).toEqual([]);
+	});
+
 	it("does not mutate the original choices when pruning (works on a deep clone)", async () => {
 		const keep = makeTemplateChoice("keep", "Keep", "Templates/keep.md");
 		const drop = makeTemplateChoice("drop", "Drop", "Templates/drop.md");

@@ -22,9 +22,11 @@ interface Setup {
 	create?: boolean;
 	path?: string;
 	variables?: Record<string, unknown>;
+	/** Typed front matter the template collected. */
+	templateVars?: Record<string, unknown>;
 }
 
-function setup({ note, template, format = "done", config, create = true, path = NOTE, variables = {} }: Setup) {
+function setup({ note, template, format = "done", config, create = true, path = NOTE, variables = {}, templateVars = {} }: Setup) {
 	const memory = createMemoryApp(note === undefined ? {} : { [path]: note });
 	const choice = createCaptureChoice("Set status");
 	choice.format = { enabled: true, format };
@@ -46,11 +48,20 @@ function setup({ note, template, format = "done", config, create = true, path = 
 			executor,
 			filePath: path,
 			fileAlreadyExists: note !== undefined,
-			renderNewNote: async () => ({ content: template ?? "", templateVars: new Map() }),
+			renderNewNote: async () => ({ content: template ?? "", templateVars: new Map(Object.entries(templateVars)) }),
 			onCommit,
 		}),
 	};
 }
+
+it.each([
+	["an existing note", { note: "" }],
+	["a note it creates", {}],
+])("fills in the folder and title of %s", async (_what, options) => {
+	const test = setup({ ...options, path: "Library/Dune.md", format: "{{title}} in {{FOLDER}}" });
+	await test.capture();
+	expect(test.read("Library/Dune.md")).toBe("---\nstatus: Dune in Library\n---\n");
+});
 
 describe("captureToProperty on an existing note", () => {
 	it("sets the property, keeps the rest of the note, and is committed once the note holds it", async () => {
@@ -79,6 +90,17 @@ describe("captureToProperty on an existing note", () => {
 
 		await test.capture();
 		expect(test.read(NOTE)).toBe("---\ntags:\n  - old\n  - synced\n  - new\n---\n");
+	});
+
+	it.each([
+		["a value", "reading", "---\nstatus:\n  - old\n  - reading\n---\n", "written"],
+		["nothing", "", "---\nstatus: [old]\n---\n", "nothingToAdd"],
+	])("tells other plugins that Templater is done when it gives %s", async (_what, rendered, written, kind) => {
+		const test = setup({ note: "---\nstatus: [old]\n---\n", format: "<% status %>", config: { action: "addToList" } });
+		const templater = installTemplater(test, (text) => text.replace("<% status %>", rendered));
+		expect(await test.capture()).toMatchObject({ kind });
+		expect(test.read(NOTE)).toBe(written);
+		expect(templater.announced()).toBe(true);
 	});
 
 	it("writes nothing for an empty list value", async () => {
@@ -126,6 +148,12 @@ describe("captureToProperty on a note it creates", () => {
 		expect(test.read(NOTE)).toBe(created);
 		// Committed with the note already there, before the second write a template gets.
 		expect(test.committed).toEqual([created]);
+	});
+
+	it("keeps the typed properties its template collected", async () => {
+		const test = setup({ template: "---\ntags: []\n---\nBody\n", templateVars: { tags: ["a", "b"] } });
+		await test.capture();
+		expect(test.read(NOTE)).toBe("---\ntags:\n  - a\n  - b\nstatus: done\n---\nBody\n");
 	});
 
 	it("creates no note for an empty list value", async () => {
