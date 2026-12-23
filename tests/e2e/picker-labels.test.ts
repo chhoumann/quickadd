@@ -11,7 +11,7 @@ afterEach(() => closeOpenPrompts(getContext().obsidian));
 
 it("labels readable notes by file name and ID-named notes by their first H1", async () => {
 	const { obsidian, plugin, sandbox } = getContext();
-	const garden = await seedVaultFile(obsidian, sandbox, "Notes/Garden plan.md",
+	const vegetables = await seedVaultFile(obsidian, sandbox, "Notes/Vegetable plan.md",
 		"# Log\n\n# Ideas\n");
 	const daily = await seedVaultFile(obsidian, sandbox, "Notes/2026-10-06.md", "# Log\n");
 	const zettel = await seedVaultFile(obsidian, sandbox, "Notes/202610061432.md",
@@ -28,7 +28,7 @@ it("labels readable notes by file name and ID-named notes by their first H1", as
 	await plugin.reload({ waitUntilReady: true });
 
 	await expect.poll(() => obsidian.dev.evalJson<number[]>(`
-		${jsLiteral([garden, daily, zettel])}.map((path) =>
+		${jsLiteral([vegetables, daily, zettel])}.map((path) =>
 			app.metadataCache.getCache(path)?.headings?.length ?? 0)
 	`), POLL_OPTS).toEqual([2, 1, 2]);
 
@@ -46,11 +46,12 @@ it("labels readable notes by file name and ID-named notes by their first H1", as
 	await obsidian.command(`quickadd:choice:${choice.id}`).run();
 	await expect.poll(() => obsidian.dev.evalJson<boolean>(`Boolean(document.querySelector(${jsLiteral(prompt)}))`), POLL_OPTS).toBe(true);
 	await expect.poll(async () => (await titles()).sort(), POLL_OPTS)
-		.toEqual(["2026-10-06", "Coffee brewing ratios", "Garden plan"]);
+		.toEqual(["2026-10-06", "Coffee brewing ratios", "Vegetable plan"]);
 
-	await typeInto(obsidian, prompt, "garden");
-	await expect.poll(titles, POLL_OPTS).toEqual(["Garden plan"]);
+	// The search is fuzzy and covers the path, whose random folder name could complete a query like "garden".
+	await typeInto(obsidian, prompt, "vegetable");
+	await expect.poll(titles, POLL_OPTS).toEqual(["Vegetable plan"]);
 	await pressKey(obsidian, "Enter");
-	await expect.poll(() => read(garden), POLL_OPTS).toContain("- captured");
+	await expect.poll(() => read(vegetables), POLL_OPTS).toContain("- captured");
 	expect(await read(daily)).toBe("# Log\n");
 });
