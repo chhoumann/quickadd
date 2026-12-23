@@ -20,16 +20,19 @@ describe("deepClone", () => {
 		expect(cloned.since).toEqual(new Date("2026-01-02T03:04:05Z"));
 	});
 
-	it("keeps any other object whole, so it saves as it would have", () => {
-		class Money {
-			constructor(private cents: number) {}
+	it("copies any other object as what it saves as, so changing one leaves the other", () => {
+		class Price {
+			constructor(public cents: number) {}
 			toJSON() { return this.cents / 100; }
 		}
-		const value = { price: new Money(250), seen: new Set(["a"]) };
+		class Unsaved {
+			toJSON() { return undefined; }
+		}
+		const value = { price: new Price(250), seen: new Set(["a"]), cache: new Unsaved() };
 		const cloned = deepClone(value);
+		value.price.cents = 900;
 
-		expect(cloned.seen).toEqual(new Set(["a"]));
-		expect(JSON.stringify(cloned)).toBe(JSON.stringify(value));
+		expect(cloned).toStrictEqual({ price: 2.5, seen: {}, cache: undefined });
 	});
 
 	it("keeps a __proto__ key from data.json as data", () => {

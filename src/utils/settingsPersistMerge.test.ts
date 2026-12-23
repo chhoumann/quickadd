@@ -1,3 +1,4 @@
+import moment from "moment";
 import { describe, expect, it } from "vitest";
 import { createCaptureChoice, createMacroChoice, createMultiChoice, createTemplateChoice } from "../types/choices/createChoice";
 import { deepClone } from "./deepClone";
@@ -18,11 +19,20 @@ describe("settingsValuesEqual", () => {
 		expect(settingsValuesEqual([1, 2], [2, 1])).toBe(false);
 	});
 
-	it("compares the dates a script keeps in its settings by their time", () => {
-		const settings = (iso: string) => ({ Since: new Date(iso) });
-		expect(settingsValuesEqual(settings("2026-01-01"), settings("2026-01-01"))).toBe(true);
-		expect(settingsValuesEqual(settings("2026-01-01"), settings("2026-01-02"))).toBe(false);
-		expect(settingsValuesEqual({ Since: new Date("2026-01-01") }, { Since: {} })).toBe(false);
+	it("compares the objects a script keeps in its settings by what they save as", () => {
+		class Tally {
+			constructor(public count: number) {}
+		}
+		const day = "2026-01-01T00:00:00.000Z";
+		for (const [value, same, other] of [
+			[new Date(day), day, "2026-01-02T00:00:00.000Z"],
+			[moment.utc(day), new Date(day), moment.utc(day).add(1, "day")],
+			[new Tally(1), { count: 1 }, new Tally(2)],
+		]) {
+			expect(settingsValuesEqual({ value }, { value: same })).toBe(true);
+			expect(settingsValuesEqual({ value }, { value: other })).toBe(false);
+			expect(settingsValuesEqual({ value }, { value: {} })).toBe(false);
+		}
 	});
 });
 

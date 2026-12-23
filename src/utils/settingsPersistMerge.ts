@@ -1,16 +1,17 @@
-import { deepClone } from "./deepClone";
-import { isPlainObject } from "./isRecord";
+import { deepClone, savedForm } from "./deepClone";
+import { isObjectRecord, isPlainObject } from "./isRecord";
 
 /**
- * Structural equality for JSON-like settings values. Key order does not matter;
- * array order does. Used to decide which side of a 3-way merge "changed".
+ * Whether two settings values save as the same JSON. Key order does not matter;
+ * array order does. Used to decide which side of a 3-way merge "changed", so a
+ * moment a user script keeps in its settings equals the ISO string on disk.
  */
 export function settingsValuesEqual(a: unknown, b: unknown): boolean {
 	if (Object.is(a, b)) return true;
+	if (isInstance(a) || isInstance(b)) return settingsValuesEqual(savedForm(a), savedForm(b));
 	if (Array.isArray(a) && Array.isArray(b)) {
 		return a.length === b.length && a.every((item, index) => settingsValuesEqual(item, b[index]));
 	}
-	if (a instanceof Date && b instanceof Date) return Object.is(a.getTime(), b.getTime());
 	if (!isPlainObject(a) || !isPlainObject(b)) return false;
 
 	const keys = Object.keys(a);
@@ -18,6 +19,11 @@ export function settingsValuesEqual(a: unknown, b: unknown): boolean {
 		keys.length === Object.keys(b).length &&
 		keys.every((key) => Object.prototype.hasOwnProperty.call(b, key) && settingsValuesEqual(a[key], b[key]))
 	);
+}
+
+/** An object of a class, such as a Date or a moment: JSON has no form of its own for one. */
+function isInstance(value: unknown): boolean {
+	return isObjectRecord(value) && !isPlainObject(value);
 }
 
 /** Provider-shaped entries carry a `models` list (see `AIProvider`). */

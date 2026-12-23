@@ -274,38 +274,117 @@ describe("SettingsPersistence crash-safety and corrupt-load recovery", () => {
 			expect(JSON.parse(vault.files.get(DATA_PATH)!).choices).toHaveLength(6);
 			expect(JSON.parse(vault.files.get(BACKUP_PATH)!).choices).toHaveLength(6);
 		});
+	});
 
-		it.each([
-			["Date", () => new Date("2026-01-02T03:04:05Z")],
-			["moment", () => moment.utc("2026-01-02T03:04:05Z")],
-		])("saves a script's %s default as its date, and still does after a sync edit", async (_type, defaultValue) => {
+	describe("objects a user script keeps in its settings", () => {
+		class Tally {
+			constructor(public count: number) {}
+		}
+		class Price {
+			constructor(private cents: number) {}
+			raise() { this.cents += 100; }
+			toJSON() { return this.cents / 100; }
+		}
+
+		/** Run a macro once: its script gets `defaultValue` as its setting, and QuickAdd saves it. */
+		async function saveScriptDefault(defaultValue: unknown) {
 			const { vault, persistence, getSettings } = createHarness();
 			const macro = createMacroChoice("Review");
 			const script = createUserScript("review", "review.js");
 			macro.macro.commands = [script];
 			vault.files.set(DATA_PATH, JSON.stringify(makeSavedSettings({ choices: [macro] })));
 			await persistence.load();
-			const savedSettings = () => JSON.parse(vault.files.get(DATA_PATH)!).choices[0].macro.commands[0].settings;
 
-			// What running the macro does to the live settings.
-			const live = getSettings().choices[0] as typeof macro;
-			initializeUserScriptSettings((live.macro.commands[0] as typeof script).settings, {
-				options: { Since: { type: "text", defaultValue: defaultValue() as never } },
+			const readDisk = () => JSON.parse(vault.files.get(DATA_PATH)!);
+			const macroIn = (settings: QuickAddSettings) => settings.choices[0] as typeof macro;
+			const settingsIn = (settings: QuickAddSettings) =>
+				(macroIn(settings).macro.commands[0] as typeof script).settings;
+			initializeUserScriptSettings(settingsIn(getSettings()), {
+				options: { Value: { type: "text", defaultValue: defaultValue as never } },
 			});
-			persistence.onStoreChange(getSettings());
-			await persistence.saveNow();
-			expect(savedSettings()).toEqual({ Since: "2026-01-02T03:04:05.000Z" });
+			const save = async () => {
+				persistence.onStoreChange(getSettings());
+				await persistence.saveNow();
+			};
+			await save();
 
-			const synced = JSON.parse(vault.files.get(DATA_PATH)!);
-			synced.showCaptureNotification = !synced.showCaptureNotification;
-			vault.files.set(DATA_PATH, JSON.stringify(synced));
-			live.name = "Weekly review";
-			persistence.onStoreChange(getSettings());
-			await persistence.saveNow();
-			expect(savedSettings()).toEqual({ Since: "2026-01-02T03:04:05.000Z" });
-			expect(JSON.parse(vault.files.get(DATA_PATH)!)).toMatchObject({
-				showCaptureNotification: synced.showCaptureNotification, choices: [{ name: "Weekly review" }],
+			return {
+				vault,
+				persistence,
+				save,
+				live: () => macroIn(getSettings()),
+				saved: () => settingsIn(readDisk()).Value,
+				/** What a sync tool does: write data.json without telling QuickAdd. */
+				sync: (edit: (data: QuickAddSettings, scriptSettings: Record<string, unknown>) => void) => {
+					const data = readDisk();
+					edit(data, settingsIn(data));
+					vault.files.set(DATA_PATH, JSON.stringify(data));
+				},
+				readDisk,
+			};
+		}
+
+		const jan = (day: number) => `2026-01-0${day}T00:00:00.000Z`;
+		const KINDS = [
+			{ kind: "Date", make: () => new Date(jan(1)), change: (v: Date) => v.setUTCDate(2), before: jan(1), after: jan(2), synced: jan(9) },
+			{ kind: "moment", make: () => moment.utc(jan(1)), change: (v: moment.Moment) => v.add(1, "day"), before: jan(1), after: jan(2), synced: jan(9) },
+			{ kind: "class instance", make: () => new Tally(1), change: (v: Tally) => v.count++, before: { count: 1 }, after: { count: 2 }, synced: { count: 9 } },
+			{ kind: "class instance with toJSON", make: () => new Price(250), change: (v: Price) => v.raise(), before: 2.5, after: 3.5, synced: 9.5 },
+		];
+
+		it.each(KINDS)("saves a $kind the script changed in place", async ({ make, change, before, after }) => {
+			const value = make();
+			const { save, saved } = await saveScriptDefault(value);
+			expect(saved()).toEqual(before);
+
+			change(value as never);
+			await save();
+			expect(saved()).toEqual(after);
+		});
+
+		it.each(KINDS)("saves a changed $kind next to another device's edit", async ({ make, change, after }) => {
+			const value = make();
+			const { save, saved, sync, readDisk } = await saveScriptDefault(value);
+
+			change(value as never);
+			sync((data) => { data.showCaptureNotification = !DEFAULT_SETTINGS.showCaptureNotification; });
+			await save();
+			expect(saved()).toEqual(after);
+			expect(readDisk().showCaptureNotification).toBe(!DEFAULT_SETTINGS.showCaptureNotification);
+		});
+
+		it.each(KINDS)("saves a $kind the script changes while a save is reading data.json", async ({ make, change, after }) => {
+			const value = make();
+			const { vault, save, saved } = await saveScriptDefault(value);
+			const read = vault.loadData.getMockImplementation()!;
+			// A save reads data.json, plans its write, then reads it once more.
+			vault.loadData.mockImplementationOnce(read).mockImplementationOnce(() => {
+				change(value as never);
+				return read();
 			});
+
+			await save();
+			expect(saved()).toEqual(after);
+		});
+
+		it.each(KINDS)("keeps another device's value for a $kind the script left alone when it saves", async ({ make, synced }) => {
+			const { save, live, saved, sync, readDisk } = await saveScriptDefault(make());
+
+			sync((_data, scriptSettings) => { scriptSettings.Value = synced; });
+			live().name = "Weekly review";
+			await save();
+			expect(saved()).toEqual(synced);
+			expect(readDisk().choices[0].name).toBe("Weekly review");
+		});
+
+		it.each(KINDS)("applies another device's value for a $kind the script left alone", async ({ make, synced }) => {
+			const { persistence, live, sync } = await saveScriptDefault(make());
+
+			sync((_data, scriptSettings) => { scriptSettings.Value = synced; });
+			live().name = "Weekly review";
+			await persistence.onExternalSettingsChange();
+			expect(live()).toMatchObject({ name: "Weekly review", macro: { commands: [{ settings: { Value: synced } }] } });
+			persistence.requestSave.cancel();
 		});
 	});
 
