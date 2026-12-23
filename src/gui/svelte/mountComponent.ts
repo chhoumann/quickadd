@@ -36,6 +36,27 @@ interface MountOptions {
 
 const DEFAULT_WHAT = "this part of QuickAdd";
 
+/** The windows components rendered in, whose documents hold their styles. */
+const styledDocuments = new Set<Document>();
+
+/**
+ * Removes the `<style>` elements Svelte added for QuickAdd's components, which it
+ * never does itself. The `quickadd-` id comes from svelteCompilerOptions.mjs.
+ */
+export function removeComponentStyles(): void {
+	for (const doc of styledDocuments) {
+		doc.head.querySelectorAll('style[id^="quickadd-"]').forEach((style) => style.remove());
+	}
+}
+
+function rememberStyledDocument(doc: Document): void {
+	// Forget the windows closed since, so their documents can be freed.
+	for (const known of styledDocuments) {
+		if (!known.defaultView) styledDocuments.delete(known);
+	}
+	styledDocuments.add(doc);
+}
+
 /**
  * Mounts a Svelte 5 component into `target` and returns an idempotent handle;
  * `destroy()` tolerates a Modal's onClose() after reload() already tore it down.
@@ -57,6 +78,7 @@ export function mountComponent<Props extends object, Exports extends object>(
 ): MountHandle {
 	// Snapshotted so a failed mount can be cleaned up precisely (see below).
 	const preexisting = new Set<ChildNode>(target.childNodes);
+	rememberStyledDocument(target.ownerDocument);
 
 	let instance: ReturnType<typeof mount>;
 	try {

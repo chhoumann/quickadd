@@ -17,6 +17,29 @@ const prod = process.argv[2] === "production";
 // Get git info for development builds only
 const gitInfo = prod ? { branch: null, commitHash: null, hasUncommittedChanges: null } : getGitInfo();
 
+// The first input a component renders makes Svelte add a listener for form resets
+// to the document, for good. Obsidian updates a plugin without reloading the app,
+// so each load would add one more and keep the unloaded version in memory.
+// QuickAdd has no <form> to reset, so its build leaves the listener out.
+const withoutFormResetListener = {
+	name: "without-form-reset-listener",
+	setup(build) {
+		const listener = /(export function add_form_reset_listener\(\) \{)[^]*?\n\}/;
+		let removed = false;
+		build.onLoad({ filter: /[\\/]svelte[\\/]src[\\/]internal[\\/]client[\\/]dom[\\/]elements[\\/]misc\.js$/ }, ({ path }) => {
+			const source = readFileSync(path, "utf8");
+			removed = listener.test(source);
+			return { contents: source.replace(listener, "$1}"), loader: "js" };
+		});
+		build.onEnd(() => {
+			if (removed) return;
+			const text = "Svelte's add_form_reset_listener has moved or changed. Update withoutFormResetListener in esbuild.config.mjs.";
+			console.error(text);
+			return { errors: [{ text }] };
+		});
+	},
+};
+
 // Define global constants that will be replaced at build time
 const buildDefines = {
 	__IS_DEV_BUILD__: JSON.stringify(!prod),
@@ -62,7 +85,11 @@ const options = Object.freeze({
 		...builtinModules,
 	],
 	mainFields: ["svelte", "browser", "module", "main"],
+	// "production" leaves Svelte's development checks off. Without it they depend on
+	// the NODE_ENV Obsidian happens to be started with. "module" is esbuild's default.
+	conditions: ["module", "production"],
 	plugins: [
+		withoutFormResetListener,
 		esbuildSvelte({
 			compilerOptions: svelteCompilerOptions,
 		}),

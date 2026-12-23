@@ -39,6 +39,7 @@ import { keepFocusedFieldInView } from "./gui/keepFocusedFieldInView";
 import { leaveBuilderPages } from "./gui/ChoiceBuilder/builderPage";
 import { registerSaveOnExit } from "./plugin/registerSaveOnExit";
 import { withDispatch } from "./engine/choiceChain";
+import { removeComponentStyles } from "./gui/svelte/mountComponent";
 
 export default class QuickAdd extends Plugin {
 	settings: QuickAddSettings;
@@ -225,6 +226,8 @@ export default class QuickAdd extends Plugin {
 		// any in-flight sessions) so nothing keeps listening after unload.
 		interactivePromptServer.stop();
 		PromptPeekSession.getActive()?.cancel();
+
+		removeComponentStyles();
 
 		// Loading QuickAdd again registers its own loggers and instance.
 		log.clear();

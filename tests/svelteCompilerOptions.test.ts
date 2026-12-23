@@ -32,7 +32,7 @@ describe("production Svelte compiler options", () => {
 	function build(source: string): { styleId: string; css: string } {
 		writeFileSync(filename, source);
 		const { js } = compile(source, { ...svelteCompilerOptions, filename });
-		const injected = js.code.match(/hash: '(svelte-[a-z0-9]+)',\s*code: '([^']*)'/);
+		const injected = js.code.match(/hash: '(quickadd-[a-z0-9]+)',\s*code: '([^']*)'/);
 		if (!injected) throw new Error(`No injected CSS in:\n${js.code}`);
 		return { styleId: injected[1], css: injected[2] };
 	}
@@ -65,9 +65,9 @@ describe("production Svelte compiler options", () => {
 	});
 });
 
-// The fix above leaves the previous version's <style> elements in the document
-// until restart. They are harmless only while every compiled rule sits under
-// its component's scoped class, which a new style id retires. A fully global
+// An unload removes QuickAdd's <style> elements, but versions before that left
+// theirs in the document until restart. They are harmless only while every
+// compiled rule sits under its component's scoped class, which a new style id retires. A fully global
 // rule (a bare `:global(...)`) would keep applying, stale, after an update.
 describe("injected component CSS", () => {
 	/** Selectors in a component's production CSS that lack its scoped class. */
@@ -80,7 +80,7 @@ describe("injected component CSS", () => {
 		if (!css) return [];
 
 		const styleId = compile(code, options).js.code.match(
-			/hash: '(svelte-[a-z0-9]+)'/,
+			/hash: '(quickadd-[a-z0-9]+)'/,
 		)?.[1];
 		if (!styleId) throw new Error(`No injected style id for ${filename}`);
 		const scoped = new RegExp(`\\.${styleId}(?![\\w-])`);
