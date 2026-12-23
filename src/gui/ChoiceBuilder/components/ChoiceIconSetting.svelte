@@ -1,6 +1,5 @@
 <script lang="ts">
-import type { App } from "obsidian";
-import { ICON_LIST } from "../../../types/IconType";
+import { type App, getIconIds } from "obsidian";
 import type { ChoiceType } from "../../../types/choices/choiceType";
 import { defaultIconForChoiceType } from "../../../utils/choiceUtils";
 import ObsidianIcon from "../../components/ObsidianIcon.svelte";
@@ -25,7 +24,9 @@ const resolvedIcon = $derived(inputValue.trim() || defaultIcon);
 function attachIconSuggester(
 	el: HTMLInputElement | HTMLTextAreaElement,
 ): GenericTextSuggester {
-	return new GenericTextSuggester(app, el, ICON_LIST, 50);
+	// Obsidian lists its Lucide icons as `lucide-<name>` and takes either form.
+	const icons = new Set(getIconIds().map((id) => id.replace(/^lucide-/, "")));
+	return new GenericTextSuggester(app, el, [...icons].sort(), 50);
 }
 
 function onInput(event: Event) {

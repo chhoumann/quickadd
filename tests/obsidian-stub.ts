@@ -1028,6 +1028,10 @@ export function debounce<T extends (...args: any[]) => any>(
   }) as T & { cancel(): void; run(): void };
 }
 
+export function getIconIds(): string[] {
+  return ["lucide-folder", "lucide-star"];
+}
+
 // Standalone setIcon (used by ObsidianIcon.svelte and choiceBuilder.ts).
 // Replaces the element's existing icon with a single <svg data-icon="..."> so
 // component tests can assert which icon is rendered and that it swaps reactively.
@@ -1235,6 +1239,7 @@ export default {
   normalizePath,
   debounce,
   setIcon,
+  getIconIds,
   prepareFuzzySearch,
   parseFrontMatterAliases,
   sortSearchResults,
