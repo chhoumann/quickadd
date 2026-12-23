@@ -159,22 +159,16 @@ export default class QuickAdd extends Plugin {
 			}
 		}
 
-		const registerCli = () => {
+		this.app.workspace.onLayoutReady(() => {
 			try {
 				registerQuickAddCliHandlers(this);
 			} catch (err) {
 				reportError(err, "QuickAdd could not register its CLI handlers");
 			}
-		};
+		});
 
-		if (this.app.workspace.layoutReady) {
-			registerCli();
-		} else {
-			this.app.workspace.onLayoutReady(registerCli);
-		}
-
-		// Run startup macros after migrations are complete
-		const launchStartupMacros = async () => {
+		// After the migrations, so a startup macro runs as the settings now hold it.
+		this.app.workspace.onLayoutReady(async () => {
 			try {
 				await new StartupMacroEngine(
 					this.settings.choices,
@@ -183,13 +177,7 @@ export default class QuickAdd extends Plugin {
 			} catch (err) {
 				reportError(err, "QuickAdd could not run its startup macros");
 			}
-		};
-
-		if (this.app.workspace.layoutReady) {
-			void launchStartupMacros();
-		} else {
-			this.app.workspace.onLayoutReady(launchStartupMacros);
-		}
+		});
 
 		// Keep AI provider model lists current without plugin releases: a quiet,
 		// daily-throttled background sync for providers that opted in. Deferred

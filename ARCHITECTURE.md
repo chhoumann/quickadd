@@ -34,13 +34,16 @@ flowchart LR
 
 ## State and boundaries
 
+- Choices (`src/types/choices/`) and macro steps (`src/types/macros/commands.ts`) are plain data, discriminated by `type`. `createChoice.ts` and `createCommand.ts` make new ones in the shape `data.json` gives back, so a new choice behaves like a loaded one. What `data.json` holds is untrusted: read lists in it through `childChoicesOf` and `commandListOf`.
 - `settingsStore` is the live configuration source. Its plugin subscriber persists changes through the conflict-aware save path in `main.ts`. Settings UI controls write through the store.
 - Every run of a choice starts in `ChoiceExecutor.runChoice`, which `execute` wraps around the choice's own engine. It owns what a run gets before its engine starts: the one-page form, the choice's Which day, the run's clocks and trigger context, and the prompt-draft scope. Code that asks on behalf of a choice without using its engine, such as applying a template to a note, passes its work to `runChoice`. Building an engine outside it skips those settings.
 - An executor carries variables across nested macro steps. Script API calls have explicit rules for snapshotting or clearing them. Keep those lifetimes at the API boundary.
 - Preflight discovers inputs before an engine writes. It also shares loaded user-script modules with execution so module initialization happens once per run.
-- Formatters evaluate stages in order. Macros, scripts, includes, and global variables can introduce later tokens. Current-file token substitutions deliberately do not rescan their generated text.
+- Formatters evaluate stages in order. The stages that put in a value find their tokens through `helpers/tokenScan.ts`: with `replaceTokens` when they have to wait for the value, and with `String.replace` otherwise. Neither scans what it put in. `{{TEMPLATE:}}` and `{{GLOBAL_VAR:}}` put in more format text, so they do scan again: until no include is left, and for at most five passes. Macros, scripts, includes, and global variables can introduce later tokens; answers cannot, because `helpers/userText.ts` marks the text of an answer. Current-file token substitutions deliberately do not rescan their generated text.
 - `Formatter` coordinates token stages; `ValueFormatter` owns VALUE resolution and typed property context. Token helpers own date, current-file, script-span, and prompt details. Preview formatters retain their separate side-effect policy.
+- `CaptureChoiceEngine` asks `CaptureTarget` for the note to write to, and hands a property capture to `capturePropertyWrite.ts`.
 - Engines own committed-write outcomes. An error while navigating after a write must not turn a committed change into a retryable failure.
+- Unloading has to leave nothing in Obsidian's window, since an update loads the next version into it. `tests/e2e/plugin-unload.test.ts` checks this.
 - Prompt routing selects a remote provider before the headless or local UI path. Prompt components own their modal lifecycle; the interactive protocol owns wire validation.
 - Package validation, preview, and import must interpret the same choice and macro shapes. Previewed assets and capabilities must match what import installs.
 
