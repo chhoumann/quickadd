@@ -2,8 +2,6 @@ import type { Plugin, TFile } from "obsidian";
 import type { ChoiceRuntimePlugin } from "../types/pluginContext";
 import { ChoiceExecutor } from "../choiceExecutor";
 import type IChoice from "../types/choices/IChoice";
-import type ITemplateChoice from "../types/choices/ITemplateChoice";
-import type ICaptureChoice from "../types/choices/ICaptureChoice";
 import type { ChoiceEffect } from "../types/ChoiceOutcome";
 import { log } from "../logger/logManager";
 import { reportError, reportUnlessCancelled, withErrorHandling } from "../utils/errorUtils";
@@ -81,9 +79,7 @@ export function registerQuickAddUri(
 			return;
 		}
 
-		const outcome = await choiceExecutor.executeWithOutcome(
-			choice as ITemplateChoice | ICaptureChoice,
-		);
+		const outcome = await choiceExecutor.executeWithOutcome(choice);
 
 		switch (outcome.status) {
 			case "success":

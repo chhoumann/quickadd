@@ -3,7 +3,6 @@ import type { IChoiceExecutor } from "src/IChoiceExecutor";
 import { previewFileName } from "src/formatters/fileNameDisplayFormatter";
 import type { PreflightPlugin } from "./collectChoiceRequirements";
 import type IChoice from "src/types/choices/IChoice";
-import type ITemplateChoice from "src/types/choices/ITemplateChoice";
 import { MacroAbortError } from "src/errors/MacroAbortError";
 import { log } from "src/logger/logManager";
 import { OnePageInputModal, type PreviewRow } from "./OnePageInputModal";
@@ -165,8 +164,7 @@ export async function runOnePagePreflight(
 				// and macros stay literal.
 				const out: PreviewRow[] = [];
 				if (choice.type === "Template") {
-					const tmpl = choice as ITemplateChoice;
-					if (tmpl.fileNameFormat?.enabled) {
+					if (choice.fileNameFormat?.enabled) {
 						const linklistKeys = new Set(
 							modalRequirements
 								.filter((req) => req.multiEmit === "linklist")
@@ -181,12 +179,12 @@ export async function runOnePagePreflight(
 						// The user's real answers are seeded, so this shows the exact name
 						// about to fail.
 						const { text, diagnostics } = await previewFileName(
-							app, plugin, tmpl.fileNameFormat.format,
+							app, plugin, choice.fileNameFormat.format,
 							{
 								// Without a target folder `Notes/{{FOLDER}}/x` would preview
 								// `Notes//x`; undefined shows the builder's placeholder until
 								// the run decides the folder.
-								targetFolderPath: likelyTargetFolderPath(tmpl.folder),
+								targetFolderPath: likelyTargetFolderPath(choice.folder),
 								answers: seededValues,
 								clocks: previewRunClocks(choice, choiceExecutor, values),
 							},

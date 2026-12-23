@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushSync } from "svelte";
-import { mountComponent } from "./mountComponent";
+import { mountComponent, removeComponentStyles } from "./mountComponent";
 import ObsidianIcon from "../components/ObsidianIcon.svelte";
 import MountThrows from "./mountThrows.fixture.svelte";
 import MountThrowsDeep from "./mountThrowsDeep.fixture.svelte";
@@ -33,6 +33,40 @@ describe("mountComponent", () => {
 		flushSync();
 		expect(() => handle.destroy()).not.toThrow();
 	});
+});
+
+it("removes the components' styles from every window that showed one, and no other styles", () => {
+	const popout = document.body.appendChild(document.createElement("iframe")).contentDocument;
+	if (!popout) throw new Error("no second document");
+	const styleIds = (doc: Document) => [...doc.head.querySelectorAll("style")].map((style) => style.id);
+	for (const doc of [document, popout]) {
+		// Svelte adds the first of these when a component with styles renders.
+		for (const id of ["quickadd-1a2b3c", "theme"]) doc.head.appendChild(Object.assign(doc.createElement("style"), { id }));
+		mountComponent(doc.createElement("div"), ObsidianIcon, { iconId: "trash", size: 16 });
+	}
+
+	removeComponentStyles();
+
+	expect([document, popout].map(styleIds)).toEqual([["theme"], ["theme"]]);
+	document.head.replaceChildren();
+	document.body.replaceChildren();
+});
+
+it("lets go of a window once it is closed, so its document can be freed", () => {
+	const frame = document.body.appendChild(document.createElement("iframe"));
+	const popout = frame.contentDocument;
+	if (!popout) throw new Error("no second document");
+	const show = (doc: Document) => mountComponent(doc.createElement("div"), ObsidianIcon, { iconId: "trash", size: 16 });
+	show(popout);
+	const style = popout.head.appendChild(Object.assign(popout.createElement("style"), { id: "quickadd-1a2b3c" }));
+	// What a browser does to the document of a closed window, and jsdom does not.
+	Object.defineProperty(popout, "defaultView", { value: null });
+
+	show(document);
+	removeComponentStyles();
+
+	expect(style.isConnected).toBe(true);
+	document.body.replaceChildren();
 });
 
 /**

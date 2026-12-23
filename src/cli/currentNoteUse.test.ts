@@ -1,10 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type QuickAdd from "../main";
 import { TFile } from "obsidian";
-import { CaptureChoice } from "../types/choices/CaptureChoice";
-import { TemplateChoice } from "../types/choices/TemplateChoice";
-import { MacroChoice } from "../types/choices/MacroChoice";
-import { MultiChoice } from "../types/choices/MultiChoice";
+import type ICaptureChoice from "../types/choices/ICaptureChoice";
+import type ITemplateChoice from "../types/choices/ITemplateChoice";
+import { createCaptureChoice, createMacroChoice, createMultiChoice, createTemplateChoice } from "../types/choices/createChoice";
 import type IChoice from "../types/choices/IChoice";
 import { currentNoteUse, describeCurrentNoteUse, type CurrentNoteUseContext } from "./currentNoteUse";
 
@@ -31,15 +30,15 @@ function plugin(files: Record<string, string>, newFileLocation = "root"): QuickA
 const optionalLink = { enabled: true, placement: "replaceSelection", requireActiveFile: false } as const;
 const requiredLink = { enabled: true, placement: "replaceSelection", requireActiveFile: true } as const;
 
-function capture(configure: (choice: CaptureChoice) => void = () => {}): IChoice {
-	const choice = new CaptureChoice("Capture");
+function capture(configure: (choice: ICaptureChoice) => void = () => {}): IChoice {
+	const choice = createCaptureChoice("Capture");
 	choice.captureTo = "Inbox.md";
 	configure(choice);
 	return choice;
 }
 
-function template(configure: (choice: TemplateChoice) => void = () => {}): IChoice {
-	const choice = new TemplateChoice("Template");
+function template(configure: (choice: ITemplateChoice) => void = () => {}): IChoice {
+	const choice = createTemplateChoice("Template");
 	choice.templatePath = "Templates/Note.md";
 	// Named without {{VALUE}}, which reads the selection (see the {{VALUE}} test).
 	choice.fileNameFormat = { enabled: true, format: "{{DATE}}" };
@@ -208,8 +207,8 @@ describe("currentNoteUse", () => {
 	});
 
 	it("is none for macros and multis, whatever their scripts read", () => {
-		expect(use(new MacroChoice("Macro"))).toBe("none");
-		expect(use(new MultiChoice("Group"))).toBe("none");
+		expect(use(createMacroChoice("Macro"))).toBe("none");
+		expect(use(createMultiChoice("Group"))).toBe("none");
 	});
 });
 
@@ -229,7 +228,7 @@ describe("describeCurrentNoteUse", () => {
 			"Templates/Footer.md": "Back to {{LINKCURRENT}}",
 			"Templates/Loop.md": "{{TEMPLATE:Templates/Loop.md}} {{SELECTED}}",
 		});
-		const created = (template: string, enabled = true) => (c: CaptureChoice) => {
+		const created = (template: string, enabled = true) => (c: ICaptureChoice) => {
 			c.captureTo = "Inbox.md";
 			c.createFileIfItDoesntExist = { enabled, createWithTemplate: true, template };
 		};
@@ -253,7 +252,7 @@ describe("describeCurrentNoteUse", () => {
 			"Templates/Heading.md": "## {{FILENAMECURRENT}}",
 			"Templates/Note.md": "# {{DATE}}",
 		});
-		const optional = (c: CaptureChoice) => { c.appendLink = { ...optionalLink }; };
+		const optional = (c: ICaptureChoice) => { c.appendLink = { ...optionalLink }; };
 
 		await expect(describeCurrentNoteUse(app, capture((c) => {
 			c.captureTo = "{{TEMPLATE:Templates/Where.md}}";

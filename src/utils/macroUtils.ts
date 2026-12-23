@@ -1,7 +1,7 @@
 import { isUnreadableList as isUnreadableCommandList } from "./persistedContainers";
+import { isObjectRecord } from "./isRecord";
 import { uuidv4 } from "./uuid";
-import type { IMacro } from "../types/macros/IMacro";
-import type { ICommand } from "../types/macros/ICommand";
+import type { ICommand, IMacro } from "../types/macros/commands";
 
 /**
  * A non-null object can carry a command; nulls and primitives cannot.
@@ -124,62 +124,39 @@ export function normalizeCommandList(value: unknown): NormalizedCommandList {
 }
 
 /**
- * Regenerate IDs throughout duplicated macro commands, branches and nested
- * choices, preserving malformed containers. Visit shared objects once because
- * structuredClone preserves shared references. Array-valued macros and nested
- * command arrays are lists, not objects on which an ID can be persisted.
+ * Regenerate IDs throughout a duplicated macro: its commands, their branches and
+ * nested choices. Malformed containers are left as they are.
  */
-export function regenerateIds(macro: IMacro): void {
-	regenerateMacroIds(macro, new Set<unknown>());
-}
-
-function regenerateMacroIds(macro: unknown, visited: Set<unknown>): void {
-	if (!isCommandLike(macro)) return;
-	if (visited.has(macro)) return;
-	visited.add(macro);
+export function regenerateIds(macro: unknown): void {
 	// Only a real macro OBJECT has an `id` worth minting. Writing one onto an
 	// array-valued macro is a no-op JSON.stringify discards, not a repair.
 	if (isMacroObject(macro)) macro.id = uuidv4();
-	regenerateCommandIds(macroCommandsValueOf(macro), visited);
+	regenerateCommandIds(macroCommandsValueOf(macro));
 }
 
-function regenerateCommandIds(commands: unknown, visited: Set<unknown>): void {
-	if (!hasCommandList(commands)) return;
-	for (const command of commands as ICommand[]) {
+function regenerateCommandIds(commands: unknown): void {
+	for (const command of commandListOf(commands)) {
 		// A nested ARRAY is a command list (`normalizeCommandList` splices one in),
 		// so recurse rather than writing an `id` onto it that JSON.stringify drops -
 		// which would leave every id inside it shared with the original.
 		if (Array.isArray(command)) {
-			regenerateCommandIds(command, visited);
+			regenerateCommandIds(command);
 			continue;
 		}
 		if (!isCommandLike(command)) continue;
-		if (visited.has(command)) continue;
-		visited.add(command);
-
 		command.id = uuidv4();
 
-		const branching = command as unknown as {
-			thenCommands?: unknown;
-			elseCommands?: unknown;
-			choice?: unknown;
-		};
-		regenerateCommandIds(branching.thenCommands, visited);
-		regenerateCommandIds(branching.elseCommands, visited);
-		regenerateChoiceIds(branching.choice, visited);
+		// Read off any type: a hand-edited step can carry a branch or a choice too.
+		const { thenCommands, elseCommands, choice } = command as unknown as Record<string, unknown>;
+		regenerateCommandIds(thenCommands);
+		regenerateCommandIds(elseCommands);
+		regenerateChoiceIds(choice);
 	}
 }
 
-function regenerateChoiceIds(choice: unknown, visited: Set<unknown>): void {
-	if (!isCommandLike(choice)) return;
-	if (visited.has(choice)) return;
-	visited.add(choice);
-
-	const node = choice as { id?: unknown; type?: unknown; macro?: unknown; choices?: unknown };
-	node.id = uuidv4();
-
-	if (node.type === "Macro") regenerateMacroIds(node.macro, visited);
-	if (node.type === "Multi" && Array.isArray(node.choices)) {
-		for (const child of node.choices) regenerateChoiceIds(child, visited);
-	}
+function regenerateChoiceIds(choice: unknown): void {
+	if (!isObjectRecord(choice)) return;
+	choice.id = uuidv4();
+	if (choice.type === "Macro") regenerateIds(choice.macro);
+	if (choice.type === "Multi" && Array.isArray(choice.choices)) choice.choices.forEach(regenerateChoiceIds);
 }

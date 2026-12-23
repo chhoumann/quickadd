@@ -14,7 +14,7 @@ export interface SeedVaultFile {
 	path: string;
 }
 
-export interface SeedVaultAdapter {
+interface SeedVaultAdapter {
 	exists(path: string): Promise<boolean>;
 	reconcileFolderCreation?(path: string, newPath: string): Promise<void> | void;
 	reconcileFile?(path: string): Promise<void> | void;

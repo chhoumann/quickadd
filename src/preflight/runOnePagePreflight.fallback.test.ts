@@ -1,4 +1,4 @@
-import { createCaptureChoice } from "../../tests/helpers/preflight/choices";
+import { captureChoiceInto } from "../../tests/helpers/preflight/choices";
 import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { App } from "obsidian";
@@ -72,7 +72,7 @@ const createApp = () =>
 
 // A capture choice with one unresolved {{VALUE}} so the modal always opens.
 const createChoice = (): ICaptureChoice => ({
-	...createCaptureChoice("Inbox.md"),
+	...captureChoiceInto("Inbox.md"),
 	id: "fallback-choice-id",
 	name: "Fallback Choice",
 	captureToActiveFile: true,

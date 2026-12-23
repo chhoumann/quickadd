@@ -4,7 +4,8 @@ import type { App, TFile } from "obsidian";
 import { TFile as ObsidianTFile } from "obsidian";
 import { CaptureChoiceEngine } from "./CaptureChoiceEngine";
 import { readCaptureFrontmatter, serializeCaptureFrontmatter } from "./captureProperty";
-import { CaptureChoice } from "../types/choices/CaptureChoice";
+import type ICaptureChoice from "../types/choices/ICaptureChoice";
+import { createCaptureChoice } from "../types/choices/createChoice";
 import { templaterParseTemplate } from "../utils/templaterIntegration";
 import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
 import type * as Obsidian from "obsidian";
@@ -97,8 +98,8 @@ function setup(options: { selection?: string; answer?: string; exists?: boolean 
 	return { app, plugin, executor, files };
 }
 
-function captureChoice(format: string, configure?: (choice: CaptureChoice) => void) {
-	const choice = new CaptureChoice("Capture");
+function captureChoice(format: string, configure?: (choice: ICaptureChoice) => void) {
+	const choice = createCaptureChoice("Capture");
 	choice.captureTo = TARGET;
 	choice.format = { enabled: true, format };
 	choice.createFileIfItDoesntExist.enabled = true;
@@ -106,7 +107,7 @@ function captureChoice(format: string, configure?: (choice: CaptureChoice) => vo
 	return choice;
 }
 
-async function run(format: string, options: Parameters<typeof setup>[0], configure?: (choice: CaptureChoice) => void) {
+async function run(format: string, options: Parameters<typeof setup>[0], configure?: (choice: ICaptureChoice) => void) {
 	const { app, plugin, executor, files } = setup(options);
 	await new CaptureChoiceEngine(app, plugin, testFormatterRuntime(app, plugin), captureChoice(format, configure), executor).run();
 	return files.get(TARGET);
@@ -120,9 +121,9 @@ describe("Capture keeps selected and answered text as data", () => {
 	});
 
 	it.each([
-		["bottom", (choice: CaptureChoice) => { choice.prepend = true; }],
+		["bottom", (choice: ICaptureChoice) => { choice.prepend = true; }],
 		["top", undefined],
-		["insert after", (choice: CaptureChoice) => {
+		["insert after", (choice: ICaptureChoice) => {
 			choice.insertAfter.enabled = true;
 			choice.insertAfter.after = "# Inbox";
 		}],
@@ -169,9 +170,9 @@ describe("Capture keeps tokens and Templater tags inside user text literal", () 
 	const USER_TEXT = "a {{TITLE}} {{RANDOM:3}} {{LINKCURRENT}} {{VALUE:answer}} {{CURSOR}} <% tp.date.now() %> b";
 
 	it.each([
-		["bottom", (choice: CaptureChoice) => { choice.prepend = true; }],
+		["bottom", (choice: ICaptureChoice) => { choice.prepend = true; }],
 		["top", undefined],
-		["insert after", (choice: CaptureChoice) => {
+		["insert after", (choice: ICaptureChoice) => {
 			choice.insertAfter.enabled = true;
 			choice.insertAfter.after = "# Inbox";
 		}],

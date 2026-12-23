@@ -2,10 +2,9 @@ import { Notice, type App } from "obsidian";
 import { tick } from "svelte";
 import type { ChoiceBuilderPlugin, ChoiceCommandRegistrar } from "../../types/pluginContext";
 import type IChoice from "../../types/choices/IChoice";
-import type IMultiChoice from "../../types/choices/IMultiChoice";
 import type { ChoiceType } from "../../types/choices/choiceType";
+import { createChoice } from "../../types/choices/createChoice";
 import {
-	createChoice,
 	createToggleCommandChoice,
 	findChoiceById,
 	addChoiceToTree,
@@ -238,7 +237,7 @@ export function createChoiceViewActions(context: ChoiceViewContext): ChoiceListA
 		context.choices = setMultiCollapsedById(
 			context.choices,
 			choice.id,
-			!(choice as IMultiChoice).collapsed,
+			!(choice.type === "Multi" && choice.collapsed),
 		);
 		save();
 	}

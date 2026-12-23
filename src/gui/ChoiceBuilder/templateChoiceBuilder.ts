@@ -25,7 +25,7 @@ export class TemplateChoiceBuilder extends ChoiceBuilder<ITemplateChoice> {
 		// A hand-edited or imported choice can lack these configs entirely or
 		// carry partial objects (e.g. `folder: { enabled: true }` with no
 		// `folders` array), which would throw during mount. Backfill field by
-		// field, mirroring the shapes the TemplateChoice constructor creates.
+		// field, mirroring the shapes createTemplateChoice creates.
 		this.choice.templatePath ??= "";
 		this.choice.fileNameFormat ??= { enabled: false, format: "" };
 		this.choice.fileNameFormat.enabled ??= false;

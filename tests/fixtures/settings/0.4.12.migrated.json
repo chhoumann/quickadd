@@ -1,0 +1,315 @@
+{
+	"choices": [
+		{
+			"id": "00000412-0000-4000-8000-000000000001",
+			"name": "Meeting",
+			"type": "Template",
+			"command": true,
+			"templatePath": "Templates/Meeting.md",
+			"fileNameFormat": {
+				"enabled": true,
+				"format": "{{DATE:gggg-[W]WW}} {{VALUE:topic}}"
+			},
+			"folder": {
+				"enabled": true,
+				"folders": [
+					"Meetings"
+				],
+				"chooseWhenCreatingNote": false,
+				"createInSameFolderAsActiveFile": false
+			},
+			"appendLink": true,
+			"openFileInNewTab": {
+				"enabled": true,
+				"direction": "horizontal",
+				"focus": false
+			},
+			"openFile": true,
+			"openFileInMode": "source",
+			"fileExistsBehavior": {
+				"kind": "apply",
+				"mode": "increment"
+			},
+			"fileOpening": {
+				"location": "split",
+				"direction": "horizontal",
+				"focus": false,
+				"mode": "source"
+			}
+		},
+		{
+			"id": "00000412-0000-4000-8000-000000000006",
+			"name": "Inbox",
+			"type": "Multi",
+			"command": true,
+			"choices": [
+				{
+					"id": "00000412-0000-4000-8000-000000000002",
+					"name": "Log",
+					"type": "Capture",
+					"command": false,
+					"appendLink": false,
+					"captureTo": "Journal/{{DATE}}.md",
+					"captureToActiveFile": false,
+					"createFileIfItDoesntExist": {
+						"enabled": true,
+						"createWithTemplate": true,
+						"template": "Templates/Daily.md"
+					},
+					"format": {
+						"enabled": true,
+						"format": "- {{TIME}} {{VALUE}}\n"
+					},
+					"insertAfter": {
+						"enabled": true,
+						"after": "## Log",
+						"insertAtEnd": true,
+						"createIfNotFound": true,
+						"createIfNotFoundLocation": "bottom"
+					},
+					"prepend": false,
+					"task": false,
+					"openFileInNewTab": {
+						"enabled": false,
+						"direction": "vertical",
+						"focus": true
+					},
+					"openFile": false,
+					"openFileInMode": "default",
+					"fileOpening": {
+						"location": "tab",
+						"direction": "vertical",
+						"focus": true,
+						"mode": "default"
+					}
+				},
+				{
+					"id": "00000412-0000-4000-8000-000000000005",
+					"name": "Projects",
+					"type": "Multi",
+					"command": false,
+					"choices": [
+						{
+							"id": "00000412-0000-4000-8000-000000000003",
+							"name": "Project task",
+							"type": "Capture",
+							"command": false,
+							"appendLink": false,
+							"captureTo": "Projects/",
+							"captureToActiveFile": false,
+							"createFileIfItDoesntExist": {
+								"enabled": true,
+								"createWithTemplate": true,
+								"template": "Templates/Daily.md"
+							},
+							"format": {
+								"enabled": true,
+								"format": "- {{TIME}} {{VALUE}}\n"
+							},
+							"insertAfter": {
+								"enabled": false,
+								"after": "",
+								"insertAtEnd": false,
+								"createIfNotFound": false,
+								"createIfNotFoundLocation": "top"
+							},
+							"prepend": true,
+							"task": true,
+							"openFileInNewTab": {
+								"enabled": false,
+								"direction": "vertical",
+								"focus": true
+							},
+							"openFile": false,
+							"openFileInMode": "default",
+							"fileOpening": {
+								"location": "tab",
+								"direction": "vertical",
+								"focus": true,
+								"mode": "default"
+							}
+						}
+					]
+				},
+				{
+					"id": "00000412-0000-4000-8000-000000000004",
+					"name": "Bottom and after",
+					"type": "Capture",
+					"command": false,
+					"appendLink": false,
+					"captureTo": "Journal/{{DATE}}.md",
+					"captureToActiveFile": false,
+					"createFileIfItDoesntExist": {
+						"enabled": true,
+						"createWithTemplate": true,
+						"template": "Templates/Daily.md"
+					},
+					"format": {
+						"enabled": true,
+						"format": "- {{TIME}} {{VALUE}}\n"
+					},
+					"insertAfter": {
+						"enabled": true,
+						"after": "## Log",
+						"insertAtEnd": true,
+						"createIfNotFound": true,
+						"createIfNotFoundLocation": "bottom"
+					},
+					"prepend": false,
+					"task": false,
+					"openFileInNewTab": {
+						"enabled": false,
+						"direction": "vertical",
+						"focus": true
+					},
+					"openFile": false,
+					"openFileInMode": "default",
+					"fileOpening": {
+						"location": "tab",
+						"direction": "vertical",
+						"focus": true,
+						"mode": "default"
+					}
+				}
+			]
+		},
+		{
+			"id": "00000412-0000-4000-8000-000000000015",
+			"name": "Weekly review",
+			"type": "Macro",
+			"command": true,
+			"macro": {
+				"id": "00000412-0000-4000-8000-000000000008",
+				"name": "Weekly review",
+				"commands": [
+					{
+						"name": "Toggle left sidebar",
+						"type": "Obsidian",
+						"id": "00000412-0000-4000-8000-000000000010",
+						"commandId": "app:toggle-left-sidebar"
+					},
+					{
+						"name": "collectTasks",
+						"type": "UserScript",
+						"id": "00000412-0000-4000-8000-000000000007",
+						"path": "Scripts/collectTasks.js",
+						"settings": {
+							"Folder": "Projects"
+						}
+					},
+					{
+						"name": "Log",
+						"type": "Choice",
+						"id": "00000412-0000-4000-8000-000000000011",
+						"choiceId": "00000412-0000-4000-8000-000000000002"
+					},
+					{
+						"name": "Review note",
+						"type": "NestedChoice",
+						"id": "00000412-0000-4000-8000-000000000012",
+						"choice": {
+							"id": "00000412-0000-4000-8000-000000000009",
+							"name": "Review note",
+							"type": "Template",
+							"command": true,
+							"templatePath": "Templates/Meeting.md",
+							"fileNameFormat": {
+								"enabled": true,
+								"format": "{{DATE:gggg-[W]WW}} {{VALUE:topic}}"
+							},
+							"folder": {
+								"enabled": true,
+								"folders": [
+									"Meetings"
+								],
+								"chooseWhenCreatingNote": false,
+								"createInSameFolderAsActiveFile": false
+							},
+							"appendLink": true,
+							"openFileInNewTab": {
+								"enabled": true,
+								"direction": "horizontal",
+								"focus": false
+							},
+							"openFile": false,
+							"openFileInMode": "source",
+							"fileExistsBehavior": {
+								"kind": "apply",
+								"mode": "increment"
+							},
+							"fileOpening": {
+								"location": "split",
+								"direction": "horizontal",
+								"focus": false,
+								"mode": "source"
+							}
+						}
+					}
+				]
+			},
+			"runOnStartup": false
+		},
+		{
+			"id": "00000412-0000-4000-8000-000000000016",
+			"name": "Lost macro",
+			"type": "Macro",
+			"command": false
+		},
+		{
+			"id": "<new id>",
+			"name": "On startup",
+			"type": "Macro",
+			"command": false,
+			"runOnStartup": true,
+			"macro": {
+				"id": "00000412-0000-4000-8000-000000000013",
+				"name": "On startup",
+				"commands": [
+					{
+						"name": "Wait",
+						"type": "Wait",
+						"id": "00000412-0000-4000-8000-000000000014",
+						"time": 250
+					}
+				]
+			}
+		}
+	],
+	"inputPrompt": "single-line",
+	"persistInputPromptDrafts": true,
+	"useSelectionAsCaptureValue": true,
+	"namePastedImagesAfterNoteTitle": false,
+	"searchNestedChoices": true,
+	"templateFolderLauncherRow": "bottom",
+	"devMode": false,
+	"templateFolderPaths": [],
+	"announceUpdates": "major",
+	"version": "2.36.0",
+	"globalVariables": {},
+	"onePageInputEnabled": false,
+	"disableOnlineFeatures": true,
+	"enableUriCallbacks": false,
+	"enableRibbonIcon": false,
+	"showCaptureNotification": true,
+	"showInputCancellationNotification": false,
+	"enableTemplatePropertyTypes": false,
+	"dateAliases": {
+		"t": "today",
+		"tm": "tomorrow",
+		"yd": "yesterday",
+		"nw": "next week",
+		"nm": "next month",
+		"ny": "next year",
+		"lw": "last week",
+		"lm": "last month",
+		"ly": "last year"
+	},
+	"showDateCalendar": true,
+	"ai": {
+		"defaultModel": "Ask me",
+		"defaultSystemPrompt": "As an AI assistant within Obsidian, your primary goal is to help users manage their ideas and knowledge more effectively. Format your responses using Markdown syntax. Please use the [[Obsidian]] link format. You can write aliases for the links by writing [[Obsidian|the alias after the pipe symbol]]. To use mathematical notation, use LaTeX syntax. LaTeX syntax for larger equations should be on separate lines, surrounded with double dollar signs ($$). You can also inline math expressions by wrapping it in $ symbols. For example, use $$w_{ij}^{\\text{new}}:=w_{ij}^{\\text{current}}+\\eta\\cdot\\delta_j\\cdot x_{ij}$$ on a separate line, but you can write \"($\\eta$ = learning rate, $\\delta_j$ = error term, $x_{ij}$ = input)\" inline.",
+		"promptTemplatesFolderPath": "",
+		"showAssistant": true,
+		"confirmToolCalls": "destructive"
+	}
+}

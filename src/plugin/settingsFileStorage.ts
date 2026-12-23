@@ -105,7 +105,7 @@ export async function safeExists(
 	}
 }
 
-export async function removeQuietly(
+async function removeQuietly(
 	storage: SettingsFileStorage,
 	path: string,
 ): Promise<void> {

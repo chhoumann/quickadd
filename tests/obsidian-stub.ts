@@ -1,3 +1,6 @@
+import realMoment from "moment";
+import { stringify } from "yaml";
+
 // Stub module for Obsidian API used during tests
 // This file provides minimal runtime implementations for testing
 
@@ -15,6 +18,7 @@ const moment = (...args: any[]) => {
     toISOString: () => "2025-06-21T00:00:00.000Z",
   };
 };
+moment.isMoment = realMoment.isMoment;
 
 export class BaseComponent {
   disabled = false;
@@ -966,6 +970,10 @@ export function parseYaml(yaml: string): Record<string, unknown> {
   return result;
 }
 
+export function stringifyYaml(value: unknown): string {
+  return stringify(value);
+}
+
 export interface FrontMatterInfo {
   exists: boolean;
   frontmatter: string;
@@ -1026,6 +1034,10 @@ export function debounce<T extends (...args: any[]) => any>(
     cancel() {},
     run() {},
   }) as T & { cancel(): void; run(): void };
+}
+
+export function getIconIds(): string[] {
+  return ["lucide-folder", "lucide-star"];
 }
 
 // Standalone setIcon (used by ObsidianIcon.svelte and choiceBuilder.ts).
@@ -1231,10 +1243,12 @@ export default {
   Notice,
   moment,
   parseYaml,
+  stringifyYaml,
   getFrontMatterInfo,
   normalizePath,
   debounce,
   setIcon,
+  getIconIds,
   prepareFuzzySearch,
   parseFrontMatterAliases,
   sortSearchResults,

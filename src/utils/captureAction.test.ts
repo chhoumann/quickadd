@@ -9,7 +9,7 @@ import {
 	toWritePosition,
 	withoutCursorPosition,
 } from "./captureAction";
-import { CaptureChoice } from "../types/choices/CaptureChoice";
+import { createCaptureChoice } from "../types/choices/createChoice";
 
 describe("resolveCaptureTextWritePosition / toCaptureAction", () => {
 	const createChoice = (overrides: Partial<ICaptureChoice> = {}): ICaptureChoice => ({
@@ -152,7 +152,7 @@ describe("resolveCaptureTextWritePosition / toCaptureAction", () => {
 
 describe("resolveCaptureWritePosition / toWritePosition / toCliWritePosition", () => {
 	const capture = (overrides: Partial<ICaptureChoice>): ICaptureChoice =>
-		Object.assign(new CaptureChoice("Test"), overrides);
+		Object.assign(createCaptureChoice("Test"), overrides);
 
 	it.each([
 		["legacy prepend on a fixed file", { prepend: true }, "bottom", "bottom"],
@@ -219,7 +219,7 @@ describe("resolveCaptureWritePosition invariants across all 384 flag combination
 						for (const insertAfterEnabled of [false, true]) {
 							for (const insertBeforeEnabled of [false, true]) {
 								for (const newLineCapture of newLineModes) {
-									const choice: ICaptureChoice = new CaptureChoice("Matrix");
+									const choice: ICaptureChoice = createCaptureChoice("Matrix");
 									choice.propertyCapture = propertyCapture;
 									choice.captureToActiveFile = captureToActiveFile;
 									choice.activeFileWritePosition = activeFileWritePosition;

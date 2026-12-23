@@ -1,10 +1,9 @@
 import { POLL_OPTS, waitForElement, typeInto, pressKey, expectNoPrompt } from "./uiHelpers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import type ITemplateChoice from "../../src/types/choices/ITemplateChoice";
+import { createCaptureChoice, createMacroChoice, createTemplateChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
-import { MacroChoice } from "../../src/types/choices/MacroChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
-import { NestedChoiceCommand } from "../../src/types/macros/QuickCommands/NestedChoiceCommand";
+import { createNestedChoiceCommand } from "../../src/types/macros/createCommand";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 
 const getContext = createQuickAddE2EHarness("template-discovery-actions");
@@ -34,7 +33,7 @@ function formField(id: string) {
 }
 
 async function seedTemplate(name: string, options: {
-	action?: TemplateChoice["existingNoteAction"];
+	action?: ITemplateChoice["existingNoteAction"];
 	body?: string;
 	folder?: string;
 } = {}) {
@@ -42,7 +41,7 @@ async function seedTemplate(name: string, options: {
 	const noteName = `Existing ${name}`;
 	const relativePath = `${name}/original/${noteName}.md`;
 	const targetPath = await seedVaultFile(obsidian, sandbox, relativePath, INITIAL_CONTENT);
-	const template = new TemplateChoice(`Discover ${name}`);
+	const template = createTemplateChoice(`Discover ${name}`);
 	template.command = true;
 	template.discoverExistingNotesBeforeCreate = true;
 	template.existingNoteAction = options.action;
@@ -205,7 +204,7 @@ describe("Template actions for discovered existing notes", () => {
 		{ action: "appendBottom", verb: "Append to", expected: `${INITIAL_CONTENT}\nOwner: Ada\n` },
 		{ action: "appendTop", verb: "Insert into", expected: "---\nstatus: active\n---\nOwner: Ada\n\n# Existing note\n" },
 		{ action: "overwrite", verb: "Replace", expected: "Owner: Ada\n" },
-	] satisfies Array<{ action: TemplateChoice["existingNoteAction"]; verb: string; expected: string }>)
+	] satisfies Array<{ action: ITemplateChoice["existingNoteAction"]; verb: string; expected: string }>)
 	("persists $action and updates the selected path without asking where to create", async (scenario) => {
 		const workflow = await seedTemplate(`action-${scenario.action}`, { action: scenario.action });
 		const pathsBefore = await notePaths(workflow);
@@ -279,15 +278,15 @@ describe("Template actions for discovered existing notes", () => {
 
 	it("submits one combined form, applies the template once, and continues Capture with its own value", async () => {
 		const workflow = await seedTemplate("macro-append", { action: "appendBottom" });
-		const capture = new CaptureChoice("Capture after applying template");
+		const capture = createCaptureChoice("Capture after applying template");
 		capture.captureToActiveFile = true;
 		capture.activeFileWritePosition = "bottom";
 		capture.useSelectionAsCaptureValue = false;
 		capture.format = { enabled: true, format: "{{VALUE}} ({{VALUE:owner}})" };
-		const captureCommand = new NestedChoiceCommand(capture);
-		const macro = new MacroChoice("Apply discovered template then capture");
+		const captureCommand = createNestedChoiceCommand(capture);
+		const macro = createMacroChoice("Apply discovered template then capture");
 		macro.command = true;
-		macro.macro.commands = [new NestedChoiceCommand(workflow.template), captureCommand];
+		macro.macro.commands = [createNestedChoiceCommand(workflow.template), captureCommand];
 		await runChoice(macro, true);
 		await chooseExisting(workflow, true);
 		await waitForElement(workflow.obsidian, formField("owner"));

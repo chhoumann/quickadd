@@ -104,7 +104,7 @@ export function appendToCurrentLine(toAppend: string, app: App, file: TFile): bo
 }
 
 /** @returns true if inserted, false if the active Markdown editor does not show `file` (or it threw). */
-export function insertOnNewLine(toInsert: string, direction: "above" | "below", app: App, file: TFile): boolean {
+function insertOnNewLine(toInsert: string, direction: "above" | "below", app: App, file: TFile): boolean {
 	try {
 		const activeView = getMarkdownEditorViewForFile(app, file);
 

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type ITemplateChoice from "../../src/types/choices/ITemplateChoice";
 import type IChoice from "../../src/types/choices/IChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
+import { createTemplateChoice } from "../../src/types/choices/createChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { POLL_OPTS, closeOpenPrompts, expectNoPrompt, insertText, pressKey, typeInto, waitForElement } from "./uiHelpers";
 
@@ -27,9 +28,9 @@ async function seedWorks() {
 	await seedVaultFile(obsidian, sandbox, "Fiction/Emma/Characters/Harriet.md", "");
 }
 
-async function fragmentChoice(name: string, folder: string, body: string): Promise<TemplateChoice> {
+async function fragmentChoice(name: string, folder: string, body: string): Promise<ITemplateChoice> {
 	const { obsidian, sandbox } = getContext();
-	const template = new TemplateChoice(name);
+	const template = createTemplateChoice(name);
 	template.command = true;
 	template.templatePath = await seedVaultFile(obsidian, sandbox, `${name}.template.md`, body);
 	template.fileNameFormat = { enabled: true, format: "{{VALUE:scene}}" };

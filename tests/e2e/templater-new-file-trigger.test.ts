@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 
@@ -41,7 +41,7 @@ describe.runIf(process.env.OBSIDIAN_E2E_TEMPLATER === "1")("Capture into a new n
 
 	async function capture(folder: string) {
 		const { obsidian, sandbox, plugin } = getContext();
-		const choice = new CaptureChoice("Trigger capture");
+		const choice = createCaptureChoice("Trigger capture");
 		choice.onePageInput = "never";
 		choice.captureTo = sandbox.path(`${folder}/note-${choice.id}.md`);
 		choice.createFileIfItDoesntExist.enabled = true;

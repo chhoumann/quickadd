@@ -1,4 +1,5 @@
 import { unescapePipesInTokens } from "src/utils/pipeEscapes";
+import { tokensIn } from "src/formatters/helpers/tokenScan";
 import { normalizeVaultPath } from "../utils/pathUtils";
 import type { App } from "obsidian";
 import {
@@ -135,11 +136,11 @@ export class RequirementCollector extends Formatter {
 			// Anonymous VALUE/NAME and MVALUE resolve once per collector, so a
 			// path string scanned after a content string must still mark them.
 			if (pathContext) {
-				if (new RegExp(NAME_VALUE_REGEX.source, "i").test(expanded)) {
+				if (NAME_VALUE_REGEX.test(expanded)) {
 					const anonymousValue = this.requirements.get("value");
 					if (anonymousValue) anonymousValue.pathContext = true;
 				}
-				if (new RegExp(MATH_VALUE_REGEX.source, "i").test(expanded)) {
+				if (MATH_VALUE_REGEX.test(expanded)) {
 					const mathValue = this.requirements.get("mvalue");
 					if (mathValue) mathValue.pathContext = true;
 				}
@@ -161,8 +162,7 @@ export class RequirementCollector extends Formatter {
 	private orderNewFieldsByPosition(known: Set<string>, input: string): void {
 		this.notePosition("value", input.search(NAME_VALUE_REGEX));
 		this.notePosition("mvalue", input.search(MATH_VALUE_REGEX));
-		const fieldTokens = new RegExp(FIELD_VAR_REGEX_WITH_FILTERS.source, "gi");
-		for (const match of input.matchAll(fieldTokens)) {
+		for (const match of tokensIn(input, FIELD_VAR_REGEX_WITH_FILTERS)) {
 			this.notePosition(
 				this.fieldRequirementId(`${match[1]}${match[2] ?? ""}`),
 				match.index,
@@ -188,47 +188,23 @@ export class RequirementCollector extends Formatter {
 		if (this.scanningPathContext) req.pathContext = true;
 	}
 
-	protected async format(input: string): Promise<string> {
-		let output = input;
+	/** The scan never seeds `{{PROPERTY}}`, which asks for nothing, so it stays literal. */
+	protected override defersPropertyExpansion(): boolean {
+		return true;
+	}
 
+	protected async format(input: string): Promise<string> {
 		// Never resolves macros, inline JS or template content; template
 		// references are recorded for the caller to scan.
-
-		output = await this.replaceGlobalVarInString(output);
-
-		output = this.replaceDateInString(output);
-		output = this.replaceTimeInString(output);
-
-		output = await this.replaceValueInString(output);
-
-		output = await this.replaceSelectedInString(output);
-		output = await this.replaceClipboardInString(output);
-
-		output = await this.replaceDateVariableInString(output);
-		output = await this.replaceVariableInString(output);
-		output = await this.replaceFieldVarInString(output);
-		output = await this.replaceFileInString(output);
-
-		output = await this.replaceMathValueInString(output);
-
-		output = this.replaceRandomInString(output);
-
-		{
-			const re = new RegExp(TEMPLATE_REGEX.source, "gi");
-			let m: RegExpExecArray | null;
-			while ((m = re.exec(output)) !== null) {
-				const path = m[1];
-				if (path) this.templatesToScan.add(normalizeVaultPath(path));
-			}
+		const output = await this.formatScalarTokens(await this.replaceGlobalVarInString(input));
+		for (const [, path] of tokensIn(output, TEMPLATE_REGEX)) {
+			this.templatesToScan.add(normalizeVaultPath(path));
 		}
-
 		return output;
 	}
 
 	private scanVariableTokens(input: string) {
-		const re = new RegExp(VARIABLE_REGEX.source, "gi");
-		let match: RegExpExecArray | null;
-		while ((match = re.exec(input)) !== null) {
+		for (const match of tokensIn(input, VARIABLE_REGEX)) {
 			const inner = (match[1] ?? "").trim();
 			if (!inner) continue;
 
@@ -386,9 +362,7 @@ export class RequirementCollector extends Formatter {
 	 * per-occurrence |optional flags need this to apply the AND rule.
 	 */
 	private scanDateTokens(input: string) {
-		const re = new RegExp(DATE_VARIABLE_REGEX.source, "gi");
-		let match: RegExpExecArray | null;
-		while ((match = re.exec(input)) !== null) {
+		for (const match of tokensIn(input, DATE_VARIABLE_REGEX)) {
 			const variableName = match[1]?.trim();
 			if (!variableName) continue;
 			this.notePosition(variableName, match.index);
@@ -594,7 +568,7 @@ export class RequirementCollector extends Formatter {
 	 */
 	private async scanNamedFieldTokens(input: string): Promise<void> {
 		const supplied = this.choiceExecutor?.variables ?? new Map<string, unknown>();
-		for (const match of input.matchAll(new RegExp(FIELD_VAR_REGEX_WITH_FILTERS.source, "gi"))) {
+		for (const match of tokensIn(input, FIELD_VAR_REGEX_WITH_FILTERS)) {
 			const specifier = `${match[1]}${match[2] ?? ""}`;
 			const name = FieldSuggestionParser.parse(specifier).name;
 			if (name && !resolveExistingVariableKey(supplied, name)) {
@@ -617,9 +591,7 @@ export class RequirementCollector extends Formatter {
 	 * per-occurrence flags.
 	 */
 	private scanFileTokens(input: string) {
-		const re = new RegExp(FILE_REGEX.source, "gi");
-		let match: RegExpExecArray | null;
-		while ((match = re.exec(input)) !== null) {
+		for (const match of tokensIn(input, FILE_REGEX)) {
 			const parsed = parseFileToken(match[1] ?? "");
 			if (!parsed) continue;
 			this.notePosition(parsed.variableKey, match.index);

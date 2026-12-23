@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Notice, TFile, type App } from "obsidian";
 import type QuickAdd from "../main";
 import type * as Obsidian from "obsidian";
-import { CaptureChoice } from "../types/choices/CaptureChoice";
+import { createCaptureChoice } from "../types/choices/createChoice";
 import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
 import { UserCancelError } from "../errors/UserCancelError";
 import { CaptureChoiceEngine } from "./CaptureChoiceEngine";
@@ -73,7 +73,7 @@ vi.mock("../utils/templaterIntegration", async (importOriginal) => ({
 }));
 
 function fixture(content?: string) {
-	const choice = new CaptureChoice("Set status");
+	const choice = createCaptureChoice("Set status");
 	choice.captureTo = "Inbox.md";
 	choice.propertyCapture = { property: { kind: "named", format: "status" }, action: "set", createIfMissing: true, sort: "none" };
 	const executor = { ...createChoiceExecutor(), interactive: false, recordExecutionResult: vi.fn(), signalAbort: vi.fn() };
@@ -127,6 +127,18 @@ describe("Capture property writes", () => {
 		expect(test.read()).toMatch(/---\nBody\n$/);
 		expect(test.executor.recordExecutionResult).toHaveBeenCalledWith({ status: "success", file: test.file, effect: "changed" });
 		expect(mocks.picker).not.toHaveBeenCalled();
+	});
+
+	it("copies the note's link and opens the note when the choice says so", async () => {
+		const writeText = vi.fn(async () => {});
+		vi.stubGlobal("navigator", { clipboard: { writeText } });
+		const test = fixture("Body\n");
+		test.choice.copyLinkToClipboard = true;
+		test.choice.openFile = true;
+		await test.run();
+		expect(readCaptureFrontmatter(test.read() ?? "")).toEqual({ status: "done" });
+		expect(writeText).toHaveBeenCalledExactlyOnceWith("[[Inbox]]");
+		expect(openFile).toHaveBeenCalledExactlyOnceWith(expect.anything(), test.file, expect.anything());
 	});
 
 	it("uses the active Markdown file without requiring an editor insertion", async () => {

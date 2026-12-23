@@ -4,10 +4,8 @@ import { App } from "obsidian";
 import type QuickAdd from "./main";
 import type IChoice from "./types/choices/IChoice";
 import type { IChoiceExecutor } from "./IChoiceExecutor";
-import { TemplateChoice } from "./types/choices/TemplateChoice";
-import { CaptureChoice } from "./types/choices/CaptureChoice";
-import { MacroChoice } from "./types/choices/MacroChoice";
-import { NestedChoiceCommand } from "./types/macros/QuickCommands/NestedChoiceCommand";
+import { createCaptureChoice, createMacroChoice, createTemplateChoice } from "./types/choices/createChoice";
+import { createNestedChoiceCommand } from "./types/macros/createCommand";
 import { QA_INTERNAL_DATE_ORIGIN } from "./constants";
 import {
 	getPreparedTemplateNoteSelection,
@@ -56,7 +54,7 @@ function executor() {
 }
 
 function discoveryChoice() {
-	const choice = new TemplateChoice("Discover note");
+	const choice = createTemplateChoice("Discover note");
 	choice.discoverExistingNotesBeforeCreate = true;
 	choice.dateOrigin = { kind: "ask" };
 	return choice;
@@ -123,12 +121,12 @@ describe("ChoiceExecutor prepared input lifecycle", () => {
 	it("keeps the macro date for a following Capture after opening an existing note", async () => {
 		const runner = executor();
 		const choice = discoveryChoice();
-		const capture = new CaptureChoice("Capture");
+		const capture = createCaptureChoice("Capture");
 		capture.dateOrigin = { kind: "ask" };
-		const macro = new MacroChoice("Macro");
+		const macro = createMacroChoice("Macro");
 		macro.dateOrigin = { kind: "ask" };
-		const noteCommand = new NestedChoiceCommand(choice);
-		macro.macro.commands = [noteCommand, new NestedChoiceCommand(capture)];
+		const noteCommand = createNestedChoiceCommand(choice);
+		macro.macro.commands = [noteCommand, createNestedChoiceCommand(capture)];
 		const macroDate = new Date(2026, 8, 5);
 		runner.variables.set(QA_INTERNAL_DATE_ORIGIN, macroDate);
 		prepareExisting(runner, choice, noteCommand.id);

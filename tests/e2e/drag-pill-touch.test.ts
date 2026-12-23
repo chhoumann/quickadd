@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness } from "./e2eVault";
 import { POLL_OPTS, waitForElement } from "./uiHelpers";
@@ -12,7 +12,7 @@ const getContext = createQuickAddE2EHarness("drag-pill-touch");
 it("shows the drag pill as soon as a long-press starts a touch drag", async () => {
 	const { obsidian, plugin } = getContext();
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {
-		data.choices = ["Touch first", "Touch second", "Touch third"].map((name) => new CaptureChoice(name));
+		data.choices = ["Touch first", "Touch second", "Touch third"].map((name) => createCaptureChoice(name));
 	});
 	await plugin.reload({ waitUntilReady: true });
 	await obsidian.dev.evalJson("app.setting.open(); app.setting.openTabById('quickadd'); true");

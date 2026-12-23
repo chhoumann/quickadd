@@ -3,9 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type IChoice from "./types/choices/IChoice";
 import type IMacroChoice from "./types/choices/IMacroChoice";
 import type IMultiChoice from "./types/choices/IMultiChoice";
-import type { ICommand } from "./types/macros/ICommand";
-import { CommandType } from "./types/macros/CommandType";
-import type { IUserScript } from "./types/macros/IUserScript";
+import { CommandType, type ICommand, type IUserScript } from "./types/macros/commands";
 
 const { scripts } = vi.hoisted(() => ({
 	scripts: new Map<string, (params: unknown) => unknown>(),

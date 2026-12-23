@@ -2,9 +2,6 @@ import type { CliData } from "obsidian";
 import { ChoiceExecutor } from "../choiceExecutor";
 import type { ChoiceRuntimePlugin } from "../types/pluginContext";
 import type IChoice from "../types/choices/IChoice";
-import type IMacroChoice from "../types/choices/IMacroChoice";
-import type ICaptureChoice from "../types/choices/ICaptureChoice";
-import type ITemplateChoice from "../types/choices/ITemplateChoice";
 import { resolveCaptureWritePosition, toCliWritePosition } from "../utils/captureAction";
 import { deriveFolderMode } from "../utils/folderMode";
 import { flattenChoicesWithPath } from "../utils/choiceUtils";
@@ -35,10 +32,9 @@ const SUPPORTED_LIST_TYPES = new Set(["template", "capture", "macro", "multi"]);
  */
 function describeWrites(choice: IChoice): CliChoiceSummary["writes"] {
 	if (choice.type === "Capture") {
-		const capture = choice as ICaptureChoice;
-		const resolved = resolveCaptureWritePosition(capture);
+		const resolved = resolveCaptureWritePosition(choice);
 		const writes: Record<string, string | boolean> = {
-			target: capture.captureToActiveFile ? "<active file>" : capture.captureTo,
+			target: choice.captureToActiveFile ? "<active file>" : choice.captureTo,
 			position: toCliWritePosition(resolved),
 		};
 		if (resolved.kind === "insertAfter") {
@@ -49,29 +45,28 @@ function describeWrites(choice: IChoice): CliChoiceSummary["writes"] {
 			const property = resolved.propertyCapture.property;
 			writes.property = property.kind === "named" ? property.format : "<ask>";
 		}
-		writes.format = capture.format?.enabled ? capture.format.format : "{{VALUE}}";
+		writes.format = choice.format?.enabled ? choice.format.format : "{{VALUE}}";
 		// Task and One entry per line don't apply to a property capture.
 		if (resolved.kind !== "property") {
-			if (capture.task) writes.task = true;
-			if (capture.eachLine) writes.eachLine = true;
+			if (choice.task) writes.task = true;
+			if (choice.eachLine) writes.eachLine = true;
 		}
-		const create = capture.createFileIfItDoesntExist;
+		const create = choice.createFileIfItDoesntExist;
 		if (create?.enabled && create.createWithTemplate && create.template) writes.createWithTemplate = create.template;
 		return writes;
 	}
 	if (choice.type === "Template") {
-		const template = choice as ITemplateChoice;
 		// A list must not fail on one hand-edited choice, so read defensively.
-		const folder = template.folder ?? { enabled: false, folders: [] };
+		const folder = choice.folder ?? { enabled: false, folders: [] };
 		const mode = deriveFolderMode(folder);
 		return {
-			template: template.templatePath,
+			template: choice.templatePath,
 			folder:
 				mode === "obsidian-default" ? "<default>" :
 				mode === "active-file" ? "<active file's folder>" :
 				mode === "specified" && folder.folders?.length === 1 && !folder.chooseFromSubfolders ? folder.folders[0] :
 				"<ask>",
-			fileName: template.fileNameFormat?.enabled ? template.fileNameFormat.format : "{{VALUE}}",
+			fileName: choice.fileNameFormat?.enabled ? choice.fileNameFormat.format : "{{VALUE}}",
 		};
 	}
 	return undefined;
@@ -165,7 +160,7 @@ export async function checkChoiceHandler(
 		missing: unresolved.map(summarize),
 		missingFlags: unresolved.map(missingFlagFor),
 		...(choice.type === "Macro"
-			? { deferred: listDeferredMacroSteps(plugin, choice as IMacroChoice, choiceExecutor.variables.get("value")) }
+			? { deferred: listDeferredMacroSteps(plugin, choice, choiceExecutor.variables.get("value")) }
 			: {}),
 	};
 }

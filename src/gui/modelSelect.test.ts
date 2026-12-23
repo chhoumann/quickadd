@@ -2,7 +2,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DropdownComponent } from "obsidian";
 import type { AIProvider } from "src/ai/Provider";
-import { resetModelResolutionWarnings } from "src/ai/aiHelpers";
 import { DEFAULT_SETTINGS } from "src/settings";
 import { settingsStore } from "src/settingsStore";
 import { deepClone } from "src/utils/deepClone";
@@ -74,7 +73,6 @@ const twoProvidersSameModel = () => [
 
 beforeEach(() => {
 	settingsStore.replaceState(deepClone(DEFAULT_SETTINGS));
-	resetModelResolutionWarnings();
 });
 
 describe("populateModelDropdown", () => {

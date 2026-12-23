@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import type ICaptureChoice from "../../src/types/choices/ICaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { insertText, POLL_OPTS, pressKey } from "./uiHelpers";
@@ -9,7 +10,7 @@ const AUTOSAVE_POLL = { ...POLL_OPTS, timeout: 5_000 };
 
 async function setup(content = "# Daily\n\n## Log\n\nExisting\n") {
 	const { obsidian, sandbox } = getContext();
-	const choice = new CaptureChoice("Cursor capture");
+	const choice = createCaptureChoice("Cursor capture");
 	const path = await seedVaultFile(obsidian, sandbox, `note-${choice.id}.md`, content);
 	choice.command = true;
 	choice.captureTo = path;
@@ -24,7 +25,7 @@ async function setup(content = "# Daily\n\n## Log\n\nExisting\n") {
 	return { choice, path };
 }
 
-async function saveAndOpen(choice: CaptureChoice, path: string, mode = "source") {
+async function saveAndOpen(choice: ICaptureChoice, path: string, mode = "source") {
 	const { plugin, obsidian } = getContext();
 	await plugin.data<{ choices: IChoice[] }>().patch(data => { data.choices.push(choice); });
 	await plugin.reload({ waitUntilReady: true });
@@ -117,7 +118,7 @@ async function expectOneNothingToCaptureNotice() {
 	expect(await visibleNotices()).toEqual([expect.stringMatching(/nothing to capture/i)]);
 }
 
-async function run(choice: CaptureChoice) {
+async function run(choice: ICaptureChoice) {
 	const result = await getContext().obsidian.execJson("quickadd:run", { id: choice.id, verify: true });
 	expect(result).toMatchObject({ ok: true, verified: true });
 	return result;

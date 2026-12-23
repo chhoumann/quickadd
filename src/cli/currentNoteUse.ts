@@ -5,6 +5,7 @@ import type ICaptureChoice from "../types/choices/ICaptureChoice";
 import type ITemplateChoice from "../types/choices/ITemplateChoice";
 import { SELECTED_REGEX } from "../constants";
 import { CURRENT_FOLDER_TOKEN_REGEX, CURRENT_NOTE_TOKEN_REGEX } from "../formatters/helpers/currentFileTokens";
+import { everyToken } from "../formatters/helpers/tokenScan";
 import { resolveCaptureWritePosition } from "../utils/captureAction";
 import { deriveFolderMode } from "../utils/folderMode";
 import { normalizeAppendLinkOptions } from "../types/linkPlacement";
@@ -19,7 +20,7 @@ export type CurrentNoteUse = "none" | "optional" | "required";
 type FormatContext = "content" | "path" | "line" | "property";
 
 /** A text the run formats, and what the formatted text becomes. */
-export type Formatted = [text: string, context: FormatContext];
+type Formatted = [text: string, context: FormatContext];
 
 /** What the classification reads beyond the choice's own settings. */
 export interface CurrentNoteUseContext {
@@ -46,8 +47,8 @@ type Link = ReturnType<typeof normalizeAppendLinkOptions>;
  * cannot know what a script reads.
  */
 export function currentNoteUse(choice: IChoice, context: CurrentNoteUseContext): CurrentNoteUse {
-	if (choice.type === "Capture") return strongest(captureUses(choice as ICaptureChoice, context));
-	if (choice.type === "Template") return strongest(templateUses(choice as ITemplateChoice, context));
+	if (choice.type === "Capture") return strongest(captureUses(choice, context));
+	if (choice.type === "Template") return strongest(templateUses(choice, context));
 	return "none";
 }
 
@@ -61,9 +62,9 @@ export async function describeCurrentNoteUse(plugin: AppProvider, choice: IChoic
 
 /** The template files a choice formats, and the includes of its formatted settings, each with what it becomes. */
 function templatePaths(choice: IChoice): Formatted[] {
-	const creation = choice.type === "Capture" ? (choice as ICaptureChoice).createFileIfItDoesntExist : undefined;
+	const creation = choice.type === "Capture" ? choice.createFileIfItDoesntExist : undefined;
 	const own: Formatted[] = choice.type === "Template"
-		? [[(choice as ITemplateChoice).templatePath ?? "", "content"]]
+		? [[choice.templatePath ?? "", "content"]]
 		: creation?.enabled && creation.createWithTemplate ? [[creation.template, "content"]] : [];
 	return [...own, ...formattedSettings(choice).flatMap(([text, context]) => includes(text, context))];
 }
@@ -92,21 +93,19 @@ async function readTemplates(app: App, paths: Formatted[]): Promise<Formatted[]>
 /** The settings a run formats, with what each becomes. */
 function formattedSettings(choice: IChoice): Formatted[] {
 	if (choice.type === "Capture") {
-		const capture = choice as ICaptureChoice;
-		const resolved = resolveCaptureWritePosition(capture);
+		const resolved = resolveCaptureWritePosition(choice);
 		return [
-			[captureFormat(capture), "content"],
-			[capture.captureToActiveFile ? "" : capture.captureTo ?? "", "path"],
+			[captureFormat(choice), "content"],
+			[choice.captureToActiveFile ? "" : choice.captureTo ?? "", "path"],
 			[resolved.kind === "insertAfter" && !resolved.insertAfter.promptHeading ? resolved.insertAfter.after : "", "line"],
 			[resolved.kind === "insertBefore" ? resolved.insertBefore.before : "", "line"],
 			[resolved.kind === "property" && resolved.propertyCapture.property?.kind === "named" ? resolved.propertyCapture.property.format : "", "property"],
 		];
 	}
 	if (choice.type === "Template") {
-		const template = choice as ITemplateChoice;
-		const folder = templateFolder(template);
+		const folder = templateFolder(choice);
 		return [
-			[template.fileNameFormat?.enabled ? template.fileNameFormat.format : "{{VALUE}}", "path"],
+			[choice.fileNameFormat?.enabled ? choice.fileNameFormat.format : "{{VALUE}}", "path"],
 			[deriveFolderMode(folder) === "specified" ? (folder.folders ?? []).join("\n") : "", "path"],
 		];
 	}
@@ -153,8 +152,6 @@ function linkUse(link: Link): CurrentNoteUse {
 	return link.requireActiveFile ? "required" : "optional";
 }
 
-const FOLDER_TOKENS = new RegExp(CURRENT_FOLDER_TOKEN_REGEX.source, "gi");
-
 /**
  * What `{{LINKCURRENT}}`, `{{LINKSECTION}}`, `{{FILENAMECURRENT}}` and
  * `{{FOLDERCURRENT}}` do without a current note depends on where the format is
@@ -165,7 +162,7 @@ const FOLDER_TOKENS = new RegExp(CURRENT_FOLDER_TOKEN_REGEX.source, "gi");
  * `{{FOLDERCURRENT}}` literal, so that token alone needs no note there.
  */
 function tokenUse(format: string, context: FormatContext, link: Link): CurrentNoteUse {
-	const text = context === "line" ? format.replace(FOLDER_TOKENS, "") : format;
+	const text = context === "line" ? format.replace(everyToken(CURRENT_FOLDER_TOKEN_REGEX), "") : format;
 	if (!CURRENT_NOTE_TOKEN_REGEX.test(text)) return "none";
 	return context === "content" && link.enabled && !link.requireActiveFile ? "optional" : "required";
 }

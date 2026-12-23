@@ -28,6 +28,7 @@ import { stringifyPropertyTokenValue } from "../utils/propertyCaptureFormat";
 import type { CompleteFormatter } from "./completeFormatter";
 import type { SettingsProvider } from "../types/pluginContext";
 import { expandGlobalVariables } from "./helpers/globalVariables";
+import { everyToken, replaceTokens, tokensIn } from "./helpers/tokenScan";
 
 export type LinkToCurrentFileBehavior = "required" | "optional";
 export { type PromptContext } from "./valueFormatter";
@@ -201,8 +202,7 @@ export abstract class Formatter extends ValueFormatter {
 	private replacePeriodicNotesInString(input: string): string {
 		const clocks = this.runClocks();
 		const date = window.moment(clocks?.date ?? clocks?.now);
-		const regex = new RegExp(PERIODIC_NOTE_REGEX.source, "gi");
-		return input.replace(regex, (_token, name: string, link?: string) => {
+		return input.replace(everyToken(PERIODIC_NOTE_REGEX), (_token, name: string, link?: string) => {
 			const period = name.toLowerCase() as Period;
 			const path = periodicNotePath(getPeriodicNoteSettings(this.app, period), period, date);
 			if (link && this.app) return periodicNoteLink(this.app, path, this.getLinkSourcePath() ?? "");
@@ -218,25 +218,19 @@ export abstract class Formatter extends ValueFormatter {
 	}
 
 	protected async replaceSelectedInString(input: string): Promise<string> {
-		if (!SELECTED_REGEX.test(input)) return input;
-
-		const selectedText = await this.getSelectedText();
-		// One function-replacer pass: the selection is user text that may contain
-		// "{{SELECTED}}", which a re-scanning loop would re-match forever.
-		const regex = new RegExp(SELECTED_REGEX.source, "gi");
-		const replacement = this.userText(selectedText);
-		return input.replace(regex, () => replacement);
+		return this.replaceWithUserText(input, SELECTED_REGEX, () => this.getSelectedText());
 	}
 
 	protected async replaceClipboardInString(input: string): Promise<string> {
-		if (!CLIPBOARD_REGEX.test(input)) return input;
-
-		const clipboardContent = await this.getClipboardContent();
-		const regex = new RegExp(CLIPBOARD_REGEX.source, "gi");
-		const replacement = this.userText(clipboardContent);
-		return input.replace(regex, () => replacement);
+		return this.replaceWithUserText(input, CLIPBOARD_REGEX, () => this.getClipboardContent());
 	}
 
+	/** `read` runs once, and only when the token is there. */
+	private async replaceWithUserText(input: string, token: RegExp, read: () => Promise<string>): Promise<string> {
+		if (!token.test(input)) return input;
+		const text = this.userText(await read());
+		return replaceTokens(input, token, () => text);
+	}
 
 	/** Active-folder path tokens must never silently retarget a write to the vault root. */
 	protected replaceCurrentFileTokensInString(input: string, opts: CurrentFileTokenOptions): string {
@@ -293,73 +287,57 @@ export abstract class Formatter extends ValueFormatter {
 		return null;
 	}
 
-	protected async replaceFieldVarInString(input: string) {
-		const regex = new RegExp(FIELD_VAR_REGEX_WITH_FILTERS.source, "gi");
-		let output = "";
-		let lastIndex = 0;
-		let match: RegExpExecArray | null;
+	protected async replaceFieldVarInString(input: string): Promise<string> {
+		return replaceTokens(input, FIELD_VAR_REGEX_WITH_FILTERS, async (match, before) => {
+			const fieldSpecifier = match[1] + (match[2] ?? "");
+			if (!fieldSpecifier) return match[0];
 
-		while ((match = regex.exec(input)) !== null) {
-			output += input.slice(lastIndex, match.index);
+			const matchStart = match.index;
+			const matchEnd = matchStart + match[0].length;
+			const parsed = FieldSuggestionParser.parse(fieldSpecifier, { warn: this.warnSink });
+			const fieldVariableKey = await this.resolveFieldVariable(fieldSpecifier, parsed);
 
-			const fullMatch = match[1] + (match[2] || "");
+			// The FIELD key, not the bare specifier: the specifier would cross-read
+			// the {{VALUE}} namespace. A FIELD shares its answer only through its
+			// own `|name:`.
+			const stored = this.hasConcreteVariable(fieldVariableKey)
+				? this.variables.get(fieldVariableKey)
+				: this.getVariableValue(fieldVariableKey);
+			// Applied when writing, so an answer from a script, the CLI or the
+			// one-page form is written the same way as a pick.
+			const rawValue = parsed.output ? applyFieldOutput(stored, parsed.output) : stored;
+			if (!parsed.multiFormat || parsed.multiFormat === "auto") {
+				this.retainSingleTokenValue(input, matchStart, matchEnd, rawValue);
+			}
 
-			if (fullMatch) {
-				const parsed = FieldSuggestionParser.parse(fullMatch, {
-					warn: this.warnSink,
-				});
-				const fieldVariableKey = await this.resolveFieldVariable(fullMatch, parsed);
-
-				// The FIELD key, not the bare specifier: the specifier would cross-read
-				// the {{VALUE}} namespace. A FIELD shares its answer only through its
-				// own `|name:`.
-				const stored = this.hasConcreteVariable(fieldVariableKey)
-					? this.variables.get(fieldVariableKey)
-					: this.getVariableValue(fieldVariableKey);
-				// Applied when writing, so an answer from a script, the CLI or the
-				// one-page form is written the same way as a pick.
-				const rawValue = parsed.output ? applyFieldOutput(stored, parsed.output) : stored;
-				const matchEnd = match.index + match[0].length;
-				if (!parsed.multiFormat || parsed.multiFormat === "auto") {
-					this.retainSingleTokenValue(input, match.index, matchEnd, rawValue);
-				}
-				let replacement: string;
-
-				if (Array.isArray(rawValue)) {
-					replacement =
-						this.renderCollectedOrArrayValue({
+			if (Array.isArray(rawValue)) {
+				return this.userText(
+					this.renderCollectedOrArrayValue({
 						input,
-						matchStart: match.index,
+						matchStart,
 						matchEnd,
 						rawValue,
 						fallbackKey: parsed.fieldName,
 						heuristicEnabled: false,
 						multiFormat: parsed.multiFormat ?? "auto",
-						}) ?? rawValue.join(",");
-				} else {
-					// A named FIELD reads as {{VALUE:<name>}} writes it, so a date stays formatted.
-					const answer = String((parsed.name ? this.getValueTokenText(fieldVariableKey) : stored) ?? "");
-					// In a vault path a link is written as its note's name, with or without a flag.
-					const text = this.pickTextAfter(
-						output,
-						parsed.output ? String(applyFieldOutput(answer, parsed.output)) : answer,
-					);
-					// `key: [[Note]]` is a nested YAML list, so a link that is a
-					// property's whole value is quoted for the author.
-					replacement = parsed.output === "link" && text && shouldQuoteTextScalar(input, match.index, matchEnd)
-						? quoteYamlDouble(text)
-						: escapeValueInsideQuotedYamlScalar(input, match.index, matchEnd, text);
-				}
-
-				output += this.userText(replacement);
-			} else {
-				output += match[0];
+					}) ?? rawValue.join(","),
+				);
 			}
 
-			lastIndex = regex.lastIndex;
-		}
-
-		return output + input.slice(lastIndex);
+			// A named FIELD reads as {{VALUE:<name>}} writes it, so a date stays formatted.
+			const answer = String((parsed.name ? this.getValueTokenText(fieldVariableKey) : stored) ?? "");
+			// In a vault path a link is written as its note's name, with or without a flag.
+			const text = this.pickTextAfter(
+				before,
+				parsed.output ? String(applyFieldOutput(answer, parsed.output)) : answer,
+			);
+			// `key: [[Note]]` is a nested YAML list, so a link that is a
+			// property's whole value is quoted for the author.
+			const quote = parsed.output === "link" && text && shouldQuoteTextScalar(input, matchStart, matchEnd);
+			return this.userText(
+				quote ? quoteYamlDouble(text) : escapeValueInsideQuotedYamlScalar(input, matchStart, matchEnd, text),
+			);
+		});
 	}
 
 	/** Asks for a FIELD that has no answer yet and returns the key its answer is under. */
@@ -383,8 +361,8 @@ export abstract class Formatter extends ValueFormatter {
 	 * asking for text.
 	 */
 	protected override async replaceVariableInString(input: string): Promise<string> {
-		for (const match of input.matchAll(new RegExp(FIELD_VAR_REGEX_WITH_FILTERS.source, "gi"))) {
-			const fieldSpecifier = match[1] + (match[2] || "");
+		for (const match of tokensIn(input, FIELD_VAR_REGEX_WITH_FILTERS)) {
+			const fieldSpecifier = match[1] + (match[2] ?? "");
 			const parsed = FieldSuggestionParser.parse(fieldSpecifier);
 			if (parsed.name) await this.resolveFieldVariable(fieldSpecifier, parsed);
 		}
@@ -393,52 +371,34 @@ export abstract class Formatter extends ValueFormatter {
 
 	/** Resolve FILE tokens once per identity, retaining real picks and custom text as distinct values. */
 	protected async replaceFileInString(input: string): Promise<string> {
-		const regex = new RegExp(FILE_REGEX.source, "gi");
-		let output = "";
-		let lastIndex = 0;
-		let match: RegExpExecArray | null;
-
-		while ((match = regex.exec(input)) !== null) {
-			output += input.slice(lastIndex, match.index);
-
-			const parsed = parseFileToken(match[1] ?? "", {
-				warn: this.warnSink,
-			});
-			if (!parsed) {
-				// Empty folder / malformed: leave the token literal and move on.
-				output += match[0];
-				lastIndex = regex.lastIndex;
-				continue;
-			}
+		return replaceTokens(input, FILE_REGEX, async (match) => {
+			const parsed = parseFileToken(match[1] ?? "", { warn: this.warnSink });
+			// Empty folder / malformed: the token stays literal.
+			if (!parsed) return match[0];
 
 			const key = parsed.variableKey;
 			if (!this.hasConcreteVariable(key)) {
 				this.variables.set(key, await this.suggestForFile(parsed));
 			}
 
-			const renderedValue = renderStoredFileValue(
+			const rendered = renderStoredFileValue(
 				this.variables.get(key),
 				parsed.mode,
 				(stored) => this.getFileLinkForStoredValue(stored),
 			);
-			if (Array.isArray(renderedValue)) {
-				const replacement = this.renderCollectedOrArrayValue({
+			if (!Array.isArray(rendered)) return this.userText(rendered);
+			return this.userText(
+				this.renderCollectedOrArrayValue({
 					input,
 					matchStart: match.index,
 					matchEnd: match.index + match[0].length,
-					rawValue: renderedValue,
+					rawValue: rendered,
 					fallbackKey: parsed.aliasName ?? parsed.folderPath,
 					heuristicEnabled: false,
 					multiFormat: parsed.multiFormat,
-				});
-				output += this.userText(replacement ?? renderedValue.join(","));
-			} else {
-				output += this.userText(renderedValue);
-			}
-			lastIndex = regex.lastIndex;
-		}
-
-		return output + input.slice(lastIndex);
+				}) ?? rendered.join(","),
+			);
+		});
 	}
 
 	/** Only an encoded vault pick becomes a file link; custom input stays literal. */
@@ -486,29 +446,15 @@ export abstract class Formatter extends ValueFormatter {
 
 	protected abstract promptForMathValue(): Promise<string>;
 
-	protected async replaceMathValueInString(input: string) {
-		// One scan of the input, so math input that contains {{MVALUE}} cannot loop.
-		const regex = new RegExp(MATH_VALUE_REGEX.source, "gi");
-
+	protected async replaceMathValueInString(input: string): Promise<string> {
 		// An already-collected answer (one-page form, `value-mvalue=`) wins. Read,
 		// never write, so `{{MVALUE}} {{MVALUE}}` still prompts per occurrence when
 		// nothing was collected.
 		const collected = this.variables.get("mvalue");
-		const collectedValue =
-			typeof collected === "string" && collected.trim() ? collected : null;
-
-		let output = "";
-		let lastIndex = 0;
-		let match: RegExpExecArray | null;
-
-		while ((match = regex.exec(input)) !== null) {
-			output += input.slice(lastIndex, match.index);
-			output += this.userText(collectedValue ?? (await this.promptForMathValue()));
-			lastIndex = match.index + match[0].length;
-		}
-
-		output += input.slice(lastIndex);
-		return output;
+		const collectedValue = typeof collected === "string" && collected.trim() ? collected : null;
+		return replaceTokens(input, MATH_VALUE_REGEX, async () =>
+			this.userText(collectedValue ?? (await this.promptForMathValue())),
+		);
 	}
 
 	/**
@@ -518,26 +464,16 @@ export abstract class Formatter extends ValueFormatter {
 	 * outside the re-entry guard, forever.
 	 */
 	protected async replaceMacrosInString(input: string): Promise<string> {
-		const regex = new RegExp(MACRO_REGEX.source, "gi");
-		let output = "";
-		let lastIndex = 0;
-		let match: RegExpExecArray | null;
-
-		while ((match = regex.exec(input)) !== null) {
-			output += input.slice(lastIndex, match.index);
-			lastIndex = match.index + match[0].length;
+		return replaceTokens(input, MACRO_REGEX, async (match) => {
 			// An empty ({{MACRO:}}) or unparseable token is dropped.
 			const parsed = match[1] ? parseMacroToken(match[1]) : null;
-			if (!parsed) continue;
-			const macroOutput = await this.getMacroValue(
+			if (!parsed) return "";
+			const output = await this.getMacroValue(
 				parsed.macroName,
 				parsed.label ? { label: parsed.label } : undefined,
 			);
-			output += macroOutput ? macroOutput.toString() : "";
-		}
-
-		output += input.slice(lastIndex);
-		return output;
+			return output ? output.toString() : "";
+		});
 	}
 
 	/**
@@ -573,41 +509,35 @@ export abstract class Formatter extends ValueFormatter {
 	}
 
 	protected async replaceTemplateInString(input: string): Promise<string> {
-		let output: string = input;
+		let output = input;
+		let match: RegExpExecArray | null;
+		// Scanned from the start after each include, whose text can name another.
+		while ((match = TEMPLATE_REGEX.exec(output)) !== null) {
+			const content = await this.includeTemplate(match[1]);
+			output = output.slice(0, match.index) + content + output.slice(match.index + match[0].length);
+		}
+		return output;
+	}
 
-		while (TEMPLATE_REGEX.test(output)) {
-			const exec = TEMPLATE_REGEX.exec(output);
-			if (!exec || !exec[1]) continue;
-
-			const templatePath = exec[1];
-			this.templateInclusion ??= { visited: new Set<string>(), depth: 0 };
-
-			if (this.templateInclusion.visited.has(templatePath)) {
-				const placeholder = `[QuickAdd: template inclusion cycle detected at "${templatePath}"]`;
-				this.reportProblem(placeholder);
-				output = this.replacer(output, TEMPLATE_REGEX, placeholder);
-				continue;
-			}
-
-			if (this.templateInclusion.depth >= MAX_TEMPLATE_INCLUSION_DEPTH) {
-				const placeholder = `[QuickAdd: max template inclusion depth (${MAX_TEMPLATE_INCLUSION_DEPTH}) exceeded at "${templatePath}"]`;
-				this.reportProblem(placeholder);
-				output = this.replacer(output, TEMPLATE_REGEX, placeholder);
-				continue;
-			}
-
-			this.templateInclusion.visited.add(templatePath);
-			let templateContent: string;
-			try {
-				templateContent = await this.getTemplateContent(templatePath);
-			} finally {
-				this.templateInclusion.visited.delete(templatePath);
-			}
-
-			output = this.replacer(output, TEMPLATE_REGEX, templateContent);
+	private async includeTemplate(templatePath: string): Promise<string> {
+		const { visited, depth } = (this.templateInclusion ??= { visited: new Set(), depth: 0 });
+		const problem = visited.has(templatePath)
+			? `template inclusion cycle detected at "${templatePath}"`
+			: depth >= MAX_TEMPLATE_INCLUSION_DEPTH
+				? `max template inclusion depth (${MAX_TEMPLATE_INCLUSION_DEPTH}) exceeded at "${templatePath}"`
+				: null;
+		if (problem) {
+			const placeholder = `[QuickAdd: ${problem}]`;
+			this.reportProblem(placeholder);
+			return placeholder;
 		}
 
-		return output;
+		visited.add(templatePath);
+		try {
+			return await this.getTemplateContent(templatePath);
+		} finally {
+			visited.delete(templatePath);
+		}
 	}
 
 	/** Expand escapes outside tokens and inline scripts; their contents retain literal backslashes. */
@@ -692,33 +622,19 @@ export abstract class Formatter extends ValueFormatter {
 	protected abstract getClipboardContent(): Promise<string>;
 
 	protected replaceRandomInString(input: string): string {
-		let output = input;
-
-		while (RANDOM_REGEX.test(output)) {
-			const match = RANDOM_REGEX.exec(output);
-			if (!match || !match[1]) continue;
-
-			const length = parseInt(match[1]);
+		return input.replace(everyToken(RANDOM_REGEX), (_token, digits: string) => {
+			const length = parseInt(digits);
 			if (length <= 0 || length > 100) {
 				throw new Error(`Random string length must be between 1 and 100. Got: ${length}`);
 			}
-
-			output = output.replace(match[0], this.randomString(length));
-		}
-
-		return output;
+			return this.randomString(length);
+		});
 	}
 
 	/** The text one `{{RANDOM:n}}` becomes, for a length already checked. */
 	protected randomString(length: number): string {
-		const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-		let randomString = '';
-
-		for (let i = 0; i < length; i++) {
-			randomString += chars.charAt(Math.floor(Math.random() * chars.length));
-		}
-
-		return randomString;
+		const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+		return Array.from({ length }, () => chars.charAt(Math.floor(Math.random() * chars.length))).join("");
 	}
 
 	/**
@@ -759,6 +675,6 @@ export abstract class Formatter extends ValueFormatter {
 			);
 		}
 		const text = this.userText(stringifyPropertyTokenValue(raw));
-		return input.replace(new RegExp(PROPERTY_REGEX.source, "gi"), () => text);
+		return input.replace(everyToken(PROPERTY_REGEX), () => text);
 	}
 }

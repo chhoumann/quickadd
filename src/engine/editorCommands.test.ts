@@ -1,6 +1,6 @@
 import type { App } from "obsidian";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EditorCommandType } from "../types/macros/EditorCommands/EditorCommandType";
+import { EditorCommandType } from "../types/macros/commands";
 import { executeEditorCommand } from "./editorCommands";
 
 const run = (app: App, editorCommandType: EditorCommandType) =>

@@ -1,67 +1,57 @@
-import { describe, expect, it, afterEach } from "vitest";
+import moment from "moment";
+import { describe, expect, it } from "vitest";
 import { deepClone } from "./deepClone";
 
 describe("deepClone", () => {
-	const originalStructuredClone = (globalThis as any).structuredClone;
-
-	afterEach(() => {
-		(globalThis as any).structuredClone = originalStructuredClone;
-	});
-
-	it("deep clones plain objects when structuredClone is missing", () => {
-		(globalThis as any).structuredClone = undefined;
-
-		const value = { a: 1, b: { c: 2 }, d: [1, { e: 3 }] };
+	it("shares no object or array with the original", () => {
+		const value = { a: 1, b: { c: null }, d: [1, { e: "x" }], gone: undefined };
 		const cloned = deepClone(value);
 
-		expect(cloned).toEqual(value);
-		expect(cloned).not.toBe(value);
+		expect(cloned).toStrictEqual(value);
 		expect(cloned.b).not.toBe(value.b);
 		expect(cloned.d).not.toBe(value.d);
 		expect(cloned.d[1]).not.toBe(value.d[1]);
 	});
 
-	it("handles circular references in the fallback clone", () => {
-		(globalThis as any).structuredClone = undefined;
+	it("copies a Date, so changing one leaves the other", () => {
+		const value = { since: new Date("2026-01-02T03:04:05Z") };
+		const cloned = deepClone(value);
+		value.since.setUTCFullYear(2030);
 
-		const value: { self?: unknown } = {};
-		value.self = value;
-
-		const cloned = deepClone(value) as typeof value;
-		expect(cloned).not.toBe(value);
-		expect(cloned.self).toBe(cloned);
+		expect(cloned.since).toEqual(new Date("2026-01-02T03:04:05Z"));
 	});
 
-	it("falls back if structuredClone throws", () => {
-		(globalThis as any).structuredClone = () => {
-			throw new Error("boom");
-		};
-
-		const value = { a: 1, b: { c: 2 } };
+	it("copies a moment as a moment, so changing one leaves the other", () => {
+		const value = { due: moment.utc("2026-01-02T00:00:00.000Z").locale("fr") };
 		const cloned = deepClone(value);
 
-		expect(cloned).toEqual(value);
-		expect(cloned).not.toBe(value);
-		expect(cloned.b).not.toBe(value.b);
+		expect(moment.isMoment(cloned.due)).toBe(true);
+		cloned.due.add(1, "month");
+		expect(cloned.due.format("D MMMM YYYY")).toBe("2 février 2026");
+		expect(value.due.format("D MMMM YYYY")).toBe("2 janvier 2026");
 	});
 
-	it("clones class instances without mutating the original", () => {
-		(globalThis as any).structuredClone = undefined;
-
-		class Example {
-			public nested: { value: number };
-
-			constructor(value: number) {
-				this.nested = { value };
-			}
+	it("shares an instance of any other class, which only the class itself could copy", () => {
+		class Habit {
+			count = 0;
+			self = this;
+			bump = () => { this.count++; };
+			toJSON() { return this.count; }
 		}
+		const value = { habit: new Habit(), seen: new Set(["a"]) };
+		const cloned = deepClone(value);
 
-		const instance = new Example(123);
-		const cloned = deepClone(instance);
+		expect(cloned).not.toBe(value);
+		expect(cloned.habit).toBe(value.habit);
+		expect(cloned.seen).toBe(value.seen);
+	});
 
-		expect(cloned).toBeInstanceOf(Example);
-		expect(cloned).not.toBe(instance);
-		expect(cloned.nested).toEqual(instance.nested);
-		expect(cloned.nested).not.toBe(instance.nested);
+	it("keeps a __proto__ key from data.json as data", () => {
+		const value = JSON.parse('{"__proto__": {"polluted": true}, "a": 1}');
+		const cloned = deepClone(value);
+
+		expect(Object.keys(cloned)).toEqual(["__proto__", "a"]);
+		expect(Object.getPrototypeOf(cloned)).toBe(Object.prototype);
+		expect(cloned.polluted).toBeUndefined();
 	});
 });

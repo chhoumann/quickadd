@@ -9,12 +9,7 @@ import type IMultiChoice from "../types/choices/IMultiChoice";
 import type IMacroChoice from "../types/choices/IMacroChoice";
 import type ITemplateChoice from "../types/choices/ITemplateChoice";
 import type ICaptureChoice from "../types/choices/ICaptureChoice";
-import type { ICommand } from "../types/macros/ICommand";
-import type { IChoiceCommand } from "../types/macros/IChoiceCommand";
-import type { IUserScript } from "../types/macros/IUserScript";
-import type { IConditionalCommand } from "../types/macros/Conditional/IConditionalCommand";
-import type { INestedChoiceCommand } from "../types/macros/QuickCommands/INestedChoiceCommand";
-import { CommandType } from "../types/macros/CommandType";
+import { CommandType, type IChoiceCommand, type ICommand, type IConditionalCommand, type INestedChoiceCommand, type IUserScript } from "../types/macros/commands";
 
 // --- Factory helpers (typed, minimal, no Obsidian deps) -----------------
 
@@ -402,6 +397,7 @@ describe("collectChoiceClosure", () => {
 			id: uid("cmd"),
 			name: "wait",
 			type: CommandType.Wait,
+			time: 100,
 		};
 		const macro = makeMacro("M", [waitCommand], "macro");
 

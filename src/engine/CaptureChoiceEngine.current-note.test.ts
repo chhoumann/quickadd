@@ -96,7 +96,7 @@ import { resolveActiveCanvasCaptureTarget } from "./canvasCapture";
 import type * as CanvasCapture from "./canvasCapture";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import type ICaptureChoice from "../types/choices/ICaptureChoice";
-import { CaptureChoice } from "../types/choices/CaptureChoice";
+import { createCaptureChoice } from "../types/choices/createChoice";
 import { settingsStore } from "../settingsStore";
 import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
 
@@ -134,7 +134,7 @@ function harness({
 	named?: boolean;
 	/** A Canvas view in the active leaf with one selected text card. */
 	activeCanvas?: { file: TFile; card: Card } | null;
-	configure?: (choice: CaptureChoice) => void; focusedProperty?: { file: TFile; key: string } | null;
+	configure?: (choice: ICaptureChoice) => void; focusedProperty?: { file: TFile; key: string } | null;
 }) {
 	const contents = new Map<string, string>([[target.path, "# Today\n"], [other.path, "# Other\n"], [board.path, BOARD_JSON]]);
 	const files = new Map<string, TFile>([[target.path, target], [other.path, other], [board.path, board], [otherBoard.path, otherBoard]]);
@@ -171,7 +171,7 @@ function harness({
 		triggerContext: named ? { activeFile: current, named: true } : { activeFile: current },
 		focusedProperty,
 	};
-	const choice = new CaptureChoice("Here");
+	const choice = createCaptureChoice("Here");
 	choice.captureToActiveFile = true;
 	choice.format = { enabled: true, format: "captured\n" };
 	configure(choice);
@@ -274,7 +274,7 @@ describe("CaptureChoiceEngine and the run's current note", () => {
 	});
 
 	it("ignores a property focused in another note when placing the link", async () => {
-		const link = (choice: CaptureChoice) => {
+		const link = (choice: ICaptureChoice) => {
 			choice.captureToActiveFile = false;
 			choice.captureTo = other.path;
 			choice.appendLink = { enabled: true, placement: "newLine", requireActiveFile: true };
@@ -336,7 +336,7 @@ describe("CaptureChoiceEngine and the run's current note", () => {
 
 	describe("with a Canvas as the current note", () => {
 		const card = (): Card => ({ id: "card", type: "text", text: "Start", setText: vi.fn() });
-		const bottom = (choice: CaptureChoice) => { choice.activeFileWritePosition = "bottom"; };
+		const bottom = (choice: ICaptureChoice) => { choice.activeFileWritePosition = "bottom"; };
 		const refused = expect.objectContaining({ message: "Cannot capture to Canvas 'Board.canvas' - it is not the active view. Open it and select one card." });
 		beforeEach(() => vi.mocked(resolveActiveCanvasCaptureTarget).mockImplementation(realCanvasCapture.resolveActiveCanvasCaptureTarget));
 		afterEach(() => vi.mocked(resolveActiveCanvasCaptureTarget).mockImplementation(() => null));

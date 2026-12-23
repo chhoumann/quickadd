@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness } from "./e2eVault";
 import { POLL_OPTS } from "./uiHelpers";
@@ -10,7 +10,7 @@ const getContext = createQuickAddE2EHarness("insert-after-options-layout");
 
 it("keeps the names of the ordered placement rows on one line", async () => {
 	const { obsidian, plugin } = getContext();
-	const choice = new CaptureChoice("Ordered layout");
+	const choice = createCaptureChoice("Ordered layout");
 	choice.captureTo = "Log.md";
 	choice.insertAfter = {
 		...choice.insertAfter,

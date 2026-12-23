@@ -1,4 +1,5 @@
 import { stripCursorMarkers } from "../utils/capturePlacement";
+import { tokensIn } from "./helpers/tokenScan";
 import { protectUserText, restoreUserText } from "./helpers/userText";
 import { promptForVariable, suggestForValue, suggestForValueMulti, type PromptRuntime } from "./helpers/valuePrompts";
 import { suggestForField, suggestForFile } from "./helpers/vaultPrompts";
@@ -64,7 +65,7 @@ export class CompleteFormatter extends Formatter {
 		super(app);
 		this.dateParser = dateParser || NLDParser;
 		if (choiceExecutor) {
-			this.variables = choiceExecutor?.variables;
+			this.variables = choiceExecutor.variables;
 		}
 	}
 
@@ -143,7 +144,7 @@ export class CompleteFormatter extends Formatter {
 		for (let includer: CompleteFormatter | undefined = this.includer; includer; includer = includer.includer) {
 			// Every VDATE a named VALUE could match, in order, as the including
 			// text's own VDATE phase would resolve them before its VALUEs.
-			const sameName = [...(includer.includingText ?? "").matchAll(new RegExp(DATE_VARIABLE_REGEX.source, "gi"))]
+			const sameName = tokensIn(includer.includingText ?? "", DATE_VARIABLE_REGEX)
 				.filter((match) => match[1]?.trim().toLowerCase() === variableName.toLowerCase());
 			if (sameName.length > 0) {
 				await includer.replaceDateVariableInString(sameName.map((match) => match[0]).join(""));
@@ -162,9 +163,7 @@ export class CompleteFormatter extends Formatter {
 
 	async formatPropertyName(input: string): Promise<string> {
 		return await this.withPromptScope("propertyName", input, async () =>
-			restoreUserText(this.replaceCurrentFileTokensInString(await this.format(input), {
-				links: true, fileName: true, folder: true, activeFolder: "content", title: true,
-			})),
+			restoreUserText(this.replaceContentFileTokens(await this.format(input))),
 		);
 	}
 
@@ -186,10 +185,7 @@ export class CompleteFormatter extends Formatter {
 					this.skipPropertyExpansion = false;
 					this.listPicksAsLines = false;
 				}
-				output = this.replaceCurrentFileTokensInString(output, {
-					links: true, fileName: true, folder: true, activeFolder: "content", title: true,
-				});
-				return this.replacePropertyInString(output);
+				return this.replacePropertyInString(this.replaceContentFileTokens(output));
 			}),
 		);
 		// A value that is not the formatted text is the token's own value, kept as data.
@@ -232,21 +228,18 @@ export class CompleteFormatter extends Formatter {
 	}
 
 	async formatFolderPath(folderName: string): Promise<string> {
-		if (TITLE_REGEX.test(folderName)) {
+		const rejectTitle = (path: string) => {
+			if (!TITLE_REGEX.test(path)) return;
 			throw new Error(
 				"{{title}} cannot be used in folder paths as it would create a circular dependency. The title is derived from the filename itself.",
 			);
-		}
-
+		};
+		rejectTitle(folderName);
 		const formatted = await this.withPromptScope("folder", folderName, () =>
 			this.format(folderName),
 		);
-		// Repeat the circular-title guard after expanding globals and user values.
-		if (TITLE_REGEX.test(formatted)) {
-			throw new Error(
-				"{{title}} cannot be used in folder paths as it would create a circular dependency. The title is derived from the filename itself.",
-			);
-		}
+		// Again after formatting, which can expand a global or an answer into one.
+		rejectTitle(formatted);
 
 		// The target folder is still unknown here and resolves empty; the active folder resolves or aborts in path mode.
 		const resolved = this.replaceCurrentFileTokensInString(formatted, {
@@ -262,31 +255,22 @@ export class CompleteFormatter extends Formatter {
 	 * includes. The resolved path supplies both the content and the extension.
 	 */
 	async formatTemplateFilePath(input: string): Promise<string> {
-		if (TITLE_REGEX.test(input)) {
-			throw new Error(
-				"{{title}} cannot be used in a template path — the title is derived from the created file, not the source template.",
-			);
-		}
-
-		let output = unescapePipesInTokens(input);
 		// Expand globals first so an injected snippet's path-safe tokens resolve.
-		output = await this.replaceGlobalVarInString(output);
-
-		// Check global-injected title tokens before user substitution, allowing literal title text in user answers.
-		if (TITLE_REGEX.test(output)) {
+		const expanded = await this.replaceGlobalVarInString(unescapePipesInTokens(input));
+		// Before user substitution, so literal {{title}} text in an answer is allowed.
+		if (TITLE_REGEX.test(input) || TITLE_REGEX.test(expanded)) {
 			throw new Error(
 				"{{title}} cannot be used in a template path — the title is derived from the created file, not the source template.",
 			);
 		}
 
-		output = await this.withPromptScope("templatePath", input, () =>
-			this.formatScalarTokens(output),
+		const formatted = await this.withPromptScope("templatePath", input, () =>
+			this.formatScalarTokens(expanded),
 		);
-
 		// Trim so the suffix the engine reads for the extension matches the path
 		// getTemplateFile ultimately resolves (which trims) — otherwise a token
 		// that leaves trailing whitespace could split the two.
-		return restoreUserText(output).trim();
+		return restoreUserText(formatted).trim();
 	}
 
 	/**

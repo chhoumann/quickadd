@@ -6,10 +6,7 @@ import { MacroAbortError } from "../errors/MacroAbortError";
 import type QuickAdd from "../main";
 import type IChoice from "../types/choices/IChoice";
 import type IMacroChoice from "../types/choices/IMacroChoice";
-import type { IMacro } from "../types/macros/IMacro";
-import type { ICommand } from "../types/macros/ICommand";
-import type { IUserScript } from "../types/macros/IUserScript";
-import { CommandType } from "../types/macros/CommandType";
+import { CommandType, type ICommand, type IMacro, type IUserScript } from "../types/macros/commands";
 import { log } from "../logger/logManager";
 import { SingleMacroEngine } from "./SingleMacroEngine";
 import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
@@ -61,11 +58,7 @@ vi.mock("../utils/userScriptSettings", () => ({
 	initializeUserScriptSettings: mockInitializeUserScriptSettings,
 }));
 
-vi.mock("../quickAddApi", () => ({
-	QuickAddApi: {
-		GetApi: vi.fn(() => ({})),
-	},
-}));
+vi.mock("../quickAddApi", () => ({ createQuickAddApi: vi.fn(() => ({})) }));
 
 vi.mock("../quickAddSettingsTab", () => ({
 	DEFAULT_SETTINGS: {},

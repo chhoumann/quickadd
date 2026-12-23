@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
-import { MacroChoice } from "../../src/types/choices/MacroChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
-import { NestedChoiceCommand } from "../../src/types/macros/QuickCommands/NestedChoiceCommand";
+import { createCaptureChoice, createMacroChoice, createTemplateChoice } from "../../src/types/choices/createChoice";
+import { createNestedChoiceCommand } from "../../src/types/macros/createCommand";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { POLL_OPTS, closeOpenPrompts, expectNoPrompt, insertText, jsLiteral, pressKey, typeInto, waitForElement } from "./uiHelpers";
@@ -119,7 +117,7 @@ describe("apply template to note with the one-page form", () => {
 	] as const)("follows a Template choice's override: $override", async ({ override, global, form }) => {
 		const { obsidian, plugin, sandbox } = getContext();
 		const note = await seedVaultFile(obsidian, sandbox, "new-note.md", "");
-		const choice = new TemplateChoice(`Two inputs ${override}`);
+		const choice = createTemplateChoice(`Two inputs ${override}`);
 		choice.templatePath = await seedVaultFile(obsidian, sandbox, "choice-template.md", TEMPLATE);
 		choice.onePageInput = override;
 		await plugin.data<QuickAddData>().patch((data) => {
@@ -138,7 +136,7 @@ describe("apply template to note with the one-page form", () => {
 	it("writes {{DATE}} for the picked choice's Which day", async () => {
 		const { obsidian, plugin, sandbox } = getContext();
 		const note = await seedVaultFile(obsidian, sandbox, "new-note.md", "");
-		const choice = new TemplateChoice("Next year's plan");
+		const choice = createTemplateChoice("Next year's plan");
 		choice.templatePath = await seedVaultFile(obsidian, sandbox, "plan-template.md", "Plan for {{DATE:YYYY}}\n");
 		choice.dateOrigin = { kind: "relative", offset: 1, unit: "years" };
 		await plugin.data<QuickAddData>().patch((data) => {
@@ -157,7 +155,7 @@ describe("apply template to note with the one-page form", () => {
 	it("asks for the inputs of the choice's file name too, then offers the move", async () => {
 		const { obsidian, plugin, sandbox } = getContext();
 		const note = await seedVaultFile(obsidian, sandbox, "new-note.md", "");
-		const choice = new TemplateChoice("Client meeting");
+		const choice = createTemplateChoice("Client meeting");
 		choice.templatePath = await seedVaultFile(obsidian, sandbox, "meeting-template.md", "Topic: {{VALUE:topic}}\n");
 		choice.fileNameFormat = { enabled: true, format: "{{VALUE:client}} meeting" };
 		choice.folder = { ...choice.folder, enabled: true, folders: [sandbox.path("meetings")] };
@@ -185,15 +183,15 @@ describe("a macro run at startup with the one-page form", () => {
 	it("asks for its Captures' inputs in one form, not one form per step", async () => {
 		const { obsidian, plugin, sandbox } = getContext();
 		const captures = [["mood", "Startup mood"], ["focus", "Startup focus"]].map(([input, name]) => {
-			const capture = new CaptureChoice(name);
+			const capture = createCaptureChoice(name);
 			capture.captureTo = sandbox.path("startup-log.md");
 			capture.createFileIfItDoesntExist = { ...capture.createFileIfItDoesntExist, enabled: true };
 			capture.format = { enabled: true, format: `${input}: {{VALUE:${input}}}\n` };
 			return capture;
 		});
-		const macro = new MacroChoice("Startup check-in");
+		const macro = createMacroChoice("Startup check-in");
 		macro.runOnStartup = true;
-		macro.macro.commands.push(...captures.map((capture) => new NestedChoiceCommand(capture)));
+		macro.macro.commands.push(...captures.map((capture) => createNestedChoiceCommand(capture)));
 		await plugin.data<QuickAddData>().patch((data) => {
 			data.onePageInputEnabled = true;
 			data.choices.push(macro);

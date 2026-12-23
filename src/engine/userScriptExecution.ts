@@ -3,7 +3,7 @@ import type * as obsidian from "obsidian";
 import type { QuickAddApi } from "../quickAddApi";
 import type { SettingsSaver } from "../types/pluginContext";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
-import type { IUserScript } from "../types/macros/IUserScript";
+import type { IUserScript } from "../types/macros/commands";
 import { getUserScriptMemberAccess, getUserScriptPreloadKey, type LoadedUserScript, loadUserScript } from "../utils/userScript";
 import { initializeUserScriptSettings } from "../utils/userScriptSettings";
 import { resolveScriptSettings } from "./userScriptSettings";
@@ -11,7 +11,7 @@ import { log } from "../logger/logManager";
 import { reportError, isCancellationError } from "../utils/errorUtils";
 import { MacroAbortError } from "../errors/MacroAbortError";
 import { ChoiceAbortError } from "../errors/ChoiceAbortError";
-import { UserCancelError } from "../errors/UserCancelError";
+import { promptCancelled } from "../errors/UserCancelError";
 import GenericSuggester from "../gui/GenericSuggester/genericSuggester";
 import { routePrompt } from "../interactive/routePrompt";
 import { promptEngineChoice } from "../interactive/engineChoice";
@@ -100,7 +100,7 @@ export async function executeUserScript(
 				return await delegate(value[selected]);
 			} catch (err) {
 				if (err instanceof MacroAbortError) throw err;
-				if (isCancellationError(err)) throw new UserCancelError("Input cancelled by user");
+				if (isCancellationError(err)) throw promptCancelled();
 				throw err;
 			}
 		}

@@ -1,4 +1,4 @@
-export const DATE_TOKEN_PREFIX = "@date:";
+const DATE_TOKEN_PREFIX = "@date:";
 
 export function isDateToken(value: unknown): value is string {
 	return typeof value === "string" && value.startsWith(DATE_TOKEN_PREFIX);

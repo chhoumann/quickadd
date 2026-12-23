@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TFile, type App } from "obsidian";
-import { TemplateChoice } from "src/types/choices/TemplateChoice";
+import { createTemplateChoice } from "src/types/choices/createChoice";
 import { NoteDiscoveryInputSuggest } from "./NoteDiscoveryInputSuggest";
 
 const suggesters: NoteDiscoveryInputSuggest[] = [];
@@ -30,7 +30,7 @@ function createSuggest() {
 	const input = document.createElement("input");
 	document.body.appendChild(input);
 	const selected = vi.fn();
-	const suggester = new NoteDiscoveryInputSuggest(app, input, new TemplateChoice("Project"), selected);
+	const suggester = new NoteDiscoveryInputSuggest(app, input, createTemplateChoice("Project"), selected);
 	suggesters.push(suggester);
 	return { suggester, selected };
 }

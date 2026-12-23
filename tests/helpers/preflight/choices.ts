@@ -2,7 +2,7 @@ import type QuickAdd from "src/main";
 import type ICaptureChoice from "src/types/choices/ICaptureChoice";
 import type ITemplateChoice from "src/types/choices/ITemplateChoice";
 
-export function createTemplateChoice(templatePath: string): ITemplateChoice {
+export function templateChoiceUsing(templatePath: string): ITemplateChoice {
 	return {
 		id: "template-choice",
 		name: "Template Choice",
@@ -29,7 +29,7 @@ export function createTemplateChoice(templatePath: string): ITemplateChoice {
 	};
 }
 
-export function createCaptureChoice(captureTo: string): ICaptureChoice {
+export function captureChoiceInto(captureTo: string): ICaptureChoice {
 	return {
 		id: "capture-choice",
 		name: "Capture Choice",

@@ -15,7 +15,7 @@ import { TFile, type App } from "obsidian";
 import type ITemplateChoice from "src/types/choices/ITemplateChoice";
 import { promptForTemplateNoteDiscovery } from "./promptForTemplateNoteDiscovery";
 import { shouldRunTemplateNoteDiscovery } from "src/utils/templateNoteDiscoveryEligibility";
-import { decodeTemplateNoteSelection, resolveTemplateNoteSelection, selectionForDiscoveryCandidate, testExports, type DiscoveryCandidate } from "src/utils/templateNoteDiscovery";
+import { decodeTemplateNoteSelection, resolveTemplateNoteSelection, selectionForDiscoveryCandidate, buildDiscoveryCandidates, normalizeUnresolvedTarget, type DiscoveryCandidate } from "src/utils/templateNoteDiscovery";
 import type { PromptProvider } from "src/interactive/promptProvider";
 // An ordinary in-app run: no interactive client attached and not headless, so the
 // picker opens the Obsidian modal - exactly the path these tests exercise.
@@ -181,7 +181,7 @@ describe("template note discovery", () => {
 
 	it("builds existing-note and unresolved-link candidates for the picker", () => {
 		const alice = file("Existing/Alice.md");
-		const built = testExports.buildDiscoveryCandidates(app([alice]), choice());
+		const built = buildDiscoveryCandidates(app([alice]), choice());
 
 		expect(built.existingKeys.has("a. example")).toBe(true);
 		expect(built.candidates[0].exactKeys).toContain("a. example");
@@ -201,15 +201,15 @@ describe("template note discovery", () => {
 		// Security: unresolvedLinks is derived from note content, untrusted on a
 		// synced/shared vault. A planted [[..\..\..\evil]] (or absolute/drive path)
 		// must never surface as a selectable "create" target.
-		expect(testExports.normalizeUnresolvedTarget("..\\..\\..\\evil")).toBeNull();
-		expect(testExports.normalizeUnresolvedTarget("../../escape")).toBeNull();
-		expect(testExports.normalizeUnresolvedTarget("/etc/passwd")).toBeNull();
-		expect(testExports.normalizeUnresolvedTarget("C:/secret")).toBeNull();
+		expect(normalizeUnresolvedTarget("..\\..\\..\\evil")).toBeNull();
+		expect(normalizeUnresolvedTarget("../../escape")).toBeNull();
+		expect(normalizeUnresolvedTarget("/etc/passwd")).toBeNull();
+		expect(normalizeUnresolvedTarget("C:/secret")).toBeNull();
 		// Ordinary in-vault titles still pass through unchanged.
-		expect(testExports.normalizeUnresolvedTarget("Projects/Missing Roadmap")).toBe(
+		expect(normalizeUnresolvedTarget("Projects/Missing Roadmap")).toBe(
 			"Projects/Missing Roadmap",
 		);
-		expect(testExports.normalizeUnresolvedTarget("Missing Project")).toBe(
+		expect(normalizeUnresolvedTarget("Missing Project")).toBe(
 			"Missing Project",
 		);
 	});
@@ -217,7 +217,7 @@ describe("template note discovery", () => {
 	it("excludes the selected literal template file from existing-note candidates", () => {
 		const template = file("Templates/Project.md");
 		const alice = file("Existing/Alice.md");
-		const built = testExports.buildDiscoveryCandidates(
+		const built = buildDiscoveryCandidates(
 			app([template, alice]),
 			choice({ templatePath: "Templates/Project.md" }),
 		);
@@ -235,7 +235,7 @@ describe("template note discovery", () => {
 		(templatePath) => {
 			const template = file("Templates/Project.md");
 			const alice = file("Existing/Alice.md");
-			const built = testExports.buildDiscoveryCandidates(
+			const built = buildDiscoveryCandidates(
 				app([template, alice]),
 				choice({ templatePath }),
 			);

@@ -110,7 +110,7 @@ function readAliases(app: App, file: TFile): string[] {
 	return aliases;
 }
 
-function normalizeUnresolvedTarget(raw: string): string | null {
+export function normalizeUnresolvedTarget(raw: string): string | null {
 	const withoutAlias = raw.split("|")[0]?.trim() ?? "";
 	const withoutSubpath = withoutAlias.split("#")[0]?.trim() ?? "";
 	const withoutExtension = withoutSubpath.replace(/\.md$/i, "").trim();
@@ -226,10 +226,3 @@ export function resolveTemplateNoteSelection(
 	const title = normalizeGeneratedFilePath(selection.title, "Note title");
 	return { kind: "create", title, ...(title.includes("/") ? { vaultRelativePath: title } : {}) };
 }
-
-export const testExports = {
-	buildDiscoveryCandidates,
-	collectUnresolvedTargets,
-	normalizeUnresolvedTarget,
-	templatePathExclusions,
-};

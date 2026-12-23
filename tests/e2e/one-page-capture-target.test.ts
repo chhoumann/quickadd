@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { insertText, jsLiteral, POLL_OPTS, pressKey, typeInto } from "./uiHelpers";
@@ -25,7 +25,7 @@ it("picks the one-page capture target by searching, aliases included", async () 
 		"---\naliases: [Neo, The One]\n---\n");
 	const classic = await seedVaultFile(obsidian, sandbox, "People/Neo Classic.md", "");
 
-	const choice = new CaptureChoice("One-page capture target");
+	const choice = createCaptureChoice("One-page capture target");
 	choice.command = true;
 	choice.captureTo = `${sandbox.path("People")}/`;
 	choice.onePageInput = "always";
@@ -80,7 +80,7 @@ it("creates the note named in the one-page capture target field", async () => {
 	await seedVaultFile(obsidian, sandbox, "Elsewhere/Oracle.md", "");
 
 	const choiceFor = (name: string, captureTo: string) => {
-		const choice = new CaptureChoice(name);
+		const choice = createCaptureChoice(name);
 		choice.command = true;
 		choice.captureTo = captureTo;
 		choice.onePageInput = "always";
@@ -142,7 +142,7 @@ it("shows the picked note's whole name on a phone", async () => {
 	const { obsidian, plugin, sandbox } = getContext();
 	await seedVaultFile(obsidian, sandbox, `Planets/${LONG_NAME}.md`, "");
 
-	const choice = new CaptureChoice("Phone capture target");
+	const choice = createCaptureChoice("Phone capture target");
 	choice.command = true;
 	choice.captureTo = `${sandbox.path("Planets")}/`;
 	choice.onePageInput = "always";
@@ -206,7 +206,7 @@ it("leaves no highlight showing for a match the ellipsis cuts off", async () => 
 	const { obsidian, plugin, sandbox } = getContext();
 	await seedVaultFile(obsidian, sandbox, "Moons/The note name long enough to run past the end of the field Zebra.md", "");
 
-	const choice = new CaptureChoice("Cut-off match");
+	const choice = createCaptureChoice("Cut-off match");
 	choice.command = true;
 	choice.captureTo = `${sandbox.path("Moons")}/`;
 	choice.onePageInput = "always";
@@ -259,7 +259,7 @@ it("opens a folder capture's form in its empty note picker and waits for a pick"
 	const mercury = await seedVaultFile(obsidian, sandbox, "Inner/Mercury.md", "");
 	const venus = await seedVaultFile(obsidian, sandbox, "Inner/Venus.md", "");
 
-	const choice = new CaptureChoice("Empty capture target");
+	const choice = createCaptureChoice("Empty capture target");
 	choice.command = true;
 	choice.captureTo = `${sandbox.path("Inner")}/`;
 	choice.onePageInput = "always";
@@ -307,7 +307,7 @@ it("waits for a pick in a required {{FILE}} field", async () => {
 	await seedVaultFile(obsidian, sandbox, "Galilean/Europa.md", "");
 	const log = await seedVaultFile(obsidian, sandbox, "moons-log.md", "");
 
-	const choice = new CaptureChoice("Required FILE");
+	const choice = createCaptureChoice("Required FILE");
 	choice.command = true;
 	choice.captureTo = log;
 	choice.onePageInput = "always";
@@ -340,7 +340,7 @@ it("picks the note typed when Enter comes before the list follows the text", asy
 	await seedVaultFile(obsidian, sandbox, "Outer/Mars.md", "");
 	await seedVaultFile(obsidian, sandbox, "Outer/Saturn.md", "");
 
-	const choice = new CaptureChoice("Fast capture target");
+	const choice = createCaptureChoice("Fast capture target");
 	choice.command = true;
 	choice.captureTo = `${sandbox.path("Outer")}/`;
 	choice.onePageInput = "always";
@@ -378,7 +378,7 @@ it("captures into a note passed with the run without asking for one", async () =
 	await seedVaultFile(obsidian, sandbox, "Passed/Mercury.md", "");
 	await seedVaultFile(obsidian, sandbox, "Passed/Venus.md", "");
 
-	const choice = new CaptureChoice("Passed capture target");
+	const choice = createCaptureChoice("Passed capture target");
 	choice.command = true;
 	choice.captureTo = `${sandbox.path("Passed")}/`;
 	choice.onePageInput = "always";

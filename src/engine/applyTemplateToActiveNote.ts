@@ -21,7 +21,7 @@ import { isCreatableFilePath } from "./assertCreatableFilePath";
 import { isCancellationError, reportError } from "../utils/errorUtils";
 import { MacroAbortError } from "../errors/MacroAbortError";
 import { readNote } from "../utils/noteContent";
-import { TemplateChoice } from "../types/choices/TemplateChoice";
+import { createTemplateChoice } from "../types/choices/createChoice";
 import {
 	TemplateInsertEngine,
 	moveOfferFolder,
@@ -93,8 +93,8 @@ export function buildTemplatePickerItems(
 	const templateChoices = flattenChoices(choices).filter(
 		(choice): choice is ITemplateChoice =>
 			choice.type === "Template" &&
-			Boolean((choice as ITemplateChoice).templatePath) &&
-			isMarkdownTemplatePath((choice as ITemplateChoice).templatePath),
+			Boolean(choice.templatePath) &&
+			isMarkdownTemplatePath(choice.templatePath),
 	);
 
 	const coveredPaths = new Set(
@@ -258,7 +258,7 @@ export async function applyTemplateToNote(
  */
 function appliedTemplateChoice(source: TemplatePickerItem): ITemplateChoice {
 	if (source.kind === "file") {
-		const choice = new TemplateChoice(source.path);
+		const choice = createTemplateChoice(source.path);
 		choice.id = `template-insert#${source.path}`;
 		choice.templatePath = source.path;
 		return choice;

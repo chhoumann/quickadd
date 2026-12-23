@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
-import { MacroChoice } from "../../src/types/choices/MacroChoice";
+import type ICaptureChoice from "../../src/types/choices/ICaptureChoice";
+import type ITemplateChoice from "../../src/types/choices/ITemplateChoice";
+import { createCaptureChoice, createMacroChoice, createTemplateChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import type IMacroChoice from "../../src/types/choices/IMacroChoice";
 import { createQuickAddE2EHarness } from "./e2eVault";
@@ -18,8 +18,8 @@ afterEach(async () => {
 	await getContext().obsidian.dev.evalJson("app.setting.close(), true");
 });
 
-function capture(name: string, id: string): CaptureChoice {
-	const choice = new CaptureChoice(name);
+function capture(name: string, id: string): ICaptureChoice {
+	const choice = createCaptureChoice(name);
 	choice.id = id;
 	choice.captureTo = `${id}.md`;
 	return choice;
@@ -125,7 +125,7 @@ it("saves the open page when settings is closed with its close button", async ()
 });
 
 function macroWithBranchAndStep(): IMacroChoice {
-	const macro = new MacroChoice("Morning");
+	const macro = createMacroChoice("Morning");
 	macro.id = "pages-macro";
 	const step = capture("Log", "pages-step");
 	macro.macro.commands = [
@@ -369,7 +369,7 @@ it("writes a nested page's edits through the macro under it while both stay open
 
 it("leaves a folder that is still being typed in its field while it writes other edits (#2143)", async () => {
 	const { obsidian, sandbox } = getContext();
-	const template = new TemplateChoice("Book");
+	const template = createTemplateChoice("Book");
 	template.id = "pages-template";
 	template.folder = { ...template.folder, enabled: true, folders: [] };
 	await seed(template);
@@ -380,7 +380,7 @@ it("leaves a folder that is still being typed in its field while it writes other
 	await typeInto(obsidian, ".templateChoiceBuilder .qa-folder-path-input", folder);
 
 	await expect.poll(async () => (await onDisk("pages-template"))?.name, POLL_OPTS).toBe("Book (as typed)");
-	expect(((await onDisk("pages-template")) as TemplateChoice).folder.folders).toEqual([]);
+	expect(((await onDisk("pages-template")) as ITemplateChoice).folder.folders).toEqual([]);
 	expect(await obsidian.dev.evalJson<string>(
 		'document.querySelector(".templateChoiceBuilder .qa-folder-path-input").value',
 	)).toBe(folder);
@@ -388,7 +388,7 @@ it("leaves a folder that is still being typed in its field while it writes other
 
 it("saves a folder typed without Add when the app goes to the background (#1993)", async () => {
 	const { obsidian, sandbox } = getContext();
-	const template = new TemplateChoice("Book");
+	const template = createTemplateChoice("Book");
 	template.id = "pages-template";
 	template.folder = { ...template.folder, enabled: true, folders: [] };
 	await seed(template);
@@ -398,7 +398,7 @@ it("saves a folder typed without Add when the app goes to the background (#1993)
 	await typeInto(obsidian, ".templateChoiceBuilder .qa-folder-path-input", folder);
 
 	await goToBackground();
-	await expect.poll(async () => ((await onDisk("pages-template")) as TemplateChoice | null)?.folder.folders, POLL_OPTS)
+	await expect.poll(async () => ((await onDisk("pages-template")) as ITemplateChoice | null)?.folder.folders, POLL_OPTS)
 		.toEqual([folder]);
 	// The page stays open, with the folder moved from the field into its list.
 	expect(await pageTitles()).toEqual(["Book"]);

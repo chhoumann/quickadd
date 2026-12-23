@@ -4,26 +4,21 @@ import { MacroChoiceEngine } from "./MacroChoiceEngine";
 import type QuickAdd from "../main";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import type IMacroChoice from "../types/choices/IMacroChoice";
-import type { IMacro } from "../types/macros/IMacro";
-import type { IUserScript } from "../types/macros/IUserScript";
-import { CommandType } from "../types/macros/CommandType";
+import { CommandType, type IChoiceCommand, type IMacro, type INestedChoiceCommand, type IUserScript } from "../types/macros/commands";
 import type { App } from "obsidian";
-import type { IChoiceCommand } from "../types/macros/IChoiceCommand";
-import type { INestedChoiceCommand } from "../types/macros/QuickCommands/INestedChoiceCommand";
 import type IChoice from "../types/choices/IChoice";
 import { MacroAbortError } from "../errors/MacroAbortError";
-import { QuickAddApi } from "../quickAddApi";
+import { createPromptApi } from "../api/promptApi";
 import { getDateVariableFormat, rememberDateVariableFormat } from "../formatters/helpers/dateTokens";
 import type * as UserScriptModule from "../utils/userScript";
 import type { LoadedUserScript } from "../utils/userScript";
 import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
 
-const { mockLoadModuleExports, mockInitializeUserScriptSettings, mockSuggest, mockGetApi, mockInputPrompt } =
+const { mockLoadModuleExports, mockInitializeUserScriptSettings, mockSuggest, mockInputPrompt } =
 	vi.hoisted(() => ({
 		mockLoadModuleExports: vi.fn(),
 		mockInitializeUserScriptSettings: vi.fn(),
 		mockSuggest: vi.fn(),
-		mockGetApi: vi.fn(() => ({})),
 		mockInputPrompt: vi.fn(),
 	}));
 
@@ -150,8 +145,6 @@ describe("MacroChoiceEngine user script entry handling", () => {
 		mockLoadModuleExports.mockReset();
 		mockInitializeUserScriptSettings.mockReset();
 		mockSuggest.mockReset();
-		mockGetApi.mockReset();
-		mockGetApi.mockImplementation(() => ({}));
 
 		variables = new Map<string, unknown>();
 
@@ -240,7 +233,7 @@ describe("MacroChoiceEngine user script entry handling", () => {
 			macroChoice,
 			choiceExecutor,
 			variables,
-			preloaded,
+			{ preloadedUserScripts: preloaded },
 		);
 
 		await engine["executeUserScript"](userScriptCommand);
@@ -274,7 +267,7 @@ describe("MacroChoiceEngine user script entry handling", () => {
 			macroChoice,
 			choiceExecutor,
 			variables,
-			preloaded,
+			{ preloadedUserScripts: preloaded },
 		);
 
 		const barCommand = { ...userScriptCommand, name: "Script::bar" };
@@ -439,7 +432,6 @@ describe("MacroChoiceEngine user script variable propagation", () => {
 	let variables: Map<string, unknown>;
 	let macroChoice: IMacroChoice;
 	let logs: Array<number | undefined>;
-	let getApiSpy: ReturnType<typeof vi.spyOn>;
 
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -447,9 +439,6 @@ describe("MacroChoiceEngine user script variable propagation", () => {
 		mockInitializeUserScriptSettings.mockReset();
 		mockSuggest.mockReset();
 
-		getApiSpy = vi
-			.spyOn(QuickAddApi, "GetApi")
-			.mockReturnValue({} as unknown as ReturnType<typeof QuickAddApi.GetApi>);
 
 		logs = [];
 		variables = new Map<string, unknown>();
@@ -505,7 +494,6 @@ describe("MacroChoiceEngine user script variable propagation", () => {
 	});
 
 	afterEach(() => {
-		getApiSpy.mockRestore();
 	});
 
 	it("propagates variable mutations across sequential user scripts", async () => {
@@ -775,9 +763,6 @@ describe("MacroChoiceEngine choice command cancellation", () => {
 	});
 
 	it("wraps cancellation errors from executeChoice in MacroAbortError", async () => {
-		const getApiSpy = vi.spyOn(QuickAddApi, "GetApi");
-		getApiSpy.mockReturnValueOnce({} as any);
-
 		const engine = new MacroChoiceEngine(
 			app,
 			plugin,
@@ -791,7 +776,7 @@ describe("MacroChoiceEngine choice command cancellation", () => {
 			name: "Target",
 			type: "Macro",
 			command: false,
-		};
+		} as IChoice;
 		(plugin.findChoiceById as unknown as ReturnType<typeof vi.fn>).mockReturnValue(
 			choice,
 		);
@@ -828,7 +813,7 @@ describe("MacroChoiceEngine choice command cancellation", () => {
 			name: "Nested",
 			type: "Macro",
 			command: false,
-		};
+		} as IChoice;
 		const command: INestedChoiceCommand = {
 			id: "nested-command",
 			name: "Nested choice",
@@ -912,8 +897,8 @@ describe("MacroChoiceEngine malformed saved command entries", () => {
 	});
 });
 
-describe("QuickAddApi prompt cancellation", () => {
-	const app = {} as App;
+describe("quickAddApi prompt cancellation", () => {
+	const prompts = createPromptApi({} as App, {});
 
 	beforeEach(() => {
 		mockInputPrompt.mockReset();
@@ -923,7 +908,7 @@ describe("QuickAddApi prompt cancellation", () => {
 		mockInputPrompt.mockRejectedValueOnce("No input given.");
 
 		await expect(
-			QuickAddApi.inputPrompt(app, "Enter value"),
+			prompts.inputPrompt("Enter value"),
 		).rejects.toThrow(MacroAbortError);
 	});
 
@@ -933,7 +918,7 @@ describe("QuickAddApi prompt cancellation", () => {
 		const failure = new Error("boom");
 		mockInputPrompt.mockRejectedValueOnce(failure);
 
-		await expect(QuickAddApi.inputPrompt(app, "Enter value")).rejects.toBe(
+		await expect(prompts.inputPrompt("Enter value")).rejects.toBe(
 			failure,
 		);
 	});
@@ -942,7 +927,6 @@ describe("QuickAddApi prompt cancellation", () => {
 describe("params.abort in a user script", () => {
 	it("stops the macro at that step and reports the abort to the run", async () => {
 		mockLoadModuleExports.mockReset();
-		mockGetApi.mockImplementation(() => ({}));
 		const laterScript = vi.fn();
 		mockLoadModuleExports.mockImplementation((command: IUserScript) =>
 			Promise.resolve(

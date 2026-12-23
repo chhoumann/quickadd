@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
+import type ITemplateChoice from "../../src/types/choices/ITemplateChoice";
+import { createTemplateChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { insertText, POLL_OPTS, pressKey, setVaultConfig, typeInto, waitForElement, expectNoPrompt } from "./uiHelpers";
@@ -8,7 +9,7 @@ const getContext = createQuickAddE2EHarness("template-cursor");
 
 async function setup(template = "## Log\n### {{DATE:YYYY-MM-DD}}\n- {{cursor}}after") {
 	const { obsidian, sandbox } = getContext();
-	const choice = new TemplateChoice("Template cursor");
+	const choice = createTemplateChoice("Template cursor");
 	choice.command = true;
 	choice.onePageInput = "never";
 	choice.templatePath = await seedVaultFile(obsidian, sandbox, `template-${choice.id}.md`, template);
@@ -20,7 +21,7 @@ async function setup(template = "## Log\n### {{DATE:YYYY-MM-DD}}\n- {{cursor}}af
 	return { choice, path };
 }
 
-async function save(choice: TemplateChoice) {
+async function save(choice: ITemplateChoice) {
 	const { plugin } = getContext();
 	await plugin.data<{ choices: IChoice[] }>().patch(data => { data.choices.push(choice); });
 	await plugin.reload({ waitUntilReady: true });
@@ -53,7 +54,7 @@ async function state(path: string) {
 	})()`);
 }
 
-async function run(choice: TemplateChoice, values: Record<string, string> = {}) {
+async function run(choice: ITemplateChoice, values: Record<string, string> = {}) {
 	const result = await getContext().obsidian.execJson("quickadd:run", { id: choice.id, verify: true, ...values });
 	expect(result).toMatchObject({ ok: true, verified: true });
 }

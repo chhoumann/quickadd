@@ -89,8 +89,8 @@ vi.mock("../../settingsStore", () => ({
 	},
 }));
 
+const { createChoice } = await import("../../types/choices/createChoice");
 const {
-	createChoice,
 	duplicateChoice,
 	createToggleCommandChoice,
 	moveChoice,
@@ -103,10 +103,6 @@ const {
 	duplicateChoiceWithUserScriptSecretSanitization,
 } = await import("./choiceUiService");
 
-const { TemplateChoice } = await import("../../types/choices/TemplateChoice");
-const { CaptureChoice } = await import("../../types/choices/CaptureChoice");
-const { MacroChoice } = await import("../../types/choices/MacroChoice");
-const { MultiChoice } = await import("../../types/choices/MultiChoice");
 const { createUserScriptSecretRef } = await import("../../utils/userScriptSecrets");
 
 // Minimal fakes — App/QuickAdd are only used as opaque references here.
@@ -125,7 +121,6 @@ describe("choiceUiService", () => {
 	describe("createChoice", () => {
 		it("creates a TemplateChoice", () => {
 			const choice = createChoice("Template", "My Template");
-			expect(choice).toBeInstanceOf(TemplateChoice);
 			expect(choice.type).toBe("Template");
 			expect(choice.name).toBe("My Template");
 			expect(choice.command).toBe(false);
@@ -135,13 +130,11 @@ describe("choiceUiService", () => {
 
 		it("creates a CaptureChoice", () => {
 			const choice = createChoice("Capture", "Cap");
-			expect(choice).toBeInstanceOf(CaptureChoice);
 			expect(choice.type).toBe("Capture");
 		});
 
 		it("creates a MacroChoice with an attached macro", () => {
 			const choice = createChoice("Macro", "Mac") as IMacroChoice;
-			expect(choice).toBeInstanceOf(MacroChoice);
 			expect(choice.type).toBe("Macro");
 			expect(choice.macro).toBeDefined();
 			expect(choice.macro.commands).toEqual([]);
@@ -149,7 +142,6 @@ describe("choiceUiService", () => {
 
 		it("creates a MultiChoice with an empty child list", () => {
 			const choice = createChoice("Multi", "Multi") as IMultiChoice;
-			expect(choice).toBeInstanceOf(MultiChoice);
 			expect(choice.type).toBe("Multi");
 			expect(choice.choices).toEqual([]);
 		});

@@ -1,11 +1,7 @@
 import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
 import { describe, expect, it, vi, beforeEach, afterEach, afterAll } from "vitest";
 
-vi.mock("../quickAddApi", () => ({
-	QuickAddApi: {
-		GetApi: vi.fn(),
-	},
-}));
+vi.mock("../quickAddApi", () => ({ createQuickAddApi: vi.fn() }));
 vi.mock("../gui/GenericSuggester/genericSuggester", () => ({
 	default: class GenericSuggesterMock {
 		static Suggest() {
@@ -46,18 +42,15 @@ vi.mock("../ai/aiHelpers", () => ({
 
 import type { App } from "obsidian";
 import { MacroChoiceEngine } from "./MacroChoiceEngine";
-import { ConditionalCommand } from "../types/macros/Conditional/ConditionalCommand";
-import { ObsidianCommand } from "../types/macros/ObsidianCommand";
-import { ChoiceCommand } from "../types/macros/ChoiceCommand";
-import type { ICommand } from "../types/macros/ICommand";
-import type { IMacro } from "../types/macros/IMacro";
+import { createChoiceCommand, createConditionalCommand, createObsidianCommand } from "../types/macros/createCommand";
+import type { ICommand, IMacro } from "../types/macros/commands";
 import type IMacroChoice from "../types/choices/IMacroChoice";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import { MacroAbortError } from "../errors/MacroAbortError";
-import { QuickAddApi } from "../quickAddApi";
+import { createQuickAddApi } from "../quickAddApi";
 import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
 
-const getApiMock = QuickAddApi.GetApi as unknown as ReturnType<typeof vi.fn>;
+const getApiMock = createQuickAddApi as unknown as ReturnType<typeof vi.fn>;
 
 /**
  * Minimal choice executor stub that mirrors the real ChoiceExecutor's
@@ -169,9 +162,8 @@ describe("MacroChoiceEngine audit fixes", () => {
 
 	describe("executeChoice with a deleted referenced choice", () => {
 		it("skips the choice and continues the macro instead of throwing", async () => {
-			const runMarker = new ObsidianCommand("After", "after-id");
-			runMarker.generateId();
-			const choiceCommand = new ChoiceCommand("Missing choice", "gone-id");
+			const runMarker = createObsidianCommand("After", "after-id");
+			const choiceCommand = createChoiceCommand("Missing choice", "gone-id");
 
 			const { engine, executeCommandById } = createEngine({
 				commands: [choiceCommand, runMarker],
@@ -191,11 +183,10 @@ describe("MacroChoiceEngine audit fixes", () => {
 
 	describe("executeConditional abort propagation", () => {
 		it("halts the macro when a command inside the branch aborts", async () => {
-			const abortingChoice = new ChoiceCommand("Aborts", "abort-choice");
-			const afterBranch = new ObsidianCommand("After branch", "after-branch");
-			afterBranch.generateId();
+			const abortingChoice = createChoiceCommand("Aborts", "abort-choice");
+			const afterBranch = createObsidianCommand("After branch", "after-branch");
 
-			const conditional = new ConditionalCommand({
+			const conditional = createConditionalCommand({
 				condition: {
 					mode: "variable",
 					variableName: "flag",
@@ -206,11 +197,10 @@ describe("MacroChoiceEngine audit fixes", () => {
 				elseCommands: [],
 			});
 
-			const afterConditional = new ObsidianCommand(
+			const afterConditional = createObsidianCommand(
 				"After conditional",
 				"after-conditional"
 			);
-			afterConditional.generateId();
 
 			const choiceExecutor = createChoiceExecutorStub((executor) => {
 				// The aborting branch command signals an abort, like a cancelled prompt.
@@ -244,8 +234,7 @@ describe("MacroChoiceEngine audit fixes", () => {
 
 	describe("executeObsidianCommand for an uninstalled command", () => {
 		it("does not invoke executeCommandById when the command id is unregistered", async () => {
-			const missing = new ObsidianCommand("Gone plugin command", "gone:cmd");
-			missing.generateId();
+			const missing = createObsidianCommand("Gone plugin command", "gone:cmd");
 
 			const { engine, executeCommandById } = createEngine({
 				commands: [missing],
@@ -258,8 +247,7 @@ describe("MacroChoiceEngine audit fixes", () => {
 		});
 
 		it("invokes executeCommandById when the command id is still registered", async () => {
-			const present = new ObsidianCommand("Real command", "real:cmd");
-			present.generateId();
+			const present = createObsidianCommand("Real command", "real:cmd");
 
 			const { engine, executeCommandById } = createEngine({
 				commands: [present],

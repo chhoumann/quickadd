@@ -15,11 +15,12 @@ import { VERSION } from "svelte/compiler";
 // version left behind then target class names no element uses anymore. That
 // holds because every component rule, including `:global(...)` parts, sits
 // under the component's scoped class; put fully global rules in styles.css,
-// which Obsidian replaces on update.
+// which Obsidian replaces on update. The `quickadd-` prefix is how unloading finds
+// them (removeComponentStyles in src/gui/svelte/mountComponent.ts).
 /** @type {import("svelte/compiler").CompileOptions} */
 export const svelteCompilerOptions = {
 	runes: true,
 	css: "injected",
 	cssHash: ({ hash, filename }) =>
-		`svelte-${hash(filename + VERSION + readFileSync(filename, "utf8"))}`,
+		`quickadd-${hash(filename + VERSION + readFileSync(filename, "utf8"))}`,
 };

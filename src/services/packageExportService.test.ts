@@ -1,3 +1,4 @@
+import moment from "moment";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	buildPackage,
@@ -8,7 +9,7 @@ import type { BuildPackageOptions } from "./packageExportService";
 import { QUICKADD_PACKAGE_SCHEMA_VERSION } from "../types/packages/QuickAddPackage";
 import type { QuickAddPackage } from "../types/packages/QuickAddPackage";
 import { decodeFromBase64 } from "../utils/base64";
-import { CommandType } from "../types/macros/CommandType";
+import { CommandType } from "../types/macros/commands";
 import type IChoice from "../types/choices/IChoice";
 import type IMultiChoice from "../types/choices/IMultiChoice";
 import type IMacroChoice from "../types/choices/IMacroChoice";
@@ -368,6 +369,12 @@ describe("buildPackage", () => {
 		expect(assetPaths).not.toContain("Templates/drop.md");
 	});
 
+	it("exports a folder without a readable list as an empty folder", async () => {
+		const folder = { ...makeMultiChoice("m1", "Parent", []), choices: undefined };
+		const { pkg } = await buildPackage(makeFakeApp({ files: {} }).app as never, buildOptions({ choices: [folder], rootChoiceIds: ["m1"] }));
+		expect((pkg.choices[0].choice as IMultiChoice).choices).toEqual([]);
+	});
+
 	it("does not mutate the original choices when pruning (works on a deep clone)", async () => {
 		const keep = makeTemplateChoice("keep", "Keep", "Templates/keep.md");
 		const drop = makeTemplateChoice("drop", "Drop", "Templates/drop.md");
@@ -519,6 +526,37 @@ describe("buildPackage", () => {
 		expect(JSON.stringify(result.pkg)).not.toContain("legacy-secret");
 		expect(JSON.stringify(result.pkg)).not.toContain("local-secret-ref");
 		expect(JSON.stringify(result.pkg)).not.toContain("__quickaddSecret");
+	});
+
+	it("keeps the dates in a missing script's settings and strips its text, which may be secret", async () => {
+		const macro = makeMacroChoice("macro1", "Macro", [
+			{
+				id: "cmd-us",
+				name: "Run script",
+				type: CommandType.UserScript,
+				path: "Scripts/gone.js",
+				settings: {
+					Due: moment.utc("2026-01-01"),
+					Since: new Date("2026-01-02"),
+					Runs: { count: 0 },
+					Token: "maybe-a-secret",
+				},
+			} as never,
+		]);
+		const { app, writes } = makeFakeApp();
+
+		const { pkg, missingAssets } = await buildPackage(
+			app as never,
+			buildOptions({ choices: [macro], rootChoiceIds: ["macro1"] }),
+		);
+		await writePackageToVault(app as never, pkg, "review.quickadd.json", { confirmOverwrite: async () => true });
+
+		expect(missingAssets).toEqual([{ path: "Scripts/gone.js", kind: "user-script" }]);
+		const [exported] = (JSON.parse(writes[0].content) as QuickAddPackage).choices;
+		expect((exported.choice as IMacroChoice).macro.commands[0]).toMatchObject({
+			settings: { Due: "2026-01-01T00:00:00.000Z", Since: "2026-01-02T00:00:00.000Z", Runs: { count: 0 } },
+		});
+		expect(writes[0].content).not.toContain("maybe-a-secret");
 	});
 
 	it("collects capture-template assets from a Capture choice", async () => {

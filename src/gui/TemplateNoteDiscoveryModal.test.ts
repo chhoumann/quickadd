@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import type { App } from "obsidian";
-import { TemplateChoice } from "src/types/choices/TemplateChoice";
+import { createTemplateChoice } from "src/types/choices/createChoice";
 import type { DiscoveryCandidate } from "src/utils/templateNoteDiscovery";
 import { TemplateNoteDiscoveryModal } from "./TemplateNoteDiscoveryModal";
 
@@ -11,7 +11,7 @@ const candidates: DiscoveryCandidate[] = [
 ];
 
 function modal() {
-	return new TemplateNoteDiscoveryModal({} as App, new TemplateChoice("Project"), candidates);
+	return new TemplateNoteDiscoveryModal({} as App, createTemplateChoice("Project"), candidates);
 }
 
 describe("native Template discovery rows", () => {

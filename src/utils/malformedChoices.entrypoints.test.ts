@@ -43,7 +43,7 @@ import {
 	normalizeCommandList,
 	regenerateIds,
 } from "./macroUtils";
-import type { IMacro } from "../types/macros/IMacro";
+import type { IMacro } from "../types/macros/commands";
 import { buildPackagePreview } from "../services/packagePreview";
 import {
 	QUICKADD_PACKAGE_SCHEMA_VERSION,

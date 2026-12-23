@@ -14,7 +14,8 @@ import {
 } from "src/constants";
 import { findInlineScriptSpans } from "src/utils/inlineScriptSpans";
 import { unescapePipesInTokens } from "src/utils/pipeEscapes";
-import { transformCase } from "src/utils/caseTransform";
+import { SUPPORTED_CASE_STYLES, transformCase } from "src/utils/caseTransform";
+import { tokensIn } from "../formatters/helpers/tokenScan";
 import { outputVariables, trackPrompt } from "./promptProgress";
 
 export class RateLimiter {
@@ -91,25 +92,11 @@ const MAX_CONTEXT_RETRY_DEPTH = 12;
 const MAX_CHUNKED_PROMPTS = 500;
 const CHUNK_PROBE_VALUE = "quickadd_chunk_probe_123456789";
 
-function getChunkProbeVariants(): string[] {
-	return Array.from(
-		new Set([
-			CHUNK_PROBE_VALUE,
-			...[
-				"kebab",
-				"snake",
-				"camel",
-				"pascal",
-				"title",
-				"lower",
-				"upper",
-				"slug",
-			].map((style) => transformCase(CHUNK_PROBE_VALUE, style)),
-		])
-	).filter(Boolean);
+/** The probe as each `|case:` style writes it, longest first. */
+function chunkProbeVariants(): string[] {
+	const variants = SUPPORTED_CASE_STYLES.map((style) => transformCase(CHUNK_PROBE_VALUE, style));
+	return [...new Set([CHUNK_PROBE_VALUE, ...variants])].sort((a, b) => b.length - a.length);
 }
-
-const CHUNK_PROBE_VARIANTS = getChunkProbeVariants();
 
 // Split a chunk near its middle, preferring a natural boundary (paragraph,
 // sentence, then space). Works on UTF-16 indices directly — no Array.from — so it
@@ -159,14 +146,9 @@ function splitChunkNearMiddle(chunk: string): [string, string] | null {
 // Matches the formatter's own parsing: the variable name is the text before the
 // first `|`, so {{VALUE:chunk-id}} / {{VALUE:chunk,other}} are correctly excluded.
 function templateReferencesChunk(template: string): boolean {
-	const regex = new RegExp(VARIABLE_REGEX.source, "gi");
-	const decoded = unescapePipesInTokens(template);
-	let match: RegExpExecArray | null;
-	while ((match = regex.exec(decoded)) !== null) {
-		const variableName = match[1].split("|")[0].trim().toLowerCase();
-		if (variableName === "chunk") return true;
-	}
-	return false;
+	return tokensIn(unescapePipesInTokens(template), VARIABLE_REGEX).some(
+		([, token]) => token.split("|")[0].trim().toLowerCase() === "chunk",
+	);
 }
 
 // Tokens that can expand into a {{VALUE:chunk}} reference at format time. The
@@ -181,19 +163,14 @@ function templateHasDynamicExpansionSite(template: string): boolean {
 }
 
 function renderedPromptContainsChunk(renderedPrompt: string): boolean {
-	return CHUNK_PROBE_VARIANTS.some((variant) =>
-		renderedPrompt.includes(variant)
-	);
+	return chunkProbeVariants().some((variant) => renderedPrompt.includes(variant));
 }
 
 function removeChunkProbeFromRenderedPrompt(renderedPrompt: string): string {
-	return CHUNK_PROBE_VARIANTS
-		.slice()
-		.sort((a, b) => b.length - a.length)
-		.reduce(
-			(output, variant) => output.split(variant).join(" "),
-			renderedPrompt
-		);
+	return chunkProbeVariants().reduce(
+		(output, variant) => output.split(variant).join(" "),
+		renderedPrompt,
+	);
 }
 
 function assertWithinChunkBudget(count: number): void {

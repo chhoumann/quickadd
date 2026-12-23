@@ -1,5 +1,5 @@
 import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../quickAddSettingsTab", async () => {
 	const { engineSettingsMock } = await import("../../tests/helpers/engines/settings");
@@ -89,6 +89,7 @@ vi.mock("../main", () => ({
 import { TFile, type App } from "obsidian";
 import { Notice } from "obsidian";
 import { CaptureChoiceEngine } from "./CaptureChoiceEngine";
+import { CaptureTarget } from "./CaptureTarget";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import type ICaptureChoice from "../types/choices/ICaptureChoice";
 import { MacroAbortError } from "../errors/MacroAbortError";
@@ -186,12 +187,12 @@ const createEngine = (abortError: Error) => {
 		choiceExecutor,
 	);
 
-	(engine as any).getFormattedPathToCaptureTo = vi.fn(async () => {
-		throw abortError;
-	});
+	vi.spyOn(CaptureTarget.prototype, "resolvePath").mockRejectedValue(abortError);
 
 	return engine;
 };
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("CaptureChoiceEngine cancellation notices", () => {
 	beforeEach(() => {

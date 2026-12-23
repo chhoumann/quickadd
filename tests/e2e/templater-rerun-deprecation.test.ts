@@ -1,11 +1,7 @@
 import { afterEach, expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
-import { MacroChoice } from "../../src/types/choices/MacroChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
+import { createCaptureChoice, createMacroChoice, createTemplateChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
-import { ObsidianCommand } from "../../src/types/macros/ObsidianCommand";
-import { NestedChoiceCommand } from "../../src/types/macros/QuickCommands/NestedChoiceCommand";
-import { WaitCommand } from "../../src/types/macros/QuickCommands/WaitCommand";
+import { createNestedChoiceCommand, createObsidianCommand, createWaitCommand } from "../../src/types/macros/createCommand";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 
 // #2014: re-running Templater after QuickAdd wrote a note is deprecated. Each
@@ -45,15 +41,15 @@ async function saveChoices(choices: IChoice[]) {
 
 it("warns once when a macro runs Replace templates after a Template step", async () => {
 	const { obsidian, sandbox } = getContext();
-	const template = new TemplateChoice("Rerun note");
+	const template = createTemplateChoice("Rerun note");
 	template.templatePath = await seedVaultFile(obsidian, sandbox, "Rerun template.md", "body\n");
 	template.fileNameFormat = { enabled: true, format: `${sandbox.path("Rerun")}` };
 	template.fileExistsBehavior = { kind: "apply", mode: "increment" };
-	const macro = new MacroChoice("Rerun macro");
+	const macro = createMacroChoice("Rerun macro");
 	macro.macro.commands = [
-		new NestedChoiceCommand(template),
-		new WaitCommand(10),
-		new ObsidianCommand("Templater: Replace templates in the active file", "templater-obsidian:replace-in-file-templater"),
+		createNestedChoiceCommand(template),
+		createWaitCommand(10),
+		createObsidianCommand("Templater: Replace templates in the active file", "templater-obsidian:replace-in-file-templater"),
 	];
 	await saveChoices([macro]);
 	await watchNotices();
@@ -67,11 +63,11 @@ it("warns once when a macro runs Replace templates after a Template step", async
 
 it("warns once when a Capture runs Templater on the whole file", async () => {
 	const { obsidian, sandbox } = getContext();
-	const capture = new CaptureChoice("Whole file capture");
+	const capture = createCaptureChoice("Whole file capture");
 	capture.captureTo = await seedVaultFile(obsidian, sandbox, "Whole.md", "");
 	capture.prepend = true;
 	capture.templater = { afterCapture: "wholeFile" };
-	const other = new CaptureChoice("Plain capture");
+	const other = createCaptureChoice("Plain capture");
 	other.captureTo = capture.captureTo;
 	other.prepend = true;
 	await saveChoices([capture, other]);

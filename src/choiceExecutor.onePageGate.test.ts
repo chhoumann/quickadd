@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "obsidian";
 import type QuickAdd from "./main";
-import { MacroChoice } from "./types/choices/MacroChoice";
-import { TemplateChoice } from "./types/choices/TemplateChoice";
-import { NestedChoiceCommand } from "./types/macros/QuickCommands/NestedChoiceCommand";
+import { createMacroChoice, createTemplateChoice } from "./types/choices/createChoice";
+import { createNestedChoiceCommand } from "./types/macros/createCommand";
 import type IChoice from "./types/choices/IChoice";
 
 // Mock the heavy leaves of the executor's import graph (mirrors
@@ -181,9 +180,9 @@ describe("macro one-page override scope", () => {
 	});
 
 	function macro(name: string, override: IChoice["onePageInput"], children: IChoice[]) {
-		const result = new MacroChoice(name);
+		const result = createMacroChoice(name);
 		result.onePageInput = override;
-		result.macro.commands = children.map((child) => new NestedChoiceCommand(child));
+		result.macro.commands = children.map((child) => createNestedChoiceCommand(child));
 		return result;
 	}
 
@@ -192,11 +191,11 @@ describe("macro one-page override scope", () => {
 	}
 
 	it("collects the remaining commands together after opted-out discovery finishes", async () => {
-		const discovery = new TemplateChoice("Discover");
+		const discovery = createTemplateChoice("Discover");
 		discovery.onePageInput = "never";
 		discovery.discoverExistingNotesBeforeCreate = true;
-		const first = new TemplateChoice("First");
-		const second = new TemplateChoice("Second");
+		const first = createTemplateChoice("First");
+		const second = createTemplateChoice("Second");
 		const parent = macro("Parent", "always", [discovery, first, second]);
 		const runner = executor();
 		const prepare = vi.spyOn(runner, "prepareMacroInputs");
@@ -212,32 +211,32 @@ describe("macro one-page override scope", () => {
 	});
 
 	it.each(["API title", ""])("does not split an explicitly seeded discovery run (%j)", async (seed) => {
-		const discovery = new TemplateChoice("Discover");
+		const discovery = createTemplateChoice("Discover");
 		discovery.onePageInput = "never";
 		discovery.discoverExistingNotesBeforeCreate = true;
 		const runner = executor();
 		runner.variables.set("value", seed);
 		const prepare = vi.spyOn(runner, "prepareMacroInputs");
-		await runner.execute(macro("Parent", "always", [discovery, new TemplateChoice("Next")]));
+		await runner.execute(macro("Parent", "always", [discovery, createTemplateChoice("Next")]));
 		expect(prepare).not.toHaveBeenCalled();
 		expect(runner.variables.get("value")).toBe(seed);
 	});
 
 	it("does not open the remaining form after discovery is cancelled", async () => {
-		const discovery = new TemplateChoice("Discover");
+		const discovery = createTemplateChoice("Discover");
 		discovery.onePageInput = "never";
 		discovery.discoverExistingNotesBeforeCreate = true;
 		runTemplate.mockRejectedValueOnce(new UserCancelError("Cancelled"));
 		const runner = executor();
 		const prepare = vi.spyOn(runner, "prepareMacroInputs");
-		await runner.execute(macro("Parent", "always", [discovery, new TemplateChoice("Next")]));
+		await runner.execute(macro("Parent", "always", [discovery, createTemplateChoice("Next")]));
 		expect(prepare).not.toHaveBeenCalled();
 		expect(runTemplate).toHaveBeenCalledTimes(1);
 	});
 
 	it("inherits Always at deferred steps but preserves a step's Never", async () => {
-		const included = new TemplateChoice("Included");
-		const excluded = new TemplateChoice("Excluded");
+		const included = createTemplateChoice("Included");
+		const excluded = createTemplateChoice("Excluded");
 		excluded.onePageInput = "never";
 		const parent = macro("Parent", "always", [included, excluded]);
 		await executor().execute(parent);
@@ -249,22 +248,22 @@ describe("macro one-page override scope", () => {
 
 	it("inherits Never but preserves a step's Always", async () => {
 		onePageInputEnabled = true;
-		const included = new TemplateChoice("Included");
+		const included = createTemplateChoice("Included");
 		included.onePageInput = "always";
-		const excluded = new TemplateChoice("Excluded");
+		const excluded = createTemplateChoice("Excluded");
 		await executor().execute(macro("Parent", "never", [included, excluded]));
 		expect(runOnePagePreflight.mock.calls.map((call) => call[3])).toEqual([included]);
 	});
 
 	it("restores the enclosing override after a nested macro and global behavior after the run", async () => {
-		const inheritedStep = new TemplateChoice("Inherited");
+		const inheritedStep = createTemplateChoice("Inherited");
 		const inherited = macro("Inherited macro", undefined, [inheritedStep]);
-		const disabled = macro("Disabled macro", "never", [new TemplateChoice("Disabled")]);
-		const following = new TemplateChoice("Following");
+		const disabled = macro("Disabled macro", "never", [createTemplateChoice("Disabled")]);
+		const following = createTemplateChoice("Following");
 		const parent = macro("Parent", "always", [inherited, disabled, following]);
 		const runner = executor();
 		await runner.execute(parent);
-		await runner.execute(new TemplateChoice("Outside"));
+		await runner.execute(createTemplateChoice("Outside"));
 		expect(runOnePagePreflight.mock.calls.map((call) => call[3])).toEqual([
 			parent,
 			inherited,
@@ -276,11 +275,11 @@ describe("macro one-page override scope", () => {
 	it("restores global behavior after a nested macro fails", async () => {
 		const failure = new Error("Cannot collect inputs");
 		runOnePagePreflight.mockResolvedValueOnce(true).mockRejectedValueOnce(failure);
-		const nested = macro("Nested", "always", [new TemplateChoice("Unused")]);
+		const nested = macro("Nested", "always", [createTemplateChoice("Unused")]);
 		const runner = executor();
 		await expect(runner.execute(macro("Parent", "never", [nested]))).rejects.toBe(failure);
 		runOnePagePreflight.mockClear();
-		await runner.execute(new TemplateChoice("Outside"));
+		await runner.execute(createTemplateChoice("Outside"));
 		expect(runOnePagePreflight).not.toHaveBeenCalled();
 	});
 });

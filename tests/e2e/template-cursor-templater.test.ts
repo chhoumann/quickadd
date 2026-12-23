@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
+import type ITemplateChoice from "../../src/types/choices/ITemplateChoice";
+import { createTemplateChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { insertText, POLL_OPTS } from "./uiHelpers";
@@ -56,7 +57,7 @@ describe.runIf(process.env.OBSIDIAN_E2E_TEMPLATER === "1")("Template cursor with
 
 	async function setup(template: string) {
 		const { obsidian, sandbox } = getContext();
-		const choice = new TemplateChoice("Templater cursor");
+		const choice = createTemplateChoice("Templater cursor");
 		choice.onePageInput = "never";
 		choice.templatePath = await seedVaultFile(obsidian, sandbox, `template-${choice.id}.md`, template);
 		const filename = `result-${choice.id}`;
@@ -68,7 +69,7 @@ describe.runIf(process.env.OBSIDIAN_E2E_TEMPLATER === "1")("Template cursor with
 		return { choice, path, filename };
 	}
 
-	async function save(choice: TemplateChoice) {
+	async function save(choice: ITemplateChoice) {
 		const { plugin } = getContext();
 		await plugin.data<{ choices: IChoice[] }>().patch(data => { data.choices.push(choice); });
 		await plugin.reload({ waitUntilReady: true });
@@ -85,7 +86,7 @@ describe.runIf(process.env.OBSIDIAN_E2E_TEMPLATER === "1")("Template cursor with
 		})()`);
 	}
 
-	async function run(choice: TemplateChoice) {
+	async function run(choice: ITemplateChoice) {
 		const result = await getContext().obsidian.execJson("quickadd:run", { id: choice.id, verify: true });
 		expect(result).toMatchObject({ ok: true, verified: true });
 	}

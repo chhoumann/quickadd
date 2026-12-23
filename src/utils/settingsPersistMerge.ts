@@ -1,64 +1,66 @@
 import { deepClone } from "./deepClone";
+import { isPlainObject } from "./isRecord";
 
 /**
- * Structural equality for JSON-like settings values. Key order does not matter;
- * array order does. Used to decide which side of a 3-way merge "changed".
+ * What data.json holds for settings once they are saved: JSON that shares
+ * nothing with them. A moment a user script keeps in its own is a string there.
  */
-export function settingsValuesEqual(a: unknown, b: unknown): boolean {
-	if (Object.is(a, b)) return true;
-	if (a === null || b === null) return a === b;
-	if (typeof a !== typeof b) return false;
-
-	if (Array.isArray(a) || Array.isArray(b)) {
-		if (!Array.isArray(a) || !Array.isArray(b)) return false;
-		if (a.length !== b.length) return false;
-		return a.every((item, index) => settingsValuesEqual(item, b[index]));
-	}
-
-	if (typeof a === "object" && typeof b === "object") {
-		if (a instanceof Date || b instanceof Date) {
-			return (
-				a instanceof Date &&
-				b instanceof Date &&
-				Object.is(a.getTime(), b.getTime())
-			);
-		}
-		if (a instanceof RegExp || b instanceof RegExp) {
-			return (
-				a instanceof RegExp &&
-				b instanceof RegExp &&
-				a.source === b.source &&
-				a.flags === b.flags
-			);
-		}
-		if (!isPlainObject(a) || !isPlainObject(b)) return false;
-
-		const aKeys = Object.keys(a);
-		const bKeys = Object.keys(b);
-		if (aKeys.length !== bKeys.length) return false;
-		return aKeys.every(
-			(key) =>
-				Object.prototype.hasOwnProperty.call(b, key) &&
-				settingsValuesEqual(a[key], b[key]),
-		);
-	}
-
-	return false;
+export function savedForm<T extends object>(settings: T): T {
+	return JSON.parse(JSON.stringify(settings)) as T;
 }
 
 /**
- * True for plain objects (`{}`, `Object.create(null)`) and QuickAdd's
- * class-based data bags (`CaptureChoice`, `TemplateChoice`, `MacroChoice`,
- * `MultiChoice`, `QuickAddMacro`, etc.), while excluding built-ins like
- * `Array`, `Date`, `RegExp`, `Map`, `Set`, `Error`, and typed arrays.
+ * Whether two settings values save as the same JSON. Key order does not matter;
+ * array order does. Used to decide which side of a 3-way merge "changed", so a
+ * moment in the live settings equals the ISO string on disk. `key` is where the
+ * values are saved, which a class's toJSON is given.
  */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+export function settingsValuesEqual(a: unknown, b: unknown, key = ""): boolean {
+	if (Object.is(a, b)) return true;
+	const [jsonA, jsonB] = [a, b].map((value) => JSON.stringify({ [key]: value }));
+	if (jsonA === jsonB) return true;
+	// Another key order leaves the length as it is, so most changes show in it.
+	return jsonA.length === jsonB.length && jsonEqual(JSON.parse(jsonA), JSON.parse(jsonB));
+}
+
+function jsonEqual(a: unknown, b: unknown): boolean {
+	if (Array.isArray(a) && Array.isArray(b)) {
+		return a.length === b.length && a.every((item, index) => jsonEqual(item, b[index]));
+	}
+	if (!isPlainObject(a) || !isPlainObject(b)) return a === b;
+
+	const keys = Object.keys(a);
 	return (
-		value !== null &&
-		typeof value === "object" &&
-		!Array.isArray(value) &&
-		Object.prototype.toString.call(value) === "[object Object]"
+		keys.length === Object.keys(b).length &&
+		keys.every((key) => Object.prototype.hasOwnProperty.call(b, key) && jsonEqual(a[key], b[key]))
 	);
+}
+
+/**
+ * `next`, except that each part of `live` that saves the same stays the object
+ * it is. Settings read from disk are plain JSON, so without this a sync would
+ * take the methods off every moment and class instance a user script holds.
+ */
+export function keepLiveValues<T>(live: T, next: T, key?: string): T {
+	if (settingsValuesEqual(live, next, key)) return live;
+	if (Array.isArray(live) && Array.isArray(next)) {
+		return next.map((item, index) =>
+			keepLiveValues(liveItem(live, item, index), item, String(index))) as T;
+	}
+	if (isPlainObject(live) && isPlainObject(next)) {
+		const own = new Map(Object.entries(live));
+		return Object.fromEntries(
+			Object.entries(next).map(([name, child]) => [name, keepLiveValues(own.get(name), child, name)]),
+		) as T;
+	}
+	return next;
+}
+
+/** What `item` was in `live`: the choice or macro step with its id, or else the item in its place. */
+function liveItem(live: unknown[], item: unknown, index: number): unknown {
+	const idOf = (value: unknown) => (isPlainObject(value) ? value.id : undefined);
+	const isSame = (other: unknown) => idOf(other) === idOf(item);
+	return isSame(live[index]) ? live[index] : live.find(isSame);
 }
 
 /** Provider-shaped entries carry a `models` list (see `AIProvider`). */
@@ -258,17 +260,6 @@ export function threeWayMergeSettings<T>(
 }
 
 /**
- * True when `disk` diverged from the last successfully persisted snapshot.
- * Callers use this to decide whether a whole-file save needs a merge first.
- */
-export function diskSettingsDivergedFromBase(
-	base: unknown,
-	disk: unknown,
-): boolean {
-	return !settingsValuesEqual(base, disk);
-}
-
-/**
  * Decide what to write for a whole-file settings save.
  *
  * `base` is the last snapshot QuickAdd successfully loaded or wrote. When the
@@ -281,10 +272,7 @@ export function resolveSettingsToPersist<T>(
 	local: T,
 	disk: T | null | undefined,
 ): { toWrite: T; didMerge: boolean } {
-	if (base == null || disk == null) {
-		return { toWrite: local, didMerge: false };
-	}
-	if (!diskSettingsDivergedFromBase(base, disk)) {
+	if (base == null || disk == null || settingsValuesEqual(base, disk)) {
 		return { toWrite: local, didMerge: false };
 	}
 	return {

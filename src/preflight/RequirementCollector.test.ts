@@ -31,6 +31,14 @@ describe("RequirementCollector", () => {
     expect(byId["low,medium,high"].type).toBe("dropdown");
   });
 
+  // Property captures may use {{PROPERTY}}, which the run fills in without asking.
+  it("scans past {{PROPERTY}} without asking for it", async () => {
+    const rc = createCollector();
+    await rc.scanString("{{PROPERTY}}, {{VALUE:x}}");
+
+    expect([...rc.requirements.keys()]).toEqual(["x"]);
+  });
+
   it("collects VALUE labels for single and multi inputs", async () => {
     const rc = createCollector();
     const multiToken = "low,medium,high|label:Priority";

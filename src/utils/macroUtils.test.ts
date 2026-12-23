@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ICommand } from "../types/macros/ICommand";
-import type { IMacro } from "../types/macros/IMacro";
+import type { ICommand, IMacro } from "../types/macros/commands";
 import {
 	commandListOf,
 	hasCommandList,

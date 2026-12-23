@@ -1,6 +1,6 @@
 import type { App } from "obsidian";
 import { Modal, Notice, Setting, TextAreaComponent } from "obsidian";
-import type { IUserScript } from "../../types/macros/IUserScript";
+import type { IUserScript } from "../../types/macros/commands";
 import type { ChoiceBuilderPlugin } from "../../types/pluginContext";
 import {
 	mountFormatPreview,

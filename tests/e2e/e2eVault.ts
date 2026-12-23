@@ -17,14 +17,14 @@ export const PLUGIN_ID = "quickadd";
 const resolvedEnv = resolveObsidianEnvOptions({ legacyPrefix: "QUICKADD" });
 const { expectedVaultPath, ...clientOptions } = resolvedEnv;
 
-export const E2E_VAULT = clientOptions.vault;
-export const E2E_VAULT_EXPECTED_PATH = expectedVaultPath;
+const E2E_VAULT = clientOptions.vault;
+const E2E_VAULT_EXPECTED_PATH = expectedVaultPath;
 
 export function createQuickAddObsidianClient(): ObsidianClient {
 	return createObsidianClient(clientOptions);
 }
 
-export async function verifyE2EVault(obsidian: ObsidianClient): Promise<string> {
+async function verifyE2EVault(obsidian: ObsidianClient): Promise<string> {
 	await obsidian.verify();
 	return verifyVaultPath({
 		actualVaultPath: await obsidian.vaultPath(),

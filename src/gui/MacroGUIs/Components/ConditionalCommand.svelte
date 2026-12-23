@@ -1,7 +1,7 @@
 <script lang="ts">
 	import IconButton from "../../components/IconButton.svelte";
 	import DragHandle from "../../components/DragHandle.svelte";
-	import type { IConditionalCommand } from "../../../types/macros/Conditional/IConditionalCommand";
+	import type { IConditionalCommand } from "../../../types/macros/commands";
 	import { getConditionSummary } from "../../../utils/conditionalHelpers";
 	import { commandListOf } from "../../../utils/macroUtils";
 

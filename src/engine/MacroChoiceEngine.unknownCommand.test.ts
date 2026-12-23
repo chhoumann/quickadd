@@ -1,7 +1,7 @@
 import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../quickAddApi", () => ({ QuickAddApi: { GetApi: () => ({}) } }));
+vi.mock("../quickAddApi", () => ({ createQuickAddApi: () => ({}) }));
 vi.mock("../formatters/completeFormatter", () => ({
 	CompleteFormatter: class CompleteFormatterMock {},
 }));
@@ -10,8 +10,7 @@ vi.mock("../main", () => ({ default: class QuickAddMock {} }));
 import type { App } from "obsidian";
 import type IMacroChoice from "../types/choices/IMacroChoice";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
-import type { ICommand } from "../types/macros/ICommand";
-import { CommandType } from "../types/macros/CommandType";
+import { CommandType, type ICommand } from "../types/macros/commands";
 import { MacroChoiceEngine } from "./MacroChoiceEngine";
 import { log } from "../logger/logManager";
 import { settingsStore } from "../settingsStore";
@@ -88,6 +87,22 @@ describe("MacroChoiceEngine over a command type it cannot run (#1571)", () => {
 		vi.spyOn(log, "logError").mockImplementation((msg: string | Error) => {
 			errors.push(msg instanceof Error ? msg.message : msg);
 		});
+	});
+
+	it("waits as long as a Wait step says before the next step", async () => {
+		vi.useFakeTimers();
+		try {
+			const { run, executeCommandById } = runMacro([
+				{ id: "wait", name: "Wait", type: CommandType.Wait, time: 250 }, obsidianCommand("after"),
+			]);
+			await vi.advanceTimersByTimeAsync(249);
+			expect(executeCommandById).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(1);
+			await run;
+			expect(executeCommandById).toHaveBeenCalledOnce();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("says so, instead of dropping the step silently", async () => {

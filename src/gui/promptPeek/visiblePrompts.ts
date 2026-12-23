@@ -17,8 +17,3 @@ export function markPromptHidden(prompt: object): void {
 export function hasVisiblePrompt(): boolean {
 	return visible.size > 0;
 }
-
-/** Forget every tracked prompt; for teardown in tests. */
-export function clearVisiblePrompts(): void {
-	visible.clear();
-}

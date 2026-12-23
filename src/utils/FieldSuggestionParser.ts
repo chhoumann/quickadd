@@ -146,7 +146,7 @@ export interface ParsedFilterSegments {
 }
 
 /** A segment the shared grammar skipped because it can do nothing with it. */
-export type SkippedFilterSegment =
+type SkippedFilterSegment =
 	/** A key outside {@link FIELD_FILTER_KEYS}, or a bare word that is not `multi`. */
 	| { kind: "unknown"; key: string }
 	/** A recognised key written without its value, e.g. `|folder`. */

@@ -2,8 +2,6 @@ import { MacroAbortError } from "../errors/MacroAbortError";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import type { ChoiceEffect } from "../types/ChoiceOutcome";
 import type IChoice from "../types/choices/IChoice";
-import type ICaptureChoice from "../types/choices/ICaptureChoice";
-import type ITemplateChoice from "../types/choices/ITemplateChoice";
 
 type ExecutionResult =
 	| { ok: true; verified: boolean; effect: ChoiceEffect | "unknown"; file?: string }
@@ -20,9 +18,7 @@ export async function executeChoice(
 		(choice.type === "Template" || choice.type === "Capture") &&
 		typeof executor.executeWithOutcome === "function"
 	) {
-		const outcome = await executor.executeWithOutcome(
-			choice as ITemplateChoice | ICaptureChoice,
-		);
+		const outcome = await executor.executeWithOutcome(choice);
 		switch (outcome.status) {
 			case "success":
 				return { ok: true, verified: true, effect: outcome.effect, file: outcome.file?.path };

@@ -9,7 +9,7 @@ vi.mock("../main", () => ({ default: class QuickAddMock {} }));
 import type { App } from "obsidian";
 import type IMacroChoice from "../types/choices/IMacroChoice";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
-import { CommandType } from "../types/macros/CommandType";
+import { CommandType } from "../types/macros/commands";
 import { MacroChoiceEngine } from "./MacroChoiceEngine";
 import { log } from "../logger/logManager";
 import { settingsStore } from "../settingsStore";
@@ -83,7 +83,7 @@ describe("MacroChoiceEngine.run over a malformed command list (#1593)", () => {
 		).rejects.toThrow(/data\.json/);
 	});
 
-	// `commands: []` is what QuickAddMacro's constructor produces, so every
+	// `commands: []` is what createMacroChoice produces, so every
 	// freshly created macro - and every launch with an unpopulated run-on-startup
 	// macro - would otherwise raise a 15-second red notice.
 	it("stays silent for an empty list, which is the healthy default", async () => {

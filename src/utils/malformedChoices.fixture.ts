@@ -1,5 +1,5 @@
 import type IChoice from "src/types/choices/IChoice";
-import type IMultiChoice from "src/types/choices/IMultiChoice";
+import { createTemplateChoice } from "src/types/choices/createChoice";
 
 /**
  * The shapes `data.json` actually shows up in when it has been hand-edited,
@@ -9,7 +9,7 @@ import type IMultiChoice from "src/types/choices/IMultiChoice";
  */
 
 export function leaf(name: string, id: string): IChoice {
-	return { id, name, type: "Template", command: false };
+	return { ...createTemplateChoice(name), id };
 }
 
 export function folder(name: string, id: string, children: IChoice[]): IChoice {
@@ -20,7 +20,7 @@ export function folder(name: string, id: string, children: IChoice[]): IChoice {
 		command: false,
 		collapsed: false,
 		choices: children,
-	} as IMultiChoice;
+	};
 }
 
 /** A Multi whose `choices` is whatever `children` is, however wrong that is. */
@@ -86,7 +86,7 @@ export const MALFORMED_COMMANDS_SHAPES: {
 	{ key: "number", value: 7, lossy: true },
 ];
 
-export function waitCommand(id: string, name = "Wait"): unknown {
+function waitCommand(id: string, name = "Wait"): unknown {
 	return { id, name, type: "Wait", time: 100 };
 }
 
@@ -96,7 +96,7 @@ export function waitCommand(id: string, name = "Wait"): unknown {
  * choice with no macro object at all - the shape that used to make "Configure"
  * do nothing whatsoever.
  */
-export function macroChoice(
+function macroChoice(
 	name: string,
 	id: string,
 	commands: unknown,
@@ -121,7 +121,7 @@ export function macroChoice(
 }
 
 /** A Conditional command whose branches are whatever they are handed. */
-export function conditionalCommand(
+function conditionalCommand(
 	id: string,
 	thenCommands: unknown,
 	elseCommands: unknown,

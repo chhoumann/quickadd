@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 
@@ -8,7 +8,7 @@ import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 const getContext = createQuickAddE2EHarness("capture-create-line-blockquote");
 
 function createLineCapture(name: string, path: string, after: string, location: "top" | "bottom") {
-	const choice = new CaptureChoice(name);
+	const choice = createCaptureChoice(name);
 	choice.captureTo = path;
 	choice.onePageInput = "never";
 	choice.format = { enabled: true, format: "> {{VALUE}}" };

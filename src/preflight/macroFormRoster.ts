@@ -2,8 +2,7 @@ import type ICaptureChoice from "src/types/choices/ICaptureChoice";
 import type IChoice from "src/types/choices/IChoice";
 import type IMacroChoice from "src/types/choices/IMacroChoice";
 import type ITemplateChoice from "src/types/choices/ITemplateChoice";
-import type { ICommand } from "src/types/macros/ICommand";
-import type { IUserScript } from "src/types/macros/IUserScript";
+import type { ICommand, IUserScript } from "src/types/macros/commands";
 import { commandListOf, isCommandLike } from "src/utils/macroUtils";
 import { VALUE_SYNTAX } from "src/constants";
 import { shouldRunTemplateNoteDiscovery } from "src/utils/templateNoteDiscoveryEligibility";
@@ -11,7 +10,7 @@ import type { FieldGroup } from "./RequirementCollector";
 import { isTemplateChoice } from "src/types/choices/choiceGuards";
 import { classifyStep, type DeferralReason } from "./macroCommandRole";
 
-export type FormRosterEntry =
+type FormRosterEntry =
 	| {
 			kind: "choice";
 			occurrenceId: string;

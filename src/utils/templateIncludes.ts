@@ -20,7 +20,6 @@
 import { normalizeVaultPath } from "./pathUtils";
 
 const TOKEN_PREFIX = "{{TEMPLATE:";
-const TOKEN_PREFIX_REGEX = /{{TEMPLATE:/gi;
 const INCLUDE_EXTENSION_REGEX = /\.(?:md|canvas|base)$/i;
 
 interface IncludeToken {
@@ -34,7 +33,7 @@ interface IncludeToken {
 
 function scanTemplateIncludes(content: string): IncludeToken[] {
 	const tokens: IncludeToken[] = [];
-	const prefix = new RegExp(TOKEN_PREFIX_REGEX.source, "gi");
+	const prefix = /{{TEMPLATE:/gi;
 	let searchFrom = 0;
 	while (searchFrom < content.length) {
 		prefix.lastIndex = searchFrom;

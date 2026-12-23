@@ -7,6 +7,7 @@ import { Notice, prepareFuzzySearch, TextComponent, TFile } from "obsidian";
 import { fireEvent } from "@testing-library/svelte";
 import type QuickAdd from "../../main";
 import type IChoice from "../../types/choices/IChoice";
+import type { ICommand } from "../../types/macros/commands";
 import { CommandSequenceEditor } from "./CommandSequenceEditor";
 import { GenericTextSuggester } from "../suggesters/genericTextSuggester";
 import InputSuggester from "../InputSuggester/inputSuggester";
@@ -96,6 +97,47 @@ describe("CommandSequenceEditor silent-add feedback", () => {
 			destroy.mockRestore();
 			container.remove();
 		}
+	});
+
+	it("adds each kind of step it offers", async () => {
+		const script = Object.assign(new TFile(), { path: "Scripts/tidy.js", name: "tidy.js", basename: "tidy", extension: "js" });
+		const app = Object.assign(testApp(), { commands: { commands: { "app:go-back": { id: "app:go-back", name: "Navigate back" } } } });
+		app.vault.getFiles = () => [script];
+		const choices = [{ id: "c1", name: "Daily note", type: "Template", command: false } as IChoice];
+		let commands: ICommand[] = [];
+		const editor = new CommandSequenceEditor({
+			app, plugin: { settings: { choices } } as unknown as QuickAdd, commands: [], choices,
+			onCommandsChange: (next) => { commands = next; },
+		});
+		const container = document.body.appendChild(document.createElement("div"));
+		editor.render(container);
+		const addFrom = async (placeholder: string, value: string) => {
+			const input = getInputByPlaceholder(container, placeholder);
+			await fireEvent.input(input, { target: { value } });
+			await fireEvent.click(getAddButtonFor(input));
+		};
+		const press = (text: string) => fireEvent.click([...container.querySelectorAll("button")].find((button) => button.textContent === text) as HTMLElement);
+
+		await addFrom("Obsidian command", "Navigate back");
+		await addFrom("Start typing script name...", "tidy");
+		await addFrom("Choice", "Daily note");
+		await press("Capture");
+		await press("Template");
+		const editorCommands = container.querySelector("select") as HTMLSelectElement;
+		await fireEvent.change(editorCommands, { target: { value: "Copy" } });
+		await fireEvent.click(getAddButtonFor(editorCommands as unknown as HTMLInputElement));
+
+		await vi.waitFor(() => expect(commands).toHaveLength(6));
+		expect(commands).toMatchObject([
+			{ type: "Obsidian", name: "Navigate back", commandId: "app:go-back" },
+			{ type: "UserScript", name: "tidy", path: "Scripts/tidy.js" },
+			{ type: "Choice", name: "Daily note", choiceId: "c1" },
+			{ type: "NestedChoice", choice: { type: "Capture", name: "Untitled Capture Choice" } },
+			{ type: "NestedChoice", choice: { type: "Template", name: "Untitled Template Choice" } },
+			{ type: "EditorCommand", editorCommandType: "Copy" },
+		]);
+		editor.destroy();
+		container.remove();
 	});
 
 	it("warns when adding a choice name that matches no existing choice", async () => {

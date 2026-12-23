@@ -1,4 +1,3 @@
-
 import type { App } from "obsidian";
 import { NAME_VALUE_REGEX, VARIABLE_REGEX } from "../constants";
 import {
@@ -40,6 +39,7 @@ import type {
 	ValueInputType,
 } from "../utils/valueSyntaxTypes";
 import { SILENT_WARN, type WarnSink } from "../utils/warnSink";
+import { everyToken, replaceTokens, type TokenReplacement, tokensIn } from "./helpers/tokenScan";
 import { formatUnknownValue } from "../utils/conditionalHelpers";
 
 export interface PromptContext {
@@ -205,12 +205,6 @@ export abstract class ValueFormatter {
 		return text;
 	}
 
-	protected replacer(str: string, reg: RegExp, replaceValue: string) {
-		return str.replace(reg, function () {
-			return replaceValue;
-		});
-	}
-
 	protected applyCaseOption(
 		value: string,
 		style: string | undefined,
@@ -260,15 +254,12 @@ export abstract class ValueFormatter {
 	}
 
 	protected async replaceValueInString(input: string): Promise<string> {
-		let output: string = input;
+		if (!NAME_VALUE_REGEX.test(input)) return input;
 
-		if (!NAME_VALUE_REGEX.test(output)) return output;
-
-		await this.resolveValue(output);
+		await this.resolveValue(input);
 
 		// A replacer function, so `$` in user input stays literal.
-		const regex = new RegExp(NAME_VALUE_REGEX.source, "gi");
-		output = output.replace(regex, (...args) => {
+		return input.replace(everyToken(NAME_VALUE_REGEX), (...args) => {
 			const token = args[0];
 			const offset = args[args.length - 2] as number;
 			const source = args[args.length - 1] as string;
@@ -319,8 +310,6 @@ export abstract class ValueFormatter {
 				transformed,
 			));
 		});
-
-		return output;
 	}
 
 	private applyValueTextOptions(
@@ -350,12 +339,9 @@ export abstract class ValueFormatter {
 	}
 
 	private getValuePromptContext(input: string): PromptContext | undefined {
-		const regex = new RegExp(NAME_VALUE_REGEX.source, "gi");
-		let match: RegExpExecArray | null;
 		let context: PromptContext | undefined;
 
-		while ((match = regex.exec(input)) !== null) {
-			const token = match[0];
+		for (const [token] of tokensIn(input, NAME_VALUE_REGEX)) {
 			const inner = token.slice(2, -2);
 			const optionsIndex = inner.indexOf("|");
 			if (optionsIndex === -1) continue;
@@ -586,11 +572,8 @@ export abstract class ValueFormatter {
 	): Promise<void> {
 		if (!/\|\s*name\s*:/i.test(input)) return;
 
-		const regex = new RegExp(VARIABLE_REGEX.source, "gi");
 		const tokens: { parsed: ParsedValueToken; index: number }[] = [];
-		let match: RegExpExecArray | null;
-
-		while ((match = regex.exec(input)) !== null) {
+		for (const match of tokensIn(input, VARIABLE_REGEX)) {
 			if (!match[1]) continue;
 			let parsed: ParsedValueToken | null;
 			try {
@@ -624,110 +607,61 @@ export abstract class ValueFormatter {
 		}
 	}
 
-	protected async replaceVariableInString(input: string) {
-		let output = input;
+	protected async replaceVariableInString(input: string): Promise<string> {
+		await this.resolveNamedSuggesterDefinitions(input);
+		return replaceTokens(input, VARIABLE_REGEX, (match, before) => this.renderVariableToken(match, before));
+	}
 
-		await this.resolveNamedSuggesterDefinitions(output);
-
-		const regex = new RegExp(VARIABLE_REGEX.source, 'gi');
-		const propertyTypesEnabled = this.isTemplatePropertyTypesEnabled();
-		let match: RegExpExecArray | null;
-
-		while ((match = regex.exec(output)) !== null) {
-			if (!match[1]) {
-				throw new Error(`Unable to parse variable. Invalid syntax in: "${output.substring(Math.max(0, match.index - 10), Math.min(output.length, match.index + 30))}..."`);
-			}
-
-			const parsed = parseValueToken(match[1], { warn: this.warnSink });
-			if (!parsed) {
-				throw new Error(`Unable to parse variable. Invalid syntax in: "${output.substring(Math.max(0, match.index - 10), Math.min(output.length, match.index + 30))}..."`);
-			}
-
-			const { variableName } = parsed;
-
-			const effectiveKey = await this.ensureValueVariableResolved(parsed);
-
-			const rawValue = this.variables.get(effectiveKey);
-			const effectiveRawValue = this.applyValueTokenOptions(rawValue, parsed);
-			if (this.singleTokenValue && (!parsed.multiFormat || parsed.multiFormat === "auto")) {
-				this.retainSingleTokenValue(output, match.index, match.index + match[0].length,
-					this.propertyTokenValue(effectiveRawValue, parsed.inputTypeOverride));
-			}
-
-			// Collect containers in YAML regardless of the flag; only string coercion is opt-in.
-			const structuredReplacement = this.renderCollectedOrArrayValue({
-				input: output,
-				matchStart: match.index,
-				matchEnd: match.index + match[0].length,
-				rawValue: this.singleTokenValue?.result ? this.singleTokenValue.result.value : effectiveRawValue,
-				fallbackKey: variableName,
-				// |type:text forces a string: never run the string->structured
-				// heuristic on it, or a comma/bracket value (`a,b`, `[x]`) would be
-				// collected as a List and bypass the quoting path below.
-				heuristicEnabled:
-					propertyTypesEnabled &&
-					this.templatePropertyCollectionDepth > 0 &&
-					parsed.inputTypeOverride !== "text",
-				multiFormat: parsed.multiFormat,
-			});
-
-			// Keep interim YAML parseable, and replacements textual so non-string answers cannot desync scanning.
-			let replacement: string;
-			let consumeQuotes = false;
-			if (structuredReplacement !== undefined) {
-				replacement = structuredReplacement;
-			} else {
-				const stringVal = this.pickTextAfter(
-					output.slice(0, match.index),
-					String(
-						this.applyValueTextOptions(
-							this.getValueTokenText(effectiveKey),
-							parsed,
-						) ?? "",
-					),
-				);
-				// |type:text quotes a sole-value front-matter position so Obsidian
-				// cannot retype it ("0042" -> 42, "true" -> boolean, "#todo" -> a comment).
-				const quote =
-					parsed.inputTypeOverride === "text" &&
-					stringVal !== "" &&
-					shouldQuoteTextScalar(
-						output,
-						match.index,
-						match.index + match[0].length,
-					);
-				if (quote) {
-					replacement = quoteYamlDouble(stringVal);
-				} else if (
-					TYPED_SCALAR_OVERRIDES.has(parsed.inputTypeOverride ?? "") &&
-					isTokenExactlyQuotedYamlScalar(
-						output,
-						match.index,
-						match.index + match[0].length,
-					)
-				) {
-					// Typed number/boolean overrides consume surrounding quotes; text and multiline retain string semantics.
-					consumeQuotes = true;
-					replacement = stringVal;
-				} else {
-					replacement = escapeValueInsideQuotedYamlScalar(
-						output,
-						match.index,
-						match.index + match[0].length,
-						stringVal,
-					);
-				}
-			}
-
-			replacement = this.userText(replacement);
-			const replaceStart = consumeQuotes ? match.index - 1 : match.index;
-			const replaceEnd =
-				match.index + match[0].length + (consumeQuotes ? 1 : 0);
-			output = output.slice(0, replaceStart) + replacement + output.slice(replaceEnd);
-			regex.lastIndex = replaceStart + replacement.length;
+	/** The text one `{{VALUE:<name>|...}}` becomes, asking for the value when it has none yet. */
+	private async renderVariableToken(match: RegExpExecArray, before: string): Promise<TokenReplacement> {
+		// What the token becomes depends on the YAML around it, with the tokens before it already replaced.
+		const text = before + match.input.slice(match.index);
+		const start = before.length;
+		const end = start + match[0].length;
+		const parsed = match[1] ? parseValueToken(match[1], { warn: this.warnSink }) : null;
+		if (!parsed) {
+			throw new Error(`Unable to parse variable. Invalid syntax in: "${text.substring(start - 10, start + 30)}..."`);
 		}
 
-		return output;
+		const effectiveKey = await this.ensureValueVariableResolved(parsed);
+		const effectiveRawValue = this.applyValueTokenOptions(this.variables.get(effectiveKey), parsed);
+		if (this.singleTokenValue && (!parsed.multiFormat || parsed.multiFormat === "auto")) {
+			this.retainSingleTokenValue(text, start, end,
+				this.propertyTokenValue(effectiveRawValue, parsed.inputTypeOverride));
+		}
+
+		// Collect containers in YAML regardless of the flag; only string coercion is opt-in.
+		const structured = this.renderCollectedOrArrayValue({
+			input: text,
+			matchStart: start,
+			matchEnd: end,
+			rawValue: this.singleTokenValue?.result ? this.singleTokenValue.result.value : effectiveRawValue,
+			fallbackKey: parsed.variableName,
+			// |type:text forces a string: never run the string->structured
+			// heuristic on it, or a comma/bracket value (`a,b`, `[x]`) would be
+			// collected as a List and bypass the quoting path below.
+			heuristicEnabled:
+				this.isTemplatePropertyTypesEnabled() &&
+				this.templatePropertyCollectionDepth > 0 &&
+				parsed.inputTypeOverride !== "text",
+			multiFormat: parsed.multiFormat,
+		});
+		if (structured !== undefined) return this.userText(structured);
+
+		const value = this.pickTextAfter(
+			before,
+			this.applyValueTextOptions(this.getValueTokenText(effectiveKey), parsed),
+		);
+		// |type:text quotes a sole-value front-matter position so Obsidian
+		// cannot retype it ("0042" -> 42, "true" -> boolean, "#todo" -> a comment).
+		if (parsed.inputTypeOverride === "text" && value !== "" && shouldQuoteTextScalar(text, start, end)) {
+			return this.userText(quoteYamlDouble(value));
+		}
+		// Typed number/boolean overrides consume surrounding quotes; text and multiline retain string semantics.
+		if (TYPED_SCALAR_OVERRIDES.has(parsed.inputTypeOverride ?? "") && isTokenExactlyQuotedYamlScalar(text, start, end)) {
+			return { withQuotes: this.userText(value) };
+		}
+		return this.userText(escapeValueInsideQuotedYamlScalar(text, start, end, value));
 	}
 
 	protected abstract getVariableValue(variableName: string): string;

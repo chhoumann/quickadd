@@ -2,7 +2,7 @@ import type { App } from "obsidian";
 import type IMacroChoice from "../types/choices/IMacroChoice";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import type { ChoiceChain } from "./choiceChain";
-import type { IAIAssistantCommand } from "../types/macros/QuickCommands/IAIAssistantCommand";
+import type { IAIAssistantCommand } from "../types/macros/commands";
 import { runAIAssistant } from "../ai/AIAssistant";
 import { resolveProviderApiKey } from "../ai/providerSecrets";
 import { assertOnlineFeaturesEnabled } from "../ai/onlineFeatures";
@@ -14,7 +14,7 @@ import { resolveModel, type ResolvedModel } from "../ai/aiHelpers";
 import { activeModelRef, sortModelsForDisplay } from "../ai/Provider";
 import { isCancellationError } from "../utils/errorUtils";
 import { ChoiceAbortError } from "../errors/ChoiceAbortError";
-import { UserCancelError } from "../errors/UserCancelError";
+import { promptCancelled } from "../errors/UserCancelError";
 import GenericSuggester from "../gui/GenericSuggester/genericSuggester";
 import { ASK_ME_MODEL } from "../constants";
 
@@ -138,7 +138,7 @@ async function pickMacroModel(app: App, executor: IChoiceExecutor): Promise<Reso
 		);
 	} catch (error) {
 		if (isCancellationError(error)) {
-			throw new UserCancelError("Input cancelled by user");
+			throw promptCancelled();
 		}
 		throw error;
 	}

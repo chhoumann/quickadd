@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
 import type IChoice from "../../src/types/choices/IChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
+import { createTemplateChoice } from "../../src/types/choices/createChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { DESCRIBE_ELEMENT, POLL_OPTS, clickAt, expectNoPrompt, pressKey, typeInto, waitForElement } from "./uiHelpers";
 
@@ -47,7 +47,7 @@ async function openForm(name: string, templateLines: (folders: Folders) => strin
 		await seedVaultFile(obsidian, sandbox, `People/${person}.md`);
 	}
 	const folders = { deals: sandbox.path("Deals"), people: sandbox.path("People") };
-	const template = new TemplateChoice(name);
+	const template = createTemplateChoice(name);
 	template.command = true;
 	template.onePageInput = "always";
 	template.templatePath = await seedVaultFile(obsidian, sandbox, "form-template.md", templateLines(folders).join("\n"));

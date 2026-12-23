@@ -4,7 +4,6 @@ import { Platform, Scope } from "obsidian";
 import { InputPromptPeek, PEEK_HIDDEN_CLASS } from "./InputPromptPeek";
 import type { InputPromptPeekHost } from "./InputPromptPeek";
 import { PromptPeekSession } from "./PromptPeekSession";
-import { clearVisiblePrompts } from "./visiblePrompts";
 
 function makeHost(
 	overrides: Partial<InputPromptPeekHost> & {
@@ -68,9 +67,17 @@ beforeEach(() => {
 	document.body.replaceChildren();
 });
 
+const openPrompts: InputPromptPeek[] = [];
+
+function openPeek(host: InputPromptPeekHost): InputPromptPeek {
+	const peek = new InputPromptPeek(host);
+	openPrompts.push(peek);
+	return peek;
+}
+
 afterEach(() => {
 	PromptPeekSession.discard();
-	clearVisiblePrompts();
+	for (const prompt of openPrompts.splice(0)) prompt.onHostClosed();
 	document.body.replaceChildren();
 });
 
@@ -80,7 +87,7 @@ describe("InputPromptPeek", () => {
 		field.value = "half written";
 		const host = makeHost({ field });
 		field.setSelectionRange(4, 4);
-		const peek = new InputPromptPeek(host);
+		const peek = openPeek(host);
 
 		peek.peek();
 
@@ -116,7 +123,7 @@ describe("InputPromptPeek", () => {
 		const host = makeHost({ field });
 		host.containerEl.appendChild(field);
 		field.setSelectionRange(4, 4);
-		new InputPromptPeek(host).peek();
+		openPeek(host).peek();
 		const otherModal = document.body.appendChild(document.createElement("div"));
 
 		PromptPeekSession.getActive()?.resume();
@@ -132,7 +139,7 @@ describe("InputPromptPeek", () => {
 		field.value = "Note: ";
 		const host = makeHost({ field, selection: "grabbed line" });
 		field.setSelectionRange(6, 6);
-		const peek = new InputPromptPeek(host);
+		const peek = openPeek(host);
 		peek.peek();
 
 		PromptPeekSession.getActive()?.insertSelectionAndResume();
@@ -147,7 +154,7 @@ describe("InputPromptPeek", () => {
 		field.value = "old draft";
 		const host = makeHost({ field, selection: "fresh" });
 		field.setSelectionRange(0, field.value.length);
-		const peek = new InputPromptPeek(host);
+		const peek = openPeek(host);
 		peek.peek();
 
 		PromptPeekSession.getActive()?.insertSelectionAndResume();
@@ -157,7 +164,7 @@ describe("InputPromptPeek", () => {
 
 	it("cancel from the chip really closes the host", () => {
 		const host = makeHost();
-		const peek = new InputPromptPeek(host);
+		const peek = openPeek(host);
 		peek.peek();
 		PromptPeekSession.getActive()?.cancel();
 		expect(host.closed).toBe(true);
@@ -166,7 +173,7 @@ describe("InputPromptPeek", () => {
 
 	it("drops the chip when the host is closed from outside mid-peek", () => {
 		const host = makeHost();
-		const peek = new InputPromptPeek(host);
+		const peek = openPeek(host);
 		peek.peek();
 		expect(PromptPeekSession.isPeeking()).toBe(true);
 
@@ -178,11 +185,11 @@ describe("InputPromptPeek", () => {
 
 	it("peeking a second prompt cancels the parked first run", () => {
 		const hostA = makeHost();
-		const peekA = new InputPromptPeek(hostA);
+		const peekA = openPeek(hostA);
 		peekA.peek();
 
 		const hostB = makeHost();
-		const peekB = new InputPromptPeek(hostB);
+		const peekB = openPeek(hostB);
 		peekB.peek();
 
 		expect(hostA.closed).toBe(true);
@@ -193,11 +200,11 @@ describe("InputPromptPeek", () => {
 
 	it("refuses to resume while another prompt is visible", () => {
 		const hostA = makeHost();
-		const peekA = new InputPromptPeek(hostA);
+		const peekA = openPeek(hostA);
 		peekA.peek();
 
 		const hostB = makeHost();
-		const peekB = new InputPromptPeek(hostB);
+		const peekB = openPeek(hostB);
 		peekB.onHostOpened();
 
 		PromptPeekSession.getActive()?.resume();
@@ -212,7 +219,7 @@ describe("InputPromptPeek", () => {
 
 	it("leaves Escape in the editor for Vim", () => {
 		const host = makeHost();
-		const peek = new InputPromptPeek(host);
+		const peek = openPeek(host);
 		peek.peek();
 		const chip = document.querySelector(".qa-peek-chip");
 		expect(chip?.textContent).not.toContain("Esc returns");
@@ -225,7 +232,7 @@ describe("InputPromptPeek", () => {
 
 	it("returns when Escape is pressed on the chip itself", () => {
 		const host = makeHost();
-		const peek = new InputPromptPeek(host);
+		const peek = openPeek(host);
 		peek.peek();
 		const chip = document.querySelector(".qa-peek-chip");
 		chip?.dispatchEvent(
@@ -244,7 +251,7 @@ describe("InputPromptPeek", () => {
 		platform.isPhone = true;
 		platform.isMobile = true;
 		try {
-			const peek = new InputPromptPeek(makeHost());
+			const peek = openPeek(makeHost());
 			peek.peek();
 			const chip = document.querySelector(".qa-peek-chip");
 			expect(chip?.classList.contains("qa-peek-chip--compact")).toBe(true);

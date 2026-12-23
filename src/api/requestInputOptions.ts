@@ -1,11 +1,11 @@
 import { normalizeDisplayItem } from "../gui/suggesters/utils";
 import type { NumericInputConfig } from "../utils/valueSyntaxTypes";
 
-export type RequestInputDisplayOptions<T = string> =
+type RequestInputDisplayOptions<T = string> =
 	| readonly string[]
 	| ((value: T, index: number, arr: readonly T[]) => string);
 
-export interface RequestInputSuggesterConfig<T = string> {
+interface RequestInputSuggesterConfig<T = string> {
 	allowCustomInput?: boolean;
 	caseSensitive?: boolean;
 	multiSelect?: boolean;

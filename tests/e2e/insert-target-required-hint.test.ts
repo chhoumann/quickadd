@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness } from "./e2eVault";
 import { clickAt, POLL_OPTS, pressKey } from "./uiHelpers";
@@ -35,7 +35,7 @@ it.each([
 	["before", "Insert before", "Insert before text is required"],
 ] as const)("keeps %s-line's empty target neutral until it is left empty", async (position, placeholder, message) => {
 	const { obsidian, plugin } = getContext();
-	const choice = new CaptureChoice(`Required hint ${position}`);
+	const choice = createCaptureChoice(`Required hint ${position}`);
 	choice.captureTo = "Inbox.md";
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {
 		data.choices = [choice];

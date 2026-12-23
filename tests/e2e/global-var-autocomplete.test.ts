@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness } from "./e2eVault";
 import { insertText, POLL_OPTS, pressKey } from "./uiHelpers";
@@ -33,7 +33,7 @@ async function type(text: string) {
 
 it("keeps offering defined global variables after the colon in a choice format field", async () => {
 	const { obsidian, plugin } = getContext();
-	const choice = new CaptureChoice("Global var autocomplete");
+	const choice = createCaptureChoice("Global var autocomplete");
 	// Builder autosave can outlive the harness's data restore, so never rely on
 	// the name alone to find this run's choice.
 	choice.name = `Global var autocomplete ${choice.id}`;

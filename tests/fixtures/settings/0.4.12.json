@@ -1,0 +1,240 @@
+{
+	"choices": [
+		{
+			"id": "00000412-0000-4000-8000-000000000001",
+			"name": "Meeting",
+			"type": "Template",
+			"command": true,
+			"templatePath": "Templates/Meeting.md",
+			"fileNameFormat": {
+				"enabled": true,
+				"format": "{{DATE:gggg-[W]WW}} {{VALUE:topic}}"
+			},
+			"folder": {
+				"enabled": true,
+				"folders": [
+					"Meetings"
+				],
+				"chooseWhenCreatingNote": false,
+				"createInSameFolderAsActiveFile": false
+			},
+			"appendLink": true,
+			"incrementFileName": true,
+			"openFileInNewTab": {
+				"enabled": true,
+				"direction": "horizontal",
+				"focus": false
+			},
+			"openFile": true,
+			"openFileInMode": "source"
+		},
+		{
+			"id": "00000412-0000-4000-8000-000000000006",
+			"name": "Inbox",
+			"type": "Multi",
+			"command": true,
+			"choices": [
+				{
+					"id": "00000412-0000-4000-8000-000000000002",
+					"name": "Log",
+					"type": "Capture",
+					"command": false,
+					"appendLink": false,
+					"captureTo": "Journal/{{DATE}}.md",
+					"captureToActiveFile": false,
+					"createFileIfItDoesntExist": {
+						"enabled": true,
+						"createWithTemplate": true,
+						"template": "Templates/Daily.md"
+					},
+					"format": {
+						"enabled": true,
+						"format": "- {{TIME}} {{VALUE}}\n"
+					},
+					"insertAfter": {
+						"enabled": true,
+						"after": "## Log",
+						"insertAtEnd": true,
+						"createIfNotFound": true,
+						"createIfNotFoundLocation": "bottom"
+					},
+					"prepend": false,
+					"task": false,
+					"openFileInNewTab": {
+						"enabled": false,
+						"direction": "vertical",
+						"focus": true
+					},
+					"openFile": false,
+					"openFileInMode": "default"
+				},
+				{
+					"id": "00000412-0000-4000-8000-000000000005",
+					"name": "Projects",
+					"type": "Multi",
+					"command": false,
+					"choices": [
+						{
+							"id": "00000412-0000-4000-8000-000000000003",
+							"name": "Project task",
+							"type": "Capture",
+							"command": false,
+							"appendLink": false,
+							"captureTo": "Projects/",
+							"captureToActiveFile": false,
+							"createFileIfItDoesntExist": {
+								"enabled": true,
+								"createWithTemplate": true,
+								"template": "Templates/Daily.md"
+							},
+							"format": {
+								"enabled": true,
+								"format": "- {{TIME}} {{VALUE}}\n"
+							},
+							"insertAfter": {
+								"enabled": false,
+								"after": "",
+								"insertAtEnd": false,
+								"createIfNotFound": false,
+								"createIfNotFoundLocation": "top"
+							},
+							"prepend": true,
+							"task": true,
+							"openFileInNewTab": {
+								"enabled": false,
+								"direction": "vertical",
+								"focus": true
+							},
+							"openFile": false,
+							"openFileInMode": "default"
+						}
+					]
+				},
+				{
+					"id": "00000412-0000-4000-8000-000000000004",
+					"name": "Bottom and after",
+					"type": "Capture",
+					"command": false,
+					"appendLink": false,
+					"captureTo": "Journal/{{DATE}}.md",
+					"captureToActiveFile": false,
+					"createFileIfItDoesntExist": {
+						"enabled": true,
+						"createWithTemplate": true,
+						"template": "Templates/Daily.md"
+					},
+					"format": {
+						"enabled": true,
+						"format": "- {{TIME}} {{VALUE}}\n"
+					},
+					"insertAfter": {
+						"enabled": true,
+						"after": "## Log",
+						"insertAtEnd": true,
+						"createIfNotFound": true,
+						"createIfNotFoundLocation": "bottom"
+					},
+					"prepend": true,
+					"task": false,
+					"openFileInNewTab": {
+						"enabled": false,
+						"direction": "vertical",
+						"focus": true
+					},
+					"openFile": false,
+					"openFileInMode": "default"
+				}
+			]
+		},
+		{
+			"id": "00000412-0000-4000-8000-000000000015",
+			"name": "Weekly review",
+			"type": "Macro",
+			"command": true,
+			"macroId": "00000412-0000-4000-8000-000000000008"
+		},
+		{
+			"id": "00000412-0000-4000-8000-000000000016",
+			"name": "Lost macro",
+			"type": "Macro",
+			"command": false,
+			"macroId": "00000412-0000-4000-8000-000000000017"
+		}
+	],
+	"macros": [
+		{
+			"name": "Weekly review",
+			"id": "00000412-0000-4000-8000-000000000008",
+			"commands": [
+				{
+					"name": "Toggle left sidebar",
+					"type": "Obsidian",
+					"id": "00000412-0000-4000-8000-000000000010",
+					"commandId": "app:toggle-left-sidebar"
+				},
+				{
+					"name": "collectTasks",
+					"type": "UserScript",
+					"id": "00000412-0000-4000-8000-000000000007",
+					"path": "Scripts/collectTasks.js",
+					"settings": {
+						"Folder": "Projects"
+					}
+				},
+				{
+					"name": "Log",
+					"type": "Choice",
+					"id": "00000412-0000-4000-8000-000000000011",
+					"choiceId": "00000412-0000-4000-8000-000000000002"
+				},
+				{
+					"name": "Review note",
+					"type": "NestedChoice",
+					"id": "00000412-0000-4000-8000-000000000012",
+					"choice": {
+						"id": "00000412-0000-4000-8000-000000000009",
+						"name": "Review note",
+						"type": "Template",
+						"command": true,
+						"templatePath": "Templates/Meeting.md",
+						"fileNameFormat": {
+							"enabled": true,
+							"format": "{{DATE:gggg-[W]WW}} {{VALUE:topic}}"
+						},
+						"folder": {
+							"enabled": true,
+							"folders": [
+								"Meetings"
+							],
+							"chooseWhenCreatingNote": false,
+							"createInSameFolderAsActiveFile": false
+						},
+						"appendLink": true,
+						"incrementFileName": false,
+						"openFileInNewTab": {
+							"enabled": true,
+							"direction": "horizontal",
+							"focus": false
+						},
+						"openFile": false,
+						"openFileInMode": "source"
+					}
+				}
+			],
+			"runOnStartup": false
+		},
+		{
+			"name": "On startup",
+			"id": "00000412-0000-4000-8000-000000000013",
+			"commands": [
+				{
+					"name": "Wait",
+					"type": "Wait",
+					"id": "00000412-0000-4000-8000-000000000014",
+					"time": 250
+				}
+			],
+			"runOnStartup": true
+		}
+	]
+}

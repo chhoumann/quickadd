@@ -566,10 +566,6 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 		this.inputEl.removeAttribute("aria-activedescendant");
 	}
 
-	protected getCurrentQuery(): string {
-		return this.currentQuery;
-	}
-
 	protected isPopupOpen(): boolean {
 		return this.isOpen;
 	}

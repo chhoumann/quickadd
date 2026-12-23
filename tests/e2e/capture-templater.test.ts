@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { insertText, POLL_OPTS } from "./uiHelpers";
@@ -103,7 +103,7 @@ describe.runIf(process.env.OBSIDIAN_E2E_TEMPLATER === "1")("Capture with real Te
 		"does not paste raw Templater tags when a %s capture produces empty output",
 		async (mode) => {
 			const { obsidian, sandbox } = getContext();
-			const choice = new CaptureChoice(`Empty exec ${mode}`);
+			const choice = createCaptureChoice(`Empty exec ${mode}`);
 			choice.onePageInput = "never";
 			const path = await seedVaultFile(obsidian, sandbox, `empty-${mode}-${choice.id}.md`, "# Note\n## Log\n");
 			choice.captureToActiveFile = false;
@@ -129,7 +129,7 @@ describe.runIf(process.env.OBSIDIAN_E2E_TEMPLATER === "1")("Capture with real Te
 
 	it("runs Templater on Property Capture for existing and new notes while keeping user values literal", async () => {
 		const { obsidian, sandbox } = getContext();
-		const existingChoice = new CaptureChoice("Prop templater existing");
+		const existingChoice = createCaptureChoice("Prop templater existing");
 		existingChoice.onePageInput = "never";
 		const existingPath = await seedVaultFile(obsidian, sandbox, `prop-existing-${existingChoice.id}.md`, "---\n---\nBody\n");
 		existingChoice.captureToActiveFile = false;
@@ -151,7 +151,7 @@ describe.runIf(process.env.OBSIDIAN_E2E_TEMPLATER === "1")("Capture with real Te
 			`prop-tpl-${existingChoice.id}.md`,
 			"---\norigin: <% tp.file.title %>\n---\nTemplate body\n",
 		);
-		const createdChoice = new CaptureChoice("Prop templater new");
+		const createdChoice = createCaptureChoice("Prop templater new");
 		createdChoice.onePageInput = "never";
 		const createdPath = sandbox.path(`prop-new-${createdChoice.id}.md`);
 		createdChoice.captureToActiveFile = false;
@@ -197,7 +197,7 @@ describe.runIf(process.env.OBSIDIAN_E2E_TEMPLATER === "1")("Capture with real Te
 
 		async function capture(format: string, suffix: string) {
 			const { obsidian, sandbox } = getContext();
-			const choice = new CaptureChoice("Log");
+			const choice = createCaptureChoice("Log");
 			choice.onePageInput = "never";
 			choice.captureTo = await seedVaultFile(obsidian, sandbox, "Daily.md", log + suffix);
 			choice.insertAfter.enabled = true;
@@ -246,7 +246,7 @@ describe.runIf(process.env.OBSIDIAN_E2E_TEMPLATER === "1")("Capture with real Te
 
 	it("keeps a literal answer when inserting at the editor cursor", async () => {
 		const { obsidian, sandbox } = getContext();
-		const choice = new CaptureChoice("At cursor");
+		const choice = createCaptureChoice("At cursor");
 		choice.captureToActiveFile = true;
 		choice.onePageInput = "never";
 		choice.format = { enabled: true, format: "A{{VALUE:answer}}B" };
@@ -265,7 +265,7 @@ describe.runIf(process.env.OBSIDIAN_E2E_TEMPLATER === "1")("Capture with real Te
 		"consumes tp.file.cursor() on an active-file %s capture with openFile disabled",
 		async (position) => {
 			const { obsidian, sandbox } = getContext();
-			const choice = new CaptureChoice(`Cursor ${position}`);
+			const choice = createCaptureChoice(`Cursor ${position}`);
 			choice.onePageInput = "never";
 			choice.captureToActiveFile = true;
 			choice.openFile = false;
@@ -295,7 +295,7 @@ describe.runIf(process.env.OBSIDIAN_E2E_TEMPLATER === "1")("Capture with real Te
 		"fires tp.hooks.on_all_templates_executed once after %s capture commits and tears down",
 		async (position) => {
 			const { obsidian, sandbox } = getContext();
-			const choice = new CaptureChoice(`Hook ${position}`);
+			const choice = createCaptureChoice(`Hook ${position}`);
 			choice.onePageInput = "never";
 			choice.captureToActiveFile = true;
 			choice.openFile = false;

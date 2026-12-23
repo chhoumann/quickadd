@@ -2,8 +2,7 @@ import { TFile, type App } from "obsidian";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import type QuickAdd from "../main";
-import { CommandType } from "../types/macros/CommandType";
-import type { IUserScript } from "../types/macros/IUserScript";
+import { CommandType, type IUserScript } from "../types/macros/commands";
 import { executeUserScript, type ScriptParameters } from "./userScriptExecution";
 
 // Same shape as docs/public/scripts/TodoistScript.js: `settings` lives on

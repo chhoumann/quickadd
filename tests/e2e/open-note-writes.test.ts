@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
+import { createCaptureChoice, createTemplateChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { POLL_OPTS } from "./uiHelpers";
@@ -68,7 +67,7 @@ const executeChoice = (choice: IChoice) =>
 	`await app.plugins.plugins.quickadd.api.executeChoice(${JSON.stringify(choice.name)});`;
 
 function captureChoice(format = "- captured {{CURSOR}}") {
-	const choice = new CaptureChoice(`Open note capture`);
+	const choice = createCaptureChoice(`Open note capture`);
 	choice.captureToActiveFile = true;
 	choice.onePageInput = "never";
 	choice.format = { enabled: true, format };
@@ -246,7 +245,7 @@ describe("Writes into an open note land in its editor (#1798)", () => {
 	it("never leaves a cursor marker when a large template overwrites the open note", async () => {
 		const templatePath = await seedNote("large-template.md", "# Fresh\n{{CURSOR}}\n", 250);
 		const path = await seedNote("overwrite-target.md", "Old\n");
-		const choice = new TemplateChoice("Large overwrite");
+		const choice = createTemplateChoice("Large overwrite");
 		choice.templatePath = templatePath;
 		choice.onePageInput = "never";
 		choice.fileNameFormat = { enabled: true, format: path.slice(0, -3) };

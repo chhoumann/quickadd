@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
+import { createTemplateChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { POLL_OPTS } from "./uiHelpers";
@@ -19,7 +19,7 @@ describe("Append link while a sidebar pane has focus (#2291)", () => {
 
 	it("inserts the link at the cursor of the note the user last worked in", async () => {
 		const { obsidian, sandbox, plugin } = getContext();
-		const choice = new TemplateChoice("Append link from sidebar");
+		const choice = createTemplateChoice("Append link from sidebar");
 		choice.onePageInput = "never";
 		choice.templatePath = await seedVaultFile(obsidian, sandbox, "template.md", "body\n");
 		const created = sandbox.path("created.md");

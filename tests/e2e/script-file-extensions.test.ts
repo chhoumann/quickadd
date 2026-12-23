@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type IChoice from "../../src/types/choices/IChoice";
-import { MacroChoice } from "../../src/types/choices/MacroChoice";
-import { UserScript } from "../../src/types/macros/UserScript";
+import { createMacroChoice } from "../../src/types/choices/createChoice";
+import { createUserScript } from "../../src/types/macros/createCommand";
 import type { QuickAddPackage } from "../../src/types/packages/QuickAddPackage";
 import { encodeToBase64 } from "../../src/utils/base64";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
@@ -21,8 +21,8 @@ it("runs a user script only from a .js file or a note", async () => {
 	const txt = await seedVaultFile(obsidian, sandbox, "scripts/run.txt", script("txt"));
 	const base = await seedVaultFile(obsidian, sandbox, "scripts/run.base", script("base"));
 	const macro = (name: string, path: string) => {
-		const choice = new MacroChoice(`Script ext ${name}`);
-		choice.macro.commands.push(new UserScript(path, path));
+		const choice = createMacroChoice(`Script ext ${name}`);
+		choice.macro.commands.push(createUserScript(path, path));
 		return choice;
 	};
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {

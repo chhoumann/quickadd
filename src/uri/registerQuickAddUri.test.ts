@@ -36,7 +36,7 @@ vi.mock("../logger/logManager", () => ({
 
 import { registerQuickAddUri } from "./registerQuickAddUri";
 
-const capture: IChoice = { id: "c1", name: "Inbox", type: "Capture", command: false };
+const capture: IChoice = { id: "c1", name: "Inbox", type: "Capture", command: false } as IChoice;
 
 function setup(enableUriCallbacks = false) {
 	let handler!: (params: Record<string, string>) => Promise<void>;

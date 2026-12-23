@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
-import { MacroChoice } from "../../src/types/choices/MacroChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
-import type { ICommand } from "../../src/types/macros/ICommand";
+import { createMacroChoice, createTemplateChoice } from "../../src/types/choices/createChoice";
+import type { ICommand } from "../../src/types/macros/commands";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { jsLiteral, pressKey, waitForElement } from "./uiHelpers";
 
@@ -22,10 +21,10 @@ it("renders each picker row as Obsidian's Markdown renderer renders its name", a
 	const { obsidian, plugin, sandbox } = getContext();
 	const script = await seedVaultFile(obsidian, sandbox, "keep-obsidian.js",
 		"module.exports = async ({ obsidian }) => { window.__qaObsidian = obsidian; };");
-	const keep = new MacroChoice("Keep obsidian module");
+	const keep = createMacroChoice("Keep obsidian module");
 	keep.macro.commands = [{ id: "keep-obsidian", name: "keep", type: "UserScript", path: script, settings: {} } as ICommand];
 	await plugin.data<{ choices: unknown[] }>().patch((data) => {
-		data.choices = [keep, ...NAMES.map((name) => new TemplateChoice(name))];
+		data.choices = [keep, ...NAMES.map((name) => createTemplateChoice(name))];
 	});
 	await plugin.reload({ waitUntilReady: true });
 	const run = await obsidian.execJson<{ ok: boolean }>("quickadd:run", { id: keep.id });

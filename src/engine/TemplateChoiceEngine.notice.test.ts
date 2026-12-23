@@ -81,7 +81,8 @@ vi.mock("../utils/fileLinks", () => ({
 	getAppendLinkDestinationFile: getAppendLinkDestinationFileMock,
 }));
 
-vi.mock("../utils/templaterIntegration", () => ({
+vi.mock("../utils/templaterIntegration", async (importOriginal) => ({
+	...(await importOriginal<object>()),
 	overwriteTemplaterOnce: vi.fn(),
 }));
 vi.mock("../utils/vaultQueries", () => ({
@@ -553,22 +554,18 @@ describe("TemplateChoiceEngine cancellation notices", () => {
 	// A failure exit that is not a throw used to record nothing at all, which is the
 	// same reason-less outcome reached without any exception.
 	it("records a reason when the file could not be created", async () => {
-		const { engine, choiceExecutor } = createEngine("unused", {
+		const { engine, choiceExecutor, app } = createEngine("unused", {
 			throwDuringFileName: false,
 			stubTemplateContent: true,
 		});
 		choiceExecutor.recordExecutionResult = vi.fn();
-		(
-			engine as unknown as {
-				createFileWithTemplate: () => Promise<TFile | null>;
-			}
-		).createFileWithTemplate = vi.fn().mockResolvedValue(null);
+		vi.mocked(app.vault.create).mockRejectedValue(new Error("The disk is full."));
 
 		await engine.run();
 
-		expect(choiceExecutor.recordExecutionResult).toHaveBeenCalledWith({
+		expect(choiceExecutor.recordExecutionResult).toHaveBeenCalledExactlyOnceWith({
 			status: "error",
-			reason: expect.stringContaining("Could not create file"),
+			reason: "The disk is full.",
 		});
 	});
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type IChoice from "../../src/types/choices/IChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
+import { createTemplateChoice } from "../../src/types/choices/createChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { POLL_OPTS, closeOpenPrompts, expectNoPrompt, pressKey, typeInto, waitForElement } from "./uiHelpers";
 
@@ -32,7 +32,7 @@ describe("FILE |type: default label", () => {
 		await seedVaultFile(obsidian, sandbox, "Attachments/photo.png", "png");
 		await seedVaultFile(obsidian, sandbox, "Attachments/scan.pdf", "pdf");
 		const folder = sandbox.path("Attachments");
-		const template = new TemplateChoice("Attachment pair");
+		const template = createTemplateChoice("Attachment pair");
 		template.command = true;
 		template.templatePath = await seedVaultFile(
 			obsidian,

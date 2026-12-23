@@ -492,7 +492,7 @@ export async function withTemplaterFileCreationSuppressed<T>(
 	}
 }
 
-export async function waitForFileToStopChanging(
+async function waitForFileToStopChanging(
 	app: App,
 	file: TFile,
 	opts: {

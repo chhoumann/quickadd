@@ -2,14 +2,9 @@ import { describe, expect, it } from "vitest";
 import type ICaptureChoice from "src/types/choices/ICaptureChoice";
 import type IChoice from "src/types/choices/IChoice";
 import type IMacroChoice from "src/types/choices/IMacroChoice";
-import { CommandType } from "src/types/macros/CommandType";
-import type { IChoiceCommand } from "src/types/macros/IChoiceCommand";
-import type { ICommand } from "src/types/macros/ICommand";
-import type { IUserScript } from "src/types/macros/IUserScript";
-import type { IConditionalCommand } from "src/types/macros/Conditional/IConditionalCommand";
-import type { INestedChoiceCommand } from "src/types/macros/QuickCommands/INestedChoiceCommand";
+import { CommandType, type IChoiceCommand, type ICommand, type IConditionalCommand, type INestedChoiceCommand, type IUserScript } from "src/types/macros/commands";
 import { buildFormRoster } from "./macroFormRoster";
-import { TemplateChoice } from "src/types/choices/TemplateChoice";
+import { createTemplateChoice } from "src/types/choices/createChoice";
 
 function captureChoice(
 	id: string,
@@ -120,7 +115,7 @@ function noChoices(): (id: string) => IChoice | null {
 
 describe("buildFormRoster", () => {
 	it("stops at opted-out discovery and keeps later script inputs for the next form", () => {
-		const template = new TemplateChoice("Discover");
+		const template = createTemplateChoice("Discover");
 		template.onePageInput = "never";
 		template.discoverExistingNotesBeforeCreate = true;
 		const capture = captureChoice("capture");

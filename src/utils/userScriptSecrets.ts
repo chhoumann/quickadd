@@ -1,6 +1,6 @@
 import type { App } from "obsidian";
 import { log } from "../logger/logManager";
-import type { IUserScript } from "../types/macros/IUserScript";
+import type { IUserScript } from "../types/macros/commands";
 export { detectUserScriptSecretOptions } from "./userScriptSecretDetection";
 import { macroCommandsValueOf } from "./macroUtils";
 import { isRecord } from "./isRecord";
@@ -411,7 +411,8 @@ async function clearRefsFromSettings(
 	return results.every(Boolean);
 }
 
-function* userScriptsInChoice(choice: unknown): Generator<Record<string, unknown>> {
+/** Every user script step under a choice, read off untrusted data. */
+export function* userScriptsInChoice(choice: unknown): Generator<Record<string, unknown>> {
 	if (!isRecord(choice)) return;
 	if (choice.type === "Macro") {
 		yield* userScriptsInCommands(macroCommandsValueOf(choice.macro));

@@ -399,8 +399,8 @@ export class OnePageFieldRenderer {
 
 	/**
 	 * Whether a typed name or path names a note the field's notes ("scope") or
-	 * the vault ("vault") already has, read the way the capture reads it
-	 * (CaptureTargetEngine: captureTargetExists, captureTargetAlreadyExists).
+	 * the vault ("vault") already has. `CaptureTarget` asks the same question of
+	 * the name it is given, so the form and the run agree.
 	 */
 	private noteNameExists(within: "scope" | "vault", paths: string[]): (value: string) => boolean {
 		const notePaths = within === "vault" ? this.app.vault.getMarkdownFiles().map((file) => file.path) : paths;

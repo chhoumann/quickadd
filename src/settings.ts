@@ -4,7 +4,7 @@ import type IChoice from "./types/choices/IChoice";
 import { DEFAULT_DATE_ALIASES } from "./utils/dateAliases";
 
 /** Position of the "New note from template" row in the Run QuickAdd launcher. */
-export type TemplateFolderLauncherRowPosition = "off" | "top" | "bottom";
+type TemplateFolderLauncherRowPosition = "off" | "top" | "bottom";
 
 export interface QuickAddSettings {
 	choices: IChoice[];

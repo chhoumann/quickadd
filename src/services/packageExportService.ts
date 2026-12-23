@@ -4,7 +4,6 @@ import { normalizePath } from "obsidian";
 import { MAX_TEMPLATE_INCLUSION_DEPTH } from "../constants";
 import { log } from "../logger/logManager";
 import type IChoice from "../types/choices/IChoice";
-import type IMultiChoice from "../types/choices/IMultiChoice";
 import type {
 	QuickAddPackage,
 	QuickAddPackageAsset,
@@ -239,13 +238,12 @@ function pruneChoiceTree(
 		return;
 	}
 
-	const multi = choice as IMultiChoice;
-	if (!Array.isArray(multi.choices) || multi.choices.length === 0) {
-		multi.choices = [];
+	if (!Array.isArray(choice.choices)) {
+		choice.choices = [];
 		return;
 	}
 
-	multi.choices = multi.choices
+	choice.choices = choice.choices
 		// A `null` in the folder's list is not a choice and must not be dereferenced.
 		.filter((child) => isChoiceLike(child) && includedIds.has(child.id))
 		.map((child) => {

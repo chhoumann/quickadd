@@ -4,7 +4,6 @@ import { stripCursorMarkers } from "../utils/capturePlacement";
 import { getBodyStartOffset } from "../utils/noteContentInsertion";
 import { getMarkdownEditorViewForFile, setMarkdownCursorsAtOffsets } from "../utils/editorInsertion";
 import { processNote } from "../utils/noteContent";
-import { QuickAddEngine } from "./QuickAddEngine";
 import { createFileWithInput, stripLeadingSlash } from "./vaultFiles";
 import {
 	postProcessFrontMatter,
@@ -38,7 +37,7 @@ import { log } from "../logger/logManager";
 import { assertCreatableFilePath } from "./assertCreatableFilePath";
 import { restoreUserTextAt } from "../formatters/helpers/userText";
 
-export abstract class TemplateEngine extends QuickAddEngine {
+export abstract class TemplateEngine {
 	protected formatter: CompleteFormatter;
 	protected cursorPlacement: EditorCursorPlacement | null = null;
 	protected templaterCursorHandled = false;
@@ -110,24 +109,17 @@ export abstract class TemplateEngine extends QuickAddEngine {
 	}
 
 	protected constructor(
-		app: App,
-		protected plugin: ChoiceRuntimePlugin,
+		protected readonly app: App,
+		protected readonly plugin: ChoiceRuntimePlugin,
 		protected readonly runtime: FormatterExecutionRuntime,
 		choiceExecutor?: IChoiceExecutor,
 		inclusion?: TemplateInclusionState,
 	) {
-		super(app);
 		this.formatter = new CompleteFormatter(app, plugin, choiceExecutor, runtime);
 		if (inclusion) {
 			this.formatter.setTemplateInclusionState(inclusion);
 		}
 	}
-
-	public abstract run():
-		| Promise<void>
-		| Promise<string>
-		| Promise<{ file: TFile; content: string }>;
-
 
 	/**
 	 * Strips the target folder from the start of a formatted file name so
@@ -238,7 +230,7 @@ export abstract class TemplateEngine extends QuickAddEngine {
 	 * return null, so callers that record the run's outcome read it here. Every
 	 * report-and-return-null helper must set it.
 	 */
-	protected lastTemplateFileFailure: string | null = null;
+	protected lastTemplateFileFailure = "";
 
 	/** Record the cause a report-and-return-null helper is about to swallow. */
 	protected noteTemplateFileFailure(err: unknown, fallback: string): void {
@@ -280,10 +272,6 @@ export abstract class TemplateEngine extends QuickAddEngine {
 		filePath: string,
 		resolvedTemplatePath: string
 	) {
-		// Clear the previous run's swallowed cause first, so the reset happens even
-		// when the guard below aborts.
-		this.lastTemplateFileFailure = null;
-
 		// Refuse a name Obsidian rejects before the template is read, so the user is
 		// not asked every prompt and inline scripts do not run for a doomed create.
 		// Throws its own ChoiceAbortError rather than recording into
@@ -372,7 +360,6 @@ export abstract class TemplateEngine extends QuickAddEngine {
 		file: TFile,
 		resolvedTemplatePath: string
 	) {
-		this.lastTemplateFileFailure = null;
 		try {
 			const templateContent: string = await this.getTemplateContent(
 				resolvedTemplatePath

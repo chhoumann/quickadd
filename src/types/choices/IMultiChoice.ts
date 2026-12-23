@@ -1,6 +1,7 @@
 import type IChoice from "./IChoice";
+import type { ChoiceBase } from "./IChoice";
 
-export default interface IMultiChoice extends IChoice {
+export default interface IMultiChoice extends ChoiceBase<"Multi"> {
 	/**
 	 * Optional because `data.json` is untrusted and this field is often missing
 	 * after a hand-edit, an imported package or a partial write, so an unguarded

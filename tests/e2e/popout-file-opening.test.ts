@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from "vitest";
 import type IChoice from "../../src/types/choices/IChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
+import { createTemplateChoice } from "../../src/types/choices/createChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { POLL_OPTS } from "./uiHelpers";
 
@@ -17,7 +17,7 @@ async function note(name: string) {
 /** A Template choice that opens its note in a new tab, registered as a command. */
 async function saveTemplateChoice(targetPath: string) {
 	const { plugin } = getContext();
-	const choice = new TemplateChoice("Popout file opening");
+	const choice = createTemplateChoice("Popout file opening");
 	choice.command = true;
 	choice.onePageInput = "never";
 	choice.templatePath = await note("template");

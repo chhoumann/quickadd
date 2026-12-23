@@ -1,7 +1,6 @@
 import { afterEach, expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice, createTemplateChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { expectNoPrompt, jsLiteral, POLL_OPTS, pressKey, typeInto, waitForElement } from "./uiHelpers";
 
@@ -64,7 +63,7 @@ it("matches a wide text prompt's input and shows note paths in full", async () =
 		"Archive/Projects/2026/Q3 Planning/Meeting notes/Clients/Noravik archive.md", "# Noravik archive\n");
 	const longName = await seedVaultFile(obsidian, sandbox,
 		"Noravik kickoff with the whole regional team, agenda, decisions and every follow-up.md", "# Kickoff\n");
-	const capture = new CaptureChoice("List width inbox");
+	const capture = createCaptureChoice("List width inbox");
 	capture.captureTo = inbox;
 	capture.onePageInput = "never";
 	capture.format = { enabled: true, format: "- {{VALUE}}" };
@@ -108,7 +107,7 @@ it("wraps a long value without spaces instead of cutting it off", async () => {
 	const source = "https://example.com/QuickAddSuggestionListWidthRegressionCheckWithoutAnyBreaks";
 	await seedVaultFile(obsidian, sandbox, "Sources/a.md", `---\nsource: ${source}\n---\n`);
 	const folder = sandbox.path("Sources");
-	const template = new TemplateChoice("List width form");
+	const template = createTemplateChoice("List width form");
 	template.onePageInput = "always";
 	template.templatePath = await seedVaultFile(obsidian, sandbox, "form-template.md",
 		`source: {{FIELD:source|folder:${folder}|label:Source}}\n`);

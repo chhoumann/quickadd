@@ -1,4 +1,4 @@
-import type { IMacro } from "../../types/macros/IMacro";
+import type { ICommand, IConditionalCommand, IMacro } from "../../types/macros/commands";
 import type { App } from "obsidian";
 import { SettingGroup } from "obsidian";
 import type IChoice from "../../types/choices/IChoice";
@@ -8,7 +8,6 @@ import {
 	CommandSequenceEditor,
 	type CommandSequenceEditorConditionalHandlers,
 } from "./CommandSequenceEditor";
-import type { IConditionalCommand } from "../../types/macros/Conditional/IConditionalCommand";
 import { ConditionalCommandSettingsModal } from "./ConditionalCommandSettingsModal";
 import { ConditionalBranchEditorPage } from "./ConditionalBranchEditorPage";
 import { getConditionSummary } from "../../utils/conditionalHelpers";
@@ -18,7 +17,6 @@ import {
 	isMacroObject,
 	macroCommandsValueOf,
 } from "../../utils/macroUtils";
-import type { ICommand } from "../../types/macros/ICommand";
 import { uuidv4 } from "../../utils/uuid";
 import { mountComponent, type MountHandle } from "../svelte/mountComponent";
 import { snapshot } from "../svelte/persist.svelte";

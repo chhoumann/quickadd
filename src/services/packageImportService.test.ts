@@ -1,4 +1,5 @@
 import { importPackage, packageAsset } from "../../tests/helpers/packages/fixtures";
+import moment from "moment";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { App } from "obsidian";
 import type IChoice from "../types/choices/IChoice";
@@ -12,11 +13,7 @@ import type {
 	QuickAddPackageChoice,
 } from "../types/packages/QuickAddPackage";
 import { QUICKADD_PACKAGE_SCHEMA_VERSION } from "../types/packages/QuickAddPackage";
-import { CommandType } from "../types/macros/CommandType";
-import type { IChoiceCommand } from "../types/macros/IChoiceCommand";
-import type { IConditionalCommand } from "../types/macros/Conditional/IConditionalCommand";
-import type { INestedChoiceCommand } from "../types/macros/QuickCommands/INestedChoiceCommand";
-import type { IUserScript } from "../types/macros/IUserScript";
+import { CommandType, type IChoiceCommand, type IConditionalCommand, type INestedChoiceCommand, type IUserScript } from "../types/macros/commands";
 import { encodeToBase64 } from "../utils/base64";
 
 // Make uuid deterministic so duplicated-id remapping is verifiable.
@@ -361,6 +358,22 @@ describe("parseQuickAddPackage", () => {
 		expect(() => parseQuickAddPackage(JSON.stringify(bad))).toThrow(
 			/conflicting definitions for choice "m"/,
 		);
+	});
+
+	it.each(["thenCommands", "elseCommands"])("rejects a diverging choice held by a condition's %s", (branch) => {
+		const listed = makeChoice("t", "Note", "Template", { templatePath: "Safe.md" } as never);
+		const held = { ...listed, templatePath: "Other.md" };
+		const macro = makeChoice("m", "M", "Macro", { macro: { id: "macro-m", name: "M", commands: [{
+			id: "if", name: "If", type: CommandType.Conditional,
+			condition: { mode: "variable", variableName: "x", operator: "isTruthy", valueType: "string" },
+			thenCommands: [], elseCommands: [],
+			[branch]: [{ id: "n", name: "Note", type: CommandType.NestedChoice, choice: held }],
+		}] } } as never);
+		const parse = (nested: IChoice) => parseQuickAddPackage(JSON.stringify(makePackage({
+			rootChoiceIds: ["m", "t"], choices: [makePackageChoice(macro), makePackageChoice(nested)],
+		})));
+		expect(() => parse(listed)).toThrow(/conflicting definitions for choice "t"/);
+		expect(() => parse(held)).not.toThrow();
 	});
 
 	it("rejects divergence even when only a single field (runOnStartup) differs", () => {
@@ -1070,6 +1083,40 @@ describe("asset write containment (security)", () => {
 // --- applyPackageImport: basic insertion -----------------------------------
 
 describe("applyPackageImport - root insertion", () => {
+	/** What a script finds in its own settings once an unrelated package was imported. */
+	async function settingsAfterImport<T extends Record<string, unknown>>(settings: T) {
+		const command = { id: "s1", name: "review", type: CommandType.UserScript, path: "review.js", settings } as IUserScript;
+		const mine = makeChoice("mine", "Review", "Macro", { macro: { id: "m1", name: "Review", commands: [command] } } as Partial<IMacroChoice>);
+		const { updatedChoices } = await importPackage({
+			app: createFakeApp().app,
+			existingChoices: [mine],
+			pkg: makePackage({ choices: [makePackageChoice(makeChoice("theirs", "Reading log", "Capture"))] }),
+		});
+		expect(updatedChoices.map((choice) => choice.id)).toEqual(["mine", "theirs"]);
+		return ((updatedChoices[0] as IMacroChoice).macro.commands as IUserScript[])[0].settings as T;
+	}
+
+	it("leaves the moment another choice's script keeps in its settings a moment", async () => {
+		const due = moment.utc("2026-01-02");
+		const kept = await settingsAfterImport({ Due: due });
+
+		expect(moment.isMoment(kept.Due)).toBe(true);
+		kept.Due.add(1, "day");
+		expect(JSON.stringify(kept)).toBe('{"Due":"2026-01-03T00:00:00.000Z"}');
+		expect(due.toISOString()).toBe("2026-01-02T00:00:00.000Z");
+	});
+
+	it.each([
+		["refers back to itself", class { count = 1; self = this; bump() { this.count++; } toJSON() { return { count: this.count }; } }],
+		["changes itself through an arrow function", class { count = 1; bump = () => { this.count++; }; }],
+		["changes itself through a private method", class { count = 1; #add() { this.count++; } bump() { this.#add(); } }],
+	])("saves what another choice's script changes later in an object that %s", async (_kind, Habit) => {
+		const kept = await settingsAfterImport({ Habit: new Habit() });
+
+		kept.Habit.bump();
+		expect(JSON.stringify(kept)).toBe('{"Habit":{"count":2}}');
+	});
+
 	it("appends a brand-new root choice", async () => {
 		const { app } = createFakeApp();
 		const choice = makeChoice("new", "New", "Template");
@@ -1938,6 +1985,31 @@ describe("applyPackageImport - assets", () => {
 
 		expect(result.writtenAssets).toEqual(["renamed/dest.md"]);
 		expect(state.writes.get("renamed/dest.md")).toBe("body");
+	});
+
+	it("points every step and choice at the asset's new place, in folders and both branches", async () => {
+		const { app } = createFakeApp();
+		const script = (id: string) => ({ id, name: "run", type: "UserScript", path: "scripts/run.js", settings: {} });
+		const macro = makeChoice("macro", "Macro", "Macro", { macro: { id: "m", name: "Macro", commands: [{
+			id: "if", name: "If", type: "Conditional",
+			condition: { mode: "variable", variableName: "x", operator: "isTruthy", valueType: "string" },
+			thenCommands: [script("then")], elseCommands: [script("else")],
+		}] } } as never);
+		const folder = makeMulti("folder", "Folder", [macro]);
+
+		const result = await importPackage({
+			app,
+			pkg: makePackage({
+				rootChoiceIds: ["folder"],
+				choices: [makePackageChoice(folder), makePackageChoice(macro, "folder")],
+				assets: [packageAsset("user-script", "scripts/run.js", encodeToBase64("module.exports = () => {};"))],
+			}),
+			assetDecisions: [{ originalPath: "scripts/run.js", destinationPath: "tools/run.js", mode: "write" }],
+		});
+
+		const text = JSON.stringify(result.updatedChoices);
+		expect(text.match(/tools\/run\.js/g)).toHaveLength(2);
+		expect(text).not.toContain("scripts/run.js");
 	});
 
 	it.each([

@@ -1,11 +1,9 @@
+import moment from "moment";
 import { describe, expect, it } from "vitest";
-import { CaptureChoice } from "../types/choices/CaptureChoice";
-import { MacroChoice } from "../types/choices/MacroChoice";
-import { MultiChoice } from "../types/choices/MultiChoice";
-import { TemplateChoice } from "../types/choices/TemplateChoice";
+import { createCaptureChoice, createMacroChoice, createMultiChoice, createTemplateChoice } from "../types/choices/createChoice";
 import { deepClone } from "./deepClone";
 import {
-	diskSettingsDivergedFromBase,
+	keepLiveValues,
 	reconcileSettingsPersistPlan,
 	resolveSettingsToPersist,
 	settingsValuesEqual,
@@ -20,6 +18,47 @@ describe("settingsValuesEqual", () => {
 
 	it("treats array order as significant", () => {
 		expect(settingsValuesEqual([1, 2], [2, 1])).toBe(false);
+	});
+
+	it("compares the objects a script keeps in its settings by what they save as", () => {
+		class Tally {
+			constructor(public count: number) {}
+		}
+		const day = "2026-01-01T00:00:00.000Z";
+		for (const [value, same, other] of [
+			[new Date(day), day, "2026-01-02T00:00:00.000Z"],
+			[moment.utc(day), new Date(day), moment.utc(day).add(1, "day")],
+			[new Tally(1), { count: 1 }, new Tally(2)],
+		]) {
+			expect(settingsValuesEqual({ value }, { value: same })).toBe(true);
+			expect(settingsValuesEqual({ value }, { value: other })).toBe(false);
+			expect(settingsValuesEqual({ value }, { value: {} })).toBe(false);
+		}
+	});
+
+	it("gives toJSON the key JSON.stringify would, also next to a moment", () => {
+		class KeyAware {
+			toJSON(key: string) { return `key=${key}`; }
+		}
+		const live = { price: new KeyAware(), list: [new KeyAware(), { at: new KeyAware() }], due: moment.utc("2026-01-02") };
+
+		expect(settingsValuesEqual(live, JSON.parse(JSON.stringify(live)))).toBe(true);
+		expect(settingsValuesEqual(new KeyAware(), "key=")).toBe(true);
+	});
+
+	it("ignores what JSON leaves out: undefined values and functions", () => {
+		const live = { count: 1, note: undefined, bump() { this.count++; }, list: [undefined, Number.NaN] };
+		expect(settingsValuesEqual(live, { count: 1, list: [null, null] })).toBe(true);
+		expect(settingsValuesEqual(live, { count: 1, note: null, list: [null, null] })).toBe(false);
+	});
+});
+
+describe("keepLiveValues", () => {
+	it("keeps a __proto__ key from data.json as data", () => {
+		const kept = keepLiveValues({ a: 1 }, JSON.parse('{"__proto__": {}, "a": 2}'));
+
+		expect(Object.keys(kept)).toEqual(["__proto__", "a"]);
+		expect(Object.getOwnPropertyDescriptor(kept, "__proto__")?.value).not.toBe(Object.prototype);
 	});
 });
 
@@ -313,6 +352,11 @@ describe("threeWayMergeSettings", () => {
 		]);
 	});
 
+	it("keeps the in-memory Date when both sides changed it, instead of merging its fields", () => {
+		const since = (year: number) => ({ Since: new Date(Date.UTC(year, 0)) });
+		expect(threeWayMergeSettings(since(2024), since(2025), since(2026))).toEqual(since(2025));
+	});
+
 	it("still preserves disk choices when local only changed ai (the #1749 shape)", () => {
 		const base = {
 			choices: [
@@ -348,18 +392,17 @@ describe("threeWayMergeSettings", () => {
 		).toEqual(["gpt-4o", "gpt-5.5"]);
 	});
 
-	it("preserves non-conflicting concurrent edits on CaptureChoice and TemplateChoice instances", () => {
-		const capture = new CaptureChoice("Inbox");
-		const template = new TemplateChoice("Daily");
+	it("preserves non-conflicting concurrent edits on Capture and Template choices", () => {
+		const capture = createCaptureChoice("Inbox");
+		const template = createTemplateChoice("Daily");
 		const base = { choices: [capture, template] };
 
-		// Simulate in-memory class instances edited locally while disk (JSON plain
-		// objects) edited different fields on the same choices.
-		const localCapture = Object.assign(new CaptureChoice("Inbox"), {
+		// The disk copy edited different fields on the same choices.
+		const localCapture = Object.assign(createCaptureChoice("Inbox"), {
 			id: capture.id,
 			format: { enabled: true, format: "- {{VALUE}}" },
 		});
-		const localTemplate = Object.assign(new TemplateChoice("Daily"), {
+		const localTemplate = Object.assign(createTemplateChoice("Daily"), {
 			id: template.id,
 			openFile: true,
 		});
@@ -390,28 +433,28 @@ describe("threeWayMergeSettings", () => {
 		});
 	});
 
-	it("merges MacroChoice and MultiChoice class instances and keyed additions without clobbering", () => {
-		const macro = new MacroChoice("Sync");
-		const child = new CaptureChoice("Quick Note");
-		const folder = new MultiChoice("Folder").addChoice(child);
+	it("merges Macro and Multi choices and keyed additions without clobbering", () => {
+		const macro = createMacroChoice("Sync");
+		const child = createCaptureChoice("Quick Note");
+		const folder = createMultiChoice("Folder", [child]);
 		const base = { choices: [macro, folder] };
 
-		const localMacro = Object.assign(new MacroChoice("Sync"), {
+		const localMacro = Object.assign(createMacroChoice("Sync"), {
 			id: macro.id,
 			runOnStartup: true,
 			macro: Object.assign(macro.macro, {}),
 		});
-		const localFolder = Object.assign(new MultiChoice("Folder"), {
+		const localFolder = Object.assign(createMultiChoice("Folder"), {
 			id: folder.id,
 			collapsed: true,
 			choices: [
-				Object.assign(new CaptureChoice("Quick Note"), {
+				Object.assign(createCaptureChoice("Quick Note"), {
 					id: child.id,
 					task: true,
 				}),
 			],
 		});
-		const addedLocal = new TemplateChoice("Local Only");
+		const addedLocal = createTemplateChoice("Local Only");
 		const local = { choices: [localMacro, localFolder, addedLocal] };
 
 		const disk = JSON.parse(JSON.stringify(base)) as {
@@ -419,7 +462,7 @@ describe("threeWayMergeSettings", () => {
 		};
 		(disk.choices[0].macro as Record<string, unknown>).name = "Renamed Sync";
 		((disk.choices[1].choices as Array<Record<string, unknown>>)[0]).captureTo = "Notes.md";
-		const addedDisk = JSON.parse(JSON.stringify(new CaptureChoice("Disk Only")));
+		const addedDisk = JSON.parse(JSON.stringify(createCaptureChoice("Disk Only")));
 		disk.choices.push(addedDisk);
 
 		const merged = threeWayMergeSettings(
@@ -450,56 +493,6 @@ describe("threeWayMergeSettings", () => {
 				}),
 			],
 		});
-	});
-
-	it("does not treat built-ins (Date, RegExp, Map, Set) as mergeable plain objects", () => {
-		const base = {
-			date: new Date("2025-01-01T00:00:00.000Z"),
-			regex: /foo/i,
-			map: new Map([["a", 1]]),
-			set: new Set(["x"]),
-		};
-		const local = {
-			date: new Date("2025-02-01T00:00:00.000Z"),
-			regex: /bar/g,
-			map: new Map([["b", 2]]),
-			set: new Set(["y"]),
-		};
-		const disk = {
-			date: new Date("2025-03-01T00:00:00.000Z"),
-			regex: /baz/m,
-			map: new Map([["c", 3]]),
-			set: new Set(["z"]),
-		};
-
-		const merged = threeWayMergeSettings(base, local, disk);
-
-		expect(merged.date).toBeInstanceOf(Date);
-		expect(merged.date.toISOString()).toBe("2025-02-01T00:00:00.000Z");
-		expect(merged.regex).toBeInstanceOf(RegExp);
-		expect(merged.regex.source).toBe("bar");
-		expect(merged.regex.flags).toBe("g");
-		expect(merged.map).toBeInstanceOf(Map);
-		expect(Array.from(merged.map.entries())).toEqual([["b", 2]]);
-		expect(merged.set).toBeInstanceOf(Set);
-		expect(Array.from(merged.set.values())).toEqual(["y"]);
-	});
-});
-
-describe("diskSettingsDivergedFromBase", () => {
-	it("detects external divergence", () => {
-		expect(
-			diskSettingsDivergedFromBase(
-				{ globalVariables: { syncMarker: "a" } },
-				{ globalVariables: { syncMarker: "b" } },
-			),
-		).toBe(true);
-		expect(
-			diskSettingsDivergedFromBase(
-				{ globalVariables: { syncMarker: "a" } },
-				{ globalVariables: { syncMarker: "a" } },
-			),
-		).toBe(false);
 	});
 });
 

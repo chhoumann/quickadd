@@ -35,7 +35,7 @@ vi.mock("../suggesters/genericTextSuggester", () => ({
 	},
 }));
 
-import type { IAIAssistantCommand } from "src/types/macros/QuickCommands/IAIAssistantCommand";
+import type { IAIAssistantCommand } from "src/types/macros/commands";
 import { AIAssistantCommandSettingsModal } from "./AIAssistantCommandSettingsModal";
 
 

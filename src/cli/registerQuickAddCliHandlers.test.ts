@@ -7,8 +7,7 @@ import type QuickAdd from "../main";
 import { registerQuickAddCliHandlers } from "./registerQuickAddCliHandlers";
 import type IChoice from "../types/choices/IChoice";
 import type IMultiChoice from "../types/choices/IMultiChoice";
-import { CaptureChoice } from "../types/choices/CaptureChoice";
-import { TemplateChoice } from "../types/choices/TemplateChoice";
+import { createCaptureChoice, createMacroChoice, createTemplateChoice } from "../types/choices/createChoice";
 import { QA_INTERNAL_DATE_ORIGIN } from "../constants";
 import moment from "moment";
 
@@ -129,21 +128,21 @@ describe("registerQuickAddCliHandlers", () => {
 		name: "Template Choice",
 		type: "Template",
 		command: true,
-	};
+	} as IChoice;
 
 	const nestedCaptureChoice: IChoice = {
 		id: "capture-id",
 		name: "Capture Choice",
 		type: "Capture",
 		command: false,
-	};
+	} as IChoice;
 
 	const macroChoice: IChoice = {
 		id: "macro-id",
 		name: "Macro Choice",
 		type: "Macro",
 		command: true,
-	};
+	} as IChoice;
 
 	const multiChoice: IMultiChoice = {
 		id: "multi-id",
@@ -716,39 +715,39 @@ describe("registerQuickAddCliHandlers", () => {
 	});
 
 	it("lists what each Template and Capture writes, from stored settings", async () => {
-		const dailyLog = new CaptureChoice("Daily log");
+		const dailyLog = createCaptureChoice("Daily log");
 		dailyLog.captureTo = "Daily/{{DATE:YYYY-MM-DD}}.md";
 		dailyLog.format = { enabled: true, format: "- {{TIME}} {{VALUE}}\n" };
 		dailyLog.insertAfter.enabled = true;
 		dailyLog.insertAfter.after = "## Log";
 		dailyLog.createFileIfItDoesntExist = { enabled: true, createWithTemplate: true, template: "Templates/Daily.md" };
-		const task = new CaptureChoice("Task");
+		const task = createCaptureChoice("Task");
 		task.captureTo = "Tasks.md";
 		task.prepend = true;
 		task.task = true;
 		task.eachLine = true;
-		const atCursor = new CaptureChoice("Here");
+		const atCursor = createCaptureChoice("Here");
 		atCursor.captureToActiveFile = true;
-		const underHeading = new CaptureChoice("Under a heading");
+		const underHeading = createCaptureChoice("Under a heading");
 		underHeading.captureTo = "Projects/";
 		underHeading.insertAfter.enabled = true;
 		underHeading.insertAfter.promptHeading = true;
-		const status = new CaptureChoice("Status");
+		const status = createCaptureChoice("Status");
 		status.captureToActiveFile = true;
 		status.propertyCapture = { property: { kind: "named", format: "status" }, action: "set", createIfMissing: true, sort: "none" };
 		// The builder hides Task and One entry per line on a property capture; neither applies.
 		status.task = true;
 		status.eachLine = true;
-		const meeting = new TemplateChoice("Meeting note");
+		const meeting = createTemplateChoice("Meeting note");
 		meeting.templatePath = "Templates/Meeting.md";
 		meeting.folder.enabled = true;
 		meeting.folder.folders = ["Meetings"];
 		meeting.fileNameFormat = { enabled: true, format: "{{DATE}} {{VALUE:topic}}" };
-		const anywhere = new TemplateChoice("Anywhere");
+		const anywhere = createTemplateChoice("Anywhere");
 		anywhere.templatePath = "Templates/Note.md";
 		anywhere.folder.enabled = true;
 		anywhere.folder.folders = ["Areas", "Projects"];
-		const beside = new TemplateChoice("Beside");
+		const beside = createTemplateChoice("Beside");
 		beside.templatePath = "Templates/Note.md";
 		beside.folder.enabled = true;
 		beside.folder.createInSameFolderAsActiveFile = true;
@@ -1088,7 +1087,7 @@ describe("registerQuickAddCliHandlers current= (the run's current note)", () => 
 	const executors: Array<IChoiceExecutor & { setCurrentFile: ReturnType<typeof vi.fn> }> = [];
 	const target = new TFile();
 	target.path = "Daily/Today.md";
-	const choice: IChoice = { id: "capture-id", name: "Capture", type: "Capture", command: true };
+	const choice: IChoice = { id: "capture-id", name: "Capture", type: "Capture", command: true } as IChoice;
 
 	function setup() {
 		executors.length = 0;
@@ -1170,12 +1169,12 @@ describe("registerQuickAddCliHandlers current= (the run's current note)", () => 
 
 	it("reports currentNote on listed choices and in the choice summary", async () => {
 		const { run } = setup();
-		const here = new CaptureChoice("Here");
+		const here = createCaptureChoice("Here");
 		here.captureToActiveFile = true;
-		const linked = new CaptureChoice("Linked");
+		const linked = createCaptureChoice("Linked");
 		linked.captureTo = "Inbox.md";
 		linked.appendLink = { enabled: true, placement: "replaceSelection", requireActiveFile: false };
-		const { plugin, handlers } = createPlugin([here, linked, { id: "m", name: "Macro", type: "Macro", command: false }]);
+		const { plugin, handlers } = createPlugin([here, linked, createMacroChoice("Macro")]);
 		registerQuickAddCliHandlers(plugin);
 		const list = JSON.parse(String(await handlers.find((handler) => handler.command === "quickadd:list")!.handler({})));
 

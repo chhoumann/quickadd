@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "obsidian";
-import { CommandType } from "../../types/macros/CommandType";
-import type { IUserScript } from "../../types/macros/IUserScript";
+import { CommandType, type IUserScript } from "../../types/macros/commands";
 import type { ChoiceBuilderPlugin } from "../../types/pluginContext";
 import { UserScriptSettingsModal } from "./UserScriptSettingsModal";
 

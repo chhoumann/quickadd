@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness } from "./e2eVault";
 import { setVaultConfig, waitForElement } from "./uiHelpers";
@@ -11,7 +11,7 @@ const LONG_NAME = "A choice name long enough to fill the whole drag pill while i
 it.each(["ltr", "rtl"])("keeps the drag pill inside a narrow %s window with the grip under the cursor", async (direction) => {
 	const { obsidian, plugin } = getContext();
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {
-		data.choices = [new CaptureChoice(LONG_NAME), new CaptureChoice("Second")];
+		data.choices = [createCaptureChoice(LONG_NAME), createCaptureChoice("Second")];
 	});
 	await plugin.reload({ waitUntilReady: true });
 	const mouse = async (type: string, x: number, y: number, buttons: number) => {

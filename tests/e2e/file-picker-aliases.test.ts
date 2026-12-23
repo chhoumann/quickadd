@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { jsLiteral, POLL_OPTS, pressKey, typeInto } from "./uiHelpers";
@@ -20,7 +20,7 @@ it("finds notes by alias in the file pickers and uses the note", async () => {
 	const out = sandbox.path("Out.md");
 
 	const capture = (name: string, captureTo: string, format: string) => {
-		const choice = new CaptureChoice(name);
+		const choice = createCaptureChoice(name);
 		choice.command = true;
 		choice.captureTo = captureTo;
 		choice.onePageInput = "never";

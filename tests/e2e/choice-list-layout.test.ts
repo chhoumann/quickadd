@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
-import { MultiChoice } from "../../src/types/choices/MultiChoice";
+import { createCaptureChoice, createMultiChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness } from "./e2eVault";
 import { pressKey, waitForElement } from "./uiHelpers";
@@ -10,7 +9,7 @@ const getContext = createQuickAddE2EHarness("choice-list-layout");
 it.each(["is-phone", "is-tablet"])("keeps choice controls compact under %s host styles", async (deviceClass) => {
 	const { obsidian, plugin } = getContext();
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {
-		data.choices = [new CaptureChoice("Layout capture"), new MultiChoice("Layout folder")];
+		data.choices = [createCaptureChoice("Layout capture"), createMultiChoice("Layout folder")];
 	});
 	await plugin.reload({ waitUntilReady: true });
 	try {

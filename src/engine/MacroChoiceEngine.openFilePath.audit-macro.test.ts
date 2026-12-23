@@ -10,11 +10,7 @@ const { formatFileNameMock, openFileMock, setPromptRunContextMock } =
 	),
 	}));
 
-vi.mock("../quickAddApi", () => ({
-	QuickAddApi: {
-		GetApi: vi.fn(),
-	},
-}));
+vi.mock("../quickAddApi", () => ({ createQuickAddApi: vi.fn() }));
 vi.mock("../gui/GenericSuggester/genericSuggester", () => ({
 	default: class GenericSuggesterMock {
 		static Suggest() {
@@ -66,18 +62,18 @@ vi.mock("../ai/aiHelpers", () => ({
 	getModelProvider: vi.fn().mockReturnValue({ apiKey: "" }),
 }));
 
-import type { App } from "obsidian";
+import type { App, WorkspaceLeaf } from "obsidian";
 import { TFile } from "obsidian";
 import { MacroChoiceEngine } from "./MacroChoiceEngine";
-import { OpenFileCommand } from "../types/macros/QuickCommands/OpenFileCommand";
-import type { IMacro } from "../types/macros/IMacro";
+import { createOpenFileCommand } from "../types/macros/createCommand";
+import type { IMacro } from "../types/macros/commands";
 import type IMacroChoice from "../types/choices/IMacroChoice";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
-import { QuickAddApi } from "../quickAddApi";
+import { createQuickAddApi } from "../quickAddApi";
 import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
 import { promptCancelled } from "../errors/UserCancelError";
 
-const getApiMock = QuickAddApi.GetApi as unknown as ReturnType<typeof vi.fn>;
+const getApiMock = createQuickAddApi as unknown as ReturnType<typeof vi.fn>;
 
 function makeFile(path: string): TFile {
 	const file = new TFile();
@@ -85,7 +81,7 @@ function makeFile(path: string): TFile {
 	return file;
 }
 
-function createEngine(filePath: string | string[], existingPaths: Record<string, TFile>) {
+function createEngine(filePath: string | string[], existingPaths: Record<string, TFile>, originLeaf?: WorkspaceLeaf) {
 	const app = {
 		vault: {
 			getAbstractFileByPath: vi.fn(
@@ -102,7 +98,7 @@ function createEngine(filePath: string | string[], existingPaths: Record<string,
 	const macro: IMacro = {
 		name: "Test macro",
 		id: "macro-id",
-		commands: [filePath].flat().map((path) => new OpenFileCommand(path)),
+		commands: [filePath].flat().map((path) => createOpenFileCommand(path)),
 	};
 
 	const choice: IMacroChoice = {
@@ -126,7 +122,8 @@ function createEngine(filePath: string | string[], existingPaths: Record<string,
 		testFormatterRuntime(app, plugin),
 		choice,
 		choiceExecutor,
-		new Map<string, unknown>()
+		new Map<string, unknown>(),
+		{ originLeaf },
 	);
 
 	return { engine, choiceExecutor };
@@ -157,6 +154,12 @@ describe("MacroChoiceEngine executeOpenFile path validation", () => {
 
 		expect(openFileMock).toHaveBeenCalledTimes(1);
 		expect(openFileMock.mock.calls[0][1]).toBe(file);
+	});
+
+	it("opens it from the leaf the macro was started in", async () => {
+		const leaf = {} as WorkspaceLeaf;
+		await createEngine("Next.md", { "Next.md": makeFile("Next.md") }, leaf).engine.run();
+		expect(openFileMock).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.anything(), expect.objectContaining({ originLeaf: leaf }));
 	});
 
 	it("still rejects an actual '..' traversal segment", async () => {

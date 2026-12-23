@@ -1,7 +1,6 @@
 import type { App } from "obsidian";
 import type { ChoiceBuilderPlugin } from "../../types/pluginContext";
-import type { ICommand } from "../../types/macros/ICommand";
-import type { IConditionalCommand } from "../../types/macros/Conditional/IConditionalCommand";
+import type { ICommand, IConditionalCommand } from "../../types/macros/commands";
 import type { Plain } from "../svelte/persist.svelte";
 
 /**

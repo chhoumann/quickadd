@@ -5,7 +5,7 @@ import { normalizeVaultPath } from "./pathUtils";
 import { isRecord } from "./isRecord";
 import { getCommunityPlugin, getInternalPlugin } from "./obsidianInternals";
 
-export const PERIODS = ["daily", "weekly", "monthly", "quarterly", "yearly"] as const;
+const PERIODS = ["daily", "weekly", "monthly", "quarterly", "yearly"] as const;
 export type Period = (typeof PERIODS)[number];
 
 /**
@@ -88,7 +88,7 @@ export function getPeriodicNoteSettings(app: App | undefined, period: Period): P
 }
 
 /** The first moment of the period `date` falls in, which names the period's note. */
-export function periodStart(period: Period, date: Moment): Moment {
+function periodStart(period: Period, date: Moment): Moment {
 	return date.clone().startOf(PERIOD_UNITS[period]);
 }
 

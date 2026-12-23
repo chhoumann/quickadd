@@ -32,6 +32,17 @@ describe("StartupMacroEngine error isolation", () => {
 		logErrorMock.mockReset();
 	});
 
+	it("runs the macros set to run on startup, in folders too, and nothing else", async () => {
+		const execute = vi.fn<IChoiceExecutor["execute"]>().mockResolvedValue(undefined);
+		const manual = { ...makeStartupMacro("manual"), runOnStartup: false };
+		const template = { id: "t", name: "template", type: "Template", command: false, runOnStartup: true } as unknown as IChoice;
+		const folder = { id: "f", name: "folder", type: "Multi", command: false, collapsed: false, choices: [makeStartupMacro("nested"), manual] } as IChoice;
+
+		await new StartupMacroEngine([manual, template, folder, makeStartupMacro("top")], { ...createChoiceExecutor(), execute }).run();
+
+		expect(execute.mock.calls.map(([choice]) => choice.name)).toEqual(["nested", "top"]);
+	});
+
 	it("continues running later startup macros after one throws", async () => {
 		const execute = vi.fn<IChoiceExecutor["execute"]>()
 			.mockResolvedValueOnce(undefined) // first macro succeeds

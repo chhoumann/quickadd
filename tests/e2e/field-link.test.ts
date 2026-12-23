@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type IChoice from "../../src/types/choices/IChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
+import { createTemplateChoice } from "../../src/types/choices/createChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { POLL_OPTS, clickWhenStill, closeOpenPrompts, expectNoPrompt, jsLiteral, pressKey, typeInto, waitForElement } from "./uiHelpers";
 
@@ -31,7 +31,7 @@ async function runTemplate(name: string, content: string) {
 		`${jsLiteral([sandbox.path("Books/"), people])}.flatMap((folder) => app.vault.getMarkdownFiles().filter((file) => file.path.startsWith(folder) && app.metadataCache.getFileCache(file)?.frontmatter)).length`,
 	), POLL_OPTS).toBe(5);
 
-	const template = new TemplateChoice(name);
+	const template = createTemplateChoice(name);
 	template.command = true;
 	template.templatePath = await seedVaultFile(
 		obsidian,

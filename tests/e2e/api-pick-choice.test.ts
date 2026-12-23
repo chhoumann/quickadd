@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
-import { MultiChoice } from "../../src/types/choices/MultiChoice";
+import { createCaptureChoice, createMultiChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { closeOpenPrompts, insertText, jsLiteral, POLL_OPTS, pressKey } from "./uiHelpers";
@@ -14,12 +13,12 @@ const SELECTED = ".qa-choice-suggester .suggestion-item.is-selected";
 it("picks a nested choice without running it, then runs it by id after a rename", async () => {
 	const { obsidian, plugin, sandbox } = getContext();
 	const episode = await seedVaultFile(obsidian, sandbox, "Episode.md", "");
-	const decoy = new CaptureChoice("Log book");
+	const decoy = createCaptureChoice("Log book");
 	decoy.captureTo = episode;
-	const capture = new CaptureChoice("Log timestamp");
+	const capture = createCaptureChoice("Log timestamp");
 	capture.captureTo = episode;
 	capture.format = { enabled: true, format: "- {{VALUE:timestamp}}" };
-	const podcasts = new MultiChoice("Podcasts").addChoice(capture);
+	const podcasts = createMultiChoice("Podcasts", [capture]);
 	await plugin.data<{ choices: IChoice[]; searchNestedChoices: boolean }>().patch((data) => {
 		data.choices = [decoy, podcasts];
 		// Pick mode searches nested choices whatever this says.

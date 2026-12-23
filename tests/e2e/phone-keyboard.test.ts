@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from "vitest";
-import { MacroChoice } from "../../src/types/choices/MacroChoice";
+import { createMacroChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness } from "./e2eVault";
 import { jsLiteral, POLL_OPTS, showCalendar, waitForElement } from "./uiHelpers";
@@ -78,7 +78,7 @@ it("keeps the multi-select's Done above the keyboard", async () => {
 // the page's bottom by the keyboard's height, so the field can always scroll up.
 it("brings the macro page's focused field above the keyboard once it is up", async () => {
 	const { obsidian, plugin } = getContext();
-	const macro = new MacroChoice("Keyboard macro");
+	const macro = createMacroChoice("Keyboard macro");
 	await plugin.data<{ choices: IChoice[] }>().patch((data) => {
 		data.choices = [macro];
 	});

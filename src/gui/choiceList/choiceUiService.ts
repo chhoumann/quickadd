@@ -7,11 +7,9 @@ import { MultiChoiceBuilder } from "../MultiChoiceBuilder";
 import { snapshot } from "../svelte/persist.svelte";
 import type { ChoiceBuilderPlugin } from "../../types/pluginContext";
 import { settingsStore } from "../../settingsStore";
-import type ICaptureChoice from "../../types/choices/ICaptureChoice";
 import type IChoice from "../../types/choices/IChoice";
 import type IMacroChoice from "../../types/choices/IMacroChoice";
 import type IMultiChoice from "../../types/choices/IMultiChoice";
-import type ITemplateChoice from "../../types/choices/ITemplateChoice";
 import { isUnreadableCommandList, macroCommandsValueOf } from "../../utils/macroUtils";
 import {
 	childChoicesOf,
@@ -22,11 +20,11 @@ import { choiceNoun } from "../../utils/choiceNoun";
 import {
 	clearUserScriptSecretsFromCommand,
 	detectUserScriptSecretOptions,
+	userScriptsInChoice,
 } from "../../utils/userScriptSecrets";
 import { log } from "../../logger/logManager";
 import { escapesVaultBoundary } from "../../utils/vaultPathBoundary";
 import {
-	collectUserScriptPathsFromChoice,
 	duplicateChoice,
 } from "../../services/choiceTree";
 
@@ -46,11 +44,11 @@ async function buildSecretOptionNamesByPath(
 	app: App,
 	choice: IChoice,
 ): Promise<Map<string, ReadonlySet<string> | null>> {
-	const paths = new Set<string>();
-	collectUserScriptPathsFromChoice(choice, paths);
+	const paths = new Set(Array.from(userScriptsInChoice(choice), (script) => script.path));
 	const secretOptionNamesByPath = new Map<string, ReadonlySet<string> | null>();
 
 	for (const path of paths) {
+		if (typeof path !== "string") continue;
 		try {
 			// The userscript path comes from data.json, untrusted on a synced or
 			// imported vault, so never stat an out-of-vault path.
@@ -93,19 +91,19 @@ export function getChoiceBuilder(
 ): { open(): boolean } {
 	switch (choice.type) {
 		case "Template":
-			return new TemplateChoiceBuilder(app, choice as ITemplateChoice, plugin, onSave);
+			return new TemplateChoiceBuilder(app, choice, plugin, onSave);
 		case "Capture":
-			return new CaptureChoiceBuilder(app, choice as ICaptureChoice, plugin, onSave);
+			return new CaptureChoiceBuilder(app, choice, plugin, onSave);
 		case "Macro":
 			return new MacroBuilder(
 				app,
 				plugin,
-				choice as IMacroChoice,
+				choice,
 				settingsStore.getState().choices,
 				onSave,
 			);
 		case "Multi":
-			return new MultiChoiceBuilder(app, choice as IMultiChoice, onSave);
+			return new MultiChoiceBuilder(app, choice, onSave);
 		default:
 			throw new Error("Invalid choice type");
 	}
@@ -115,9 +113,6 @@ export async function deleteChoiceWithConfirmation(
 	choice: IChoice,
 	app: App,
 ): Promise<boolean> {
-	const isMulti = choice.type === "Multi";
-	const isMacro = choice.type === "Macro";
-
 	// Count the full subtree, folders and choices separately (a nested folder is
 	// not a "choice" in the UI's vocabulary). Zero descendants gets no warning.
 	const buildMultiWarning = (multi: IMultiChoice): string => {
@@ -149,8 +144,8 @@ export async function deleteChoiceWithConfirmation(
 
 	const body = [
 		`Are you sure you want to delete '${choice.name}'?`,
-		isMulti ? buildMultiWarning(choice as IMultiChoice) : "",
-		isMacro ? buildMacroWarning(choice as IMacroChoice) : "",
+		choice.type === "Multi" ? buildMultiWarning(choice) : "",
+		choice.type === "Macro" ? buildMacroWarning(choice) : "",
 	]
 		.filter(Boolean)
 		.join(" ");
@@ -163,7 +158,7 @@ export async function deleteChoiceWithConfirmation(
 
 	if (!userConfirmed) return false;
 
-	if (isMacro || isMulti) {
+	if (choice.type === "Macro" || choice.type === "Multi") {
 		const cleared = await clearUserScriptSecretsFromCommand(app, {
 			type: "NestedChoice",
 			choice,

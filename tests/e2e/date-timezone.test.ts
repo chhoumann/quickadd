@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import type ICaptureChoice from "../../src/types/choices/ICaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness } from "./e2eVault";
 import { insertText, jsLiteral, POLL_OPTS, pressKey } from "./uiHelpers";
@@ -44,7 +45,7 @@ function expectedLine(instant: Date, machineZone: string) {
 	return `${iso.slice(0, 10)} ${iso.slice(11, 16)} +00:00 ${newYork.time} ${newYork.name} local ${partsIn(machineZone, instant).offset}`;
 }
 
-async function runChoice(choice: CaptureChoice) {
+async function runChoice(choice: ICaptureChoice) {
 	await getContext().obsidian.dev.evalJson(
 		`(app.commands.executeCommandById(${jsLiteral(`quickadd:choice:${choice.id}`)}), true)`,
 	);
@@ -62,7 +63,7 @@ const noticeTexts = () => getContext().obsidian.dev.evalJson<string[]>(
 it("captures into a Tokyo-dated note with UTC and New York times, in any machine zone", async () => {
 	const { obsidian, plugin, sandbox } = getContext();
 	const folder = sandbox.path("Timezone");
-	const capture = new CaptureChoice("Time zone capture");
+	const capture = createCaptureChoice("Time zone capture");
 	capture.command = true;
 	capture.captureTo = `${folder}/{{DATE|tz:Asia/Tokyo}}.md`;
 	capture.createFileIfItDoesntExist = { enabled: true, createWithTemplate: false, template: "" };
@@ -115,7 +116,7 @@ it("captures into a Tokyo-dated note with UTC and New York times, in any machine
 it("stops with a notice and writes nothing for an unknown zone", async () => {
 	const { plugin, sandbox } = getContext();
 	const target = sandbox.path("Timezone", "Unknown zone.md");
-	const capture = new CaptureChoice("Unknown time zone capture");
+	const capture = createCaptureChoice("Unknown time zone capture");
 	capture.command = true;
 	capture.captureTo = target;
 	capture.createFileIfItDoesntExist = { enabled: true, createWithTemplate: false, template: "" };
@@ -134,7 +135,7 @@ it("stops with a notice and writes nothing for an unknown zone", async () => {
 
 it("previews the zone, completes |tz: from a list, and explains a bad zone in the builder", async () => {
 	const { obsidian, plugin } = getContext();
-	const choice = new CaptureChoice("Time zone builder");
+	const choice = createCaptureChoice("Time zone builder");
 	// Builder autosave can outlive the harness's data restore, so never rely on
 	// the name alone to find this run's choice.
 	choice.name = `Time zone builder ${choice.id}`;

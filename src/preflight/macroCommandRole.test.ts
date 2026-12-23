@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type IChoice from "src/types/choices/IChoice";
-import { CommandType } from "src/types/macros/CommandType";
-import type { ICommand } from "src/types/macros/ICommand";
+import { CommandType, type ICommand } from "src/types/macros/commands";
 import { classifyStep, type StepRole } from "./macroCommandRole";
 
 function choiceStub(
 	type: IChoice["type"],
 	id = `${type.toLowerCase()}-id`,
 ): IChoice {
-	return { id, name: id, type, command: false };
+	return { id, name: id, type, command: false } as IChoice;
 }
 
 function command(type: CommandType, extra: Record<string, unknown> = {}): ICommand {
@@ -17,7 +16,7 @@ function command(type: CommandType, extra: Record<string, unknown> = {}): IComma
 		name: type,
 		type,
 		...extra,
-	};
+	} as ICommand;
 }
 
 function noChoices(): (id: string) => IChoice | null {

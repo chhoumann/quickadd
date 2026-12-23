@@ -6,11 +6,7 @@ const { runAIAssistantMock, setPromptRunContextMock } = vi.hoisted(() => ({
 	setPromptRunContextMock: vi.fn(),
 }));
 
-vi.mock("../quickAddApi", () => ({
-	QuickAddApi: {
-		GetApi: vi.fn(() => ({})),
-	},
-}));
+vi.mock("../quickAddApi", () => ({ createQuickAddApi: vi.fn(() => ({})) }));
 vi.mock("../gui/GenericSuggester/genericSuggester", () => ({
 	default: class GenericSuggesterMock {
 		static Suggest() {
@@ -73,9 +69,7 @@ vi.mock("../ai/providerSecrets", () => ({
 
 import type { App } from "obsidian";
 import { MacroChoiceEngine } from "./MacroChoiceEngine";
-import { CommandType } from "../types/macros/CommandType";
-import type { IAIAssistantCommand } from "../types/macros/QuickCommands/IAIAssistantCommand";
-import type { IMacro } from "../types/macros/IMacro";
+import { CommandType, type IAIAssistantCommand, type IMacro } from "../types/macros/commands";
 import type IMacroChoice from "../types/choices/IMacroChoice";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";

@@ -1,12 +1,11 @@
-import { createCaptureChoice, createPreflightPlugin, createTemplateChoice } from "../../tests/helpers/preflight/choices";
+import { captureChoiceInto, createPreflightPlugin, templateChoiceUsing } from "../../tests/helpers/preflight/choices";
 import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { App } from "obsidian";
 import type { IChoiceExecutor } from "src/IChoiceExecutor";
 import type IChoice from "src/types/choices/IChoice";
 import type IMacroChoice from "src/types/choices/IMacroChoice";
-import { CommandType } from "src/types/macros/CommandType";
-import type { INestedChoiceCommand } from "src/types/macros/QuickCommands/INestedChoiceCommand";
+import { CommandType, type INestedChoiceCommand } from "src/types/macros/commands";
 import { QA_INTERNAL_CAPTURE_TARGET_FILE_PATH } from "src/constants";
 import { captureTargetKeyFor, isCaptureTargetKey, readPreselectedCaptureTarget } from "./captureTargetKey";
 import { getUnresolvedRequirements } from "./collectChoiceRequirements";
@@ -57,9 +56,9 @@ const CAP_B = captureTargetKeyFor("cap-b");
 
 /** A note-discovery Template, then two Captures that each pick a note from a folder. */
 function discoveryMacroWithTwoFolderCaptures(): IMacroChoice {
-	const note = { ...createTemplateChoice("Templates/Note.md"), id: "tpl", name: "Note", discoverExistingNotesBeforeCreate: true };
-	const first = { ...createCaptureChoice("Projects"), id: "cap-a", name: "First" };
-	const second = { ...createCaptureChoice("Inbox"), id: "cap-b", name: "Second" };
+	const note = { ...templateChoiceUsing("Templates/Note.md"), id: "tpl", name: "Note", discoverExistingNotesBeforeCreate: true };
+	const first = { ...captureChoiceInto("Projects"), id: "cap-a", name: "First" };
+	const second = { ...captureChoiceInto("Inbox"), id: "cap-b", name: "Second" };
 	return {
 		id: "macro", name: "Macro", type: "Macro", command: false, runOnStartup: false,
 		macro: { id: "macro", name: "Macro", commands: [nested(note, "note"), nested(first, "first"), nested(second, "second")] },

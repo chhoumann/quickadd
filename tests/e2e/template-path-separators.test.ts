@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
+import { createTemplateChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { jsLiteral } from "./uiHelpers";
@@ -21,7 +21,7 @@ it("creates the note in the configured folder however its path is spelled", asyn
 		{ key: "backslash-template", templatePath: toBackslashes(template), folder: outFolder },
 	];
 	const choices = variants.map(({ key, templatePath, folder }) => {
-		const choice = new TemplateChoice(`Separators ${key}`);
+		const choice = createTemplateChoice(`Separators ${key}`);
 		choice.templatePath = templatePath;
 		choice.fileNameFormat = { enabled: true, format: `qa-separators-${key}` };
 		choice.folder = { ...choice.folder, enabled: true, folders: [folder] };

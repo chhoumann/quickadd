@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import type ICaptureChoice from "../../src/types/choices/ICaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { setVaultConfig } from "./uiHelpers";
@@ -33,7 +34,7 @@ afterEach(async () => {
 	await setDailyNotes(original);
 });
 
-async function saveChoice(choice: CaptureChoice, globalVariables: Record<string, string> = {}) {
+async function saveChoice(choice: ICaptureChoice, globalVariables: Record<string, string> = {}) {
 	const { plugin } = getContext();
 	await plugin.data<{ choices: IChoice[]; globalVariables: Record<string, string> }>().patch((data) => {
 		data.choices.push(choice);
@@ -42,8 +43,8 @@ async function saveChoice(choice: CaptureChoice, globalVariables: Record<string,
 	await plugin.reload({ waitUntilReady: true });
 }
 
-function dailyCapture(): CaptureChoice {
-	const choice = new CaptureChoice("Daily note token E2E");
+function dailyCapture(): ICaptureChoice {
+	const choice = createCaptureChoice("Daily note token E2E");
 	choice.captureTo = "{{DAILY}}";
 	choice.onePageInput = "never";
 	choice.createFileIfItDoesntExist.enabled = true;
@@ -94,7 +95,7 @@ describe("{{DAILY}} in native Obsidian", () => {
 		await setDailyNotes({ enabled: true, options: { folder, format: "YYYY-MM-DD", template: "" } });
 		await seedVaultFile(obsidian, sandbox, "Links/2031-02-11.md", "");
 		const inbox = await seedVaultFile(obsidian, sandbox, "Inbox.md", "");
-		const choice = new CaptureChoice("Daily link E2E");
+		const choice = createCaptureChoice("Daily link E2E");
 		choice.captureTo = inbox;
 		choice.onePageInput = "never";
 		choice.format = { enabled: true, format: "{{DAILY|link}} and {{DAILY|link}}" };
@@ -228,7 +229,7 @@ describe("{{DAILY}} in native Obsidian", () => {
 		await setDailyNotes({ enabled: true, options: { folder, format: "YYYY-MM-DD", template: "" } });
 		await obsidian.dev.evalJsonAsync(`app.vault.createFolder(${JSON.stringify(folder)}).then(() => true)`);
 		const inbox = await seedVaultFile(obsidian, sandbox, "Md inbox.md", "");
-		const choice = new CaptureChoice("Daily markdown link E2E");
+		const choice = createCaptureChoice("Daily markdown link E2E");
 		choice.captureTo = inbox;
 		choice.onePageInput = "never";
 		choice.format = { enabled: true, format: "{{DAILY|link}}" };

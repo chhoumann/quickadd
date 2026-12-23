@@ -1,7 +1,7 @@
-import type IChoice from "./IChoice";
-import type { IMacro } from "../macros/IMacro";
+import type { ChoiceBase } from "./IChoice";
+import type { IMacro } from "../macros/commands";
 
-export default interface IMacroChoice extends IChoice {
+export default interface IMacroChoice extends ChoiceBase<"Macro"> {
 	macro: IMacro;
 	runOnStartup: boolean;
 }

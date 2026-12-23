@@ -18,9 +18,8 @@ import type { App } from "obsidian";
 import { Notice } from "obsidian";
 import type IMacroChoice from "../types/choices/IMacroChoice";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
-import type { IMacro } from "../types/macros/IMacro";
-import { CommandType } from "../types/macros/CommandType";
-import { ConditionalCommand } from "../types/macros/Conditional/ConditionalCommand";
+import { CommandType, type IMacro } from "../types/macros/commands";
+import { createConditionalCommand } from "../types/macros/createCommand";
 import { MacroChoiceEngine } from "./MacroChoiceEngine";
 import { MacroAbortError } from "../errors/MacroAbortError";
 import { UserCancelError } from "../errors/UserCancelError";
@@ -37,36 +36,21 @@ type NoticeTestClass = typeof Notice & {
 
 const noticeClass = Notice as unknown as NoticeTestClass;
 
-class CancellationTestMacroChoiceEngine extends MacroChoiceEngine {
-	private abortMessage: string;
-
-	constructor(
-		app: App,
-		plugin: any,
-		choice: IMacroChoice,
-		choiceExecutor: IChoiceExecutor,
-		variables: Map<string, unknown>,
-		abortMessage: string
-	) {
-		super(app, plugin, testFormatterRuntime(app, plugin), choice, choiceExecutor, variables);
-		this.abortMessage = abortMessage;
-	}
-
-	protected override executeObsidianCommand(): void {
-		// A user prompt-dismissal surfaces as UserCancelError in production; other
-		// aborts stay plain MacroAbortError.
-		throw this.abortMessage.toLowerCase().includes("cancelled by user")
-			? new UserCancelError(this.abortMessage)
-			: new MacroAbortError(this.abortMessage);
-	}
-}
-
 const createTestEngine = (
 	abortMessage: string,
 	commands: IMacro["commands"] = [{ type: CommandType.Obsidian } as any],
 	runChoice?: (executor: IChoiceExecutor) => Promise<void>,
 ) => {
-	const app = {} as App;
+	const app = {
+		commands: {
+			// A step that aborts the macro the way a dismissed prompt, or any other abort, does.
+			executeCommandById: () => {
+				throw abortMessage.toLowerCase().includes("cancelled by user")
+					? new UserCancelError(abortMessage)
+					: new MacroAbortError(abortMessage);
+			},
+		},
+	} as unknown as App;
 	const plugin = { settings: settingsStore.getState() } as any;
 	const macro: IMacro = {
 		id: "macro-id",
@@ -97,14 +81,7 @@ const createTestEngine = (
 	};
 	const variables = new Map<string, unknown>([["go", "yes"]]);
 
-	return new CancellationTestMacroChoiceEngine(
-		app,
-		plugin,
-		choice,
-		choiceExecutor,
-		variables,
-		abortMessage
-	);
+	return new MacroChoiceEngine(app, plugin, testFormatterRuntime(app, plugin), choice, choiceExecutor, variables);
 };
 
 describe("MacroChoiceEngine cancellation notices", () => {
@@ -163,7 +140,7 @@ describe("MacroChoiceEngine cancellation notices", () => {
 
 	it("shows one notice when a conditional branch aborts the macro", async () => {
 		const engine = createTestEngine("Stopped on purpose", [
-			new ConditionalCommand({
+			createConditionalCommand({
 				condition: { mode: "variable", variableName: "go", operator: "isTruthy", valueType: "string" },
 				thenCommands: [{ type: CommandType.Obsidian } as any],
 				elseCommands: [],
@@ -178,7 +155,7 @@ describe("MacroChoiceEngine cancellation notices", () => {
 	});
 
 	it("leaves the notice to a Capture step that aborts inside the macro", async () => {
-		const capture: IChoice = { id: "capture", name: "Capture", type: "Capture", command: false };
+		const capture: IChoice = { id: "capture", name: "Capture", type: "Capture", command: false } as IChoice;
 		// What CaptureChoiceEngine does when its run aborts.
 		const engine = createTestEngine(
 			"unused",
@@ -202,14 +179,15 @@ describe("MacroChoiceEngine cancellation notices", () => {
 
 describe("MacroChoiceEngine nested choice propagation", () => {
 	it("halts subsequent commands when a nested choice cancels", async () => {
-		const app = {} as App;
+		const executeCommandById = vi.fn();
+		const app = { commands: { executeCommandById } } as unknown as App;
 		const plugin = { settings: settingsStore.getState() } as any;
 		const nestedChoice: IChoice = {
 			id: "nested-template",
 			name: "Nested Template",
 			type: "Template",
 			command: false,
-		};
+		} as IChoice;
 		const macro: IMacro = {
 			id: "macro-id",
 			name: "Macro with nested choice",
@@ -257,15 +235,7 @@ describe("MacroChoiceEngine nested choice propagation", () => {
 			consumeAbortSignal,
 		};
 
-		class ObservationMacroChoiceEngine extends MacroChoiceEngine {
-			public obsidianExecutions = 0;
-
-			protected override executeObsidianCommand(): void {
-				this.obsidianExecutions += 1;
-			}
-		}
-
-		const engine = new ObservationMacroChoiceEngine(
+		const engine = new MacroChoiceEngine(
 			app,
 			plugin,
 			testFormatterRuntime(app, plugin),
@@ -280,7 +250,7 @@ describe("MacroChoiceEngine nested choice propagation", () => {
 		expect(signalAbort).toHaveBeenCalled();
 		expect(signalAbort.mock.calls.at(-1)?.[0]).toBeInstanceOf(MacroAbortError);
 		expect(consumeAbortSignal).toHaveBeenCalledTimes(1);
-		expect(engine.obsidianExecutions).toBe(0);
+		expect(executeCommandById).not.toHaveBeenCalled();
 	});
 });
 });

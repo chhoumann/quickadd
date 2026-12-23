@@ -1,6 +1,6 @@
 import type { App } from "obsidian";
 import type { SettingsSaver } from "../types/pluginContext";
-import type { IUserScript } from "../types/macros/IUserScript";
+import type { IUserScript } from "../types/macros/commands";
 import {
 	migrateUserScriptSecretSettings,
 	resolveUserScriptSettings,

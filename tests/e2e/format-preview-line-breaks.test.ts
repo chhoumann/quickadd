@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness } from "./e2eVault";
 import { POLL_OPTS } from "./uiHelpers";
@@ -11,7 +11,7 @@ const FORMAT = "### {{VALUE}}\n- [ ] Throw 📅 {{VDATE:due,YYYY-MM-DD}}\n\t- [ 
 
 it("keeps the format's line breaks in the Capture format preview", async () => {
 	const { obsidian, plugin } = getContext();
-	const choice = new CaptureChoice("Format preview lines");
+	const choice = createCaptureChoice("Format preview lines");
 	// Builder autosave can outlive the harness's data restore, so never rely on
 	// the name alone to find this run's choice.
 	choice.name = `Format preview lines ${choice.id}`;

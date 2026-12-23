@@ -8,7 +8,7 @@ import {
 } from "./ai/requestLog";
 import type { IChoiceExecutor } from "./IChoiceExecutor";
 import type QuickAdd from "./main";
-import { QuickAddApi } from "./quickAddApi";
+import { createQuickAddApi, type QuickAddApi } from "./quickAddApi";
 import { testFormatterRuntime } from "../tests/helpers/formatterRuntime";
 
 vi.mock("./quickAddSettingsTab", () => ({
@@ -20,8 +20,8 @@ vi.mock("./formatters/completeFormatter", () => ({
 	CompleteFormatter: class CompleteFormatterMock {},
 }));
 
-describe("QuickAddApi.ai request logs", () => {
-	let api: ReturnType<typeof QuickAddApi.GetApi>;
+describe("quickAddApi.ai request logs", () => {
+	let api: QuickAddApi;
 
 	beforeEach(() => {
 		clearAIRequestLogEntries();
@@ -32,7 +32,7 @@ describe("QuickAddApi.ai request logs", () => {
 			variables: new Map<string, unknown>(),
 		} as unknown as IChoiceExecutor;
 
-		api = QuickAddApi.GetApi(
+		api = createQuickAddApi(
 			{} as App,
 			{} as QuickAdd,
 			choiceExecutor

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { App, TFile } from "obsidian";
 import type { IChoiceExecutor } from "./IChoiceExecutor";
 import type QuickAdd from "./main";
-import { QuickAddApi } from "./quickAddApi";
+import { createQuickAddApi } from "./quickAddApi";
 import { FieldSuggestionCache } from "./utils/FieldSuggestionCache";
 import { testFormatterRuntime } from "../tests/helpers/formatterRuntime";
 
@@ -41,7 +41,7 @@ function createApp(content: string): App {
 	} as unknown as App;
 }
 
-describe("QuickAddApi.fieldSuggestions.getFieldValues", () => {
+describe("quickAddApi.fieldSuggestions.getFieldValues", () => {
 	let variables: Map<string, unknown>;
 	let choiceExecutor: IChoiceExecutor;
 	let plugin: QuickAdd;
@@ -59,7 +59,7 @@ describe("QuickAddApi.fieldSuggestions.getFieldValues", () => {
 
 	it("keeps code-block values excluded by default when includeInline is true", async () => {
 		const app = createApp(INLINE_CONTENT);
-		const api = QuickAddApi.GetApi(app, plugin, choiceExecutor, testFormatterRuntime(app, plugin));
+		const api = createQuickAddApi(app, plugin, choiceExecutor, testFormatterRuntime(app, plugin));
 
 		const result = await api.fieldSuggestions.getFieldValues("Id", {
 			includeInline: true,
@@ -70,7 +70,7 @@ describe("QuickAddApi.fieldSuggestions.getFieldValues", () => {
 
 	it("includes allowlisted code-block values when includeInlineCodeBlocks is provided", async () => {
 		const app = createApp(INLINE_CONTENT);
-		const api = QuickAddApi.GetApi(app, plugin, choiceExecutor, testFormatterRuntime(app, plugin));
+		const api = createQuickAddApi(app, plugin, choiceExecutor, testFormatterRuntime(app, plugin));
 
 		const result = await api.fieldSuggestions.getFieldValues("Id", {
 			includeInline: true,
@@ -82,7 +82,7 @@ describe("QuickAddApi.fieldSuggestions.getFieldValues", () => {
 
 	it("does not scan inline values when includeInline is false", async () => {
 		const app = createApp(INLINE_CONTENT);
-		const api = QuickAddApi.GetApi(app, plugin, choiceExecutor, testFormatterRuntime(app, plugin));
+		const api = createQuickAddApi(app, plugin, choiceExecutor, testFormatterRuntime(app, plugin));
 
 		const result = await api.fieldSuggestions.getFieldValues("Id", {
 			includeInline: false,
@@ -101,7 +101,7 @@ describe("QuickAddApi.fieldSuggestions.getFieldValues", () => {
 			vault: { getMarkdownFiles, cachedRead },
 			metadataCache: { getFileCache },
 		} as unknown as App;
-		const api = QuickAddApi.GetApi(app, plugin, choiceExecutor, testFormatterRuntime(app, plugin));
+		const api = createQuickAddApi(app, plugin, choiceExecutor, testFormatterRuntime(app, plugin));
 
 		const first = await api.fieldSuggestions.getFieldValues("status", { includeInline: true });
 		const second = await api.fieldSuggestions.getFieldValues("status", { includeInline: true });
@@ -124,7 +124,7 @@ describe("QuickAddApi.fieldSuggestions.getFieldValues", () => {
 			vault: { getMarkdownFiles, cachedRead: vi.fn(async () => "") },
 			metadataCache: { getFileCache },
 		} as unknown as App;
-		const api = QuickAddApi.GetApi(app, plugin, choiceExecutor, testFormatterRuntime(app, plugin));
+		const api = createQuickAddApi(app, plugin, choiceExecutor, testFormatterRuntime(app, plugin));
 
 		expect(await api.fieldSuggestions.getFieldValues("status", { folder: "work" })).toEqual(["shipping"]);
 		expect(await api.fieldSuggestions.getFieldValues("status", { folder: "home" })).toEqual(["resting"]);
@@ -158,7 +158,7 @@ describe("QuickAddApi.fieldSuggestions.getFieldValues", () => {
 			vault: { getMarkdownFiles: () => [file], cachedRead },
 			metadataCache: { getFileCache: () => ({ frontmatter: {} }) },
 		} as unknown as App;
-		const api = QuickAddApi.GetApi(app, plugin, choiceExecutor, testFormatterRuntime(app, plugin));
+		const api = createQuickAddApi(app, plugin, choiceExecutor, testFormatterRuntime(app, plugin));
 
 		const pending = api.fieldSuggestions.getFieldValues("Id", { includeInline: true });
 		api.fieldSuggestions.clearCache("Id");
@@ -184,7 +184,7 @@ describe("QuickAddApi.fieldSuggestions.getFieldValues", () => {
 			vault: { getMarkdownFiles: () => [fileA, fileB], cachedRead },
 			metadataCache: { getFileCache: () => ({ frontmatter: {} }) },
 		} as unknown as App;
-		const api = QuickAddApi.GetApi(app, plugin, choiceExecutor, testFormatterRuntime(app, plugin));
+		const api = createQuickAddApi(app, plugin, choiceExecutor, testFormatterRuntime(app, plugin));
 
 		expect(await api.fieldSuggestions.getFieldValues("Id", { includeInline: true })).toEqual(["from-b"]);
 		expect(await api.fieldSuggestions.getFieldValues("Id", { includeInline: true })).toEqual(["from-a", "from-b"]);

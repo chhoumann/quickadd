@@ -7,7 +7,7 @@
 
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import { ChoiceAbortError } from "../errors/ChoiceAbortError";
-import { UserCancelError } from "../errors/UserCancelError";
+import { promptCancelled } from "../errors/UserCancelError";
 import { isCancellationError } from "../utils/errorUtils";
 import type { PromptProvider } from "./promptProvider";
 
@@ -44,7 +44,7 @@ export async function routePrompt<T>(
 		// One mapping, so a dismissal reads the same from Escape on a modal or
 		// `{"cancelled":true}` on the wire.
 		if (isCancellationError(error)) {
-			throw new UserCancelError("Input cancelled by user");
+			throw promptCancelled();
 		}
 		throw error;
 	}

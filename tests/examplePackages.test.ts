@@ -21,13 +21,10 @@ import {
 	parseQuickAddPackage,
 } from "../src/services/packageImportService";
 import { buildPackagePreview } from "../src/services/packagePreview";
-import { CaptureChoice } from "../src/types/choices/CaptureChoice";
+import { createChoice } from "../src/types/choices/createChoice";
 import type IChoice from "../src/types/choices/IChoice";
 import type IMacroChoice from "../src/types/choices/IMacroChoice";
-import { MacroChoice } from "../src/types/choices/MacroChoice";
-import { MultiChoice } from "../src/types/choices/MultiChoice";
-import { TemplateChoice } from "../src/types/choices/TemplateChoice";
-import { CommandType } from "../src/types/macros/CommandType";
+import { CommandType } from "../src/types/macros/commands";
 import type { QuickAddPackage } from "../src/types/packages/QuickAddPackage";
 import { decodeFromBase64 } from "../src/utils/base64";
 import { flattenChoices } from "../src/utils/choiceUtils";
@@ -78,18 +75,7 @@ const COMMAND_KEYS: Partial<Record<CommandType, readonly string[]>> = {
 };
 
 function defaultChoiceFor(choice: IChoice): Record<string, unknown> {
-	switch (choice.type) {
-		case "Template":
-			return JSON.parse(JSON.stringify(new TemplateChoice(choice.name)));
-		case "Capture":
-			return JSON.parse(JSON.stringify(new CaptureChoice(choice.name)));
-		case "Macro":
-			return JSON.parse(JSON.stringify(new MacroChoice(choice.name)));
-		case "Multi":
-			return JSON.parse(JSON.stringify(new MultiChoice(choice.name)));
-		default:
-			throw new Error(`Unknown choice type ${String(choice.type)}`);
-	}
+	return JSON.parse(JSON.stringify(createChoice(choice.type, choice.name)));
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

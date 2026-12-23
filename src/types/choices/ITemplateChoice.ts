@@ -1,4 +1,4 @@
-import type IChoice from "./IChoice";
+import type { ChoiceBase } from "./IChoice";
 import type { AppendLinkOptions } from "../linkPlacement";
 import type { FileOpeningSettings } from "../fileOpening";
 import type { TemplateExistingNoteAction, TemplateFileExistsBehavior } from "../../template/fileExistsPolicy";
@@ -17,7 +17,7 @@ export type TemplateFolderConfig = {
 	chooseFromSubfolders: boolean;
 };
 
-export default interface ITemplateChoice extends IChoice {
+export default interface ITemplateChoice extends ChoiceBase<"Template"> {
 	templatePath: string;
 	folder: TemplateFolderConfig;
 	fileNameFormat: { enabled: boolean; format: string };

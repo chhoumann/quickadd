@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ObsidianClient } from "obsidian-e2e";
-import { MacroChoice } from "../../src/types/choices/MacroChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
-import { NestedChoiceCommand } from "../../src/types/macros/QuickCommands/NestedChoiceCommand";
+import { createCaptureChoice, createMacroChoice, createTemplateChoice } from "../../src/types/choices/createChoice";
+import { createNestedChoiceCommand } from "../../src/types/macros/createCommand";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { pressKey } from "./uiHelpers";
@@ -78,23 +76,23 @@ describe("macro discovery and one-page input overrides", () => {
 		const templatePath = await seedVaultFile(
 			obsidian, sandbox, `${scenario.name}/template.md`, "TEMPLATE MUST NOT REPLACE EXISTING NOTE\n",
 		);
-		const template = new TemplateChoice(`Discover ${scenario.name}`);
+		const template = createTemplateChoice(`Discover ${scenario.name}`);
 		template.templatePath = templatePath;
 		template.onePageInput = "never";
 		template.discoverExistingNotesBeforeCreate = true;
 		template.fileNameFormat = { enabled: true, format: "{{VALUE}}" };
 		template.folder = { ...template.folder, enabled: true, folders: [sandbox.path(scenario.name)] };
 		template.openFile = true;
-		const capture = new CaptureChoice(`Capture ${scenario.name}`);
+		const capture = createCaptureChoice(`Capture ${scenario.name}`);
 		capture.onePageInput = scenario.capture;
 		capture.captureToActiveFile = true;
 		capture.activeFileWritePosition = "bottom";
 		capture.useSelectionAsCaptureValue = false;
 		capture.format = { enabled: true, format: "{{VALUE}}" };
-		const macro = new MacroChoice(`Discovery macro ${scenario.name}`);
+		const macro = createMacroChoice(`Discovery macro ${scenario.name}`);
 		macro.command = true;
 		macro.onePageInput = scenario.macro;
-		macro.macro.commands = [template, capture].map((choice) => new NestedChoiceCommand(choice));
+		macro.macro.commands = [template, capture].map((choice) => createNestedChoiceCommand(choice));
 		await plugin.data<QuickAddData>().patch((data) => {
 			data.onePageInputEnabled = scenario.global;
 			data.choices.push(macro);
@@ -173,7 +171,7 @@ async function seedCombinedWorkflow(name: string, options: {
 			WAIT_OPTS,
 		);
 	}
-	const template = new TemplateChoice(`Discover ${name}`);
+	const template = createTemplateChoice(`Discover ${name}`);
 	template.templatePath = await seedVaultFile(obsidian, sandbox, `${name}/template.md`, options.templateBody ?? "Owner: {{VALUE:owner}}\n");
 	template.onePageInput = options.templateOverride;
 	template.discoverExistingNotesBeforeCreate = true;
@@ -181,16 +179,16 @@ async function seedCombinedWorkflow(name: string, options: {
 	template.folder = { ...template.folder, enabled: true, folders: [sandbox.path(name)] };
 	template.openFile = true;
 	const captures = Array.from({ length: options.captureFormats?.length ?? (options.twoCaptures ? 2 : 1) }, (_, index) => {
-		const capture = new CaptureChoice(`Capture ${index + 1}`);
+		const capture = createCaptureChoice(`Capture ${index + 1}`);
 		capture.captureToActiveFile = true;
 		capture.activeFileWritePosition = "bottom";
 		capture.useSelectionAsCaptureValue = false;
 		capture.format = { enabled: true, format: options.captureFormats?.[index] ?? `{{VALUE}} {{VALUE:details${index || ""}}}` };
 		return capture;
 	});
-	const macro = new MacroChoice(`Combined discovery ${name}`);
+	const macro = createMacroChoice(`Combined discovery ${name}`);
 	macro.command = true;
-	macro.macro.commands = [template, ...captures].map((choice) => new NestedChoiceCommand(choice));
+	macro.macro.commands = [template, ...captures].map((choice) => createNestedChoiceCommand(choice));
 	await plugin.data<QuickAddData>().patch((data) => {
 		data.onePageInputEnabled = true;
 		data.choices.push(macro);

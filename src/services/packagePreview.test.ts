@@ -4,13 +4,7 @@ import type IMacroChoice from "../types/choices/IMacroChoice";
 import type IMultiChoice from "../types/choices/IMultiChoice";
 import type ITemplateChoice from "../types/choices/ITemplateChoice";
 import type ICaptureChoice from "../types/choices/ICaptureChoice";
-import type { ICommand } from "../types/macros/ICommand";
-import type { IUserScript } from "../types/macros/IUserScript";
-import type { IObsidianCommand } from "../types/macros/IObsidianCommand";
-import type { IConditionalCommand } from "../types/macros/Conditional/IConditionalCommand";
-import type { INestedChoiceCommand } from "../types/macros/QuickCommands/INestedChoiceCommand";
-import type { ConditionalCondition } from "../types/macros/Conditional/types";
-import { CommandType } from "../types/macros/CommandType";
+import { CommandType, type ConditionalCondition, type ICommand, type IConditionalCommand, type INestedChoiceCommand, type IObsidianCommand, type IUserScript } from "../types/macros/commands";
 import type {
 	QuickAddPackage,
 	QuickAddPackageAsset,
@@ -382,9 +376,12 @@ describe("buildPackagePreview - choice flags & dedupe", () => {
 	it("flags an unknown CommandType instead of dropping it", () => {
 		const m = macro("m1", "Future", [
 			{ id: "c1", name: "Mystery", type: "FutureThing" as CommandType } as ICommand,
+			{ id: "c2", name: "Typeless" } as ICommand,
 		]);
 		const pkg = makePackage([pkgChoice(m, ["Future"])]);
 		const preview = buildPackagePreview(NO_EXISTING, pkg, NONE);
+		expect(preview.choices[0].flags).toContain("unknown-command");
+		expect(preview.choices[0].commands.map(({ type }) => type)).toEqual(["FutureThing", "undefined"]);
 		expect(
 			preview.capabilityRows.some((r) => r.flag === "unknown-command"),
 		).toBe(true);

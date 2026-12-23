@@ -130,7 +130,7 @@ describe("capture linebreak escapes only apply to the format string (issue #527)
 	it("preserves literal \\n in selected text through the two-pass capture flow", async () => {
 		const formatter = createFormatter("\\nabla");
 
-		// Pass 1: resolve {{VALUE}} (selection) — mirrors CaptureChoiceEngine.onFileExists
+		// Pass 1: resolve {{VALUE}} (selection) — mirrors CaptureChoiceEngine.prepareExistingNote
 		const firstPass = await formatter.formatContentOnly("{{VALUE}}");
 		expect(firstPass).toBe("\\nabla");
 

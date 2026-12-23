@@ -196,6 +196,11 @@ describe("circular {{title}} re-check after format() (format-file-title-token)",
 		).rejects.toThrow("circular dependency");
 	});
 
+	it("formatFolderPath refuses a raw {{title}} before it asks for anything", async () => {
+		await expect(formatter().formatFolderPath("{{title}}/{{VALUE:area}}")).rejects.toThrow("circular dependency");
+		expect(mocks.inputPromptPrompt).not.toHaveBeenCalled();
+	});
+
 	it("formatFileName still throws on a raw {{title}} (unchanged)", async () => {
 		const f = formatter();
 		await expect(f.formatFileName("{{title}}-x")).rejects.toThrow(

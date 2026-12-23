@@ -1,12 +1,8 @@
-import type { ChoiceType } from "../types/choices/choiceType";
-import { CaptureChoice } from "../types/choices/CaptureChoice";
+import { isMultiChoice } from "../types/choices/choiceGuards";
+import { createChoice } from "../types/choices/createChoice";
 import type IChoice from "../types/choices/IChoice";
-import type IMacroChoice from "../types/choices/IMacroChoice";
 import type IMultiChoice from "../types/choices/IMultiChoice";
-import { MacroChoice } from "../types/choices/MacroChoice";
-import { MultiChoice } from "../types/choices/MultiChoice";
-import { TemplateChoice } from "../types/choices/TemplateChoice";
-import { macroCommandsValueOf, regenerateIds } from "../utils/macroUtils";
+import { regenerateIds } from "../utils/macroUtils";
 import {
 	childChoicesOf,
 	hasChildChoices,
@@ -15,7 +11,6 @@ import {
 } from "../utils/choiceUtils";
 import { excludeKeys } from "../utils/excludeKeys";
 import { deepClone } from "../utils/deepClone";
-import { isRecord } from "../utils/isRecord";
 import {
 	stripUserScriptSecretRefsFromChoice,
 	type UserScriptSecretSanitizerOptions,
@@ -25,105 +20,36 @@ import {
 // asks the user or touches the vault; the settings list composes these with
 // its prompts in gui/choiceList/choiceUiService.ts.
 
-const choiceConstructors: Record<ChoiceType, new (name: string) => IChoice> = {
-	Template: TemplateChoice,
-	Capture: CaptureChoice,
-	Macro: MacroChoice,
-	Multi: MultiChoice,
-};
-
-export function createChoice(type: ChoiceType, name: string): IChoice {
-	const Constructor = choiceConstructors[type];
-	if (!Constructor) throw new Error(`Unknown choice type: ${type}`);
-	return new Constructor(name);
-}
-
 /**
- * Recursively duplicates a choice, ensuring unique ids and deep-cloning macros.
+ * Recursively duplicates a choice, giving the copy and everything in it new ids.
+ * A setting the source lacks gets a new choice's default. What a folder or macro
+ * holds does not: contents that cannot be read are carried across as they are,
+ * so the copy can still be repaired by hand like the original.
  */
 export function duplicateChoice(
 	choice: IChoice,
 	secretSanitizerOptions?: UserScriptSecretSanitizerOptions,
 ): IChoice {
-	const newChoice = createChoice(choice.type, `${choice.name} (copy)`);
+	const defaults = createChoice(choice.type, `${choice.name} (copy)`);
+	const settings = excludeKeys(choice, ["id", "name"]);
+	const copyWith = (contents: object) => ({ ...defaults, ...settings, ...contents }) as IChoice;
 
 	if (choice.type === "Multi") {
-		const newMulti = newChoice as IMultiChoice;
-		const sourceMulti = choice as IMultiChoice;
-		// Preserve command/onePageInput/placeholder/collapsed etc. (symmetry with
-		// the other choice types). `choices` is excluded here and set via the
-		// recursive map below so children get fresh ids, not the source's.
-		Object.assign(newMulti, excludeKeys(sourceMulti, ["id", "name", "choices"]));
-		if (hasChildChoices(sourceMulti)) {
-			newMulti.choices = childChoicesOf(sourceMulti)
-				.filter(isChoiceLike)
-				.map((child) => duplicateChoice(child, secretSanitizerOptions));
-		} else {
-			// The source's children are unreadable. Carry the value across
-			// verbatim rather than fabricating [], so the copy is as faithful as
-			// the original and the user has two chances to recover it by hand.
-			newMulti.choices = sourceMulti.choices;
-		}
-		return newMulti;
+		const choices = hasChildChoices(choice)
+			? choice.choices.filter(isChoiceLike).map((child) => duplicateChoice(child, secretSanitizerOptions))
+			: choice.choices;
+		return copyWith({ choices });
 	}
-
-	Object.assign(newChoice, excludeKeys(choice, ["id", "name"]));
 
 	if (choice.type === "Macro") {
-		(newChoice as IMacroChoice).macro = deepClone((choice as IMacroChoice).macro);
-		regenerateIds((newChoice as IMacroChoice).macro);
-		stripUserScriptSecretRefsFromChoice(newChoice, secretSanitizerOptions);
+		const macro = deepClone(choice.macro);
+		regenerateIds(macro);
+		const copy = copyWith({ macro });
+		stripUserScriptSecretRefsFromChoice(copy, secretSanitizerOptions);
+		return copy;
 	}
 
-	return newChoice;
-}
-
-function collectUserScriptPathsFromCommand(
-	command: unknown,
-	paths: Set<string>,
-): void {
-	if (!isRecord(command)) return;
-
-	if (command.type === "UserScript" && typeof command.path === "string") {
-		paths.add(command.path);
-	}
-
-	if (Array.isArray(command.thenCommands)) {
-		for (const child of command.thenCommands) {
-			collectUserScriptPathsFromCommand(child, paths);
-		}
-	}
-
-	if (Array.isArray(command.elseCommands)) {
-		for (const child of command.elseCommands) {
-			collectUserScriptPathsFromCommand(child, paths);
-		}
-	}
-
-	collectUserScriptPathsFromChoice(command.choice, paths);
-}
-
-export function collectUserScriptPathsFromChoice(
-	choice: unknown,
-	paths: Set<string>,
-): void {
-	if (!isRecord(choice)) return;
-
-	if (choice.type === "Macro") {
-		// An array-valued `macro` is the command list, as the macro builder reads it.
-		const commands = macroCommandsValueOf(choice.macro);
-		if (Array.isArray(commands)) {
-			for (const command of commands) {
-				collectUserScriptPathsFromCommand(command, paths);
-			}
-		}
-	}
-
-	if (choice.type === "Multi" && Array.isArray(choice.choices)) {
-		for (const child of choice.choices) {
-			collectUserScriptPathsFromChoice(child, paths);
-		}
-	}
+	return copyWith({});
 }
 
 export function createToggleCommandChoice(choice: IChoice): IChoice {
@@ -148,17 +74,13 @@ export function moveChoice(
 		return rootChoices;
 	}
 
-	if (movingChoice.type === "Multi") {
-		if (movingChoice.id === targetChoice.id) return rootChoices;
-		const descendantIds = collectDescendantIds(movingChoice as IMultiChoice);
-		if (descendantIds.has(targetChoice.id)) return rootChoices;
-	}
+	// A folder cannot move into itself or anything below it.
+	if (findChoiceById([movingChoice], targetMultiId)) return rootChoices;
 
 	const { updated: withoutMoving, removed } = removeChoiceById(rootChoices, movingId);
 	if (!removed) return rootChoices;
 
-	const inserted = insertIntoMulti(withoutMoving, targetMultiId, removed);
-	return inserted ?? rootChoices;
+	return insertIntoMulti(withoutMoving, targetMultiId, removed) ?? rootChoices;
 }
 
 /**
@@ -204,15 +126,22 @@ export function findChoiceById(choices: IChoice[], id: string): IChoice | undefi
 	return undefined;
 }
 
-function collectDescendantIds(multi: IMultiChoice): Set<string> {
-	const ids = new Set<string>();
-	const walk = (c: IChoice) => {
-		if (!isChoiceLike(c)) return;
-		ids.add(c.id);
-		childChoicesOf(c).forEach(walk);
-	};
-	childChoicesOf(multi).forEach(walk);
-	return ids;
+/** `choices.map(edit)`, but `choices` itself when no entry changed. */
+function mapChoices(choices: IChoice[], edit: (choice: IChoice) => IChoice): IChoice[] {
+	const edited = choices.map(edit);
+	return edited.some((choice, index) => choice !== choices[index]) ? edited : choices;
+}
+
+/**
+ * `choice` with `edit` applied to its children, or `choice` itself when they did
+ * not change, so untouched branches keep their identity. A folder whose children
+ * are unreadable is also returned as it is: rebuilding it would save [] over
+ * data that can still be recovered.
+ */
+function editChildren(choice: IChoice, edit: (children: IChoice[]) => IChoice[]): IChoice {
+	if (!isChoiceLike(choice) || !hasChildChoices(choice)) return choice;
+	const children = edit(choice.choices);
+	return children === choice.choices ? choice : { ...choice, choices: children };
 }
 
 export function removeChoiceById(
@@ -220,104 +149,54 @@ export function removeChoiceById(
 	id: string,
 ): { updated: IChoice[]; removed?: IChoice } {
 	let removed: IChoice | undefined;
-	const updated = choices
-		.map((c) => {
-			if (!isChoiceLike(c)) return c;
-			if (c.id === id) {
-				removed = c;
-				return undefined;
-			}
-			// Pass a folder whose children are unreadable through untouched: there
-			// is nothing to remove inside it, and rebuilding it would replace the
-			// original value with the [] this walker reads it as.
-			if (!hasChildChoices(c)) return c;
-			const res = removeChoiceById(childChoicesOf(c), id);
-			if (res.removed) removed = res.removed;
-			if (res.removed) {
-				// Only recreate object when children changed
-				return { ...(c as IMultiChoice), choices: res.updated } as IChoice;
-			}
-			return c;
-		})
-		.filter(Boolean) as IChoice[];
-
-	return { updated, removed };
+	const without = (list: IChoice[]): IChoice[] => {
+		const rest = list.filter((choice) => {
+			if (!isChoiceLike(choice) || choice.id !== id) return true;
+			removed = choice;
+			return false;
+		});
+		return mapChoices(rest.length === list.length ? list : rest, (choice) => editChildren(choice, without));
+	};
+	return { updated: without(choices), removed };
 }
 
 /**
  * Insert `child` at the end of the Multi (folder) with id `targetId`, anywhere
- * in the tree. Immutable and deep (only the touched branch is recreated).
- * Returns a new roots array, or `undefined` if no such folder exists (callers
- * fall back to appending at root). Shared by `moveChoice` and the add-into-folder
- * affordance.
+ * in the tree. Returns `undefined` when there is no such folder, or when its
+ * children could not be read: writing into it would discard them. Callers fall
+ * back to appending at root.
  */
 export function insertIntoMulti(
 	choices: IChoice[],
 	targetId: string,
 	child: IChoice,
 ): IChoice[] | undefined {
-	let changed = false;
-	const updated = choices.map((c) => {
-		if (!isChoiceLike(c)) return c;
-		if (c.id === targetId && c.type === "Multi") {
-			// Refuse to write into a folder whose existing children we could not
-			// read - that write would discard them. The UI offers no add/drop
-			// affordance on such a folder (MultiChoiceListItem), so this is the
-			// backstop for the paths that reach it another way; returning
-			// `undefined` makes the caller fall back rather than destroy.
-			if (hasUnreadableChildren(c)) return c;
-			changed = true;
-			const mc = c as IMultiChoice;
-			return { ...mc, choices: [...childChoicesOf(mc), child] } as IChoice;
-		}
-		if (!hasChildChoices(c)) return c;
-		const inner = insertIntoMulti(childChoicesOf(c), targetId, child);
-		if (inner) {
-			changed = true;
-			return { ...(c as IMultiChoice), choices: inner } as IChoice;
-		}
-		return c;
-	});
-
-	return changed ? updated : undefined;
+	const target = findChoiceById(choices, targetId);
+	if (target?.type !== "Multi" || hasUnreadableChildren(target)) return undefined;
+	return updateMultiById(choices, targetId, (folder) => ({
+		...folder,
+		choices: [...childChoicesOf(folder), child],
+	}));
 }
 
 /**
- * Immutably insert `newChoice` immediately after the choice with id `afterId`,
- * keeping it in the SAME parent (root or folder) as its sibling. Only the touched
- * branch is recreated (siblings keep their identity). Returns `undefined` when no
- * such sibling exists, so callers can fall back to a root append. Used by the
- * duplicate action so the copy lands next to its source instead of at the bottom
- * of the root list.
+ * Insert `newChoice` immediately after the choice with id `afterId`, in the SAME
+ * parent (root or folder). Returns `undefined` when no such sibling exists, so
+ * callers can fall back to a root append. Used by the duplicate action so the
+ * copy lands next to its source instead of at the bottom of the root list.
  */
 export function insertChoiceAfter(
 	choices: IChoice[],
 	afterId: string,
 	newChoice: IChoice,
 ): IChoice[] | undefined {
-	const index = choices.findIndex((c) => isChoiceLike(c) && c.id === afterId);
-	if (index !== -1) {
-		const updated = [...choices];
-		updated.splice(index + 1, 0, newChoice);
-		return updated;
-	}
-
-	let changed = false;
-	const updated = choices.map((c) => {
-		if (!isChoiceLike(c) || !hasChildChoices(c)) return c;
-		const inner = insertChoiceAfter(
-			childChoicesOf(c),
-			afterId,
-			newChoice,
-		);
-		if (inner) {
-			changed = true;
-			return { ...(c as IMultiChoice), choices: inner } as IChoice;
-		}
-		return c;
-	});
-
-	return changed ? updated : undefined;
+	const insert = (list: IChoice[]): IChoice[] => {
+		const index = list.findIndex((choice) => isChoiceLike(choice) && choice.id === afterId);
+		if (index === -1) return mapChoices(list, (choice) => editChildren(choice, insert));
+		return [...list.slice(0, index + 1), newChoice, ...list.slice(index + 1)];
+	};
+	const updated = insert(choices);
+	return updated === choices ? undefined : updated;
 }
 
 /**
@@ -342,29 +221,22 @@ export function addChoiceToTree(
 }
 
 /**
- * Immutably update a Multi (folder) by id, anywhere in the tree: replace the folder
- * whose id matches with `patch(folder)`, recreating only the touched branch (siblings
- * keep their identity). Reassigning the result into the choices `$state` is what makes
- * the edit REACTIVE — an in-place `folder.<field> = …` mutation isn't tracked until the
- * array has been proxied by a reassignment, so on first render (the plain array mounted
- * from the store) the change wouldn't show until some later reassignment. Shared walker
- * behind setMultiCollapsedById / setFolderChildrenById.
+ * Replace the folder with id `id`, anywhere in the tree, with `patch(folder)`.
+ * Reassigning the result into the choices `$state` is what makes the edit
+ * reactive: an in-place `folder.<field> = …` isn't tracked until the array has
+ * been proxied by a reassignment, so a change made on first render (the plain
+ * array mounted from the store) wouldn't show until some later one.
  */
 export function updateMultiById(
 	choices: IChoice[],
 	id: string,
 	patch: (folder: IMultiChoice) => IMultiChoice,
 ): IChoice[] {
-	return choices.map((c) => {
-		if (!isChoiceLike(c) || c.type !== "Multi") return c;
-		const mc = c as IMultiChoice;
-		if (mc.id === id) return patch(mc);
-		// A folder whose children are unreadable comes out byte-identical. This
-		// walker is on the save path, so substituting the read accessor would
-		// persist [] over the preserved value.
-		if (!hasChildChoices(mc)) return c;
-		return { ...mc, choices: updateMultiById(childChoicesOf(mc), id, patch) } as IChoice;
-	});
+	return mapChoices(choices, (choice) =>
+		isMultiChoice(choice) && choice.id === id
+			? patch(choice)
+			: editChildren(choice, (children) => updateMultiById(children, id, patch)),
+	);
 }
 
 /** Immutably set a Multi (folder)'s `collapsed` flag by id (see updateMultiById). */

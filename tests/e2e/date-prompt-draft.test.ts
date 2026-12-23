@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { expectNoPrompt, jsLiteral, POLL_OPTS, pressKey, typeInto } from "./uiHelpers";
@@ -23,7 +23,7 @@ it("reopens a date answered in a cancelled run as the date, and captures that da
 	const { obsidian, plugin, sandbox } = getContext();
 	const inbox = await seedVaultFile(obsidian, sandbox, "Inbox.md", "# Inbox\n");
 
-	const capture = new CaptureChoice("Date draft inbox");
+	const capture = createCaptureChoice("Date draft inbox");
 	capture.captureTo = inbox;
 	capture.onePageInput = "never";
 	capture.prepend = true;

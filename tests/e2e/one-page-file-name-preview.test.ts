@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
+import { createTemplateChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { POLL_OPTS, closeOpenPrompts, expectNoPrompt, jsLiteral, pressKey, typeInto, waitForElement } from "./uiHelpers";
@@ -36,7 +36,7 @@ describe("one-page form file-name preview", () => {
 	it("shows an answer that reads like a token as typed, which is the name the run creates", async () => {
 		const { obsidian, plugin, sandbox } = getContext();
 		const folder = sandbox.path("named");
-		const template = new TemplateChoice("Name from an answer");
+		const template = createTemplateChoice("Name from an answer");
 		template.command = true;
 		template.onePageInput = "always";
 		template.templatePath = await seedVaultFile(obsidian, sandbox, "named/template.md", "Body\n");

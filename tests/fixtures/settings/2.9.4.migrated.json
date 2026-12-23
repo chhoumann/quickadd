@@ -1,0 +1,251 @@
+{
+	"choices": [
+		{
+			"id": "00000294-0000-4000-8000-000000000001",
+			"name": "Meeting",
+			"type": "Template",
+			"command": true,
+			"templatePath": "Templates/Meeting.md",
+			"fileNameFormat": {
+				"enabled": true,
+				"format": "{{DATE:gggg-[W]WW}} {{VALUE:topic}}"
+			},
+			"folder": {
+				"enabled": true,
+				"folders": [
+					"Meetings"
+				],
+				"chooseWhenCreatingNote": false,
+				"createInSameFolderAsActiveFile": false,
+				"chooseFromSubfolders": false
+			},
+			"appendLink": {
+				"enabled": true,
+				"placement": "afterSelection",
+				"requireActiveFile": false
+			},
+			"openFile": true,
+			"fileOpening": {
+				"location": "split",
+				"direction": "horizontal",
+				"mode": "source",
+				"focus": false
+			},
+			"fileExistsBehavior": {
+				"kind": "apply",
+				"mode": "overwrite"
+			}
+		},
+		{
+			"id": "00000294-0000-4000-8000-000000000010",
+			"name": "Daily",
+			"type": "Multi",
+			"command": true,
+			"choices": [
+				{
+					"id": "00000294-0000-4000-8000-000000000002",
+					"name": "Log",
+					"type": "Capture",
+					"command": false,
+					"appendLink": false,
+					"captureTo": "Journal/{{DATE}}.md",
+					"captureToActiveFile": false,
+					"activeFileWritePosition": "cursor",
+					"createFileIfItDoesntExist": {
+						"enabled": true,
+						"createWithTemplate": true,
+						"template": "Templates/Daily.md"
+					},
+					"format": {
+						"enabled": true,
+						"format": "- {{TIME}} {{VALUE}}\n"
+					},
+					"insertAfter": {
+						"enabled": true,
+						"after": "## Log",
+						"insertAtEnd": true,
+						"considerSubsections": false,
+						"createIfNotFound": true,
+						"createIfNotFoundLocation": "bottom"
+					},
+					"newLineCapture": {
+						"enabled": false,
+						"direction": "below"
+					},
+					"prepend": false,
+					"task": false,
+					"openFile": false,
+					"fileOpening": {
+						"location": "tab",
+						"direction": "vertical",
+						"mode": "default",
+						"focus": true
+					},
+					"templater": {
+						"afterCapture": "wholeFile"
+					}
+				},
+				{
+					"id": "00000294-0000-4000-8000-000000000003",
+					"name": "Under the cursor",
+					"type": "Capture",
+					"command": false,
+					"appendLink": false,
+					"captureTo": "",
+					"captureToActiveFile": true,
+					"activeFileWritePosition": "cursor",
+					"createFileIfItDoesntExist": {
+						"enabled": false,
+						"createWithTemplate": false,
+						"template": ""
+					},
+					"format": {
+						"enabled": false,
+						"format": ""
+					},
+					"insertAfter": {
+						"enabled": false,
+						"after": "",
+						"insertAtEnd": false,
+						"considerSubsections": false,
+						"createIfNotFound": false,
+						"createIfNotFoundLocation": "top"
+					},
+					"newLineCapture": {
+						"enabled": true,
+						"direction": "above"
+					},
+					"prepend": false,
+					"task": false,
+					"openFile": false,
+					"fileOpening": {
+						"location": "tab",
+						"direction": "vertical",
+						"mode": "default",
+						"focus": true
+					},
+					"templater": {
+						"afterCapture": "none"
+					}
+				}
+			],
+			"collapsed": true
+		},
+		{
+			"id": "00000294-0000-4000-8000-000000000004",
+			"name": "Summarize",
+			"type": "Macro",
+			"command": true,
+			"runOnStartup": false,
+			"macro": {
+				"name": "Summarize",
+				"id": "00000294-0000-4000-8000-000000000005",
+				"commands": [
+					{
+						"name": "AI Assistant",
+						"type": "AIAssistant",
+						"id": "00000294-0000-4000-8000-000000000006",
+						"model": "gpt-4o",
+						"systemPrompt": "Be brief.",
+						"outputVariableName": "output",
+						"promptTemplate": {
+							"enable": false,
+							"name": ""
+						},
+						"modelParameters": {},
+						"modelRef": {
+							"providerId": "openai",
+							"name": "gpt-4o"
+						}
+					},
+					{
+						"name": "Log",
+						"type": "Choice",
+						"id": "00000294-0000-4000-8000-000000000008",
+						"choiceId": "00000294-0000-4000-8000-000000000002"
+					},
+					{
+						"name": "Review note",
+						"type": "NestedChoice",
+						"id": "00000294-0000-4000-8000-000000000009",
+						"choice": {
+							"id": "00000294-0000-4000-8000-000000000007",
+							"name": "Review note",
+							"type": "Template",
+							"command": true,
+							"templatePath": "Templates/Meeting.md",
+							"fileNameFormat": {
+								"enabled": true,
+								"format": "{{DATE:gggg-[W]WW}} {{VALUE:topic}}"
+							},
+							"folder": {
+								"enabled": true,
+								"folders": [
+									"Meetings"
+								],
+								"chooseWhenCreatingNote": false,
+								"createInSameFolderAsActiveFile": false,
+								"chooseFromSubfolders": false
+							},
+							"appendLink": true,
+							"openFile": false,
+							"fileOpening": {
+								"location": "tab",
+								"direction": "vertical",
+								"mode": "default",
+								"focus": true
+							},
+							"fileExistsBehavior": {
+								"kind": "prompt"
+							}
+						}
+					}
+				]
+			}
+		}
+	],
+	"inputPrompt": "single-line",
+	"persistInputPromptDrafts": true,
+	"useSelectionAsCaptureValue": true,
+	"namePastedImagesAfterNoteTitle": false,
+	"searchNestedChoices": true,
+	"templateFolderLauncherRow": "bottom",
+	"devMode": false,
+	"templateFolderPaths": [
+		"Templates"
+	],
+	"announceUpdates": "all",
+	"version": "2.9.4",
+	"globalVariables": {
+		"signature": "- {{VALUE:owner}}"
+	},
+	"onePageInputEnabled": false,
+	"disableOnlineFeatures": false,
+	"enableUriCallbacks": false,
+	"enableRibbonIcon": false,
+	"showCaptureNotification": true,
+	"showInputCancellationNotification": false,
+	"enableTemplatePropertyTypes": false,
+	"dateAliases": {
+		"t": "today",
+		"tm": "tomorrow",
+		"yd": "yesterday",
+		"nw": "next week",
+		"nm": "next month",
+		"ny": "next year",
+		"lw": "last week",
+		"lm": "last month",
+		"ly": "last year"
+	},
+	"showDateCalendar": true,
+	"ai": {
+		"defaultModel": "gpt-4o",
+		"defaultSystemPrompt": "Be brief.",
+		"promptTemplatesFolderPath": "",
+		"showAssistant": true,
+		"defaultModelRef": {
+			"providerId": "openai",
+			"name": "gpt-4o"
+		}
+	}
+}

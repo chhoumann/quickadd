@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 
@@ -13,7 +13,7 @@ const NOTE = "# Day\n\n## Journal\n- 09:00 existing\n\n## Tasks\n- [ ] existing\
 type Position = "top" | "bottom" | "afterTop" | "afterEnd";
 
 function capture(name: string, target: string, format: string, position: Position) {
-	const choice = new CaptureChoice(name);
+	const choice = createCaptureChoice(name);
 	choice.captureTo = target;
 	choice.format = { enabled: true, format };
 	choice.prepend = position === "bottom";

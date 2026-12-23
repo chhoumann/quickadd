@@ -50,12 +50,27 @@ import { MacroAbortError } from "../errors/MacroAbortError";
 import { ChoiceAbortError } from "../errors/ChoiceAbortError";
 import { handleMacroAbort } from "../utils/macroAbortHandler";
 import { parentFolderPath } from "../utils/pathUtils";
-import { mapEditorCursorPlacement } from "../utils/editorCursorPlacement";
+import { type EditorTextMutationObserver, mapEditorCursorPlacement } from "../utils/editorCursorPlacement";
+import type { LinkToCurrentFileBehavior } from "../formatters/formatter";
 import { getTemplateFile } from "../utils/templateFolderUtils";
 import { deriveFolderMode, type FolderMode } from "../utils/folderMode";
 import { canonicalFolderPath, chooseFolder } from "./folderSelection";
 
 type NormalizedAppendLinkOptions = ReturnType<typeof normalizeAppendLinkOptions>;
+
+/** The note a run created, changed or kept. */
+interface WrittenNote {
+	file: TFile;
+	effect: ChoiceEffect;
+	opens: boolean;
+	/** Said when nothing else shows the note. */
+	quietNotice?: string;
+}
+
+/** A link that may be skipped lets current-note tokens be empty too. */
+function linkBehavior(options: NormalizedAppendLinkOptions): LinkToCurrentFileBehavior {
+	return options.enabled && !options.requireActiveFile ? "optional" : "required";
+}
 
 export class TemplateChoiceEngine extends TemplateEngine {
 	public choice: ITemplateChoice;
@@ -84,57 +99,27 @@ export class TemplateChoiceEngine extends TemplateEngine {
 
 	public async run(): Promise<void> {
 		this.cursorPlacement = null;
-		let restoreDiscoveryValue: (() => void) | null = null;
-		let discoveryVaultRelativePath: string | null = null;
-		let selectedUpdate: { file: TFile; mode: Exclude<TemplateExistingNoteAction, "open"> } | null = null;
+		let restoreValue: (() => void) | null = null;
 
 		try {
-			invariant(this.choice.templatePath, () => {
-				return `Invalid template path for ${this.choice.name}. ${this.choice.templatePath.length === 0
-						? "Template path is empty."
-						: `Template path is not valid: ${this.choice.templatePath}`
-					}`;
-			});
-
-			const linkOptions = normalizeAppendLinkOptions(this.choice.appendLink);
-			this.setLinkToCurrentFileBehavior(
-				linkOptions.enabled && !linkOptions.requireActiveFile
-					? "optional"
-					: "required",
+			invariant(
+				this.choice.templatePath,
+				`Invalid template path for ${this.choice.name}. Template path is empty.`,
 			);
+			const linkOptions = normalizeAppendLinkOptions(this.choice.appendLink);
+			this.setLinkToCurrentFileBehavior(linkBehavior(linkOptions));
 
-			const format = this.choice.fileNameFormat.enabled
-				? this.choice.fileNameFormat.format
-				: VALUE_SYNTAX;
-
-			if (
-				shouldRunTemplateNoteDiscovery(
-					this.choice,
-					format,
-					this.choiceExecutor.variables.get("value"),
-				)
-			) {
-				const prepared = getPreparedTemplateNoteSelection(this.choiceExecutor, this.choice.id);
-				const discovery = prepared
-					? resolveTemplateNoteSelection(this.app, prepared)
-					: await promptForTemplateNoteDiscovery(
-						this.app,
-						this.choice,
-						this.choiceExecutor,
-					);
-				if (discovery.kind === "existing") {
-					const action = getExistingNoteAction(this.choice.existingNoteAction);
-					if (action === "open") {
-						await this.openDiscoveredExistingNote(discovery.file);
-						this.outcome.success(discovery.file, "unchanged");
-						return;
-					}
-					selectedUpdate = { file: discovery.file, mode: action };
-					restoreDiscoveryValue = this.setTemporaryValueVariable(discovery.file.basename);
-				} else {
-					restoreDiscoveryValue = this.setTemporaryValueVariable(discovery.title);
-					discoveryVaultRelativePath = discovery.vaultRelativePath ?? null;
-				}
+			const format = this.choice.fileNameFormat.enabled ? this.choice.fileNameFormat.format : VALUE_SYNTAX;
+			const discovered = await this.discoverNote(format);
+			if (discovered?.kind === "open") {
+				await this.openNote(discovered.file, { forceFocus: true });
+				this.outcome.success(discovered.file, "unchanged");
+				return;
+			}
+			if (discovered) {
+				restoreValue = this.setTemporaryValueVariable(
+					discovered.kind === "update" ? discovered.file.basename : discovered.title,
+				);
 				await this.choiceExecutor.resolveDateOrigin?.(this.choice);
 			}
 
@@ -145,168 +130,19 @@ export class TemplateChoiceEngine extends TemplateEngine {
 			}
 
 			// Open-only discovery returns before evaluating the template source.
-			const templatePath = await this.resolveTemplateSourcePath(
-				this.choice.templatePath,
-			);
-			if (selectedUpdate && getTemplateFile(this.app, templatePath)?.path === selectedUpdate.file.path) {
-				throw new ChoiceAbortError("Cannot apply a template to its own template source.");
-			}
-
-			const targetFilePath = selectedUpdate?.file.path ?? await this.resolveNewNotePath({
-				templatePath, format, discoveryVaultRelativePath,
-			});
-
-			let createdFile: TFile | null;
-			let shouldOpen = this.choice.openFile;
-			let createdNew = false;
-			// What this run did to its target note, from the file-exists resolution
-			// actually performed. Only "modifyExisting" is inferred: it always writes,
-			// so `changed` can over-report identical bytes, the harmless direction.
-			let effect: ChoiceEffect = "created";
-			if (selectedUpdate) {
-				if (!isMarkdownTemplatePath(templatePath)) {
-					throw new ChoiceAbortError("Only Markdown templates can be applied to a selected note.");
-				}
-				createdFile = await this.applyExistingFileUpdate(
-					selectedUpdate.mode, selectedUpdate.file, templatePath, linkOptions,
-				);
-				if (!createdFile) {
-					this.outcome.fail(this.lastTemplateFileFailure ?? `Could not apply template to '${targetFilePath}'.`, "none");
-					return;
-				}
-				effect = "changed";
-			} else if (await this.app.vault.adapter.exists(targetFilePath)) {
-				const modeId = await this.getSelectedFileExistsMode();
-				const mode = getFileExistsMode(modeId);
-				effect =
-					mode.resolutionKind === "reuseExisting"
-						? "unchanged"
-						: mode.resolutionKind === "createNew"
-							? "created"
-							: "changed";
-				const existingFile = mode.requiresExistingFile
-					? this.findExistingFile(targetFilePath)
-					: null;
-
-				if (
-					mode.requiresExistingFile &&
-					(!(existingFile instanceof TFile) ||
-						(existingFile.extension !== "md" &&
-							existingFile.extension !== "canvas" &&
-							existingFile.extension !== "base"))
-				) {
-					this.outcome.fail(
-						`'${targetFilePath}' already exists but could not be resolved as a markdown, canvas, or base file.`,
+			const templatePath = await this.resolveTemplateSourcePath(this.choice.templatePath);
+			const written = discovered?.kind === "update"
+				? await this.updateDiscoveredNote(discovered.file, discovered.mode, templatePath, linkOptions)
+				: await this.writeNote(
+						await this.resolveNewNotePath({
+							templatePath,
+							format,
+							discoveryVaultRelativePath: discovered?.vaultRelativePath ?? null,
+						}),
+						templatePath,
+						linkOptions,
 					);
-					return;
-				}
-
-				let keptFileOpens: boolean | undefined;
-				({ createdFile, keptFileOpens } = await this.applyFileExistsMode(
-					modeId,
-					targetFilePath,
-					existingFile,
-					templatePath,
-					linkOptions,
-				));
-				if (!createdFile) {
-					// applyFileExistsMode's write helper has already reported the real
-					// cause (whichever mode ran - create, overwrite or append); prefer it
-					// and do not log a vaguer second line for the same failure.
-					if (this.lastTemplateFileFailure) {
-						this.outcome.fail(this.lastTemplateFileFailure, "none");
-					} else {
-						this.outcome.fail(
-							`Could not resolve file exists behavior for '${targetFilePath}'.`,
-							"warning",
-						);
-					}
-					return;
-				}
-				shouldOpen = keptFileOpens ?? shouldOpen;
-			} else {
-				createdFile = await this.createFileWithTemplate(
-					targetFilePath,
-					templatePath,
-				);
-				if (!createdFile) {
-					// No second log line: createFileWithTemplate already reported the
-					// cause. Record it as the outcome for callers who cannot see notices.
-					this.outcome.fail(
-						this.lastTemplateFileFailure ??
-							`Could not create file '${targetFilePath}'.`,
-						"none",
-					);
-					return;
-				}
-				createdNew = true;
-			}
-
-			// File is created/resolved (the commit point). Record success before
-			// append-link/open-file steps so a later post-commit failure cannot make
-			// automation callers retry and duplicate the Template side effect.
-			this.outcome.success(createdFile, effect);
-			const cursorBeforeLink = this.cursorPlacement;
-
-			if (linkOptions.enabled && createdFile) {
-				// The note is already committed (success recorded above). A link
-				// failure here — most commonly strict "Link to created file" with no
-				// active Markdown view — must not surface as "Error running template
-				// choice", which implies the run failed and tempts a duplicate re-run.
-				// Report it as a non-fatal warning that names the created file.
-				try {
-					await insertChoiceFileLink(this.app, createdFile, linkOptions,
-						this.choiceExecutor, this.cursorPlacement ? mutation => {
-							if (this.cursorPlacement && mutation.filePath === createdFile?.path) {
-								this.cursorPlacement = mapEditorCursorPlacement(this.cursorPlacement, mutation);
-							}
-						} : undefined);
-				} catch (linkError) {
-					// An abort propagating through the link step still aborts the run.
-					if (linkError instanceof MacroAbortError) {
-						throw linkError;
-					}
-					log.logWarning(
-						`Created '${createdFile.basename}' but could not insert the link: ${
-							linkError instanceof Error
-								? linkError.message
-								: String(linkError)
-						}`,
-					);
-				}
-			}
-
-			if (this.choice.copyLinkToClipboard && createdFile) {
-				await copyChoiceFileLink(createdFile);
-			}
-
-			if (shouldOpen && createdFile) {
-				await openChoiceFile({
-					app: this.app, file: createdFile,
-					opening: this.choice.fileOpening, originLeaf: this.originLeaf,
-				});
-
-				if (!this.templaterCursorHandled && !await jumpToNextTemplaterCursorIfPossible(this.app, createdFile)) {
-					this.placeCursor(createdFile, cursorBeforeLink);
-				}
-			} else if (this.cursorPlacement && getMarkdownEditorViewForFile(this.app, createdFile)) {
-				if (!this.templaterCursorHandled && !await jumpToNextTemplaterCursorIfPossible(this.app, createdFile)) {
-					this.placeCursor(createdFile, cursorBeforeLink);
-				}
-			} else if (
-				(createdNew || effect === "unchanged") &&
-				!linkOptions.enabled &&
-				!this.choice.copyLinkToClipboard
-			) {
-				// Nothing else surfaces the note (not opened, no link appended, not
-				// copied to clipboard). Say what happened so the run isn't silent -
-				// mirroring Capture's success notice.
-				new Notice(
-					createdNew
-						? `Created '${createdFile.basename}'.`
-						: `'${createdFile.basename}' already exists.`,
-				);
-			}
+			if (written) await this.finishRun(written, linkOptions);
 		} catch (err) {
 			if (
 				handleMacroAbort(err, {
@@ -323,8 +159,162 @@ export class TemplateChoiceEngine extends TemplateEngine {
 			this.outcome.failure(failureReason(err));
 			reportError(err, `Error running template choice "${this.choice.name}"`);
 		} finally {
-			restoreDiscoveryValue?.();
+			restoreValue?.();
 		}
+	}
+
+	/** What to do with the note or title picked in the search, or null when the choice does not search first. */
+	private async discoverNote(format: string): Promise<
+		| { kind: "open"; file: TFile }
+		| { kind: "update"; file: TFile; mode: Exclude<TemplateExistingNoteAction, "open"> }
+		| { kind: "create"; title: string; vaultRelativePath?: string }
+		| null
+	> {
+		const { app, choice, choiceExecutor } = this;
+		if (!shouldRunTemplateNoteDiscovery(choice, format, choiceExecutor.variables.get("value"))) return null;
+		const prepared = getPreparedTemplateNoteSelection(choiceExecutor, choice.id);
+		const note = prepared
+			? resolveTemplateNoteSelection(app, prepared)
+			: await promptForTemplateNoteDiscovery(app, choice, choiceExecutor);
+		if (note.kind === "create") return note;
+		const action = getExistingNoteAction(choice.existingNoteAction);
+		return action === "open"
+			? { kind: "open", file: note.file }
+			: { kind: "update", file: note.file, mode: action };
+	}
+
+	/** Null when it failed, with the outcome recorded. */
+	private async updateDiscoveredNote(
+		file: TFile,
+		mode: Exclude<TemplateExistingNoteAction, "open">,
+		templatePath: string,
+		linkOptions: NormalizedAppendLinkOptions,
+	): Promise<WrittenNote | null> {
+		if (getTemplateFile(this.app, templatePath)?.path === file.path) {
+			throw new ChoiceAbortError("Cannot apply a template to its own template source.");
+		}
+		if (!isMarkdownTemplatePath(templatePath)) {
+			throw new ChoiceAbortError("Only Markdown templates can be applied to a selected note.");
+		}
+		const updated = await this.applyExistingFileUpdate(mode, file, templatePath, linkOptions);
+		if (!updated) return this.failWrite();
+		return { file: updated, effect: "changed", opens: this.choice.openFile };
+	}
+
+	/** Creates the note, or does what the choice says when it exists. Null when it failed, with the outcome recorded. */
+	private async writeNote(
+		path: string,
+		templatePath: string,
+		linkOptions: NormalizedAppendLinkOptions,
+	): Promise<WrittenNote | null> {
+		const { openFile } = this.choice;
+		if (!(await this.app.vault.adapter.exists(path))) {
+			const file = await this.createFileWithTemplate(path, templatePath);
+			if (!file) return this.failWrite();
+			return { file, effect: "created", opens: openFile, quietNotice: `Created '${file.basename}'.` };
+		}
+
+		const mode = getFileExistsMode(await this.getSelectedFileExistsMode());
+		if (mode.resolutionKind === "createNew") {
+			const nextPath = await resolveCreateNewCollisionFilePath(path, mode.id, (candidate) =>
+				this.app.vault.adapter.exists(candidate),
+			);
+			const file = await this.createFileWithTemplate(nextPath, templatePath);
+			if (!file) return this.failWrite();
+			// A collision forced a different name. If the file won't be opened,
+			// the user otherwise gets no signal which name was actually used and
+			// may re-run, accumulating "Plan (1)", "Plan (2)", … clutter.
+			if (nextPath !== path && !openFile) new Notice(`Created '${file.basename}'.`);
+			return { file, effect: "created", opens: openFile };
+		}
+
+		const existing = this.findExistingFile(path);
+		if (!existing || !["md", "canvas", "base"].includes(existing.extension)) {
+			this.outcome.fail(
+				`'${path}' already exists but could not be resolved as a markdown, canvas, or base file.`,
+			);
+			return null;
+		}
+		if (mode.resolutionKind === "reuseExisting") {
+			return {
+				file: existing,
+				effect: "unchanged",
+				opens: mode.opensExistingFile,
+				quietNotice: `'${existing.basename}' already exists.`,
+			};
+		}
+		const updated = await this.applyExistingFileUpdate(mode.id, existing, templatePath, linkOptions);
+		if (!updated) return this.failWrite();
+		// `changed` can over-report identical bytes, the harmless direction.
+		return { file: updated, effect: "changed", opens: openFile };
+	}
+
+	/** Records a failure the write helper has already shown, so it is not shown twice. */
+	private failWrite(): null {
+		this.outcome.fail(this.lastTemplateFileFailure, "none");
+		return null;
+	}
+
+	/** Everything after the note is written: outcome, links, opening it and placing the cursor. */
+	private async finishRun(
+		{ file, effect, opens, quietNotice }: WrittenNote,
+		linkOptions: NormalizedAppendLinkOptions,
+	): Promise<void> {
+		// The commit point. Record success before the append-link and open-file steps,
+		// so a later failure cannot make automation callers retry and duplicate the
+		// Template side effect.
+		this.outcome.success(file, effect);
+		const cursorBeforeLink = this.cursorPlacement;
+		const { copyLinkToClipboard } = this.choice;
+
+		if (linkOptions.enabled) await this.insertLink(file, linkOptions);
+		if (copyLinkToClipboard) await copyChoiceFileLink(file);
+		if (opens) await this.openNote(file);
+
+		if (opens || (this.cursorPlacement && getMarkdownEditorViewForFile(this.app, file))) {
+			if (!this.templaterCursorHandled && !(await jumpToNextTemplaterCursorIfPossible(this.app, file))) {
+				this.placeCursor(file, cursorBeforeLink);
+			}
+		} else if (quietNotice && !linkOptions.enabled && !copyLinkToClipboard) {
+			// Nothing else surfaces the note (not opened, no link appended, not
+			// copied to clipboard). Say what happened so the run isn't silent -
+			// mirroring Capture's success notice.
+			new Notice(quietNotice);
+		}
+	}
+
+	/**
+	 * The note is already written. A link failure here - most commonly strict
+	 * "Link to created file" with no active Markdown view - must not surface as
+	 * "Error running template choice", which implies the run failed and tempts a
+	 * duplicate re-run, so it is a warning that names the created file.
+	 */
+	private async insertLink(file: TFile, linkOptions: NormalizedAppendLinkOptions): Promise<void> {
+		const moveCursor: EditorTextMutationObserver = (mutation) => {
+			if (this.cursorPlacement && mutation.filePath === file.path) {
+				this.cursorPlacement = mapEditorCursorPlacement(this.cursorPlacement, mutation);
+			}
+		};
+		try {
+			await insertChoiceFileLink(
+				this.app, file, linkOptions, this.choiceExecutor,
+				this.cursorPlacement ? moveCursor : undefined,
+			);
+		} catch (error) {
+			// An abort propagating through the link step still aborts the run.
+			if (error instanceof MacroAbortError) throw error;
+			log.logWarning(
+				`Created '${file.basename}' but could not insert the link: ${
+					error instanceof Error ? error.message : String(error)
+				}`,
+			);
+		}
+	}
+
+	private async openNote(file: TFile, options: { forceFocus?: true } = {}): Promise<void> {
+		await openChoiceFile({
+			app: this.app, file, opening: this.choice.fileOpening, originLeaf: this.originLeaf, ...options,
+		});
 	}
 
 	private async resolveNewNotePath({ templatePath, format, discoveryVaultRelativePath }: {
@@ -441,65 +431,6 @@ export class TemplateChoiceEngine extends TemplateEngine {
 		})) as FileExistsModeId;
 	}
 
-	private async applyFileExistsMode(
-		modeId: FileExistsModeId,
-		targetFilePath: string,
-		existingFile: TFile | null,
-		templatePath: string,
-		linkOptions: NormalizedAppendLinkOptions,
-	): Promise<{ createdFile: TFile | null; keptFileOpens?: boolean }> {
-		const mode = getFileExistsMode(modeId);
-
-		switch (mode.resolutionKind) {
-			case "modifyExisting":
-				return {
-					createdFile: await this.applyExistingFileUpdate(
-						mode.id,
-						existingFile!,
-						templatePath,
-						linkOptions,
-					),
-				};
-			case "createNew": {
-				const nextFilePath = await resolveCreateNewCollisionFilePath(
-					targetFilePath,
-					mode.id,
-					async (path) => await this.app.vault.adapter.exists(path),
-				);
-
-				const createdFile = await this.createFileWithTemplate(
-					nextFilePath,
-					templatePath,
-				);
-
-				// A collision forced a different name. If the file won't be opened,
-				// the user otherwise gets no signal which name was actually used and
-				// may re-run, accumulating "Plan (1)", "Plan (2)", … clutter.
-				if (
-					createdFile &&
-					nextFilePath !== targetFilePath &&
-					!this.choice.openFile
-				) {
-					new Notice(`Created '${createdFile.basename}'.`);
-				}
-
-				return { createdFile };
-			}
-			case "reuseExisting":
-				return {
-					createdFile: existingFile,
-					keptFileOpens: mode.opensExistingFile,
-				};
-		}
-	}
-
-	private async openDiscoveredExistingNote(file: TFile): Promise<void> {
-		await openChoiceFile({
-			app: this.app, file, opening: this.choice.fileOpening,
-			originLeaf: this.originLeaf, forceFocus: true,
-		});
-	}
-
 	private async applyExistingFileUpdate(
 		modeId: "appendTop" | "appendBottom" | "overwrite",
 		existingFile: TFile,
@@ -551,11 +482,7 @@ export class TemplateChoiceEngine extends TemplateEngine {
 			destinationKind: "file",
 		});
 		insertEngine.choiceChain = this.chain;
-		insertEngine.setLinkToCurrentFileBehavior(
-			linkOptions.enabled && !linkOptions.requireActiveFile
-				? "optional"
-				: "required",
-		);
+		insertEngine.setLinkToCurrentFileBehavior(linkBehavior(linkOptions));
 
 		const file = await this.withAnonymousValueForInsertEngine(() =>
 			insertEngine.apply()

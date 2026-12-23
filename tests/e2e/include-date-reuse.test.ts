@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CaptureChoice } from "../../src/types/choices/CaptureChoice";
+import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 import { POLL_OPTS, expectNoPrompt, pressKey, typeInto, waitForElement } from "./uiHelpers";
@@ -31,7 +31,7 @@ afterEach(closeOpenPrompts);
 async function runCapture(file: string, onePage: boolean) {
 	const { obsidian, plugin, sandbox } = getContext();
 	const include = await seedVaultFile(obsidian, sandbox, `due-${file}`, "(due {{VALUE:due}})");
-	const choice = new CaptureChoice(`Log ${file}`);
+	const choice = createCaptureChoice(`Log ${file}`);
 	choice.command = true;
 	choice.onePageInput = onePage ? "always" : "never";
 	choice.captureTo = sandbox.path(file);

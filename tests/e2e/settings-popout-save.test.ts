@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
 import type IChoice from "../../src/types/choices/IChoice";
-import { TemplateChoice } from "../../src/types/choices/TemplateChoice";
+import { createTemplateChoice } from "../../src/types/choices/createChoice";
 import { createQuickAddE2EHarness } from "./e2eVault";
 import { setFocusEmulation, setVaultConfig } from "./uiHelpers";
 
@@ -13,7 +13,7 @@ for (const mainWindow of ["visible", "hidden"] as const) {
 	it(`saves a reorder made in the Settings popout that closes right after, main window ${mainWindow}`, async () => {
 		const { obsidian, plugin } = getContext();
 		await plugin.data<{ choices: IChoice[] }>().patch((data) => {
-			data.choices = ["Alpha", "Bravo", "Charlie"].map((name) => new TemplateChoice(name));
+			data.choices = ["Alpha", "Bravo", "Charlie"].map((name) => createTemplateChoice(name));
 		});
 		await plugin.reload({ waitUntilReady: true });
 		const dataPath = path.join(await obsidian.vaultPath(), ".obsidian/plugins/quickadd/data.json");

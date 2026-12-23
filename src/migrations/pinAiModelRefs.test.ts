@@ -4,9 +4,8 @@ import type { AIProvider } from "src/ai/Provider";
 import { DEFAULT_SETTINGS } from "src/settings";
 import { settingsStore } from "src/settingsStore";
 import { deepClone } from "src/utils/deepClone";
-import { CommandType } from "src/types/macros/CommandType";
+import { CommandType, type IAIAssistantCommand } from "src/types/macros/commands";
 import type IChoice from "src/types/choices/IChoice";
-import type { IAIAssistantCommand } from "src/types/macros/QuickCommands/IAIAssistantCommand";
 import pinAiModelRefs from "./pinAiModelRefs";
 
 const mockPlugin = {} as unknown as QuickAdd;

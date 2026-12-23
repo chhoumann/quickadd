@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type IChoice from "../../src/types/choices/IChoice";
 import type IMacroChoice from "../../src/types/choices/IMacroChoice";
-import type { IUserScript } from "../../src/types/macros/IUserScript";
+import { CommandType, type IUserScript } from "../../src/types/macros/commands";
 import type { QuickAddPackage } from "../../src/types/packages/QuickAddPackage";
-import { CommandType } from "../../src/types/macros/CommandType";
 import { encodeToBase64 } from "../../src/utils/base64";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
 

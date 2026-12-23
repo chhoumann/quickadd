@@ -27,7 +27,7 @@ import { App } from "obsidian";
 import { flushSync } from "svelte";
 import type QuickAdd from "../../main";
 import type IMacroChoice from "../../types/choices/IMacroChoice";
-import { MacroChoice } from "../../types/choices/MacroChoice";
+import { createMacroChoice } from "../../types/choices/createChoice";
 import { MacroBuilder } from "./MacroBuilder";
 
 const plugin = { settings: { choices: [] } } as unknown as QuickAdd;
@@ -53,7 +53,7 @@ describe("MacroBuilder", () => {
 	});
 
 	it("keeps the optional icon override after macro behavior settings", () => {
-		const page = openPage(new MacroChoice("Macro under test"));
+		const page = openPage(createMacroChoice("Macro under test"));
 		const rows = behaviorRows(page);
 
 		expect(page.containerEl.textContent).toContain("Which day");
@@ -65,14 +65,14 @@ describe("MacroBuilder", () => {
 	});
 
 	it("leaves the macro out of the choices its steps can run", () => {
-		const choice = new MacroChoice("Macro under test");
-		new MacroBuilder(new App(), plugin, choice, [choice, new MacroChoice("Other")], () => {}).display();
+		const choice = createMacroChoice("Macro under test");
+		new MacroBuilder(new App(), plugin, choice, [choice, createMacroChoice("Other")], () => {}).display();
 
 		expect(editorChoices.names).toEqual(["Other"]);
 	});
 
 	it("offers the pick-a-day command only once the macro is a command", () => {
-		const choice = new MacroChoice("Macro under test");
+		const choice = createMacroChoice("Macro under test");
 		expect(openPage(choice).containerEl.textContent).not.toContain("(pick a day)");
 
 		choice.command = true;
@@ -85,7 +85,7 @@ describe("MacroBuilder", () => {
 	});
 
 	it("edits and restores the macro one-page input override", () => {
-		const choice = new MacroChoice("Macro under test");
+		const choice = createMacroChoice("Macro under test");
 		const page = openPage(choice);
 		const select = page.containerEl.querySelector<HTMLSelectElement>("select");
 		if (!select) throw new Error("Missing one-page input dropdown");
@@ -107,7 +107,7 @@ describe("MacroBuilder", () => {
 	});
 
 	it("shows the ask picker default and keeps icon last", () => {
-		const choice = new MacroChoice("Macro under test");
+		const choice = createMacroChoice("Macro under test");
 		choice.dateOrigin = { kind: "ask", defaultValue: "last week" };
 		const page = openPage(choice);
 		const rows = behaviorRows(page);
@@ -119,7 +119,7 @@ describe("MacroBuilder", () => {
 	});
 
 	it("keeps the command editor when a setting adds rows", () => {
-		const choice = new MacroChoice("Macro under test");
+		const choice = createMacroChoice("Macro under test");
 		const page = openPage(choice);
 		const editor = page.containerEl.querySelector(".quickAddCommandEditor");
 		const created = editorChoices.created;
@@ -136,7 +136,7 @@ describe("MacroBuilder", () => {
 	});
 
 	it("shows a custom offset only for unmatched relatives", () => {
-		const choice = new MacroChoice("Macro under test");
+		const choice = createMacroChoice("Macro under test");
 		choice.dateOrigin = { kind: "relative", offset: -3, unit: "days" };
 		const page = openPage(choice);
 
@@ -145,7 +145,7 @@ describe("MacroBuilder", () => {
 	});
 
 	it("renames the choice and its macro from the Name field and retitles the page", () => {
-		const choice = new MacroChoice("Macro under test");
+		const choice = createMacroChoice("Macro under test");
 		const page = openPage(choice);
 		const name = page.containerEl.querySelector<HTMLInputElement>("input");
 		if (!name) throw new Error("Missing Name field");
@@ -160,7 +160,7 @@ describe("MacroBuilder", () => {
 	});
 
 	it("saves when the page is left, keeping the old name for an empty one", () => {
-		const choice = new MacroChoice("Macro under test");
+		const choice = createMacroChoice("Macro under test");
 		const onSave = vi.fn();
 		const page = openPage(choice, onSave);
 		const name = page.containerEl.querySelector<HTMLInputElement>("input");
@@ -180,7 +180,7 @@ describe("MacroBuilder", () => {
 	});
 
 	it("renders once, so coming back from a page over it keeps its content", () => {
-		const page = openPage(new MacroChoice("Macro under test"));
+		const page = openPage(createMacroChoice("Macro under test"));
 		const first = page.containerEl.firstElementChild;
 		page.display();
 		expect(page.containerEl.firstElementChild).toBe(first);
