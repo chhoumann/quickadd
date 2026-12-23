@@ -33,16 +33,22 @@ done
 # source so a stale bundle can't pass or fail a run for code it doesn't hold.
 pnpm run --silent build >/dev/null
 
-# Set before the trap below can read it: an inherited `results` must not be removed.
+# Set before the trap below can read them: inherited values must not be used.
 results=""
+first_vault=""
 cleanup() {
-	local status=$?
+	local status=$? vault
 	trap - EXIT INT TERM
 	rm -f -- "${results:-}"
-	if ! HOME="$ORIGINAL_HOME" pnpm run --silent stop:e2e-obsidian; then
-		echo "Failed to stop the isolated Obsidian E2E instance." >&2
-		if ((status == 0)); then status=1; fi
-	fi
+	# Interrupted, Vitest leaves the instances of its other workers running. Their
+	# vaults are named after the first one, plus the worker's number.
+	for vault in "$first_vault" "$first_vault"-[0-9]; do
+		[[ -d "$vault" ]] || continue
+		if ! HOME="$ORIGINAL_HOME" pnpm run --silent stop:e2e-obsidian -- --vault "$(basename -- "$vault")"; then
+			echo "Failed to stop the isolated Obsidian E2E instance of $vault." >&2
+			if ((status == 0)); then status=1; fi
+		fi
+	done
 	exit "$status"
 }
 trap cleanup EXIT
@@ -58,11 +64,11 @@ physical_dir() { (cd -P -- "$1" 2>/dev/null && pwd -P) || true; }
 # A running instance keeps its window size, modals and keymap scopes, and the
 # vault keeps data.json and files from manual testing. Start from fresh ones.
 pnpm run --silent stop:e2e-obsidian >/dev/null
-stale_vault="$(pnpm run --silent provision:e2e-vault -- --print-env |
+first_vault="$(pnpm run --silent provision:e2e-vault -- --print-env |
 	sed -n "s/^export OBSIDIAN_E2E_VAULT_PATH='\(.*\)'$/\1/p")"
-if [[ "$(dirname -- "$stale_vault")" == "$REPO_ROOT/.obsidian-e2e-vaults" && \
-	"$(physical_dir "$stale_vault")" == "$stale_vault" ]]; then
-	rm -rf -- "$stale_vault"
+if [[ "$(dirname -- "$first_vault")" == "$REPO_ROOT/.obsidian-e2e-vaults" && \
+	"$(physical_dir "$first_vault")" == "$first_vault" ]]; then
+	rm -rf -- "$first_vault"
 fi
 
 # Keep assignment and status checking separate from parsing. Command
