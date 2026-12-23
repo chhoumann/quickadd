@@ -1,3 +1,4 @@
+import { TFile } from "obsidian";
 import { describe, it, expect } from "vitest";
 import { RequirementCollector } from "./RequirementCollector";
 import { getUnresolvedRequirements } from "./collectChoiceRequirements";
@@ -22,7 +23,7 @@ const createCollector = () => new RequirementCollector(makeApp(), makePlugin());
 describe("RequirementCollector", () => {
   it("collects VALUE with default and options", async () => {
     const rc = createCollector();
-    await rc.scanString("{{VALUE:title|Untitled}} and {{VALUE:low,medium,high}}" );
+    await rc.collect("{{VALUE:title|Untitled}} and {{VALUE:low,medium,high}}" );
 
     const reqs = Array.from(rc.requirements.values());
     const byId = Object.fromEntries(reqs.map(r => [r.id, r]));
@@ -34,7 +35,7 @@ describe("RequirementCollector", () => {
   // Property captures may use {{PROPERTY}}, which the run fills in without asking.
   it("scans past {{PROPERTY}} without asking for it", async () => {
     const rc = createCollector();
-    await rc.scanString("{{PROPERTY}}, {{VALUE:x}}");
+    await rc.collect("{{PROPERTY}}, {{VALUE:x}}");
 
     expect([...rc.requirements.keys()]).toEqual(["x"]);
   });
@@ -42,7 +43,7 @@ describe("RequirementCollector", () => {
   it("collects VALUE labels for single and multi inputs", async () => {
     const rc = createCollector();
     const multiToken = "low,medium,high|label:Priority";
-    await rc.scanString(
+    await rc.collect(
       `{{VALUE:title|label:Snake cased name}} and {{VALUE:${multiToken}}} {{VALUE:done|type:checkbox|label:Completed?}}`,
     );
 
@@ -65,7 +66,7 @@ describe("RequirementCollector", () => {
   describe("option-list labels", () => {
     const labelOf = async (format: string, id: string) => {
       const rc = createCollector();
-      await rc.scanString(format);
+      await rc.collect(format);
       return rc.requirements.get(id)?.label;
     };
 
@@ -107,7 +108,7 @@ describe("RequirementCollector", () => {
   describe("field order (#1876)", () => {
     it("lists fields in the order the format reads, not by token type", async () => {
       const rc = createCollector();
-      await rc.scanString(
+      await rc.collect(
         "### {{VALUE}}\n- {{FIELD:client}} {{VDATE:due,YYYY-MM-DD}} {{VALUE:qty}} {{MVALUE}} {{VALUE:due}}",
       );
 
@@ -118,7 +119,7 @@ describe("RequirementCollector", () => {
 
     it("places a reused date where the date is first used", async () => {
       const rc = createCollector();
-      await rc.scanString("{{VALUE:due}} {{VALUE:qty}} {{VDATE:due,YYYY-MM-DD}}");
+      await rc.collect("{{VALUE:due}} {{VALUE:qty}} {{VDATE:due,YYYY-MM-DD}}");
 
       expect([...rc.requirements.values()].map(({ id, type }) => [id, type])).toEqual([
         ["due", "date"], ["qty", "text"],
@@ -127,8 +128,8 @@ describe("RequirementCollector", () => {
 
     it("keeps fields from an earlier string, like the file name, first", async () => {
       const rc = createCollector();
-      await rc.scanString("{{VALUE:title}}", true);
-      await rc.scanString("{{VALUE}} {{VDATE:due,YYYY-MM-DD}} {{VALUE:title}}");
+      await rc.collect("{{VALUE:title}}", "noteTitle");
+      await rc.collect("{{VALUE}} {{VDATE:due,YYYY-MM-DD}} {{VALUE:title}}");
 
       expect([...rc.requirements.keys()]).toEqual(["title", "value", "due"]);
     });
@@ -136,7 +137,7 @@ describe("RequirementCollector", () => {
 
   it("collects VALUE text mappings for option lists", async () => {
     const rc = createCollector();
-    await rc.scanString("{{VALUE:🔼,⏫|text:Normal,High}}");
+    await rc.collect("{{VALUE:🔼,⏫|text:Normal,High}}");
 
     const requirement = rc.requirements.get("🔼,⏫");
     expect(requirement?.options).toEqual(["🔼", "⏫"]);
@@ -147,13 +148,13 @@ describe("RequirementCollector", () => {
     const rc = createCollector();
 
     await expect(
-      rc.scanString("{{VALUE:a,b|text:Only One}}"),
+      rc.collect("{{VALUE:a,b|text:Only One}}"),
     ).rejects.toThrow(/same number of text entries and item entries/i);
   });
 
   it("does not treat case option as a legacy default for named VALUE", async () => {
     const rc = createCollector();
-    await rc.scanString("{{VALUE:title|case:kebab}}");
+    await rc.collect("{{VALUE:title|case:kebab}}");
 
     const requirement = rc.requirements.get("title");
     expect(requirement?.defaultValue).toBeUndefined();
@@ -161,7 +162,7 @@ describe("RequirementCollector", () => {
 
   it("does not treat case option as a legacy default for unnamed VALUE", async () => {
     const rc = createCollector();
-    await rc.scanString("{{VALUE|case:kebab|label:Notes}}");
+    await rc.collect("{{VALUE|case:kebab|label:Notes}}");
 
     const requirement = rc.requirements.get("value");
     // The unnamed VALUE's label is its name, not helper text under "Enter value" (#1876).
@@ -172,7 +173,7 @@ describe("RequirementCollector", () => {
 
   it("names a VDATE field after its |label: and keeps the name as its id (#1869)", async () => {
     const rc = createCollector();
-    await rc.scanString("{{VDATE:due,YYYY-MM-DD|label:Due|tomorrow}} {{VALUE:due}}");
+    await rc.collect("{{VDATE:due,YYYY-MM-DD|label:Due|tomorrow}} {{VALUE:due}}");
 
     expect([...rc.requirements.values()]).toEqual([
       expect.objectContaining({ id: "due", label: "Due", type: "date", defaultValue: "tomorrow" }),
@@ -181,15 +182,15 @@ describe("RequirementCollector", () => {
 
   it("gives a file-name {{VALUE:due}} the label of the VDATE that makes it a date", async () => {
     const rc = createCollector();
-    await rc.scanString("{{VALUE:due}}", true);
-    await rc.scanString("{{VDATE:due,YYYY-MM-DD|label:Due}}");
+    await rc.collect("{{VALUE:due}}", "noteTitle");
+    await rc.collect("{{VDATE:due,YYYY-MM-DD|label:Due}}");
 
     expect(rc.requirements.get("due")).toMatchObject({ label: "Due", type: "date" });
   });
 
   it("collects VDATE with format and default", async () => {
     const rc = createCollector();
-    await rc.scanString("{{VDATE:due, YYYY-MM-DD|tomorrow}}" );
+    await rc.collect("{{VDATE:due, YYYY-MM-DD|tomorrow}}" );
 
     const [due] = Array.from(rc.requirements.values()).filter(r => r.id === "due");
     expect(due.type).toBe("date");
@@ -199,7 +200,7 @@ describe("RequirementCollector", () => {
 
   it("collects frontmatter VDATE and neighboring VALUE dropdowns", async () => {
     const rc = createCollector();
-    await rc.scanString(`---
+    await rc.collect(`---
 Date: {{VDATE:Due Date, YYYY-MM-DD}}
 Priority: {{VALUE:Low,Medium,High|label:Priority}}
 Status: {{VALUE:Todo,Doing,Done|label:Status}}
@@ -233,7 +234,7 @@ Body`);
 
   it("collects no-format VDATE with the default date format", async () => {
     const rc = createCollector();
-    await rc.scanString("Date: {{VDATE:Due Date}}");
+    await rc.collect("Date: {{VDATE:Due Date}}");
 
     expect(rc.requirements.get("Due Date")).toMatchObject({
       id: "Due Date",
@@ -245,7 +246,7 @@ Body`);
 
   it("collects lowercase and whitespace-tolerant VDATE syntax", async () => {
     const rc = createCollector();
-    await rc.scanString("{{vdate: due date , YYYY-MM-DD | tomorrow }}");
+    await rc.collect("{{vdate: due date , YYYY-MM-DD | tomorrow }}");
 
     expect(rc.requirements.get("due date")).toMatchObject({
       type: "date",
@@ -254,25 +255,11 @@ Body`);
     });
   });
 
-  it("records TEMPLATE references for recursive scanning", async () => {
-    const rc = createCollector();
-    await rc.scanString("{{TEMPLATE:Templates/Note}}" );
-
-    expect(rc.templatesToScan.size === 0 || rc.templatesToScan.has("Templates/Note")).toBe(true);
-  });
-
-  it("records .base TEMPLATE references for recursive scanning", async () => {
-    const rc = createCollector();
-    await rc.scanString("{{TEMPLATE:Templates/Kanban.base}}" );
-
-    expect(rc.templatesToScan.has("Templates/Kanban.base")).toBe(true);
-  });
-
   it("uses textarea for VALUE tokens with type:multiline", async () => {
     const app = makeApp();
     const plugin = makePlugin({ inputPrompt: "single-line" });
     const rc = new RequirementCollector(app, plugin);
-    await rc.scanString("{{VALUE:Body|type:multiline}}" );
+    await rc.collect("{{VALUE:Body|type:multiline}}" );
 
     const requirement = rc.requirements.get("Body");
     expect(requirement?.type).toBe("textarea");
@@ -282,7 +269,7 @@ Body`);
     const app = makeApp();
     const plugin = makePlugin({ inputPrompt: "single-line" });
     const rc = new RequirementCollector(app, plugin);
-    await rc.scanString("{{VALUE|type:multiline|label:Notes}}" );
+    await rc.collect("{{VALUE|type:multiline|label:Notes}}" );
 
     const requirement = rc.requirements.get("value");
     expect(requirement?.type).toBe("textarea");
@@ -293,7 +280,7 @@ Body`);
     const app = makeApp();
     const plugin = makePlugin({ inputPrompt: "multi-line" });
     const rc = new RequirementCollector(app, plugin);
-    await rc.scanString("{{VALUE:title}}" );
+    await rc.collect("{{VALUE:title}}" );
 
     const requirement = rc.requirements.get("title");
     expect(requirement?.type).toBe("textarea");
@@ -308,7 +295,7 @@ Body`);
       const app = makeApp();
       const plugin = makePlugin();
       const rc = new RequirementCollector(app, plugin);
-      await rc.scanString("People: {{FIELD:People}}");
+      await rc.collect("People: {{FIELD:People}}");
 
       expect(rc.requirements.get("FIELD:People")).toMatchObject({
         id: "FIELD:People",
@@ -322,7 +309,7 @@ Body`);
       const app = makeApp();
       const plugin = makePlugin();
       const rc = new RequirementCollector(app, plugin);
-      await rc.scanString("{{FIELD:People|folder:Contacts}}");
+      await rc.collect("{{FIELD:People|folder:Contacts}}");
 
       expect(rc.requirements.get("FIELD:People|folder:Contacts")).toMatchObject({
         id: "FIELD:People|folder:Contacts",
@@ -332,7 +319,7 @@ Body`);
 
     it("lists a named FIELD under its run variable, as one picker with a same-name VALUE (#2289)", async () => {
       const rc = new RequirementCollector(makeApp(), makePlugin());
-      await rc.scanString("# {{VALUE:client}}\n{{FIELD:project|folder:Work|name:client}} {{FIELD:project}}");
+      await rc.collect("# {{VALUE:client}}\n{{FIELD:project|folder:Work|name:client}} {{FIELD:project}}");
 
       expect([...rc.requirements.keys()]).toEqual(["client", "FIELD:project"]);
       expect(rc.requirements.get("client")).toMatchObject({
@@ -349,7 +336,7 @@ Body`);
 
     it("names the one-page field after its |label: (issue #1797)", async () => {
       const rc = new RequirementCollector(makeApp(), makePlugin());
-      await rc.scanString(
+      await rc.collect(
         "{{FIELD:person|label:Host}} {{FIELD:person|label:Note taker}}",
       );
 
@@ -361,7 +348,7 @@ Body`);
 
     it("marks a |link FIELD as runtime-only, so its link picker opens after the form", async () => {
       const rc = new RequirementCollector(makeApp(), makePlugin());
-      await rc.scanString("author: {{FIELD:author|link}}\nplain: {{FIELD:author|text}}");
+      await rc.collect("author: {{FIELD:author|link}}\nplain: {{FIELD:author|text}}");
 
       expect(rc.requirements.get("FIELD:author|link")).toMatchObject({
         label: "author",
@@ -375,7 +362,7 @@ Body`);
       const app = makeApp();
       const plugin = makePlugin();
       const rc = new RequirementCollector(app, plugin);
-      await rc.scanString("{{FIELD:People|multi|folder:Contacts}}");
+      await rc.collect("{{FIELD:People|multi|folder:Contacts}}");
 
       expect(rc.requirements.get("FIELD:People|multi|folder:Contacts")).toMatchObject({
         id: "FIELD:People|multi|folder:Contacts",
@@ -410,7 +397,7 @@ Body`);
         makePlugin(),
         executorWithActive() as any,
       );
-      await rc.scanString("project: {{FIELD:project|default-from:active}}");
+      await rc.collect("project: {{FIELD:project|default-from:active}}");
 
       expect(
         rc.requirements.get("FIELD:project|default-from:active"),
@@ -426,7 +413,7 @@ Body`);
         makePlugin(),
         executorWithActive() as any,
       );
-      await rc.scanString("{{FIELD:project|default-from:active}}");
+      await rc.collect("{{FIELD:project|default-from:active}}");
 
       const req = rc.requirements.get("FIELD:project|default-from:active");
       expect(req?.type).toBe("field-suggest");
@@ -439,7 +426,7 @@ Body`);
         makePlugin(),
         executorWithActive() as any,
       );
-      await rc.scanString("{{FIELD:topics|multi|default-from:active}}");
+      await rc.collect("{{FIELD:topics|multi|default-from:active}}");
 
       const req = rc.requirements.get("FIELD:topics|multi|default-from:active");
       expect(req?.runtimeOnly).toBe(true);
@@ -451,7 +438,7 @@ Body`);
         appWithActive({ project: "Endeavor" }),
         makePlugin(),
       );
-      await rc.scanString("{{FIELD:project|default-from:active}}");
+      await rc.collect("{{FIELD:project|default-from:active}}");
 
       const req = rc.requirements.get("FIELD:project|default-from:active");
       expect(req?.defaultValue).toBeUndefined();
@@ -463,7 +450,7 @@ Body`);
         makePlugin(),
         executorWithActive() as any,
       );
-      await rc.scanString(
+      await rc.collect(
         "{{FIELD:project|default:Inbox|default-from:active}}",
       );
 
@@ -479,7 +466,7 @@ Body`);
         makePlugin(),
         executorWithActive() as any,
       );
-      await rc.scanString(
+      await rc.collect(
         "{{FIELD:project|default:Inbox|default-from:active}}",
       );
 
@@ -494,7 +481,7 @@ Body`);
 describe("RequirementCollector — named suggester (issue #148)", () => {
   it("keys a named suggester on the name and dedups with the reuse site", async () => {
     const rc = new RequirementCollector(makeApp(), makePlugin());
-    await rc.scanString(
+    await rc.collect(
       "# {{VALUE:work,home,errand|name:category}}\ntags: #{{VALUE:category}}",
     );
 
@@ -512,7 +499,7 @@ describe("RequirementCollector — named suggester (issue #148)", () => {
   it("upgrades a reuse-first requirement to a dropdown (order-independent)", async () => {
     const rc = new RequirementCollector(makeApp(), makePlugin());
     // Bare reuse appears BEFORE the definition.
-    await rc.scanString(
+    await rc.collect(
       "tags: #{{VALUE:category}}\ntitle: {{VALUE:work,home|name:category}}",
     );
 
@@ -524,8 +511,8 @@ describe("RequirementCollector — named suggester (issue #148)", () => {
 
   it("upgrades across separate scanned strings (filename then body)", async () => {
     const rc = new RequirementCollector(makeApp(), makePlugin());
-    await rc.scanString("{{VALUE:category}}"); // filename: reuse first
-    await rc.scanString("{{VALUE:a,b,c|name:category}}"); // body: definition
+    await rc.collect("{{VALUE:category}}"); // filename: reuse first
+    await rc.collect("{{VALUE:a,b,c|name:category}}"); // body: definition
 
     expect(rc.requirements.get("category")).toMatchObject({
       type: "dropdown",
@@ -535,7 +522,7 @@ describe("RequirementCollector — named suggester (issue #148)", () => {
 
   it("records a custom-input named list as a suggester", async () => {
     const rc = new RequirementCollector(makeApp(), makePlugin());
-    await rc.scanString("{{VALUE:a,b|name:category|custom}}");
+    await rc.collect("{{VALUE:a,b|name:category|custom}}");
 
     expect(rc.requirements.get("category")).toMatchObject({
       type: "suggester",
@@ -547,24 +534,121 @@ describe("RequirementCollector — named suggester (issue #148)", () => {
   });
 });
 
+describe("RequirementCollector - which placeholder decides a shared field", () => {
+	const collect = async (...texts: string[]) => {
+		const rc = createCollector();
+		for (const text of texts) await rc.collect(text);
+		return [...rc.requirements.values()];
+	};
+
+	it("keeps the first list's labels when a second list reuses the name", async () => {
+		expect(await collect("{{VALUE:a,b|name:size}} {{VALUE:x,y|name:size|text:Ex,Why}}")).toEqual([
+			expect.objectContaining({ id: "size", options: ["a", "b"], displayOptions: undefined }),
+		]);
+	});
+
+	it("drops a default that the list a later text defines does not offer", async () => {
+		const withList = (list: string) => collect("{{VALUE:size|default:huge}}", `{{VALUE:${list}|name:size}}`);
+
+		expect(await withList("a,b")).toEqual([expect.objectContaining({ type: "dropdown", defaultValue: undefined })]);
+		expect(await withList("a,huge")).toEqual([expect.objectContaining({ defaultValue: "huge" })]);
+		// A list that takes any text keeps it.
+		expect((await collect("{{VALUE:size|default:huge}}", "{{VALUE:a,b|name:size|custom}}"))[0].defaultValue).toBe("huge");
+	});
+
+	it("keeps the property picker that asks before a list of the same name", async () => {
+		// In one text a named FIELD asks before the named VALUEs.
+		for (const texts of [["{{VALUE:a,b|name:client}} {{FIELD:client|name:client}}"], ["{{FIELD:client|name:client}}", "{{VALUE:a,b|name:client}}"]]) {
+			expect(await collect(...texts)).toEqual([
+				expect.objectContaining({ id: "client", type: "field-suggest", fieldSpecifier: "client|name:client" }),
+			]);
+		}
+	});
+
+	it("reuses an unlabelled list's answer for the same list with a label, as the run does", async () => {
+		expect((await collect("{{VALUE:a,b}} {{VALUE:a,b|label:Pick}}")).map(({ id }) => id)).toEqual(["a,b"]);
+		expect(await collect("{{VALUE:a,b|label:Pick}} {{VALUE:a,b}}")).toHaveLength(2);
+	});
+
+	it("offers a time when any use of a date writes one", async () => {
+		expect(await collect("{{VDATE:when}} {{VDATE:when|time}}")).toEqual([
+			expect.objectContaining({ withTime: true, dateFormat: "YYYY-MM-DD HH:mm" }),
+		]);
+		expect(await collect("{{VDATE:when,DD.MM}} {{VDATE:when,HH:mm|time}}")).toEqual([
+			expect.objectContaining({ withTime: true, dateFormat: "DD.MM" }),
+		]);
+	});
+
+	it("does not guess what a macro in a picker's folder will return", async () => {
+		const app = makeApp();
+		app.vault.getMarkdownFiles = () => [];
+		const rc = new RequirementCollector(app, makePlugin());
+
+		await rc.collect("{{FILE:People/{{MACRO:pick team}}}}");
+
+		expect([...rc.requirements.values()]).toEqual([expect.objectContaining({ label: "File from People/…", runtimeOnly: true })]);
+	});
+
+	it("reads no included template in a template's path, as the run includes none there", async () => {
+		const app = makeApp();
+		app.vault.getAbstractFileByPath = (path: string) => Object.assign(new TFile(), { path });
+		app.vault.cachedRead = async () => "{{VALUE:inside}}";
+		const rc = new RequirementCollector(app, makePlugin());
+
+		await rc.collect("{{TEMPLATE:Part.md}} {{VALUE:path}}", "templatePath");
+		expect([...rc.requirements.keys()]).toEqual(["path"]);
+		await rc.collect("{{TEMPLATE:Part.md}}", "noteTitle");
+		expect([...rc.requirements.keys()]).toEqual(["path", "inside"]);
+	});
+
+	it("never shows the marks it leaves in the text", async () => {
+		const fields = await collect("{{VALUE:x|default:{{CLIPBOARD}}|label:{{MACRO:m}}}} {{VALUE|default:a {{CLIPBOARD}}}} {{FIELD:{{VALUE:x}}|name:f}}");
+		expect(fields.map(({ id }) => id)).toEqual(["x", "value", "f"]);
+		expect(JSON.stringify(fields)).not.toMatch(/[\uFDD0-\uFDEF]/);
+	});
+
+	it.each([
+		["{{VALUE:a}} {{VALUE:}}", " {{VALUE:}}"],
+		// The message quotes ten characters, which can start inside a mark.
+		["{{VALUE:a}}12345678{{VALUE:}}", "12345678{{VALUE:}}"],
+		["{{VALUE:a}}123456789{{VALUE:}}", "123456789{{VALUE:}}"],
+	])("names the malformed placeholder in %s without the marks", async (text, quoted) => {
+		await expect(collect(text)).rejects.toThrow(`Invalid syntax in: "${quoted}..."`);
+	});
+
+	it("waits for the run when only the label of a plain {{VALUE}} holds an answer", async () => {
+		expect(await collect("{{VALUE|label:About {{MACRO:m}}}}")).toEqual([
+			expect.objectContaining({ id: "value", runtimeOnly: true }),
+		]);
+	});
+
+	it("lists no {{VALUE}}, FIELD or math prompt that is answered up front", async () => {
+		const executor = { variables: new Map<string, unknown>([["value", "text"], ["mvalue", "2"], ["FIELD:status", "open"]]) };
+		const rc = new RequirementCollector(makeApp(), makePlugin(), executor as never);
+
+		await rc.collect("{{VALUE}} {{MVALUE}} {{FIELD:status}} {{VALUE:left}}");
+		expect([...rc.requirements.keys()]).toEqual(["left"]);
+	});
+});
+
 describe("RequirementCollector — optional fields (issue #1259)", () => {
   it("flags a VALUE requirement optional when its only occurrence is flagged", async () => {
     const rc = new RequirementCollector(makeApp(), makePlugin());
-    await rc.scanString("{{VALUE:note|optional}}");
+    await rc.collect("{{VALUE:note|optional}}");
 
     expect(rc.requirements.get("note")?.optional).toBe(true);
   });
 
   it("applies the AND rule across VALUE occurrences", async () => {
     const rc = new RequirementCollector(makeApp(), makePlugin());
-    await rc.scanString("{{VALUE:note|optional}} and {{VALUE:note}}");
+    await rc.collect("{{VALUE:note|optional}} and {{VALUE:note}}");
 
     expect(rc.requirements.get("note")?.optional).toBe(false);
   });
 
   it("collects optional VDATE requirements via the textual scan", async () => {
     const rc = new RequirementCollector(makeApp(), makePlugin());
-    await rc.scanString("Due: {{VDATE:due,YYYY-MM-DD|optional}}");
+    await rc.collect("Due: {{VDATE:due,YYYY-MM-DD|optional}}");
 
     expect(rc.requirements.get("due")).toMatchObject({
       type: "date",
@@ -575,7 +659,7 @@ describe("RequirementCollector — optional fields (issue #1259)", () => {
 
   it("keeps the VDATE default while reading the flag", async () => {
     const rc = new RequirementCollector(makeApp(), makePlugin());
-    await rc.scanString("{{VDATE:due,YYYY-MM-DD|tomorrow|optional}}");
+    await rc.collect("{{VDATE:due,YYYY-MM-DD|tomorrow|optional}}");
 
     expect(rc.requirements.get("due")).toMatchObject({
       defaultValue: "tomorrow",
@@ -587,7 +671,7 @@ describe("RequirementCollector — optional fields (issue #1259)", () => {
     // The run replaces VDATEs before named VALUEs, so the date prompt comes
     // first and the VALUE reuses its answer, wherever the VALUE sits.
     const rc = new RequirementCollector(makeApp(), makePlugin());
-    await rc.scanString(
+    await rc.collect(
       "Starts {{VALUE:due}}\n- [ ] Throw 📅 {{VDATE:due,YYYY-MM-DD}}\n- [ ] Ship 📅 {{VALUE:due}}",
     );
 
@@ -597,7 +681,7 @@ describe("RequirementCollector — optional fields (issue #1259)", () => {
     });
 
     const withList = new RequirementCollector(makeApp(), makePlugin());
-    await withList.scanString(
+    await withList.collect(
       "{{VDATE:due,YYYY-MM-DD}} {{VALUE:low,high|name:due|default:high}}",
     );
     expect(withList.requirements.get("due")).toMatchObject({ type: "date" });
@@ -606,7 +690,7 @@ describe("RequirementCollector — optional fields (issue #1259)", () => {
 
     // The run matches the name case-insensitively: one date field, not two.
     const otherCase = new RequirementCollector(makeApp(), makePlugin());
-    await otherCase.scanString("{{VDATE:Due,YYYY-MM-DD}} {{VALUE:due}}");
+    await otherCase.collect("{{VDATE:Due,YYYY-MM-DD}} {{VALUE:due}}");
     expect([...otherCase.requirements.keys()]).toEqual(["Due"]);
     expect(otherCase.requirements.get("Due")).toMatchObject({ type: "date" });
   });
@@ -614,8 +698,8 @@ describe("RequirementCollector — optional fields (issue #1259)", () => {
   it("asks for a date when a plain {{VALUE:<name>}} in an earlier string reuses a later VDATE", async () => {
     // The file name is scanned first; the VDATE in the body parses its answer.
     const rc = new RequirementCollector(makeApp(), makePlugin());
-    await rc.scanString("{{VALUE:due}} report", true);
-    await rc.scanString("Due: {{VDATE:due,DD.MM.YYYY|tomorrow}}");
+    await rc.collect("{{VALUE:due}} report", "noteTitle");
+    await rc.collect("Due: {{VDATE:due,DD.MM.YYYY|tomorrow}}");
 
     expect([...rc.requirements.keys()]).toEqual(["due"]);
     expect(rc.requirements.get("due")).toMatchObject({
@@ -626,39 +710,39 @@ describe("RequirementCollector — optional fields (issue #1259)", () => {
 
     // The VDATE looks its name up exactly, so another case is a second prompt.
     const otherCase = new RequirementCollector(makeApp(), makePlugin());
-    await otherCase.scanString("{{VALUE:Due}} report", true);
-    await otherCase.scanString("Due: {{VDATE:due,DD.MM.YYYY}}");
+    await otherCase.collect("{{VALUE:Due}} report", "noteTitle");
+    await otherCase.collect("Due: {{VDATE:due,DD.MM.YYYY}}");
     expect([...otherCase.requirements.keys()]).toEqual(["Due", "due"]);
     expect(otherCase.requirements.get("Due")?.type).toBe("text");
   });
 
   it("keeps VDATEs whose names differ only in case apart, as the run does", async () => {
     const rc = new RequirementCollector(makeApp(), makePlugin());
-    await rc.scanString("{{VDATE:Start,YYYY-MM-DD}} {{VDATE:start,YYYY-MM-DD}}");
+    await rc.collect("{{VDATE:Start,YYYY-MM-DD}} {{VDATE:start,YYYY-MM-DD}}");
 
     expect([...rc.requirements.keys()]).toEqual(["Start", "start"]);
 
     // A reuse picks the exact name first.
-    await rc.scanString("{{VALUE:start}}", true);
+    await rc.collect("{{VALUE:start}}", "noteTitle");
     expect(rc.requirements.get("start")?.pathContext).toBe(true);
     expect(rc.requirements.get("Start")?.pathContext).toBeFalsy();
 
     // Two case-insensitive matches are ambiguous: the VALUE asks for itself.
-    await rc.scanString("{{VALUE:START}}");
+    await rc.collect("{{VALUE:START}}");
     expect(rc.requirements.get("START")?.type).toBe("text");
   });
 
   it("applies the AND rule across VDATE occurrences and scan calls", async () => {
     const rc = new RequirementCollector(makeApp(), makePlugin());
-    await rc.scanString("{{VDATE:due,YYYY-MM-DD|optional}}");
-    await rc.scanString("Week: {{VDATE:due,gggg-[W]WW}}");
+    await rc.collect("{{VDATE:due,YYYY-MM-DD|optional}}");
+    await rc.collect("Week: {{VDATE:due,gggg-[W]WW}}");
 
     expect(rc.requirements.get("due")?.optional).toBe(false);
   });
 
   it("keeps option-list and custom tokens optional-aware", async () => {
     const rc = new RequirementCollector(makeApp(), makePlugin());
-    await rc.scanString("{{VALUE:low,med,high|optional}}");
+    await rc.collect("{{VALUE:low,med,high|optional}}");
 
     expect(rc.requirements.get("low,med,high")).toMatchObject({
       type: "dropdown",
@@ -669,7 +753,7 @@ describe("RequirementCollector — optional fields (issue #1259)", () => {
   // #239: commas inside a quoted option must survive the preflight (one-page) path.
   it("collects a quoted-comma option as a single dropdown entry", async () => {
     const rc = new RequirementCollector(makeApp(), makePlugin());
-    await rc.scanString('{{VALUE:"a, b",c}}');
+    await rc.collect('{{VALUE:"a, b",c}}');
 
     const dropdown = Array.from(rc.requirements.values()).find(
       (r) => r.type === "dropdown",
@@ -679,7 +763,7 @@ describe("RequirementCollector — optional fields (issue #1259)", () => {
 
   it("collects quoted-comma text labels aligned with their items", async () => {
     const rc = new RequirementCollector(makeApp(), makePlugin());
-    await rc.scanString('{{VALUE:high,"a, b"|text:"High, urgent","A or B"}}');
+    await rc.collect('{{VALUE:high,"a, b"|text:"High, urgent","A or B"}}');
 
     const dropdown = Array.from(rc.requirements.values()).find(
       (r) => r.type === "dropdown",
@@ -690,7 +774,7 @@ describe("RequirementCollector — optional fields (issue #1259)", () => {
 
   it("a single quoted option records a text field, not a dropdown (preflight == runtime)", async () => {
     const rc = new RequirementCollector(makeApp(), makePlugin());
-    await rc.scanString('{{VALUE:"a, b"}}');
+    await rc.collect('{{VALUE:"a, b"}}');
 
     expect(rc.requirements.get('"a, b"')?.type).toBe("text");
   });
@@ -699,7 +783,7 @@ describe("RequirementCollector — optional fields (issue #1259)", () => {
     const rc = new RequirementCollector(makeApp(), makePlugin());
     // Option-less reuse recorded first, then the named definition upgrades it to
     // a dropdown — the quoted default must unwrap to match an unquoted option.
-    await rc.scanString(
+    await rc.collect(
       '{{VALUE:category|default:"a, b"}} {{VALUE:c,"a, b"|name:category}}',
     );
 
@@ -714,7 +798,7 @@ describe("RequirementCollector — optional fields (issue #1259)", () => {
 describe("RequirementCollector property types (#757)", () => {
   const run = async (template: string) => {
     const rc = new RequirementCollector(makeApp(), makePlugin());
-    await rc.scanString(template);
+    await rc.collect(template);
     return Object.fromEntries(
       Array.from(rc.requirements.values()).map((r) => [r.id, r]),
     );

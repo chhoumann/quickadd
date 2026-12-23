@@ -16,7 +16,7 @@ import { settingsStore } from "src/settingsStore";
 import { normalizeNumericValue, normalizeSliderValue } from "src/utils/valueSyntax";
 import { decodeFileValue } from "src/utils/fileSyntax";
 import { basenameWithoutMdOrCanvas } from "src/utils/pathUtils";
-import type { FieldRequirement } from "./RequirementCollector";
+import type { FieldRequirement } from "./fieldRequirements";
 import { resolveDropdownInitialValue } from "./suggesterValueMapping";
 import { decodeDateToken, encodeDateToken } from "../utils/dateTokenCodec";
 import { namesExistingNote } from "src/engine/helpers/captureTargetResolution";

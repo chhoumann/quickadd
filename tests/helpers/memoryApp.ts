@@ -95,6 +95,7 @@ export function createMemoryApp(notes: Record<string, string> = {}) {
 			trigger: vi.fn(),
 		},
 		plugins: { plugins: {} as Record<string, unknown> },
+		internalPlugins: { plugins: {} as Record<string, unknown> },
 	};
 
 	return {

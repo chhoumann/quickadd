@@ -279,14 +279,16 @@ export abstract class PreviewFormatter extends Formatter {
 		| { format: string; text?: string; answered: false } {
 		const { withTime, snap, caseStyle } = options;
 		const format = dateFormat?.trim() || defaultDateVariableFormat(withTime);
-		rememberDateVariableFormat(this.variables, variableName, format);
-
 		const stored = renderStoredDateVariable(
 			this.variables.get(variableName),
 			format,
 			snap,
 			this.dateParser,
 		);
+		// As in the run, a {{VALUE}} that reuses a typed date then writes it in this format.
+		if (stored?.normalized !== undefined) this.variables.set(variableName, stored.normalized);
+		rememberDateVariableFormat(this.variables, variableName, format);
+
 		if (stored) {
 			return {
 				format,

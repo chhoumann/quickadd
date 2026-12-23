@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { FieldRequirement } from "./RequirementCollector";
+import type { FieldRequirement } from "./fieldRequirements";
 
 // collectChoiceRequirements imports the vault and script helpers and the logger; mock them so
 // the pure getUnresolvedRequirements helper can be exercised in isolation.

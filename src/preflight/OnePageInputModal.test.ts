@@ -2,7 +2,7 @@
 import { ensureObsidianDomPolyfills, modalButton } from "../../tests/helpers/preflight/modal";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Platform, type App } from "obsidian";
-import type { FieldRequirement } from "./RequirementCollector";
+import type { FieldRequirement } from "./fieldRequirements";
 import { OnePageInputModal } from "./OnePageInputModal";
 import { UserCancelError } from "../errors/UserCancelError";
 import { buildValueVariableKey } from "src/utils/valueSyntax";

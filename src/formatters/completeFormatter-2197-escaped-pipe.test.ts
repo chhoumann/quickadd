@@ -208,7 +208,7 @@ describe("#2197 escaped pipes inside tokens in a table cell", () => {
 	it("resolves a template path from a global the way preflight does", async () => {
 		const globals = { source: "{{FILE:Templates\\|path}}" };
 		const collector = new RequirementCollector(app, makePlugin(globals));
-		await collector.scanString("{{GLOBAL_VAR:source}}", true, "templatePath");
+		await collector.collect("{{GLOBAL_VAR:source}}", "templatePath");
 		const key = parseFileToken("Templates|path")!.variableKey;
 		expect(collector.requirements.get(key)?.options).toEqual([
 			`${FILE_PICK_PREFIX}Templates/Note.md`,

@@ -1,3 +1,4 @@
+import { hasAnswer } from "src/formatters/inputTokens";
 import type { IChoiceExecutor } from "src/IChoiceExecutor";
 import type { TemplateNoteSelection } from "src/utils/templateNoteDiscovery";
 
@@ -69,7 +70,7 @@ export async function withPreparedChoiceInputs<T>(
 	const previousValue = executor.variables.get("value");
 	let temporaryValue = false;
 	for (const [key, value] of inputs.values) {
-		if (executor.variables.get(key) != null) continue;
+		if (hasAnswer(executor.variables, key)) continue;
 		executor.variables.set(key, value);
 		if (key === "value") temporaryValue = true;
 	}

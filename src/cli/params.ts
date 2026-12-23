@@ -2,7 +2,7 @@ import type { App, CliData, CliFlags, TFile } from "obsidian";
 import type { AppProvider, ChoiceLookup } from "../types/pluginContext";
 import type IChoice from "../types/choices/IChoice";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
-import type { FieldRequirement } from "../preflight/RequirementCollector";
+import type { FieldRequirement } from "../preflight/fieldRequirements";
 import { QA_INTERNAL_DATE_ORIGIN } from "../constants";
 import { normalizeVaultPath } from "../utils/pathUtils";
 import { describeCurrentNoteUse } from "./currentNoteUse";
@@ -170,6 +170,11 @@ export function resolveChoiceFromParams(plugin: Pick<ChoiceLookup, "getChoiceByI
 	}
 
 	throw new Error("Missing choice selector. Provide either choice=<name> or id=<id>");
+}
+
+/** The flags that answer what is missing. An input that only the run can name has none. */
+export function missingFlagsFor(requirements: readonly FieldRequirement[]): string[] {
+	return requirements.filter(({ unnamed }) => !unnamed).map(missingFlagFor);
 }
 
 /** The flag that answers a missing input: the run's day is `date=`, anything else `value-<id>=`. */

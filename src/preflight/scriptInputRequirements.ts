@@ -3,6 +3,47 @@ import type { NumericInputConfig, ParsedOptions, SliderConfig } from "src/utils/
 import { resolveNumericInput } from "src/utils/valueNumeric";
 import { SILENT_WARN } from "src/utils/warnSink";
 import { hasNonStringOptions } from "src/api/requestInputOptions";
+import type { App } from "obsidian";
+import type { IUserScript } from "src/types/macros/commands";
+import { log } from "src/logger/logManager";
+import { getUserScriptPreloadKey, isUserScriptLoadError, loadUserScript, type LoadedUserScript } from "src/utils/userScript";
+
+/** The inputs a user script declares in `quickadd.inputs`. One that cannot be read declares none. */
+export async function collectUserScriptInputs(
+	app: App,
+	command: IUserScript,
+	preloaded?: Map<string, LoadedUserScript>,
+): Promise<FieldRequirement[]> {
+	try {
+		const loaded = await loadOnce(app, command, preloaded);
+		return getQuickAddScriptInputs(loaded?.script)
+			.map(toFieldRequirement)
+			.filter((requirement) => requirement !== null);
+	} catch (error) {
+		const problem = `could not inspect user script '${command.path ?? command.id}': ${error instanceof Error ? error.message : String(error)}`;
+		if (isUserScriptLoadError(error)) log.logMessage(`QuickAdd preflight ${problem}`);
+		else log.logWarning(`Preflight ${problem}`);
+		return [];
+	}
+}
+
+/**
+ * Reuses an already-loaded module and keeps what it loads, so the engine does
+ * not run the module body again. The key is member-aware because the cached
+ * `script` is the drilled export.
+ */
+async function loadOnce(
+	app: App,
+	command: IUserScript,
+	preloaded?: Map<string, LoadedUserScript>,
+): Promise<LoadedUserScript | undefined> {
+	const key = getUserScriptPreloadKey(command);
+	const known = key === undefined ? undefined : preloaded?.get(key);
+	if (known !== undefined) return known;
+	const loaded = await loadUserScript(command, app, { reportLoadErrors: false });
+	if (key !== undefined && loaded !== undefined) preloaded?.set(key, loaded);
+	return loaded;
+}
 
 const VALID_FIELD_TYPES: FieldType[] = [
 	"text",
@@ -16,55 +57,49 @@ const VALID_FIELD_TYPES: FieldType[] = [
 	"suggester",
 ];
 
-function isFieldType(value: unknown): value is FieldType {
-	return (
-		typeof value === "string" &&
-		VALID_FIELD_TYPES.includes(value as FieldType)
-	);
-}
+const text = (value: unknown) => (typeof value === "string" ? value : undefined);
+const flag = (value: unknown) => (typeof value === "boolean" ? value : undefined);
 
-export function toFieldRequirement(input: unknown): FieldRequirement | null {
+function toFieldRequirement(input: unknown): FieldRequirement | null {
 	if (!input || typeof input !== "object") return null;
-
 	const value = input as Record<string, unknown>;
-	const id = value.id;
-	const type = value.type;
-	if (typeof id !== "string" || !isFieldType(type)) return null;
-	const numericConfig = parseNumericConfig(value.numericConfig);
-	const sliderConfig = parseSliderConfig(value.sliderConfig);
-	const fieldType = type === "slider" && !sliderConfig ? "number" : type;
-	const options = Array.isArray(value.options) ? (value.options as unknown[]) : undefined;
-	const runtimeOnly = hasNonStringOptions(options);
-	const stringOptions = runtimeOnly ? undefined : (options as string[] | undefined);
-	const defaultValue = value.defaultValue;
-	const suggesterConfig = parseSuggesterConfig(value.suggesterConfig);
-	const renderItem = (value.suggesterConfig as { renderItem?: unknown } | undefined)?.renderItem;
+	const id = text(value.id);
+	const type = VALID_FIELD_TYPES.find((valid) => valid === value.type);
+	if (id === undefined || !type) return null;
 
+	const sliderConfig = parseSliderConfig(value.sliderConfig);
 	return {
 		id,
-		label: typeof value.label === "string" ? value.label : id,
-		type: fieldType,
-		placeholder:
-			typeof value.placeholder === "string" ? value.placeholder : undefined,
-		defaultValue: typeof defaultValue === "string" ? defaultValue : undefined,
-		defaultValues: Array.isArray(defaultValue)
-			? defaultValue.filter((entry): entry is string => typeof entry === "string")
+		label: text(value.label) ?? id,
+		type: type === "slider" && !sliderConfig ? "number" : type,
+		placeholder: text(value.placeholder),
+		defaultValue: text(value.defaultValue),
+		defaultValues: Array.isArray(value.defaultValue)
+			? value.defaultValue.filter((entry): entry is string => typeof entry === "string")
 			: undefined,
-		numericConfig: sliderConfig ?? numericConfig,
+		numericConfig: sliderConfig ?? parseNumericConfig(value.numericConfig),
 		sliderConfig,
-		options: stringOptions,
-		displayOptions: stringOptions && parseDisplayOptions(value.displayOptions, stringOptions),
-		suggesterConfig,
-		renderOption: !runtimeOnly && typeof renderItem === "function"
+		suggesterConfig: parseSuggesterConfig(value.suggesterConfig),
+		...parseOptions(value),
+		dateFormat: text(value.dateFormat),
+		description: text(value.description),
+		optional: flag(value.optional),
+		source: "script",
+	};
+}
+
+/** The form shows text. An input whose options are anything else is asked by the script's own prompt. */
+function parseOptions(value: Record<string, unknown>): Partial<FieldRequirement> {
+	const options = Array.isArray(value.options) ? (value.options as unknown[]) : undefined;
+	if (hasNonStringOptions(options)) return { runtimeOnly: true };
+	const strings = options as string[] | undefined;
+	const renderItem = (value.suggesterConfig as { renderItem?: unknown } | undefined)?.renderItem;
+	return {
+		options: strings,
+		displayOptions: strings && parseDisplayOptions(value.displayOptions, strings),
+		renderOption: typeof renderItem === "function"
 			? (option, el) => (renderItem as (value: string, el: HTMLElement) => void)(option, el)
 			: undefined,
-		runtimeOnly: runtimeOnly ? true : undefined,
-		dateFormat:
-			typeof value.dateFormat === "string" ? value.dateFormat : undefined,
-		description:
-			typeof value.description === "string" ? value.description : undefined,
-		optional: typeof value.optional === "boolean" ? value.optional : undefined,
-		source: "script",
 	};
 }
 
@@ -98,13 +133,12 @@ function parseDisplayOptions(value: unknown, options: string[]): string[] | unde
 function parseSuggesterConfig(value: unknown): FieldRequirement["suggesterConfig"] {
 	if (!value || typeof value !== "object") return undefined;
 	const raw = value as Record<string, unknown>;
-	const flag = (key: string) => (typeof raw[key] === "boolean" ? raw[key] : undefined);
 	return {
-		allowCustomInput: flag("allowCustomInput"),
-		caseSensitive: flag("caseSensitive"),
-		multiSelect: flag("multiSelect"),
-		returnArray: flag("returnArray"),
-		separator: typeof raw.separator === "string" ? raw.separator : undefined,
+		allowCustomInput: flag(raw.allowCustomInput),
+		caseSensitive: flag(raw.caseSensitive),
+		multiSelect: flag(raw.multiSelect),
+		returnArray: flag(raw.returnArray),
+		separator: text(raw.separator),
 	};
 }
 
@@ -116,7 +150,7 @@ function parseSliderConfig(value: unknown): SliderConfig | undefined {
 	return resolveNumericInput(numericOptions(value), "", "slider", SILENT_WARN).sliderConfig;
 }
 
-export function getQuickAddScriptInputs(value: unknown): unknown[] {
+function getQuickAddScriptInputs(value: unknown): unknown[] {
 	if (!value || (typeof value !== "object" && typeof value !== "function")) return [];
 	const quickadd = (value as { quickadd?: unknown }).quickadd;
 	if (!quickadd || typeof quickadd !== "object") return [];

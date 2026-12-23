@@ -11,8 +11,8 @@ import { getExistingNoteAction } from "src/template/fileExistsPolicy";
 import { commandListOf, isCommandLike } from "src/utils/macroUtils";
 import { currentSelection } from "src/utils/currentFile";
 import { classifyStep } from "./macroCommandRole";
-import { collectRunRequirements, stepFields, unresolvedRequirementIds } from "./collectChoiceRequirements";
-import type { FieldGroup, FieldRequirement } from "./RequirementCollector";
+import { collectRunRequirements, fieldsForExistingNote, stepFields, unresolvedRequirementIds } from "./collectChoiceRequirements";
+import type { FieldGroup, FieldRequirement } from "./fieldRequirements";
 import { mergeRepeatedRequirement } from "./fieldRequirements";
 import { isDiscoveryMacro, markDiscoveryMacro, setPreparedChoiceInputs } from "./preparedChoiceInputs";
 import { usesSelectionAsCaptureValue } from "src/utils/captureAction";
@@ -135,7 +135,6 @@ export async function buildDiscoveryFormPlan(
 	const consumers = new Map<string, Array<DiscoveryInputCondition | null>>();
 	const config: DiscoveryFormConfig = { notes: [], visibleForNotes: new Map(), fieldUsages: new Map() };
 	const steps: DiscoveryFormStep[] = [];
-	// A Template run on its own is its only step, and the caller's day is its to answer.
 	const stepsAreNested = isMacroChoice(choice);
 	const unresolved = unresolvedRequirementIds(run, executor.variables);
 	for (const asker of [run.self, ...run.steps]) {
@@ -161,14 +160,8 @@ export async function buildDiscoveryFormPlan(
 		}
 		const existingNoteInputs = new Map<string, FieldRequirement>();
 		if (discovery && getExistingNoteAction(discovery.existingNoteAction) !== "open") {
-			// Applied to a note that exists, the Template formats neither a folder nor a file name.
-			const existingTarget: ITemplateChoice = {
-				...discovery,
-				fileNameFormat: { enabled: false, format: "" },
-				folder: { ...discovery.folder, enabled: false },
-			};
-			const existing = await collectRunRequirements(app, plugin, executor, existingTarget, { step: stepsAreNested });
-			for (const requirement of existing ? stepFields(existing.self) : []) {
+			const earlier = new Map([...requirements, ...collected.map((field) => [field.id, field] as const)]);
+			for (const requirement of await fieldsForExistingNote(app, plugin, executor, asker, discovery, earlier)) {
 				existingNoteInputs.set(requirement.id, requirement);
 			}
 		}

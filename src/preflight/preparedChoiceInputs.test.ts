@@ -75,6 +75,16 @@ describe("prepared choice inputs", () => {
 		expect(run.variables.get("value")).toBe("Script output");
 	});
 
+	it("answers a math expression that was given up front as an empty text", async () => {
+		const run = executor();
+		run.variables.set("mvalue", "");
+		setPreparedChoiceInputs(run, "template", { choiceId: "template", values: new Map([["mvalue", "1+1"]]), discovery: null });
+
+		await withPreparedChoiceInputs(run, "template", async () => {
+			expect(run.variables.get("mvalue")).toBe("1+1");
+		});
+	});
+
 	it("restores anonymous input and active discovery after cancellation", async () => {
 		const run = executor();
 		run.variables.set("value", null);

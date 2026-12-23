@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { App } from "obsidian";
 import type QuickAdd from "../main";
 import { setQuickAddInstance } from "../quickAddInstance";
-import type { FieldRequirement } from "./RequirementCollector";
+import type { FieldRequirement } from "./fieldRequirements";
 import { OnePageInputModal } from "./OnePageInputModal";
 
 const { fileSuggesters, tagSuggesters } = vi.hoisted(() => ({

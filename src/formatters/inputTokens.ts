@@ -149,6 +149,17 @@ export function inputTokensIn<Kind extends InputToken["kind"]>(input: string, ki
 		.filter((token) => token !== null);
 }
 
+/** Whether the run uses `answer` for `{{MVALUE}}`. It asks for an expression when this one is blank. */
+export function isMathAnswer(answer: unknown): answer is string {
+	return typeof answer === "string" && answer.trim() !== "";
+}
+
+/** Whether `answers` holds one under `key` that the run uses instead of asking. An empty text is one, except for a math expression. */
+export function hasAnswer(answers: ReadonlyMap<string, unknown>, key: string): boolean {
+	const answer = answers.get(key);
+	return key === "mvalue" ? isMathAnswer(answer) : answer != null;
+}
+
 /**
  * The key of the answer a placeholder reuses, or undefined when it has to ask.
  * A `{{VALUE:<name>}}` and a FIELD's `|name:` find a name in any case. A VDATE

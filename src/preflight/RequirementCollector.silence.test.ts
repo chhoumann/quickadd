@@ -55,14 +55,14 @@ describe("#1558 the preflight scan does not re-report the run's warnings", () =>
 
 	for (const input of cases) {
 		it(`stays silent scanning ${input}`, async () => {
-			await new RequirementCollector(app, plugin).scanString(input);
+			await new RequirementCollector(app, plugin).collect(input);
 			expect(reported).toEqual([]);
 		});
 	}
 
 	it("still collects the requirement it was scanning for", async () => {
 		const collector = new RequirementCollector(app, plugin);
-		await collector.scanString("{{VALUE:title|case:pasc}}");
+		await collector.collect("{{VALUE:title|case:pasc}}");
 		expect(collector.requirements.size).toBe(1);
 	});
 });

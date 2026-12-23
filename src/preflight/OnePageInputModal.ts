@@ -17,7 +17,7 @@ import {
 import { PEEK_SHORTCUT_KEY } from "src/gui/promptShortcuts";
 import { FileSuggester } from "src/gui/suggesters/fileSuggester";
 import { TagSuggester } from "src/gui/suggesters/tagSuggester";
-import type { FieldGroup, FieldRequirement } from "./RequirementCollector";
+import type { FieldGroup, FieldRequirement } from "./fieldRequirements";
 import type { ImagePasteHandle } from "src/gui/imagePasteHandler";
 import { attachImagePasteHandler } from "src/gui/imagePasteHandler";
 import { promptCancelled } from "../errors/UserCancelError";

@@ -6,7 +6,7 @@ import { setQuickAddInstance } from "../quickAddInstance";
 import { UserCancelError } from "../errors/UserCancelError";
 import { PEEK_HIDDEN_CLASS } from "../gui/promptPeek/InputPromptPeek";
 import { PromptPeekSession } from "../gui/promptPeek/PromptPeekSession";
-import type { FieldRequirement } from "./RequirementCollector";
+import type { FieldRequirement } from "./fieldRequirements";
 import { OnePageInputModal } from "./OnePageInputModal";
 
 vi.mock("src/gui/suggesters/fileSuggester", () => ({

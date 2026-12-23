@@ -255,7 +255,7 @@ class DocsExampleFormatter extends FormatterStub {
 
 const makeApp = () =>
 	({
-		workspace: { getActiveFile: () => null },
+		workspace: { getActiveFile: () => null, getActiveViewOfType: () => null, getMostRecentLeaf: () => null },
 		vault: { getAbstractFileByPath: () => null, cachedRead: async () => "" },
 	}) as any;
 
@@ -310,11 +310,11 @@ describe("Format Syntax documentation examples", () => {
 		for (const example of CURRENT_AND_2120_EXAMPLES) {
 			const collector = new RequirementCollector(makeApp(), makePlugin());
 
-			await expect(collector.scanString(example), example).resolves.toBeUndefined();
+			await expect(collector.collect(example), example).resolves.toBeTypeOf("string");
 		}
 
 		const collector = new RequirementCollector(makeApp(), makePlugin());
-		await collector.scanString(CURRENT_AND_2120_EXAMPLES.join("\n"));
+		await collector.collect(CURRENT_AND_2120_EXAMPLES.join("\n"));
 
 		expect(collector.requirements.get("due")).toMatchObject({
 			type: "date",
@@ -365,7 +365,7 @@ describe("Format Syntax documentation examples", () => {
 			await expect(formatter.render(example), example).resolves.not.toMatch(
 				/\{\{[^}]+}}/,
 			);
-			await expect(collector.scanString(example), example).resolves.toBeUndefined();
+			await expect(collector.collect(example), example).resolves.toBeTypeOf("string");
 		}
 	});
 });

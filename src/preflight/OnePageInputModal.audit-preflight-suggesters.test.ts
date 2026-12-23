@@ -2,7 +2,7 @@
 import { ensureObsidianDomPolyfills, modalButton } from "../../tests/helpers/preflight/modal";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { App } from "obsidian";
-import type { FieldRequirement } from "./RequirementCollector";
+import type { FieldRequirement } from "./fieldRequirements";
 
 const { noticeMessages } = vi.hoisted(() => ({
 	noticeMessages: [] as string[],

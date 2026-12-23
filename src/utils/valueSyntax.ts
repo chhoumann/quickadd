@@ -3,7 +3,7 @@ import { parseOptions, extractBareValueFlags } from "./valueOptions";
 import { resolveNumericInput } from "./valueNumeric";
 import { splitQuotedCommaList, unwrapQuotedValue } from "./valueQuotedList";
 export { normalizeNumericValue, normalizeSliderValue } from "./valueNumeric";
-export { splitQuotedCommaList, unwrapQuotedValue } from "./valueQuotedList";
+export { unwrapQuotedValue } from "./valueQuotedList";
 import { splitPipeParts, stripLeadingPipe } from "./pipeSyntax";
 import { isSupportedCaseStyle, SUPPORTED_CASE_STYLES } from "./caseTransform";
 import type { MultiValueFormat } from "./multiValueFormat";

@@ -17,7 +17,7 @@ import { escapeValueInsideQuotedYamlScalar, quoteYamlDouble, shouldQuoteTextScal
 import { applyFieldOutput } from "../utils/fieldLinks";
 import { stringifyPropertyTokenValue } from "../utils/propertyCaptureFormat";
 import { everyToken, type TokenReplacement } from "./helpers/tokenScan";
-import { type DateToken, type FieldToken, type FileToken, type InputToken, reusedAnswerKey, type StoredInputToken } from "./inputTokens";
+import { type DateToken, type FieldToken, type FileToken, type InputToken, isMathAnswer, reusedAnswerKey, type StoredInputToken } from "./inputTokens";
 import type { TokenPlace } from "./tokenPipeline";
 
 export type LinkToCurrentFileBehavior = "required" | "optional";
@@ -293,7 +293,7 @@ export abstract class Formatter extends ValueFormatter {
 	private async fillMathValue(): Promise<string> {
 		const collected = this.variables.get("mvalue");
 		return this.userText(
-			typeof collected === "string" && collected.trim() ? collected : await this.promptForMathValue(),
+			isMathAnswer(collected) ? collected : await this.promptForMathValue(),
 		);
 	}
 
