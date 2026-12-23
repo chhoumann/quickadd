@@ -1,55 +1,27 @@
-import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { App, TFile } from "obsidian";
-import { Notice, TFile as ObsidianTFile } from "obsidian";
-import { CaptureChoiceEngine } from "./CaptureChoiceEngine";
+import { Notice } from "obsidian";
+import { captureRun } from "../../tests/helpers/captureRun";
 import InputSuggester from "../gui/InputSuggester/inputSuggester";
 import type ICaptureChoice from "../types/choices/ICaptureChoice";
-import { createCaptureChoice } from "../types/choices/createChoice";
-import { testFormatterRuntime } from "../../tests/helpers/formatterRuntime";
 
 // The real CaptureChoiceFormatter places the text, so the engine's notice and
 // the formatter's placement are checked against each other.
 vi.mock("../quickAddSettingsTab", () => ({ DEFAULT_SETTINGS: {}, QuickAddSettingsTab: class {} }));
 vi.mock("../gui/choiceList/ChoiceView.svelte", () => ({ default: class {} }));
-vi.mock("../utils/templaterIntegration", async (importOriginal) => ({
-	...(await importOriginal<object>()),
-	templaterParseTemplate: vi.fn(async (_app: App, content: string) => content),
-}));
 
-const TARGET = "Inbox.md";
 const notices = (Notice as unknown as { instances: Array<{ message: string }> }).instances;
 
 async function capture(configure: (choice: ICaptureChoice) => void) {
-	const files = new Map([[TARGET, "# Inbox\n## Log\n- old\n## Later\n"]]);
-	const file = { path: TARGET, name: TARGET, basename: "Inbox", extension: "md" } as TFile;
-	Object.setPrototypeOf(file, ObsidianTFile.prototype);
-	const app = {
-		vault: {
-			adapter: { exists: vi.fn(async (path: string) => files.has(path)) },
-			getAbstractFileByPath: vi.fn((path: string) => (files.has(path) ? file : null)),
-			read: vi.fn(async () => files.get(TARGET) ?? ""),
-			process: vi.fn(async (_file: TFile, fn: (content: string) => string) => {
-				files.set(TARGET, fn(files.get(TARGET) ?? ""));
-				return files.get(TARGET);
-			}),
+	const { run, read } = captureRun({
+		notes: { "Inbox.md": "# Inbox\n## Log\n- old\n## Later\n" },
+		choice: (choice) => {
+			choice.prepend = false;
+			choice.format = { enabled: true, format: "- new\n" };
+			configure(choice);
 		},
-		fileManager: { generateMarkdownLink: vi.fn(() => "") },
-		workspace: {
-			getActiveFile: vi.fn(() => null),
-			getActiveViewOfType: vi.fn(() => null),
-			getLeavesOfType: vi.fn(() => []),
-		},
-		metadataCache: { getFileCache: vi.fn(() => null) },
-		plugins: { plugins: {} },
-	} as unknown as App;
-	const plugin = { settings: { globalVariables: {}, showCaptureNotification: true, choices: [] } } as never;
-	const choice = createCaptureChoice("Capture");
-	choice.captureTo = TARGET;
-	choice.format = { enabled: true, format: "- new\n" };
-	configure(choice);
-	await new CaptureChoiceEngine(app, plugin, testFormatterRuntime(app, plugin), choice, createChoiceExecutor()).run();
-	return { written: files.get(TARGET), notice: notices.at(-1)?.message };
+	});
+	await run();
+	return { written: read("Inbox.md"), notice: notices.at(-1)?.message };
 }
 
 describe("Capture write position", () => {

@@ -129,6 +129,18 @@ describe("Capture property writes", () => {
 		expect(mocks.picker).not.toHaveBeenCalled();
 	});
 
+	it("copies the note's link and opens the note when the choice says so", async () => {
+		const writeText = vi.fn(async () => {});
+		vi.stubGlobal("navigator", { clipboard: { writeText } });
+		const test = fixture("Body\n");
+		test.choice.copyLinkToClipboard = true;
+		test.choice.openFile = true;
+		await test.run();
+		expect(readCaptureFrontmatter(test.read() ?? "")).toEqual({ status: "done" });
+		expect(writeText).toHaveBeenCalledExactlyOnceWith("[[Inbox]]");
+		expect(openFile).toHaveBeenCalledExactlyOnceWith(expect.anything(), test.file, expect.anything());
+	});
+
 	it("uses the active Markdown file without requiring an editor insertion", async () => {
 		const test = fixture("Body\n");
 		test.choice.captureToActiveFile = true;

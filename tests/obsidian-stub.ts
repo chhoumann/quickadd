@@ -1,3 +1,5 @@
+import { stringify } from "yaml";
+
 // Stub module for Obsidian API used during tests
 // This file provides minimal runtime implementations for testing
 
@@ -966,6 +968,10 @@ export function parseYaml(yaml: string): Record<string, unknown> {
   return result;
 }
 
+export function stringifyYaml(value: unknown): string {
+  return stringify(value);
+}
+
 export interface FrontMatterInfo {
   exists: boolean;
   frontmatter: string;
@@ -1235,6 +1241,7 @@ export default {
   Notice,
   moment,
   parseYaml,
+  stringifyYaml,
   getFrontMatterInfo,
   normalizePath,
   debounce,

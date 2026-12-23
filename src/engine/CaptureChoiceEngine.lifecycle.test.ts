@@ -1,6 +1,7 @@
 import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Notice, TFile, type App, type MarkdownView } from "obsidian";
+import { CaptureChoiceFormatter } from "../formatters/captureChoiceFormatter";
 import { CaptureChoiceEngine } from "./CaptureChoiceEngine";
 import { createCaptureChoice } from "../types/choices/createChoice";
 import { UserCancelError } from "../errors/UserCancelError";
@@ -49,6 +50,8 @@ function makeFile(path: string): TFile {
 	file.extension = file.name.includes(".") ? file.name.slice(file.name.lastIndexOf(".") + 1) : "";
 	return file;
 }
+
+afterEach(() => vi.restoreAllMocks());
 
 type TargetKind = "note" | "canvasText";
 
@@ -322,8 +325,8 @@ describe.each<TargetKind>(["note", "canvasText"])(
 		it("propagates user cancellation without writing or recording a success outcome", async () => {
 			const h = setupCaptureHarness(targetKind, "Start", { format: "{{VALUE}}" });
 			const cancelError = new UserCancelError("Cancelled by user");
-			vi.spyOn((h.engine as any).formatter, "formatContentOnly").mockRejectedValue(cancelError);
-			vi.spyOn((h.engine as any).formatter, "formatContentWithFile").mockRejectedValue(cancelError);
+			vi.spyOn(CaptureChoiceFormatter.prototype, "formatContentOnly").mockRejectedValue(cancelError);
+			vi.spyOn(CaptureChoiceFormatter.prototype, "formatContentWithFile").mockRejectedValue(cancelError);
 
 			await h.engine.run();
 
@@ -392,14 +395,12 @@ describe("CaptureChoiceEngine canvas concurrent-edit abort through shared lifecy
 
 	it("aborts without committing or triggering Templater when configured canvas changes mid-run", async () => {
 		const h = setupCaptureHarness("canvasText", "Start", { value: "Added" });
-		const origFormat = (h.engine as any).formatter.formatContentWithFile.bind(
-			(h.engine as any).formatter,
-		);
-		vi.spyOn((h.engine as any).formatter, "formatContentWithFile").mockImplementation(
-			async (...args: unknown[]) => {
-				const res = await origFormat(...args);
+		const { formatContentWithFile } = CaptureChoiceFormatter.prototype;
+		vi.spyOn(CaptureChoiceFormatter.prototype, "formatContentWithFile").mockImplementation(
+			async function (this: CaptureChoiceFormatter, ...args) {
+				const result = await formatContentWithFile.apply(this, args);
 				h.mutateCanvasExternally("Concurrent external edit");
-				return res;
+				return result;
 			},
 		);
 

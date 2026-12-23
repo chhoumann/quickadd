@@ -375,13 +375,11 @@ describe("CaptureChoiceEngine template property types", () => {
 		};
 
 		const engine = new CaptureChoiceEngine(app, plugin, testFormatterRuntime(app, plugin), choice, choiceExecutor);
-		const applyCapturePropertyVars = vi.fn(async () => {});
-		(engine as any).applyCapturePropertyVars = applyCapturePropertyVars;
 
 		await engine.run();
 
 		expect(process).not.toHaveBeenCalled();
-		expect(applyCapturePropertyVars).not.toHaveBeenCalled();
+		expect(app.fileManager.processFrontMatter).not.toHaveBeenCalled();
 	});
 
 	it("editor-insertion (newLineBelow) inlines container values as text instead of stranding a placeholder", async () => {

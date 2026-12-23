@@ -375,8 +375,8 @@ describe("CaptureChoiceEngine |multi degradation warning", () => {
 		expect(messages.some((m) => m.includes("{{FIELD:…|multi}}"))).toBe(true);
 	});
 
-	it("still warns for {{VALUE:…|multi}}", async () => {
-		const messages = await runWithFormat("{{VALUE:a,b|multi}}");
+	it.each(["{{VALUE:a,b|multi}}", "---\nrelated: {{FILE:People|multi}}\n---\n"])("still warns for %j", async (format) => {
+		const messages = await runWithFormat(format);
 		expect(
 			messages.some((m) => m.includes("comma-separated strings")),
 		).toBe(true);
