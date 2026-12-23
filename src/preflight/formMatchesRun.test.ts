@@ -415,6 +415,14 @@ describe("the form asks in the run's words", () => {
 			choice: capture("{{VALUE:entry|default:Log {{DATE:YYYY-MM-DD}}}}"),
 		}, { id: "entry", label: "entry", defaultValue: "Log 2026-02-28" }],
 
+		["a default that holds a date, with One entry per line", {
+			choice: capture("- {{VALUE|label:Tasks|default:Log {{DATE:YYYY-MM-DD}}}}", { eachLine: true }),
+		}, { id: "value", label: "Tasks", defaultValue: "Log 2026-02-28" }],
+
+		["a default that holds the time, with One entry per line", {
+			choice: capture("- {{VALUE|label:Tasks|default:At {{TIME}}}}", { eachLine: true }),
+		}, { id: "value", label: "Tasks", defaultValue: "At 11:45" }],
+
 		["a default that holds a link to the daily note", {
 			choice: capture("{{VALUE:source|default:{{DAILY|link}}}}"),
 		}, { id: "source", label: "source", defaultValue: "[[Journal/2026-02-28]]" }],

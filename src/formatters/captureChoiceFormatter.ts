@@ -369,7 +369,8 @@ export class CaptureChoiceFormatter extends CompleteFormatter {
 		// Only the capture format itself; anything it formats later is whole.
 		this.splitValueLines = false;
 
-		const expanded = await this.expandCodeAndIncludes(input);
+		// Dates come before {{VALUE}} here too, so its default can hold one.
+		const expanded = this.replaceTimeInString(this.replaceDateInString(await this.expandCodeAndIncludes(input)));
 		if (!NAME_VALUE_REGEX.test(expanded)) return this.formatScalarTokens(expanded);
 		const answer = await this.resolveValue(expanded);
 		const lines = answer.split(/\r\n|\r|\n/).map((line) => line.trim()).filter(Boolean);
