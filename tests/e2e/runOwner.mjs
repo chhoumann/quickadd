@@ -9,18 +9,31 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { loadRunnerConfig, resolveInstanceOptions, resolveProvisionOptions, stopInstance } from "obsidian-e2e/runner";
 
 /**
+ * Whether Vitest workers after the first may have an Obsidian of their own. On
+ * macOS every instance opens a window on the desktop, and without a started
+ * instance there is none to place the others next to. Everywhere else the suite
+ * keeps to the first instance, whatever number of workers Vitest is told to use.
+ *
+ * @param {string | undefined} firstVault
+ * @returns {firstVault is string}
+ */
+export function mayStartExtraInstances(firstVault) {
+	return process.platform === "linux" && Boolean(firstVault);
+}
+
+/**
  * Makes this process the one that may start, stop and delete the instances that
  * belong to `firstVault`, or fails if a live run is. Returns the release.
  *
  * The claim is a Linux abstract socket: only one process can listen on a name,
- * and the kernel frees it when that process dies, however it dies. Other
- * platforms start no extra instances.
+ * and the kernel frees it when that process dies, however it dies. Without
+ * extra instances there is nothing to claim.
  *
  * @param {string} firstVault
  * @returns {Promise<() => void>}
  */
 export async function claimRun(firstVault) {
-	if (process.platform !== "linux") return () => {};
+	if (!mayStartExtraInstances(firstVault)) return () => {};
 	const name = createHash("sha256").update(path.resolve(firstVault)).digest("hex").slice(0, 16);
 	// An interrupted Vitest needs a moment to exit. A live run outlasts any wait.
 	for (const deadline = Date.now() + 2_000; ;) {

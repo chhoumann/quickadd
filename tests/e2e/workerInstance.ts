@@ -2,7 +2,7 @@ import { cp } from "node:fs/promises";
 import path from "node:path";
 import { createObsidianClient, resolveObsidianEnvOptions } from "obsidian-e2e";
 import { ensureObsidianInstance, isInstanceReady } from "obsidian-e2e/runner";
-import { workerInstance } from "./runOwner.mjs";
+import { mayStartExtraInstances, workerInstance } from "./runOwner.mjs";
 
 /**
  * Vitest runs one spec file per worker and numbers its workers from 1. Worker 1
@@ -11,12 +11,12 @@ import { workerInstance } from "./runOwner.mjs";
  * X display, so specs in different workers share no state. `runOwner.mjs` says
  * who removes them.
  */
-const FIRST_VAULT = process.env.OBSIDIAN_E2E_VAULT_PATH ?? "";
+const FIRST_VAULT = process.env.OBSIDIAN_E2E_VAULT_PATH;
 const FIRST_HOME = process.env.OBSIDIAN_E2E_OBSIDIAN_HOME ?? "";
 
 /** Points this worker at its own Obsidian, starting it for the worker's first spec file. */
 export async function useWorkerInstance(worker: number) {
-	if (worker === 1) return;
+	if (worker === 1 || !mayStartExtraInstances(FIRST_VAULT)) return;
 	const { config, options } = await workerInstance(FIRST_VAULT, worker);
 	const { vaultName, vaultPath, obsidianHome } = options;
 	if (!await isInstanceReady(options)) {
@@ -34,14 +34,14 @@ export async function useWorkerInstance(worker: number) {
 		OBSIDIAN_E2E_VAULT_PATH: vaultPath,
 		OBSIDIAN_E2E_OBSIDIAN_HOME: obsidianHome,
 	});
-	if (process.env.OBSIDIAN_E2E_TEMPLATER === "1") await enableTemplater(vaultPath);
+	if (process.env.OBSIDIAN_E2E_TEMPLATER === "1") await enableTemplater(FIRST_VAULT, vaultPath);
 }
 
 /** `.agents/run-e2e` installed the pinned Templater into the first vault. */
-async function enableTemplater(vaultPath: string) {
+async function enableTemplater(firstVault: string, vaultPath: string) {
 	const plugin = path.join(".obsidian", "plugins", "templater-obsidian");
 	for (const file of ["main.js", "manifest.json", "styles.css"]) {
-		await cp(path.join(FIRST_VAULT, plugin, file), path.join(vaultPath, plugin, file));
+		await cp(path.join(firstVault, plugin, file), path.join(vaultPath, plugin, file));
 	}
 	const enabled = await createObsidianClient(resolveObsidianEnvOptions()).dev.evalJsonAsync<boolean>(`(async () => {
 		await app.plugins.loadManifests();
