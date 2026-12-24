@@ -77,7 +77,7 @@ brief that a skill-less agent still needs.
   run builds `main.js` and replaces any running instance and the vault with
   fresh ones, so manual-testing state is gone afterwards. The full suite takes
   several minutes; write its output to a file rather than piping it.
-- On Linux the suite runs up to four spec files at once, each worker with an
+- On Linux the suite runs up to six spec files at once, each worker with an
   Obsidian of its own (`tests/e2e/workerInstance.ts`). Specs in one file share
   an instance and run in order. To debug in one instance, add `--maxWorkers=1`.
 - Close modals with Escape or their close button (`closeOpenPrompts` in
