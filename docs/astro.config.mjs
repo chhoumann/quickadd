@@ -68,6 +68,27 @@ function siteContent() {
 	};
 }
 
+/**
+ * Fontsource swaps Inter and JetBrains Mono in whenever they arrive, which
+ * rewraps the text and moves the page. With `optional`, a font that is late on a
+ * first visit is used from the next page on instead.
+ * @type {NonNullable<import("astro").AstroUserConfig["vite"]>["css"]}
+ */
+const css = {
+	postcss: {
+		plugins: [
+			{
+				postcssPlugin: "quickadd:optional-fonts",
+				Declaration: {
+					"font-display": (decl) => {
+						if (decl.value === "swap" && decl.source?.input.file?.includes("@fontsource")) decl.value = "optional";
+					},
+				},
+			},
+		],
+	},
+};
+
 /** @type {{ label: string, items: string[] }[]} */
 const groups = [
 	{
@@ -220,6 +241,6 @@ config.image = {
 	service: { entrypoint: "astro/assets/services/sharp", config: { limitInputPixels: false } },
 };
 config.integrations = [enforceExplicitSlugs(), ...(config.integrations ?? [])];
-config.vite = { plugins: [siteContent()] };
+config.vite = { plugins: [siteContent()], css };
 
 export default defineConfig(config);

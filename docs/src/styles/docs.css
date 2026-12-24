@@ -6,7 +6,6 @@
 @font-face{font-family:Archivo;font-weight:100 900;font-stretch:62% 125%;font-display:swap;src:url(/fonts/ArchivoVariable.woff2) format("woff2")}
 
 :root:root {
-	--og-font-sans: "Inter Variable", "Inter Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 	--qa-display: Archivo, "Archivo Fallback", "Archivo Fallback Roboto", var(--og-font-sans);
 	--og-measure: 100%;
 }

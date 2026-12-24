@@ -1,30 +1,9 @@
 /*
- * Local fonts sized like Inter and Archivo. A page shows its fallback font until
- * the web font has loaded, so the two must wrap lines alike or the text below
- * moves on the swap. The overrides are the web font's own ascent and descent
- * divided by size-adjust. Arial covers desktop and iOS, Roboto covers Android.
- * unicode-range leaves symbols the web fonts lack, such as arrows, to the system font.
+ * Titles are drawn in a local bold font until Archivo has loaded. These are sized
+ * like Archivo, so titles wrap the same before and after the swap. The overrides
+ * are Archivo's own ascent and descent divided by size-adjust. Arial covers
+ * desktop and iOS, Roboto covers Android.
  */
-@font-face {
-	font-family: "Inter Fallback";
-	font-weight: 100 549;
-	src: local("Arial"), local("Liberation Sans"), local("Roboto"), local("Roboto Regular");
-	size-adjust: 107%;
-	ascent-override: 90.5%;
-	descent-override: 22.5%;
-	line-gap-override: 0%;
-	unicode-range: U+0-FF, U+2000-206F;
-}
-@font-face {
-	font-family: "Inter Fallback";
-	font-weight: 550 900;
-	src: local("Arial Bold"), local("Liberation Sans Bold"), local("Roboto Bold");
-	size-adjust: 101%;
-	ascent-override: 95.9%;
-	descent-override: 23.9%;
-	line-gap-override: 0%;
-	unicode-range: U+0-FF, U+2000-206F;
-}
 @font-face {
 	font-family: "Archivo Fallback";
 	font-weight: 100 900;
@@ -39,9 +18,9 @@
 	font-family: "Archivo Fallback Roboto";
 	font-weight: 100 900;
 	src: local("Roboto Bold");
-	size-adjust: 118%;
-	ascent-override: 74.4%;
-	descent-override: 17.8%;
+	size-adjust: 116%;
+	ascent-override: 75.7%;
+	descent-override: 18.1%;
 	line-gap-override: 0%;
 	unicode-range: U+0-FF, U+2000-206F;
 }
