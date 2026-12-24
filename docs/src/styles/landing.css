@@ -37,8 +37,8 @@
 	--key-shade: rgb(19 40 48 / 0.16);
 	--key-glow: rgb(17 146 135 / 0.24);
 	--shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(19 40 48 / 0.05), 0 28px 56px -28px rgb(19 40 48 / 0.28);
-	--display: Archivo, "Arial Black", sans-serif;
-	--sans: InterVariable, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	--display: Archivo, "Archivo Fallback", "Archivo Fallback Roboto", sans-serif;
+	--sans: InterVariable, "Inter Fallback", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 	--mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
 }
 :root[data-theme="dark"] {

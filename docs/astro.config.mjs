@@ -193,7 +193,10 @@ const config = createObsidianDocsConfig({
 	editBaseUrl: "https://github.com/chhoumann/quickadd/edit/master/docs/",
 	sidebar,
 	head: [
-		{ tag: "style", content: readFileSync(new URL("./src/styles/docs.css", import.meta.url), "utf8") },
+		...["font-fallbacks.css", "docs.css"].map((file) => ({
+			tag: /** @type {const} */ ("style"),
+			content: readFileSync(new URL(`./src/styles/${file}`, import.meta.url), "utf8"),
+		})),
 		{
 			tag: "meta",
 			attrs: { property: "og:image", content: "https://quickadd.obsidian.guide/img/quickadd-logo.png" },
