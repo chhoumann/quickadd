@@ -34,6 +34,9 @@ interface Ask {
 	defaultValue?: string;
 }
 
+/** The day every date prompt answers: noon local time, so it is March 4 in any timezone. */
+const PICKED_DAY = `@date:${new Date(2025, 2, 4, 12).toISOString()}`;
+
 let asked: Ask[];
 let problems: string[];
 
@@ -55,7 +58,7 @@ function answerPrompts(): void {
 		},
 		async promptForVariable(name: string, context: PromptContext) {
 			const { variableKey = name, label = name, defaultValue } = context;
-			const value = context.type === "VDATE" ? "@date:2025-03-04T05:06:07.000Z" : `typed ${name}`;
+			const value = context.type === "VDATE" ? PICKED_DAY : `typed ${name}`;
 			return answer({ key: variableKey, label, defaultValue: defaultValue || undefined }, value);
 		},
 		async suggestForValue(options: string[], _custom: boolean, { variableKey = "" }: PromptContext) {
@@ -579,7 +582,7 @@ describe("a placeholder that depends on an answer in the form", () => {
 	] as Array<[string, IChoice, string]>)("waits for the run when its default is %s", async (_name, choice, defaultValue) => {
 		vi.stubGlobal("navigator", { clipboard: { readText: async () => "clip" } });
 		const VDateInputPrompt = (await import("src/gui/VDateInputPrompt/VDateInputPrompt")).default;
-		vi.spyOn(VDateInputPrompt, "Prompt").mockResolvedValue("@date:2025-03-04T05:06:07.000Z");
+		vi.spyOn(VDateInputPrompt, "Prompt").mockResolvedValue(PICKED_DAY);
 
 		const link = (await formFor({ choice })).find((field) => field.id === "link");
 		// Listed, so `quickadd:check` reports it. The form shows no run-only field.
@@ -627,7 +630,7 @@ describe("a plain {{VALUE}} whose default holds the day the form asks for", () =
 	it("waits for the run, which prefills the picked day", async () => {
 		const choice: IChoice = { ...capture("{{VALUE|default:{{DATE:YYYY-MM-DD}}}}"), dateOrigin: { kind: "ask" } };
 		const VDateInputPrompt = (await import("src/gui/VDateInputPrompt/VDateInputPrompt")).default;
-		vi.spyOn(VDateInputPrompt, "Prompt").mockResolvedValue("@date:2025-03-04T05:06:07.000Z");
+		vi.spyOn(VDateInputPrompt, "Prompt").mockResolvedValue(PICKED_DAY);
 
 		expect((await formFor({ choice })).filter((field) => !field.runtimeOnly).map((field) => field.type)).toEqual(["date"]);
 		expect(await askedByRun({ choice })).toEqual([{ key: "value", label: undefined, defaultValue: "2025-03-04" }]);
@@ -635,12 +638,11 @@ describe("a plain {{VALUE}} whose default holds the day the form asks for", () =
 });
 
 describe("a periodic note named by the day the form asks for", () => {
-	const PICKED = "@date:2025-03-04T05:06:07.000Z";
 	const askDay = (choice: IChoice): IChoice => ({ ...choice, dateOrigin: { kind: "ask" } });
 
 	beforeEach(async () => {
 		const VDateInputPrompt = (await import("src/gui/VDateInputPrompt/VDateInputPrompt")).default;
-		vi.spyOn(VDateInputPrompt, "Prompt").mockResolvedValue(PICKED);
+		vi.spyOn(VDateInputPrompt, "Prompt").mockResolvedValue(PICKED_DAY);
 	});
 
 	// The form cannot name the note yet, so whatever holds its path is asked by the run, for the picked day.
@@ -669,7 +671,7 @@ describe("a name an earlier prompt already asks for", () => {
 	beforeEach(async () => {
 		vi.stubGlobal("navigator", { clipboard: { readText: async () => "clip" } });
 		const VDateInputPrompt = (await import("src/gui/VDateInputPrompt/VDateInputPrompt")).default;
-		vi.spyOn(VDateInputPrompt, "Prompt").mockResolvedValue("@date:2025-03-04T05:06:07.000Z");
+		vi.spyOn(VDateInputPrompt, "Prompt").mockResolvedValue(PICKED_DAY);
 	});
 
 	// A later prompt that has to wait for the run only reuses the answer, so it cannot take the field away.

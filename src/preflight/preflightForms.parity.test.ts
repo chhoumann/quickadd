@@ -365,7 +365,8 @@ describe("one place decides what a run needs", () => {
 	});
 	const callers = (call: string) => sources(SRC)
 		.filter((path) => readFileSync(path, "utf8").includes(call))
-		.map((path) => relative(SRC, path).split(sep).join("/"));
+		.map((path) => relative(SRC, path).split(sep).join("/"))
+		.sort();
 
 	// A second scanner or a second walk over a macro's steps is a second answer
 	// to "what does this run need?", and the two forms would drift apart again.
