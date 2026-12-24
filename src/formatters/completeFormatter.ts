@@ -1,16 +1,13 @@
 import { stripCursorMarkers } from "../utils/capturePlacement";
-import { tokensIn } from "./helpers/tokenScan";
 import { protectUserText, restoreUserText } from "./helpers/userText";
 import { promptForVariable, suggestForValue, suggestForValueMulti, type PromptRuntime } from "./helpers/valuePrompts";
 import { suggestForField, suggestForFile } from "./helpers/vaultPrompts";
-import { unescapePipesInTokens } from "../utils/pipeEscapes";
 import { findNextInlineScript, inlineScriptRescanFrom } from "../utils/inlineScriptSpans";
 import type { App, TFile } from "obsidian";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
 import type { ChoiceChain } from "../engine/choiceChain";
 import type { RunClocks } from "../types/dateOrigin";
-import { DATE_VARIABLE_REGEX, TITLE_REGEX } from "../constants";
-import { findDateVariableFormat } from "./helpers/dateTokens";
+import { TITLE_REGEX } from "../constants";
 import GenericSuggester from "../gui/GenericSuggester/genericSuggester";
 import InputPrompt from "../gui/InputPrompt";
 import { MathModal } from "../gui/MathModal";
@@ -96,17 +93,6 @@ export class CompleteFormatter extends Formatter {
 		return this.formatTokens(input);
 	}
 
-	protected override async expandTemplateIncludes(input: string): Promise<string> {
-		const outerIncludingText = this.includingText;
-		// Globals expand after the includes render, but a VDATE inside one still counts.
-		this.includingText = await this.replaceGlobalVarInString(input);
-		try {
-			return await super.expandTemplateIncludes(input);
-		} finally {
-			this.includingText = outerIncludingText;
-		}
-	}
-
 	protected override keepsCursorMarkers(): boolean {
 		return this.promptScope === "captureText" ||
 			(this.promptScope === "noteBody" && this.preserveTemplateCursorMarkers);
@@ -127,30 +113,8 @@ export class CompleteFormatter extends Formatter {
 	 * CaptureChoiceFormatter overrides.
 	 */
 	private get includer(): CompleteFormatter | undefined {
-		return this.templateInclusion?.includer;
-	}
-
-	/** This formatter's text while its `{{TEMPLATE:}}` includes render. */
-	private includingText: string | null = null;
-
-	/**
-	 * Includes render before the including text's `{{VDATE}}`s. So when an
-	 * include's `{{VALUE:<name>}}` reuses one, resolve that VDATE now: it asks
-	 * the date prompt (or takes the prefilled answer) and records its format, as
-	 * a reuse in the including text itself would.
-	 */
-	protected override async resolveIncludingTextDate(variableName: string): Promise<void> {
-		if (!this.includer || findDateVariableFormat(this.variables, variableName) !== undefined) return;
-		for (let includer: CompleteFormatter | undefined = this.includer; includer; includer = includer.includer) {
-			// Every VDATE a named VALUE could match, in order, as the including
-			// text's own VDATE phase would resolve them before its VALUEs.
-			const sameName = tokensIn(includer.includingText ?? "", DATE_VARIABLE_REGEX)
-				.filter((match) => match[1]?.trim().toLowerCase() === variableName.toLowerCase());
-			if (sameName.length > 0) {
-				await includer.replaceDateVariableInString(sameName.map((match) => match[0]).join(""));
-				return;
-			}
-		}
+		const includer = this.templateInclusion?.includer;
+		return includer instanceof CompleteFormatter ? includer : undefined;
 	}
 
 	protected override defersPropertyExpansion(): boolean {
@@ -255,8 +219,7 @@ export class CompleteFormatter extends Formatter {
 	 * includes. The resolved path supplies both the content and the extension.
 	 */
 	async formatTemplateFilePath(input: string): Promise<string> {
-		// Expand globals first so an injected snippet's path-safe tokens resolve.
-		const expanded = await this.replaceGlobalVarInString(unescapePipesInTokens(input));
+		const expanded = await this.expandTemplatePath(input);
 		// Before user substitution, so literal {{title}} text in an answer is allowed.
 		if (TITLE_REGEX.test(input) || TITLE_REGEX.test(expanded)) {
 			throw new Error(

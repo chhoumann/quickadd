@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
 	parseValueToken,
-	splitQuotedCommaList,
 	unwrapQuotedValue,
 } from "./valueSyntax";
+import { splitQuotedCommaList } from "./valueQuotedList";
 
 // #239: allow a comma inside a single {{VALUE:a,b}} option by quoting it.
 // The headline invariant: any list WITHOUT a balanced double-quoted field

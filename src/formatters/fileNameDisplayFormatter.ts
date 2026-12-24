@@ -9,6 +9,7 @@ import { NLDParser } from "../parsers/NLDParser";
 import type { RunClocks } from "../types/dateOrigin";
 import { getSuggestionPreview, fileNameSafeStandIn } from "./helpers/previewHelpers";
 import { protectUserText } from "./helpers/userText";
+import { formatUnknownValue } from "../utils/conditionalHelpers";
 import {
 	describeIllegalFilePathChars,
 	findIllegalFilePathChars,
@@ -82,6 +83,28 @@ export async function previewFileName(
 	if (context.answers) formatter.seedAnswers(context.answers);
 	const text = await formatter.format(format);
 	return { text, diagnostics: formatter.diagnostics.list() };
+}
+
+/**
+ * What the run writes in a path for each placeholder it already has the answer
+ * to, without asking for anything or running code. `answers` is read once, when
+ * the first placeholder is written.
+ */
+export function pathAnswerWriter(
+	app: App,
+	plugin: FormatterPluginContext,
+	answers: ReadonlyMap<string, unknown>,
+): (placeholder: string) => Promise<string> {
+	let formatter: AnswerFormatter | undefined;
+	return (placeholder) => {
+		if (!formatter) {
+			formatter = new AnswerFormatter(app, plugin);
+			// The preview shows an example for an answer that is not text, so turn one into its text first.
+			formatter.seedAnswers(Object.fromEntries([...answers].map(([key, answer]) =>
+				[key, Array.isArray(answer) ? answer : formatUnknownValue(answer)])));
+		}
+		return formatter.formatFileName(placeholder, "filePath");
+	};
 }
 
 /**
@@ -239,4 +262,9 @@ export class FileNameDisplayFormatter extends PreviewFormatter {
 			`Template "${templatePath}" is ${lines.length} lines; a file name is one line, so they are joined with spaces.`,
 		);
 	}
+}
+
+/** Writes answers only, so the rest of a placeholder may still be open. */
+class AnswerFormatter extends FileNameDisplayFormatter {
+	protected override readonly isOpen = () => true;
 }

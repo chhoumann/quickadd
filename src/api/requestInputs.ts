@@ -1,6 +1,6 @@
 import type { App } from "obsidian";
 import type { IChoiceExecutor } from "../IChoiceExecutor";
-import type { FieldRequirement } from "../preflight/RequirementCollector";
+import type { FieldRequirement } from "../preflight/fieldRequirements";
 import { OnePageInputModal } from "../preflight/OnePageInputModal";
 import type { NumericInputConfig, SliderConfig } from "../utils/valueSyntaxTypes";
 import { formatISODate } from "../utils/dateParser";

@@ -6,7 +6,7 @@ import type { ICommand, IUserScript } from "src/types/macros/commands";
 import { commandListOf, isCommandLike } from "src/utils/macroUtils";
 import { VALUE_SYNTAX } from "src/constants";
 import { shouldRunTemplateNoteDiscovery } from "src/utils/templateNoteDiscoveryEligibility";
-import type { FieldGroup } from "./RequirementCollector";
+import type { FieldGroup } from "./fieldRequirements";
 import { isTemplateChoice } from "src/types/choices/choiceGuards";
 import { classifyStep, type DeferralReason } from "./macroCommandRole";
 
@@ -16,6 +16,8 @@ type FormRosterEntry =
 			occurrenceId: string;
 			choice: ITemplateChoice | ICaptureChoice;
 			group: FieldGroup;
+			/** Whether a step runs before this one, after the form was read. */
+			isLater: boolean;
 	  }
 	| {
 			kind: "script";
@@ -60,6 +62,7 @@ export function buildFormRoster(
 	const deferred: DeferredStep[] = [];
 	let opaqueSeen = false;
 	let discoveryBoundarySeen = false;
+	let isLater = false;
 
 	for (const command of commandListOf(macro.macro?.commands)) {
 		if (!isCommandLike(command)) continue;
@@ -83,6 +86,7 @@ export function buildFormRoster(
 					occurrenceId: command.id,
 					choice,
 					group: groupForChoice(choice),
+					isLater,
 				});
 			}
 		} else if (role.collect.kind === "scriptInputs") {
@@ -97,6 +101,7 @@ export function buildFormRoster(
 		}
 
 		if (role.opaque) opaqueSeen = true;
+		isLater = true;
 	}
 
 	return { members, deferred };

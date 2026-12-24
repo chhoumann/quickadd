@@ -9,7 +9,7 @@ import { collectChoiceRequirements, getUnresolvedRequirements, listDeferredMacro
 import { analysePackagePreview, readQuickAddPackage } from "../services/packageImportService";
 import { decodeAssetPreview, type AssetPreviewContent, type PackagePreview } from "../services/packagePreview";
 import { applyInvocationDate } from "../utils/resolveDateOrigin";
-import { describeChoice, extractVariables, isTruthy, missingFlagFor, resolveChoiceFromParams, resolveCurrentNote, RESERVED_CHECK_PARAMS, setExecutorVariables, toDetailedFieldSummary, toMissingFieldSummary } from "./params";
+import { describeChoice, extractVariables, isTruthy, missingFlagsFor, resolveChoiceFromParams, resolveCurrentNote, RESERVED_CHECK_PARAMS, setExecutorVariables, toDetailedFieldSummary, toMissingFieldSummary } from "./params";
 import { describeCurrentNoteUse, type CurrentNoteUse } from "./currentNoteUse";
 
 interface CliChoiceSummary {
@@ -158,7 +158,7 @@ export async function checkChoiceHandler(
 		requiredInputCount: requirements.length,
 		missingInputCount: unresolved.length,
 		missing: unresolved.map(summarize),
-		missingFlags: unresolved.map(missingFlagFor),
+		missingFlags: missingFlagsFor(unresolved),
 		...(choice.type === "Macro"
 			? { deferred: listDeferredMacroSteps(plugin, choice, choiceExecutor.variables.get("value")) }
 			: {}),

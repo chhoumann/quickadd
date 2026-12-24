@@ -302,7 +302,9 @@ missing inputs, it returns a JSON payload with `missing` fields and
 `missingFlags` suggestions instead of opening prompts.
 
 Pass a returned `missingFlags` entry back exactly as shown. Some generated flags
-fill internal runtime selections, such as a preselected capture target file.
+fill internal runtime selections, such as a preselected capture target file. An
+input whose name only the run can know, like `{{VALUE:note {{CLIPBOARD}}}}`, is
+listed in `missing` without a flag. Run that choice with `ui`.
 
 Add `ui` to allow interactive prompts:
 

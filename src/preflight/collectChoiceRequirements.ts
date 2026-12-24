@@ -1,66 +1,36 @@
-import { captureCandidates, captureScopeFiles } from "src/engine/helpers/captureCandidates";
-import { getQuickAddScriptInputs, toFieldRequirement } from "./scriptInputRequirements";
-import { mergeRepeatedRequirement } from "./fieldRequirements";
 import type { App } from "obsidian";
-import { TFile } from "obsidian";
-import { currentSelection } from "src/utils/currentFile";
 import type { IChoiceExecutor } from "src/IChoiceExecutor";
-import {
-	MAX_TEMPLATE_INCLUSION_DEPTH,
-	QA_INTERNAL_DATE_ORIGIN,
-	VALUE_SYNTAX,
-} from "src/constants";
+import { QA_INTERNAL_DATE_ORIGIN } from "src/constants";
+import { pathAnswerWriter } from "src/formatters/fileNameDisplayFormatter";
+import { hasAnswer } from "src/formatters/inputTokens";
 import type { ChoiceLookup, SettingsProvider } from "src/types/pluginContext";
-
-/** What collecting a choice's inputs reads from the plugin. */
-export type PreflightPlugin = SettingsProvider & Pick<ChoiceLookup, "findChoiceById">;
 import type ICaptureChoice from "src/types/choices/ICaptureChoice";
 import type IChoice from "src/types/choices/IChoice";
-import { isCaptureChoice, isMacroChoice, isTemplateChoice } from "src/types/choices/choiceGuards";
-import { dateOriginInput } from "src/utils/resolveDateOrigin";
 import type IMacroChoice from "src/types/choices/IMacroChoice";
 import type ITemplateChoice from "src/types/choices/ITemplateChoice";
-import type { IUserScript } from "src/types/macros/commands";
-import { shouldLeaveTemplateTitleForDiscovery } from "src/utils/templateNoteDiscoveryEligibility";
-import { collectTemplateIncludePaths } from "src/utils/templateIncludes";
-import { getTemplateFile } from "src/utils/templateFolderUtils";
-import { isFolder } from "src/utils/vaultQueries";
-import { deriveFolderMode } from "src/utils/folderMode";
-import { log } from "src/logger/logManager";
-import {
-	getUserScriptPreloadKey,
-	isUserScriptLoadError,
-	loadUserScript,
-	type LoadedUserScript,
-} from "src/utils/userScript";
-import { hasTemplatePathSyntax } from "src/utils/templatePathSyntax";
-import {
-	classifyCaptureTargetScope,
-	markdownFilePathForFolderCandidate,
-} from "src/engine/helpers/captureTargetScope";
+import { isCaptureChoice, isMacroChoice, isTemplateChoice } from "src/types/choices/choiceGuards";
+import { usesSelectionAsCaptureValue } from "src/utils/captureAction";
+import { currentSelection } from "src/utils/currentFile";
+import { defaultDateVariableFormat } from "src/utils/dateTokenCodec";
+import { dateOriginInput } from "src/utils/resolveDateOrigin";
+import type { LoadedUserScript } from "src/utils/userScript";
 import { resolveExistingVariableKey } from "src/utils/valueSyntax";
-import { inheritPropertyValueType, untypedPropertyValueVariable } from "src/utils/propertyCaptureFormat";
-import { resolveObsidianPropertyType } from "src/utils/obsidianPropertyTypes";
 import {
-	RequirementCollector,
-	type FieldGroup,
-	type FieldRequirement,
-} from "./RequirementCollector";
-import { isPathScope, type PromptScopeKind } from "src/formatters/promptScope";
-import {
-	captureTargetKeyFor,
 	countScopedCaptureTargetKeys,
 	isCaptureTargetKey,
 	isScopedCaptureTargetKey,
 	resolveCaptureTargetVariableKey,
 	unscopedAliasSatisfiesSoleCaptureTarget,
 } from "./captureTargetKey";
-import {
-	buildFormRoster,
-	type DeferredStep,
-} from "./macroFormRoster";
-import { defaultDateVariableFormat } from "../utils/dateTokenCodec";
-import { resolveCaptureWritePosition, usesSelectionAsCaptureValue } from "src/utils/captureAction";
+import { collectCaptureInputs, collectTemplateInputs } from "./choiceInputs";
+import { answersWaitingField, type FieldGroup, type FieldRequirement, looksUpOwnNameOnly, mergeRepeatedRequirement } from "./fieldRequirements";
+import { buildFormRoster, type DeferredStep } from "./macroFormRoster";
+import { plannedClocks } from "./plannedClocks";
+import { type CollectorOptions, RequirementCollector } from "./RequirementCollector";
+import { collectUserScriptInputs } from "./scriptInputRequirements";
+
+/** What collecting a choice's inputs reads from the plugin. */
+export type PreflightPlugin = SettingsProvider & Pick<ChoiceLookup, "findChoiceById">;
 
 interface CollectChoiceRequirementsOptions {
 	seedCaptureSelectionAsValue?: boolean;
@@ -70,14 +40,6 @@ interface CollectChoiceRequirementsOptions {
 	 * the engine consumes these instead of loading again.
 	 */
 	preloadedUserScripts?: Map<string, LoadedUserScript>;
-}
-
-interface CollectRunRequirementsOptions extends CollectChoiceRequirementsOptions {
-	/**
-	 * The choice is a step of the one being run. The caller's day answers that
-	 * choice, so a step only sees the day it will inherit.
-	 */
-	step?: boolean;
 }
 
 /** What one asker in a run needs: the choice being run, or one step of a macro. */
@@ -90,6 +52,8 @@ export interface StepRequirements {
 	group?: FieldGroup;
 	/** Its Which day, when it asks for one. */
 	day?: FieldRequirement;
+	/** What its texts were read with. A macro and a user script read none. */
+	context?: Omit<CollectorOptions, "earlier">;
 	requirements: FieldRequirement[];
 }
 
@@ -103,356 +67,6 @@ export interface RunRequirements {
 	self: StepRequirements;
 	/** A macro's steps, in the order they run. */
 	steps: StepRequirements[];
-}
-
-async function readTemplate(app: App, path: string): Promise<string> {
-	const file = getTemplateFile(app, path);
-	return file ? await app.vault.cachedRead(file) : "";
-}
-
-async function scanContentWithTemplateIncludes(
-	app: App,
-	collector: RequirementCollector,
-	content: string,
-	scope: PromptScopeKind = "generic",
-	templateStack = new Set<string>(),
-	depth = 0,
-): Promise<void> {
-	const pathContext = isPathScope(scope);
-	// templatesToScan is a queue for this content scan. Clear it before and
-	// after scanning so refs from unrelated strings are not drained together.
-	const rawTemplateRefs = collectTemplateIncludePaths(content);
-	collector.templatesToScan.clear();
-	await collector.scanString(content, pathContext, scope);
-	const nested = [...collector.templatesToScan].filter((ref) =>
-		rawTemplateRefs.has(ref),
-	);
-	collector.templatesToScan.clear();
-
-	if (depth >= MAX_TEMPLATE_INCLUSION_DEPTH) return;
-
-	for (const ref of nested) {
-		if (templateStack.has(ref)) continue;
-		// Skip a template already fully scanned at an equal or shallower depth;
-		// without this a dense DAG re-scans each template once per path. Keyed per
-		// context: a template reached again from a path string must be re-scanned
-		// to mark its variables as path context.
-		const memoKey = `${pathContext ? "path" : "content"}:${ref}`;
-		const scannedDepth = collector.scannedTemplateRefDepths.get(memoKey);
-		if (scannedDepth !== undefined && scannedDepth <= depth) continue;
-		collector.scannedTemplateRefDepths.set(memoKey, depth);
-		templateStack.add(ref);
-		try {
-			await scanContentWithTemplateIncludes(
-				app,
-				collector,
-				await readTemplate(app, ref),
-				scope,
-				templateStack,
-				depth + 1,
-			);
-		} finally {
-			templateStack.delete(ref);
-		}
-	}
-}
-
-/**
- * Collects requirements from a template source path and, when resolvable, its
- * body. Shared by Template choices and Capture "create with template". The path
- * string is always scanned; a path that uses format syntax depends on the very
- * answers being collected, so its body is left to run time (and logged).
- */
-async function scanTemplateSource(
-	app: App,
-	collector: RequirementCollector,
-	templatePath: string,
-): Promise<void> {
-	// The template PATH is path context; the template BODY is content.
-	await collector.scanString(templatePath, true, "templatePath");
-	await scanTemplateBody(app, collector, templatePath);
-}
-
-async function scanTemplateBody(
-	app: App,
-	collector: RequirementCollector,
-	templatePath: string,
-): Promise<void> {
-	if (hasTemplatePathSyntax(templatePath)) {
-		log.logMessage(
-			`Preflight: template path "${templatePath}" uses format syntax; its body's prompts are collected at run time, not in the one-page form.`,
-		);
-		return;
-	}
-
-	await scanContentWithTemplateIncludes(
-		app,
-		collector,
-		await readTemplate(app, templatePath),
-		"noteBody",
-		new Set([templatePath]),
-	);
-}
-
-async function collectForTemplateChoice(
-	app: App,
-	plugin: PreflightPlugin,
-	choiceExecutor: IChoiceExecutor,
-	choice: ITemplateChoice,
-): Promise<RequirementCollector> {
-	const collector = new RequirementCollector(app, plugin, choiceExecutor);
-
-	// Scanned in the order the run asks: the template path, the folder, the
-	// file name, then the template's content.
-	if (choice.templatePath) {
-		await collector.scanString(choice.templatePath, true, "templatePath");
-	}
-
-	// Only the specified mode formats the configured folders; the engine never
-	// reads them in the other modes, so a token there must not be required.
-	if (choice.folder && deriveFolderMode(choice.folder) === "specified") {
-		for (const folder of choice.folder.folders ?? []) {
-			await scanContentWithTemplateIncludes(
-				app,
-				collector,
-				folder,
-				"folder",
-			);
-		}
-	}
-
-	// Only the enabled format is scanned. Collecting the implicit note-name
-	// prompt of a disabled one would make the headless guard reject runs that the
-	// engine satisfies from the editor selection.
-	if (choice.fileNameFormat?.enabled) {
-		await scanContentWithTemplateIncludes(
-			app,
-			collector,
-			choice.fileNameFormat.format,
-			"noteTitle",
-		);
-	}
-
-	if (choice.templatePath) {
-		await scanTemplateBody(app, collector, choice.templatePath);
-	}
-
-	const format = choice.fileNameFormat?.enabled
-		? choice.fileNameFormat.format
-		: VALUE_SYNTAX;
-	if (shouldLeaveTemplateTitleForDiscovery(choice, format)) {
-		const valueRequirement = collector.requirements.get("value");
-		if (valueRequirement) valueRequirement.runtimeOnly = true;
-	}
-
-	return collector;
-}
-
-async function collectForCaptureChoice(
-	app: App,
-	plugin: PreflightPlugin,
-	choiceExecutor: IChoiceExecutor,
-	choice: ICaptureChoice,
-	seedCaptureSelectionAsValue: boolean,
-): Promise<RequirementCollector> {
-	const collector = new RequirementCollector(app, plugin, choiceExecutor);
-
-	await scanContentWithTemplateIncludes(
-		app,
-		collector,
-		choice.captureTo,
-		"captureTarget",
-	);
-	if (choice.propertyCapture?.property.kind === "named") {
-		await scanContentWithTemplateIncludes(
-			app,
-			collector,
-			choice.propertyCapture.property.format,
-			"propertyName",
-		);
-	}
-
-	const captureFormat = choice.format?.enabled ? choice.format.format : VALUE_SYNTAX;
-	const propertyName = choice.propertyCapture?.property.kind === "named"
-		? choice.propertyCapture.property.format.trim() : null;
-	const knownPropertyType = propertyName && !hasTemplatePathSyntax(propertyName)
-		? resolveObsidianPropertyType(app, propertyName, { registeredOnly: true }) : null;
-	if (choice.format?.enabled || choice.propertyCapture) {
-		collector.valueTakesLines = !!choice.eachLine && !choice.propertyCapture;
-		await scanContentWithTemplateIncludes(
-			app,
-			collector,
-			choice.propertyCapture ? inheritPropertyValueType(captureFormat, knownPropertyType) : captureFormat,
-			choice.propertyCapture ? "propertyValue" : "captureText",
-		);
-		collector.valueTakesLines = false;
-	}
-
-	if (choice.propertyCapture && knownPropertyType === null) {
-		const key = untypedPropertyValueVariable(captureFormat);
-		const requirement = key === null ? undefined : collector.requirements.get(key);
-		if (requirement) requirement.runtimeOnly = true;
-	}
-
-	const writePosition = resolveCaptureWritePosition(choice);
-	if (writePosition.kind === "insertAfter" && !writePosition.insertAfter.promptHeading) {
-		await scanContentWithTemplateIncludes(
-			app,
-			collector,
-			writePosition.insertAfter.after,
-			"lineTarget",
-		);
-	}
-
-	if (writePosition.kind === "insertBefore") {
-		await scanContentWithTemplateIncludes(
-			app,
-			collector,
-			writePosition.insertBefore.before,
-			"lineTarget",
-		);
-	}
-
-	// "Create file with template" resolves format tokens in the template path, so
-	// mirror the Template-choice preflight.
-	const createWithTemplate = choice.createFileIfItDoesntExist;
-	if (
-		createWithTemplate?.enabled &&
-		createWithTemplate.createWithTemplate &&
-		createWithTemplate.template
-	) {
-		await scanTemplateSource(app, collector, createWithTemplate.template);
-	}
-
-	// One classifier, shared with CaptureChoiceEngine, so a preselected pick is
-	// honoured exactly when it was legitimately collected.
-	const captureScope = classifyCaptureTargetScope(
-		{
-			isFolder: (path) => isFolder(app, path),
-			markdownFileExists: (path) =>
-				app.vault.getAbstractFileByPath(
-					markdownFilePathForFolderCandidate(path),
-				) instanceof TFile,
-		},
-		choice.captureTo ?? "",
-		choice.captureToActiveFile,
-	);
-
-	if (captureScope) {
-		const {
-			paths: options,
-			labels: displayOptions,
-			aliases: optionAliases,
-		} = captureCandidates(app, captureScopeFiles(app, captureScope));
-		const allowCreateTarget =
-			choice.createFileIfItDoesntExist?.enabled ?? false;
-		const captureTargetId = captureTargetKeyFor(choice.id);
-		if (options.length === 0 && allowCreateTarget) {
-			collector.requirements.set(captureTargetId, {
-				id: captureTargetId,
-				label: "Select capture target file",
-				type: "file-picker",
-				source: "collected",
-				options,
-				displayOptions,
-				runtimeOnly: true,
-				placeholder: "Type a new note name in the capture target picker",
-			});
-		} else if (options.length === 0) {
-			collector.requirements.set(captureTargetId, {
-				id: captureTargetId,
-				label: "Select capture target file",
-				type: "dropdown",
-				options,
-				displayOptions,
-				placeholder: "No files found in target scope",
-			});
-		} else {
-			// Searchable, with aliases, like the run's picker. A native dropdown
-			// of every note in scope takes seconds to open in a large folder.
-			collector.requirements.set(captureTargetId, {
-				id: captureTargetId,
-				label: "Select capture target file",
-				type: "file-picker",
-				options,
-				displayOptions,
-				optionAliases,
-				// A typed name is a new note, as in the run's picker. Outside a folder
-				// it must not name any existing note (selectFileFromSet).
-				...(allowCreateTarget ? {
-					suggesterConfig: { allowCustomInput: true },
-					newNoteName: captureScope.kind === "folder" ? "scope" : "vault",
-				} : {}),
-			});
-		}
-		// The run picks the note before it formats anything, so the form lists
-		// the picker first. It is set after the scans above so that no format
-		// token can merge into this reserved id; move the other fields after it.
-		for (const [id, requirement] of [...collector.requirements]) {
-			if (id === captureTargetId) continue;
-			collector.requirements.delete(id);
-			collector.requirements.set(id, requirement);
-		}
-	}
-
-	if (seedCaptureSelectionAsValue) {
-		if (usesSelectionAsCaptureValue(choice, plugin.settings)) {
-			const existingValue = choiceExecutor.variables.get("value");
-			if (existingValue === undefined || existingValue === null) {
-				const selectedText = currentSelection(app, choiceExecutor);
-				if (selectedText.trim().length > 0) {
-					choiceExecutor.variables.set("value", selectedText);
-				}
-			}
-		}
-	}
-
-	return collector;
-}
-
-async function collectUserScriptRequirements(
-	app: App,
-	userScriptCommand: IUserScript,
-	preloadedUserScripts?: Map<string, LoadedUserScript>,
-): Promise<FieldRequirement[]> {
-	const requirements: FieldRequirement[] = [];
-	try {
-		// Reuse an already-loaded module and cache what we load, so the engine does
-		// not run the module body again. The key is member-aware because the
-		// cached `script` is the drilled export.
-		const cacheKey = getUserScriptPreloadKey(userScriptCommand);
-		let loaded =
-			cacheKey !== undefined
-				? preloadedUserScripts?.get(cacheKey)
-				: undefined;
-		if (loaded === undefined) {
-			loaded = await loadUserScript(userScriptCommand, app, {
-				reportLoadErrors: false,
-			});
-			if (cacheKey !== undefined && loaded !== undefined) {
-				preloadedUserScripts?.set(cacheKey, loaded);
-			}
-		}
-		const scriptInputs = getQuickAddScriptInputs(loaded?.script);
-		for (const input of scriptInputs) {
-			const requirement = toFieldRequirement(input);
-			if (requirement) requirements.push(requirement);
-		}
-	} catch (error) {
-		const scriptPath = userScriptCommand.path ?? userScriptCommand.id;
-		const message = error instanceof Error ? error.message : String(error);
-		if (isUserScriptLoadError(error)) {
-			log.logMessage(
-				`QuickAdd preflight could not inspect user script '${scriptPath}': ${message}`,
-			);
-			return requirements;
-		}
-		log.logWarning(
-			`Preflight could not inspect user script '${scriptPath}': ${message}`,
-		);
-	}
-
-	return requirements;
 }
 
 /**
@@ -513,17 +127,54 @@ export function stepFields(step: StepRequirements): FieldRequirement[] {
 	return withDay(step.day, step.requirements);
 }
 
-async function collectForChoice(
+/** Everything one Template or Capture asks for, besides its day. */
+async function collectInputs(
 	app: App,
 	plugin: PreflightPlugin,
-	choiceExecutor: IChoiceExecutor,
+	executor: IChoiceExecutor,
 	choice: ITemplateChoice | ICaptureChoice,
-	seedCaptureSelectionAsValue: boolean,
+	context: CollectorOptions,
 ): Promise<FieldRequirement[]> {
-	const collector = isTemplateChoice(choice)
-		? await collectForTemplateChoice(app, plugin, choiceExecutor, choice)
-		: await collectForCaptureChoice(app, plugin, choiceExecutor, choice, seedCaptureSelectionAsValue);
-	return [...collector.requirements.values()];
+	const collector = new RequirementCollector(app, plugin, executor, context);
+	return isTemplateChoice(choice)
+		? collectTemplateInputs(collector, choice)
+		: collectCaptureInputs(app, collector, choice, context.isLater);
+}
+
+/**
+ * What a Template step asks for when it is applied to a note that exists, which
+ * formats neither a folder nor a file name. `earlier` is what the run asks before.
+ */
+export async function fieldsForExistingNote(
+	app: App,
+	plugin: PreflightPlugin,
+	executor: IChoiceExecutor,
+	{ day, context }: StepRequirements,
+	template: ITemplateChoice,
+	earlier: ReadonlyMap<string, FieldRequirement>,
+): Promise<FieldRequirement[]> {
+	const applied: ITemplateChoice = {
+		...template,
+		fileNameFormat: { enabled: false, format: "" },
+		folder: { ...template.folder, enabled: false },
+	};
+	return withDay(day, await collectInputs(app, plugin, executor, applied, { ...context, earlier }));
+}
+
+/**
+ * Answers {{VALUE}} with the selected text when one of `choices` is a Capture
+ * that takes it. The answer holds for the whole run, so every step is read with it.
+ */
+function seedSelectionAsValue(
+	app: App,
+	plugin: PreflightPlugin,
+	executor: IChoiceExecutor,
+	choices: readonly IChoice[],
+): void {
+	if (executor.variables.get("value") != null) return;
+	if (!choices.some((choice) => isCaptureChoice(choice) && usesSelectionAsCaptureValue(choice, plugin.settings))) return;
+	const selectedText = currentSelection(app, executor);
+	if (selectedText.trim()) executor.variables.set("value", selectedText);
 }
 
 /**
@@ -535,61 +186,68 @@ export async function collectRunRequirements(
 	plugin: PreflightPlugin,
 	choiceExecutor: IChoiceExecutor,
 	choice: IChoice,
-	options: CollectRunRequirementsOptions = {},
+	{ seedCaptureSelectionAsValue, preloadedUserScripts }: CollectChoiceRequirementsOptions = {},
 ): Promise<RunRequirements | null> {
-	const seedCaptureSelectionAsValue = options.seedCaptureSelectionAsValue ?? false;
-	const dayOf = (asker: IChoice, asStep: boolean) => dateOriginRequirement(
-		asker,
-		asStep
-			? { clocks: dateOriginInput(asker, choiceExecutor).clocks }
-			: choiceExecutor,
-	);
-	const day = dayOf(choice, options.step ?? false);
+	const day = dateOriginRequirement(choice, choiceExecutor);
+	const clocks = plannedClocks(choice, choiceExecutor, choiceExecutor.variables);
 
-	if (isMacroChoice(choice)) {
-		const roster = buildFormRoster(
-			(id) => plugin.findChoiceById(id), choice, choiceExecutor.variables.get("value"),
-		);
-		const steps: StepRequirements[] = [];
-		for (const entry of roster.members) {
-			steps.push(entry.kind === "script"
-				? {
-					occurrenceId: entry.occurrenceId,
-					choice: null,
-					group: entry.group,
-					requirements: await collectUserScriptRequirements(
-						app, entry.command, options.preloadedUserScripts,
-					),
-				}
-				: {
-					occurrenceId: entry.occurrenceId,
-					choice: entry.choice,
-					group: entry.group,
-					day: dayOf(entry.choice, true),
-					requirements: await collectForChoice(
-						app, plugin, choiceExecutor, entry.choice, seedCaptureSelectionAsValue,
-					),
-				});
-		}
-		registerSiblingCaptureTargets(choiceExecutor.variables, steps);
+	if (isTemplateChoice(choice) || isCaptureChoice(choice)) {
+		if (seedCaptureSelectionAsValue) seedSelectionAsValue(app, plugin, choiceExecutor, [choice]);
 		return {
-			self: { occurrenceId: choice.id, choice: null, day, requirements: [] },
-			steps,
+			self: {
+				occurrenceId: choice.id,
+				choice,
+				group: { id: choice.id, label: choice.name },
+				day,
+				context: { clocks },
+				requirements: await collectInputs(app, plugin, choiceExecutor, choice, { clocks }),
+			},
+			steps: [],
 		};
 	}
+	if (!isMacroChoice(choice)) return null;
 
-	if (!isTemplateChoice(choice) && !isCaptureChoice(choice)) return null;
+	const roster = buildFormRoster(
+		(id) => plugin.findChoiceById(id), choice, choiceExecutor.variables.get("value"),
+	);
+	if (seedCaptureSelectionAsValue) {
+		seedSelectionAsValue(app, plugin, choiceExecutor,
+			roster.members.flatMap((entry) => entry.kind === "choice" ? [entry.choice] : []));
+	}
+	const steps: StepRequirements[] = [];
+	const writeAnswer = pathAnswerWriter(app, plugin, choiceExecutor.variables);
+	const asked = new Map<string, FieldRequirement>();
+	const addStep = (step: StepRequirements) => {
+		steps.push(step);
+		for (const requirement of step.requirements) if (!asked.has(requirement.id)) asked.set(requirement.id, requirement);
+	};
+	for (const entry of roster.members) {
+		const { occurrenceId, group } = entry;
+		if (entry.kind === "script") {
+			const inputs = await collectUserScriptInputs(app, entry.command, preloadedUserScripts);
+			const requirements = inputs.map((input) =>
+				answersWaitingField(input.id, asked, choiceExecutor.variables) ? { ...input, runtimeOnly: true } : input);
+			addStep({ occurrenceId, choice: null, group, requirements });
+			continue;
+		}
+		// A day the macro sets or asks for is every step's day. Without one, a step answers its own Which day.
+		const [stepDay, stepClocks] = clocks === "unknown"
+			? [undefined, clocks]
+			: [dateOriginRequirement(entry.choice, { clocks }), plannedClocks(entry.choice, { clocks }, choiceExecutor.variables)];
+		const context = { clocks: stepClocks, isLater: entry.isLater, writeAnswer };
+		addStep({
+			occurrenceId,
+			choice: entry.choice,
+			group,
+			day: stepDay,
+			context,
+			requirements: await collectInputs(app, plugin, choiceExecutor, entry.choice, { ...context, earlier: asked }),
+		});
+	}
+	registerSiblingCaptureTargets(choiceExecutor.variables, steps);
 	return {
-		self: {
-			occurrenceId: choice.id,
-			choice,
-			group: { id: choice.id, label: choice.name },
-			day,
-			requirements: await collectForChoice(
-				app, plugin, choiceExecutor, choice, seedCaptureSelectionAsValue,
-			),
-		},
-		steps: [],
+		self: { occurrenceId: choice.id, choice: null, day, requirements: [] },
+		steps,
 	};
 }
 
@@ -615,11 +273,8 @@ export async function collectChoiceRequirements(
 	for (const step of run.steps) {
 		for (const requirement of step.requirements) {
 			const existing = merged.get(requirement.id);
-			if (existing) {
-				mergeRepeatedRequirement(existing, requirement);
-				continue;
-			}
-			merged.set(requirement.id, { ...requirement, group: step.group });
+			if (existing) mergeRepeatedRequirement(existing, requirement);
+			else merged.set(requirement.id, { ...requirement, group: step.group });
 		}
 	}
 	return withDay(run.self.day, [...merged.values()]);
@@ -636,7 +291,8 @@ export function unresolvedRequirementIds(
 ): Set<string> {
 	const fields = new Map<string, FieldRequirement>();
 	for (const step of [run.self, ...run.steps]) {
-		for (const field of stepFields(step)) fields.set(field.id, field);
+		// The step that asks first decides which answer it can reuse.
+		for (const field of stepFields(step)) if (!fields.has(field.id)) fields.set(field.id, field);
 	}
 	return new Set(
 		getUnresolvedRequirements([...fields.values()], variables).map((field) => field.id),
@@ -664,6 +320,7 @@ export function getUnresolvedRequirements(
 	);
 
 	return requirements.filter((requirement) => {
+		if (requirement.unnamed) return true;
 		if (isCaptureTargetKey(requirement.id)) {
 			if (resolveCaptureTargetVariableKey(variables, requirement.id) !== null) {
 				return false;
@@ -674,11 +331,10 @@ export function getUnresolvedRequirements(
 				scopedCaptureTargetCount,
 			);
 		}
-		const resolvedKey = resolveExistingVariableKey(variables, requirement.id);
-		// A variable explicitly set to null is unresolved (the documented rule is
-		// "missing or null"); resolveExistingVariableKey only rejects undefined,
-		// so re-check the resolved value here.
-		if (!resolvedKey) return true;
-		return variables.get(resolvedKey) == null;
+		const exact = requirement.id === "mvalue" || looksUpOwnNameOnly(requirement);
+		const key = exact ? requirement.id : resolveExistingVariableKey(variables, requirement.id);
+		// A variable explicitly set to null is unresolved: the documented rule is
+		// "missing or null".
+		return key === null || !hasAnswer(variables, key);
 	});
 }

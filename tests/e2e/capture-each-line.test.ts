@@ -109,6 +109,23 @@ describe("Capture: one entry per line", () => {
 		expect(await runs()).toEqual({ macro: 1, script: 1 });
 	});
 
+	it("opens the prompt with a default that holds the date", async () => {
+		const { obsidian, plugin, sandbox } = getContext();
+		const choice = createCaptureChoice("Each line default");
+		choice.command = true;
+		choice.captureTo = await seedVaultFile(obsidian, sandbox, "Launch.md", NOTE);
+		choice.eachLine = true;
+		choice.onePageInput = "never";
+		choice.format = { enabled: true, format: "- {{VALUE|default:Log {{DATE:YYYY-MM-DD}}}}\n" };
+		await plugin.data<QuickAddData>().patch((data) => { data.choices.push(choice); });
+		await plugin.reload({ waitUntilReady: true });
+		await obsidian.exec("command", { id: `quickadd:choice:${choice.id}` });
+
+		await waitForElement(obsidian, ".modal-container textarea");
+		const today = await obsidian.dev.evalJson<string>("window.moment().format('YYYY-MM-DD')");
+		expect(await obsidian.dev.evalJson<string>("document.querySelector('.modal-container textarea').value")).toBe(`Log ${today}`);
+	});
+
 	it("offers a text area for the value in the one-page form", async () => {
 		const { obsidian, sandbox } = getContext();
 		const { choice } = await setUp({ eachLine: true, onePage: true });

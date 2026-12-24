@@ -1,4 +1,5 @@
 import type { SearchMatches } from "obsidian";
+import { hasAnswer } from "src/formatters/inputTokens";
 import type { NumericInputConfig, SliderConfig } from "src/utils/valueSyntaxTypes";
 
 export type FieldType =
@@ -35,6 +36,10 @@ export interface FieldRequirement {
 	pathContext?: boolean;
 	/** Prompt at runtime instead of the one-page form when the form has no safe widget. */
 	runtimeOnly?: boolean;
+	/** Only the run knows its name, so no answer can be given up front. `id` is a stand-in. */
+	unnamed?: boolean;
+	/** The `{{VALUE}}` of a step that has to ask for its own, such as a new note's title. */
+	asksItself?: boolean;
 	/**
 	 * file-picker: a custom value names a new note, so a name a note in the
 	 * field ("scope") or anywhere in the vault ("vault") has is not offered.
@@ -58,15 +63,41 @@ export interface FieldGroup {
 	label: string;
 }
 
+/** A VDATE and a script's requestInputs look up their own name only. Any other name matches in any letter case. */
+export function looksUpOwnNameOnly({ type, source }: FieldRequirement): boolean {
+	return type === "date" || source === "script";
+}
+
+/**
+ * Whether the form's answer for `id` would also answer a field in `fields` that
+ * waits for the run, such as a {{VALUE:due}} and a date or a script's input named `Due`.
+ */
+export function answersWaitingField(
+	id: string,
+	fields: ReadonlyMap<string, unknown>,
+	answers: ReadonlyMap<string, unknown>,
+): boolean {
+	return [...fields].some(([name, value]) => {
+		if (name === id || name.toLowerCase() !== id.toLowerCase() || hasAnswer(answers, name)) return false;
+		const field = value as FieldRequirement | null;
+		return field?.runtimeOnly === true && !looksUpOwnNameOnly(field);
+	});
+}
+
 /**
  * Folds another step's requirement into the field an earlier step already asks
  * for. It stays optional only when every step leaves it optional, it is a path
- * or runtime-only field when any step's is, and a text field several steps
- * share gets the wider text area, which also takes one line.
+ * field when any step's is, and a text field several steps share gets the wider
+ * text area, which also takes one line.
+ *
+ * Whether the form can ask is up to the step that asks first: the later one
+ * reuses that answer and never prompts. Only {{VALUE}} is asked by every step.
+ * The form's one answer stands for all of them, so it cannot be given when a
+ * step has to ask for its own.
  */
 export function mergeRepeatedRequirement(existing: FieldRequirement, requirement: FieldRequirement): void {
 	existing.optional = Boolean(existing.optional && requirement.optional);
 	if (requirement.pathContext) existing.pathContext = true;
-	if (requirement.runtimeOnly) existing.runtimeOnly = true;
+	if (requirement.asksItself) existing.runtimeOnly = true;
 	if (existing.type === "text" && requirement.type === "textarea") existing.type = "textarea";
 }

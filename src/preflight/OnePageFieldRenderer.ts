@@ -16,7 +16,7 @@ import { settingsStore } from "src/settingsStore";
 import { normalizeNumericValue, normalizeSliderValue } from "src/utils/valueSyntax";
 import { decodeFileValue } from "src/utils/fileSyntax";
 import { basenameWithoutMdOrCanvas } from "src/utils/pathUtils";
-import type { FieldRequirement } from "./RequirementCollector";
+import type { FieldRequirement } from "./fieldRequirements";
 import { resolveDropdownInitialValue } from "./suggesterValueMapping";
 import { decodeDateToken, encodeDateToken } from "../utils/dateTokenCodec";
 import { namesExistingNote } from "src/engine/helpers/captureTargetResolution";
@@ -35,6 +35,8 @@ export interface FieldControl {
 	commitDraft?: () => void;
 	validate?: () => string | null;
 }
+
+type SetValue = (value: string) => void;
 
 interface FieldRendererHost {
 	controlFor(requirement: FieldRequirement): FieldControl;
@@ -64,10 +66,10 @@ export class OnePageFieldRenderer {
 	// after the label once created.
 	private fieldSetting?: Setting;
 
-	private setting(req: FieldRequirement, describe = true): Setting {
+	private setting(req: FieldRequirement): Setting {
 		const setting = new Setting(this.contentEl).setName(this.host.decorateLabel(req));
 		setting.nameEl.id = labelId(req);
-		if (describe && req.description) setting.setDesc(req.description);
+		if (req.description) setting.setDesc(req.description);
 		this.fieldSetting = setting;
 		return setting;
 	}
@@ -82,319 +84,293 @@ export class OnePageFieldRenderer {
 
 	render(req: FieldRequirement) {
 		const control = this.host.controlFor(req);
-		const setValue = (_id: string, value: string) => {
+		const setValue: SetValue = (value) => {
 			control.value = value;
 			this.host.publish(control);
 			this.host.updatePreview();
 		};
-		const providedStarting = this.host.initialValue(req.id) ?? req.defaultValue;
-		const starting = providedStarting ?? "";
+		const provided = this.host.initialValue(req.id) ?? req.defaultValue;
+		const starting = provided ?? "";
 		control.value = starting;
 
 		switch (req.type) {
-			case "textarea":
-			case "text": {
-				const setting = this.setting(req);
-				const input = req.type === "textarea"
-					? new TextAreaComponent(setting.controlEl)
-					: new TextComponent(setting.controlEl);
-				input.setPlaceholder(req.placeholder ?? "").setValue(starting)
-					.onChange((value) => setValue(req.id, value));
-				if (req.type === "textarea") input.inputEl.addClass("qa-onepage-textarea");
-				this.host.attachFreeText(req, input.inputEl);
+			case "number":
+				this.renderNumberField(req, starting, setValue);
 				break;
-			}
-			case "number": {
-				// |type:number — a numeric input so the one-page form rejects
-				// non-numeric text like the runtime NumberInputPrompt does.
-				const setting = this.setting(req);
-				const input = new TextComponent(setting.controlEl);
-				input.inputEl.type = "number";
-				input.inputEl.inputMode = "decimal";
-				if (req.numericConfig?.min !== undefined) {
-					input.inputEl.min = String(req.numericConfig.min);
-				}
-				if (req.numericConfig?.max !== undefined) {
-					input.inputEl.max = String(req.numericConfig.max);
-				}
-				input.inputEl.step =
-					req.numericConfig?.step !== undefined
-						? String(req.numericConfig.step)
-						: "any";
-				const normalizedStarting = req.numericConfig
-					? normalizeNumericValue(starting, req.numericConfig)
-					: starting;
-				input
-					.setPlaceholder(req.placeholder ?? "")
-					.setValue(normalizedStarting)
-					.onChange((v) =>
-						setValue(
-							req.id,
-							req.numericConfig ? normalizeNumericValue(v, req.numericConfig) : v,
-						),
-					);
-				setValue(req.id, normalizedStarting);
+			case "slider":
+				this.renderSliderField(req, starting, setValue);
 				break;
-			}
-			case "slider": {
-				const setting = this.setting(req);
-				setting.controlEl.parentElement?.addClass(
-					"qa-onepage-slider-setting",
-				);
-				const sliderConfig = req.sliderConfig ?? { min: 0, max: 100, step: 1 };
-				const isOptionalBlank = req.optional && starting === "";
-				const initial = normalizeSliderValue(starting, sliderConfig);
-				const container = setting.controlEl.createDiv({
-					cls: "qa-onepage-slider",
-				});
-				const range = container.createEl("input");
-				range.type = "range";
-				range.min = String(sliderConfig.min);
-				range.max = String(sliderConfig.max);
-				range.step = String(sliderConfig.step);
-				range.value = initial;
-				const input = new TextComponent(container);
-				input.inputEl.type = "number";
-				input.inputEl.inputMode = "decimal";
-				input.inputEl.min = String(sliderConfig.min);
-				input.inputEl.max = String(sliderConfig.max);
-				input.inputEl.step = String(sliderConfig.step);
-				input.setValue(isOptionalBlank ? "" : initial);
-				setValue(req.id, isOptionalBlank ? "" : initial);
-
-				range.addEventListener("input", () => {
-					input.inputEl.value = range.value;
-					setValue(req.id, range.value);
-				});
-				input.onChange((value) => {
-					if (value === "" && req.optional) {
-						setValue(req.id, "");
-						return;
-					}
-					const normalized = normalizeNumericValue(value, sliderConfig);
-					if (normalized === "") return;
-					range.value = normalized;
-					input.inputEl.value = normalized;
-					setValue(req.id, normalized);
-				});
+			case "dropdown":
+				this.renderDropdownField(req, starting, setValue);
 				break;
-			}
-			case "dropdown": {
-				const setting = this.setting(req);
-				const dropdown = new DropdownComponent(setting.controlEl);
-				const options = req.options ?? [];
-				const displayOptions = req.displayOptions ?? options;
-				if (options.length > 0) {
-					// Optional dropdowns offer an explicit skip entry, but the
-					// first real option stays preselected: adding |optional must
-					// not silently change what an untouched submit yields.
-					if (req.optional) {
-						dropdown.addOption("", SKIP_EMPTY_LABEL);
-					}
-					options.forEach((opt, index) => {
-						const display = displayOptions[index] ?? opt;
-						dropdown.addOption(opt, display);
-					});
-					const selectedValue = resolveDropdownInitialValue(starting, options);
-					dropdown.setValue(selectedValue);
-					setValue(req.id, selectedValue);
-					dropdown.onChange((v) => setValue(req.id, v));
-				} else {
-					dropdown.setDisabled(true);
-					const note = setting.controlEl.createDiv({
-						text: req.placeholder || "No options available",
-					});
-					note.addClass("qa-onepage-dropdown-note");
-				}
+			case "date":
+				this.renderDateField(req, starting, control, setValue);
 				break;
-			}
-			case "date": {
-				const setting = this.setting(req);
-				// The input, calendar, and parsed preview do not fit beside the
-				// label the way a lone text box does, so this row stacks.
-				setting.settingEl.addClass("qa-onepage-date-setting");
-				const container = setting.controlEl.createDiv({
-					cls: "qa-date-input",
-				});
-				const field = container.createDiv({ cls: "qa-date-field" });
-				const input = new TextComponent(field);
-				const placeholder =
-					"Enter a date (e.g., 'today', 'next friday', '2025-12-25')";
-
-				let selectedIso: string | undefined;
-				let displayValue = starting;
-				const startingIso = decodeDateToken(starting);
-				if (startingIso !== null) {
-					selectedIso = startingIso;
-					const formatted = req.dateFormat
-						? formatISODate(selectedIso, req.dateFormat)
-						: undefined;
-					displayValue =
-						formatted ??
-						(selectedIso.length >= 10 ? selectedIso.slice(0, 10) : selectedIso);
-				}
-
-				input.setPlaceholder(placeholder).setValue(displayValue ?? "");
-
-				const preview = container.createDiv();
-				preview.addClass("qa-date-preview-text");
-
-				const pickerContainer = container.createDiv({
-					cls: "qa-date-picker-container",
-				});
-				const datePicker = createDatePicker({
-					container: pickerContainer,
-					initialIso: selectedIso,
-					withTime: req.withTime === true,
-					onSelect: (iso) => {
-						if (iso) applyPickerSelection(iso);
-						else clearPickerSelection();
-					},
-				});
-
-				control.dispose.push(() => datePicker.destroy());
-				control.dispose.push(attachCalendarToggle(field, pickerContainer));
-
-				const aliasEntries = getOrderedDateAliases(
-					settingsStore.getState().dateAliases,
-				);
-				if (aliasEntries.length > 0) {
-					const aliasDetails = container.createEl("details");
-					aliasDetails.addClass("qa-date-alias-details");
-
-					const aliasSummary = aliasDetails.createEl("summary", {
-						text: `Aliases (${aliasEntries.length})`,
-					});
-					aliasSummary.addClass("qa-date-alias-summary");
-
-					const aliasList = aliasDetails.createDiv();
-					aliasList.textContent = formatDateAliasInline(
-						settingsStore.getState().dateAliases,
-					);
-					aliasList.addClass("qa-date-alias-list");
-				}
-
-				const formatIsoForDisplay = (iso: string) => {
-					if (req.dateFormat) {
-						const formatted = formatISODate(iso, req.dateFormat);
-						if (formatted) return formatted;
-					}
-					return iso.length >= 10 ? iso.slice(0, 10) : iso;
-				};
-
-				const renderPreview = (text: string, isError: boolean) => {
-					preview.setText(text);
-					preview.toggleClass("is-error", isError);
-				};
-
-				const syncSelection = (iso?: string) => {
-					datePicker.setSelectedIso(iso);
-				};
-
-				const applyPickerSelection = (iso: string) => {
-					control.dateParseError = false;
-					const display = formatIsoForDisplay(iso);
-					input.inputEl.value = display;
-					setValue(req.id, encodeDateToken(iso));
-					renderPreview(display, false);
-					syncSelection(iso);
-				};
-
-				const clearPickerSelection = () => {
-					input.inputEl.value = "";
-					updatePreview("");
-				};
-
-				const parseAndPublish = (value: string) => {
-					const parsed = parseNaturalLanguageDate(value, req.dateFormat);
-					const iso = parsed.isValid ? parsed.isoString : undefined;
-					control.dateParseError = !iso;
-					setValue(req.id, iso ? encodeDateToken(iso) : "");
-					syncSelection(iso);
-					renderPreview(
-						iso ? (parsed.formatted ?? formatIsoForDisplay(iso)) : (parsed.error || "Unable to parse date"),
-						!iso,
-					);
-				};
-
-				const updatePreview = (val: string) => {
-					const inputVal = (val ?? "").trim();
-					// Clearing an optional date must not resurrect its default.
-					if (!inputVal && req.defaultValue && !req.optional) {
-						parseAndPublish(req.defaultValue);
-						return;
-					}
-					if (!inputVal) {
-						control.dateParseError = false;
-						setValue(req.id, "");
-						syncSelection();
-						renderPreview(req.optional ? "Will be left empty" : "Preview will appear here", false);
-						return;
-					}
-					const pickedIso = decodeDateToken(inputVal);
-					if (pickedIso !== null) {
-						const iso = pickedIso.trim();
-						if (iso) {
-							applyPickerSelection(iso);
-							return;
-						}
-					}
-					parseAndPublish(inputVal);
-				};
-
-				input.onChange((v) => updatePreview(v));
-
-				if (selectedIso) {
-					applyPickerSelection(selectedIso);
-				} else {
-					updatePreview(displayValue ?? "");
-				}
+			case "field-suggest":
+				this.renderPropertyValueField(req, starting, control, setValue);
 				break;
-			}
-			case "field-suggest": {
-				const setting = this.setting(req);
-				const input = new TextComponent(setting.controlEl);
-				input
-					.setPlaceholder(req.placeholder ?? "")
-					.setValue(starting)
-					.onChange((v) => setValue(req.id, v));
-				// Attach inline suggester powered by vault data & filters encoded in
-				// req.id. Collected FIELD requirements are keyed "FIELD:<specifier>";
-				// strip the prefix so the suggester parses the bare field specifier.
-				const fieldSpecifier = req.fieldSpecifier ??
-					(req.id.startsWith(FIELD_VARIABLE_PREFIX)
-						? req.id.slice(FIELD_VARIABLE_PREFIX.length)
-						: req.id);
-				try {
-					control.suggesters.push(new FieldValueInputSuggest(this.app, input.inputEl, fieldSpecifier));
-				} catch {
-					// Non-fatal; leave as plain input if suggester fails
-				}
-				break;
-			}
-			case "suggester": {
+			case "suggester":
 				if (req.suggesterConfig?.multiSelect) this.renderMultiSuggesterField(req, control, setValue);
-				else this.renderSuggesterField(req, providedStarting, control, setValue);
+				else this.renderSuggesterField(req, provided, control, setValue);
 				break;
-			}
-			case "file-picker": {
+			case "file-picker":
 				this.renderFilePickerField(req, starting, setValue);
 				break;
-			}
-			default: {
-				const setting = this.setting(req, false);
-				const input = new TextComponent(setting.controlEl);
-				input
-					.setPlaceholder(req.placeholder ?? "")
-					.setValue(starting)
-					.onChange((v) => setValue(req.id, v));
-				this.host.attachFreeText(req, input.inputEl);
-			}
+			default:
+				this.renderTextField(req, starting, setValue);
 		}
 
 		this.labelControls(req);
 		// Initialize stored value for empty inputs to ensure presence
 		this.host.publish(control);
+	}
+
+	private renderTextField(req: FieldRequirement, starting: string, setValue: SetValue): void {
+		const setting = this.setting(req);
+		const input = req.type === "textarea"
+			? new TextAreaComponent(setting.controlEl)
+			: new TextComponent(setting.controlEl);
+		input.setPlaceholder(req.placeholder ?? "").setValue(starting).onChange(setValue);
+		if (req.type === "textarea") input.inputEl.addClass("qa-onepage-textarea");
+		this.host.attachFreeText(req, input.inputEl);
+	}
+
+	/** A numeric input, so the form rejects non-numeric text like the run's NumberInputPrompt does. */
+	private renderNumberField(req: FieldRequirement, starting: string, setValue: SetValue): void {
+		const setting = this.setting(req);
+		const input = new TextComponent(setting.controlEl);
+		input.inputEl.type = "number";
+		input.inputEl.inputMode = "decimal";
+		if (req.numericConfig?.min !== undefined) {
+			input.inputEl.min = String(req.numericConfig.min);
+		}
+		if (req.numericConfig?.max !== undefined) {
+			input.inputEl.max = String(req.numericConfig.max);
+		}
+		input.inputEl.step =
+			req.numericConfig?.step !== undefined
+				? String(req.numericConfig.step)
+				: "any";
+		const normalizedStarting = req.numericConfig
+			? normalizeNumericValue(starting, req.numericConfig)
+			: starting;
+		input
+			.setPlaceholder(req.placeholder ?? "")
+			.setValue(normalizedStarting)
+			.onChange((v) => setValue(req.numericConfig ? normalizeNumericValue(v, req.numericConfig) : v));
+		setValue(normalizedStarting);
+	}
+
+	private renderSliderField(req: FieldRequirement, starting: string, setValue: SetValue): void {
+		const setting = this.setting(req);
+		setting.controlEl.parentElement?.addClass(
+			"qa-onepage-slider-setting",
+		);
+		const sliderConfig = req.sliderConfig ?? { min: 0, max: 100, step: 1 };
+		const isOptionalBlank = req.optional && starting === "";
+		const initial = normalizeSliderValue(starting, sliderConfig);
+		const container = setting.controlEl.createDiv({
+			cls: "qa-onepage-slider",
+		});
+		const range = container.createEl("input");
+		range.type = "range";
+		range.min = String(sliderConfig.min);
+		range.max = String(sliderConfig.max);
+		range.step = String(sliderConfig.step);
+		range.value = initial;
+		const input = new TextComponent(container);
+		input.inputEl.type = "number";
+		input.inputEl.inputMode = "decimal";
+		input.inputEl.min = String(sliderConfig.min);
+		input.inputEl.max = String(sliderConfig.max);
+		input.inputEl.step = String(sliderConfig.step);
+		input.setValue(isOptionalBlank ? "" : initial);
+		setValue(isOptionalBlank ? "" : initial);
+
+		range.addEventListener("input", () => {
+			input.inputEl.value = range.value;
+			setValue(range.value);
+		});
+		input.onChange((value) => {
+			if (value === "" && req.optional) {
+				setValue("");
+				return;
+			}
+			const normalized = normalizeNumericValue(value, sliderConfig);
+			if (normalized === "") return;
+			range.value = normalized;
+			input.inputEl.value = normalized;
+			setValue(normalized);
+		});
+	}
+
+	private renderDropdownField(req: FieldRequirement, starting: string, setValue: SetValue): void {
+		const setting = this.setting(req);
+		const dropdown = new DropdownComponent(setting.controlEl);
+		const options = req.options ?? [];
+		const displayOptions = req.displayOptions ?? options;
+		if (options.length > 0) {
+			// Optional dropdowns offer an explicit skip entry, but the
+			// first real option stays preselected: adding |optional must
+			// not silently change what an untouched submit yields.
+			if (req.optional) {
+				dropdown.addOption("", SKIP_EMPTY_LABEL);
+			}
+			options.forEach((opt, index) => {
+				const display = displayOptions[index] ?? opt;
+				dropdown.addOption(opt, display);
+			});
+			const selectedValue = resolveDropdownInitialValue(starting, options);
+			dropdown.setValue(selectedValue);
+			setValue(selectedValue);
+			dropdown.onChange(setValue);
+		} else {
+			dropdown.setDisabled(true);
+			const note = setting.controlEl.createDiv({
+				text: req.placeholder || "No options available",
+			});
+			note.addClass("qa-onepage-dropdown-note");
+		}
+	}
+
+	private renderDateField(req: FieldRequirement, starting: string, control: FieldControl, setValue: SetValue): void {
+		const setting = this.setting(req);
+		// The input, calendar, and parsed preview do not fit beside the
+		// label the way a lone text box does, so this row stacks.
+		setting.settingEl.addClass("qa-onepage-date-setting");
+		const container = setting.controlEl.createDiv({
+			cls: "qa-date-input",
+		});
+		const field = container.createDiv({ cls: "qa-date-field" });
+		const input = new TextComponent(field);
+		const placeholder =
+			"Enter a date (e.g., 'today', 'next friday', '2025-12-25')";
+
+		const formatIsoForDisplay = (iso: string) =>
+			(req.dateFormat && formatISODate(iso, req.dateFormat)) || iso.slice(0, 10);
+		const selectedIso = decodeDateToken(starting) ?? undefined;
+		const displayValue = selectedIso === undefined ? starting : formatIsoForDisplay(selectedIso);
+
+		input.setPlaceholder(placeholder).setValue(displayValue);
+
+		const preview = container.createDiv();
+		preview.addClass("qa-date-preview-text");
+
+		const pickerContainer = container.createDiv({
+			cls: "qa-date-picker-container",
+		});
+		const datePicker = createDatePicker({
+			container: pickerContainer,
+			initialIso: selectedIso,
+			withTime: req.withTime === true,
+			onSelect: (iso) => {
+				if (iso) applyPickerSelection(iso);
+				else clearPickerSelection();
+			},
+		});
+
+		control.dispose.push(() => datePicker.destroy());
+		control.dispose.push(attachCalendarToggle(field, pickerContainer));
+
+		this.renderDateAliases(container);
+
+		const renderPreview = (text: string, isError: boolean) => {
+			preview.setText(text);
+			preview.toggleClass("is-error", isError);
+		};
+
+		const syncSelection = (iso?: string) => {
+			datePicker.setSelectedIso(iso);
+		};
+
+		const applyPickerSelection = (iso: string) => {
+			control.dateParseError = false;
+			const display = formatIsoForDisplay(iso);
+			input.inputEl.value = display;
+			setValue(encodeDateToken(iso));
+			renderPreview(display, false);
+			syncSelection(iso);
+		};
+
+		const clearPickerSelection = () => {
+			input.inputEl.value = "";
+			updatePreview("");
+		};
+
+		const parseAndPublish = (value: string) => {
+			const parsed = parseNaturalLanguageDate(value, req.dateFormat);
+			const iso = parsed.isValid ? parsed.isoString : undefined;
+			control.dateParseError = !iso;
+			setValue(iso ? encodeDateToken(iso) : "");
+			syncSelection(iso);
+			renderPreview(
+				iso ? (parsed.formatted ?? formatIsoForDisplay(iso)) : (parsed.error || "Unable to parse date"),
+				!iso,
+			);
+		};
+
+		const updatePreview = (val: string) => {
+			const inputVal = (val ?? "").trim();
+			// Clearing an optional date must not resurrect its default.
+			if (!inputVal && req.defaultValue && !req.optional) {
+				parseAndPublish(req.defaultValue);
+				return;
+			}
+			if (!inputVal) {
+				control.dateParseError = false;
+				setValue("");
+				syncSelection();
+				renderPreview(req.optional ? "Will be left empty" : "Preview will appear here", false);
+				return;
+			}
+			const pickedIso = decodeDateToken(inputVal);
+			if (pickedIso !== null) {
+				const iso = pickedIso.trim();
+				if (iso) {
+					applyPickerSelection(iso);
+					return;
+				}
+			}
+			parseAndPublish(inputVal);
+		};
+
+		input.onChange((v) => updatePreview(v));
+
+		if (selectedIso) {
+			applyPickerSelection(selectedIso);
+		} else {
+			updatePreview(displayValue);
+		}
+	}
+
+	private renderDateAliases(container: HTMLElement): void {
+		const { dateAliases } = settingsStore.getState();
+		const count = getOrderedDateAliases(dateAliases).length;
+		if (count === 0) return;
+		const details = container.createEl("details", { cls: "qa-date-alias-details" });
+		details.createEl("summary", { cls: "qa-date-alias-summary", text: `Aliases (${count})` });
+		details.createDiv({ cls: "qa-date-alias-list", text: formatDateAliasInline(dateAliases) });
+	}
+
+	private renderPropertyValueField(req: FieldRequirement, starting: string, control: FieldControl, setValue: SetValue): void {
+		const setting = this.setting(req);
+		const input = new TextComponent(setting.controlEl);
+		input
+			.setPlaceholder(req.placeholder ?? "")
+			.setValue(starting)
+			.onChange((v) => setValue(v));
+		// Attach inline suggester powered by vault data & filters encoded in
+		// req.id. Collected FIELD requirements are keyed "FIELD:<specifier>";
+		// strip the prefix so the suggester parses the bare field specifier.
+		const fieldSpecifier = req.fieldSpecifier ??
+			(req.id.startsWith(FIELD_VARIABLE_PREFIX)
+				? req.id.slice(FIELD_VARIABLE_PREFIX.length)
+				: req.id);
+		try {
+			control.suggesters.push(new FieldValueInputSuggest(this.app, input.inputEl, fieldSpecifier));
+		} catch {
+			// Non-fatal; leave as plain input if suggester fails
+		}
 	}
 
 	/**
@@ -415,7 +391,7 @@ export class OnePageFieldRenderer {
 		req: FieldRequirement,
 		starting: string | undefined,
 		control: FieldControl,
-		setValue: (id: string, value: string) => void,
+		setValue: SetValue,
 	): void {
 		const setting = this.setting(req);
 		const options = suggesterOptions(req);
@@ -429,15 +405,15 @@ export class OnePageFieldRenderer {
 		input.setValue(startingOption?.label ?? initialText);
 
 		if (allowCustomInput) {
-			setValue(req.id, startingOption?.value ?? initialText);
+			setValue(startingOption?.value ?? initialText);
 			input.inputEl.addEventListener("input", (event) => {
 				if ((event as CompletionInputEvent).fromCompletion) return;
-				setValue(req.id, input.inputEl.value);
+				setValue(input.inputEl.value);
 			});
 			if (options.length === 0) return;
 			control.suggesters.push(new SuggesterInputSuggest(this.app, input.inputEl, {
 				getOptions: () => options,
-				onSelect: (option) => setValue(req.id, option.value),
+				onSelect: (option) => setValue(option.value),
 				caseSensitive,
 				renderOption: req.renderOption,
 			}));
@@ -449,9 +425,9 @@ export class OnePageFieldRenderer {
 		const matchTypedOption = (text: string) => {
 			pickedOption = text ? options.find((option) => labelsMatch(option.label, text, caseSensitive)) : undefined;
 			unmatched = text !== "" && !pickedOption;
-			setValue(req.id, pickedOption?.value ?? "");
+			setValue(pickedOption?.value ?? "");
 		};
-		if (startingOption) setValue(req.id, startingOption.value);
+		if (startingOption) setValue(startingOption.value);
 		else matchTypedOption(initialText);
 
 		input.inputEl.addEventListener("input", (event) => {
@@ -468,7 +444,7 @@ export class OnePageFieldRenderer {
 			onSelect: (option) => {
 				pickedOption = option;
 				unmatched = false;
-				setValue(req.id, option.value);
+				setValue(option.value);
 			},
 			caseSensitive,
 			renderOption: req.renderOption,
@@ -478,7 +454,7 @@ export class OnePageFieldRenderer {
 	private renderMultiSuggesterField(
 		req: FieldRequirement,
 		control: FieldControl,
-		setValue: (id: string, value: string) => void,
+		setValue: SetValue,
 	): void {
 		const setting = this.setting(req);
 		setting.settingEl.addClass("qa-onepage-multi-suggester-setting");
@@ -517,7 +493,7 @@ export class OnePageFieldRenderer {
 		const sync = () => {
 			const values = selected.map((option) => option.value);
 			control.multiSelections = values;
-			setValue(req.id, values.join(separator));
+			setValue(values.join(separator));
 
 			selectionEl.empty();
 			selectionEl.toggleClass("qa-hidden", selected.length === 0);
@@ -581,7 +557,7 @@ export class OnePageFieldRenderer {
 	private renderFilePickerField(
 		req: FieldRequirement,
 		starting: string,
-		setValue: (id: string, value: string) => void,
+		setValue: SetValue,
 	): void {
 		const setting = this.setting(req);
 		setting.settingEl.addClass("qa-onepage-file-picker-setting");
@@ -660,9 +636,7 @@ export class OnePageFieldRenderer {
 			const picked = orderedSelections();
 			const pickedValues = picked.map((option) => option.value);
 			this.host.controlFor(req).fileSelections = pickedValues;
-			setValue(
-				req.id,
-				multiSelect ? pickedValues.join(", ") : (pickedValues[0] ?? ""),
+			setValue(multiSelect ? pickedValues.join(", ") : (pickedValues[0] ?? ""),
 			);
 
 			selectionEl.empty();

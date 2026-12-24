@@ -276,6 +276,44 @@ describe("Template actions for discovered existing notes", () => {
 		expect(await notePaths(workflow)).toEqual(pathsBefore);
 	});
 
+	it("shows a field for an existing note when the folder and the body write its name in different letter cases", async () => {
+		const workflow = await seedTemplate("letter-case", {
+			action: "appendBottom", body: "Owner: {{VALUE:Owner}}\n", folder: "{{VALUE:owner}}",
+		});
+		await runChoice(workflow.template, true);
+		await chooseExisting(workflow, true);
+		await waitForElement(workflow.obsidian, formField("owner"));
+		await typeInto(workflow.obsidian, formField("owner"), "Ada");
+		await pressKey(workflow.obsidian, "Enter", true);
+		const content = await workflow.sandbox.waitForContent(workflow.relativePath, (text) => text.includes("Owner:"), WAIT_OPTS);
+		expect(content).toBe(`${INITIAL_CONTENT}\nOwner: Ada\n`);
+		await expectNoPrompt(workflow.obsidian);
+	});
+
+	it("reads a step's template with the day its Macro sets, and asks for no other day", async () => {
+		const workflow = await seedTemplate("macro-day", {
+			action: "appendBottom", body: "Log: {{VALUE:log of {{DATE:YYYY-MM-DD}}}}\n", folder: "created",
+		});
+		workflow.template.dateOrigin = { kind: "ask" };
+		const macro = createMacroChoice("Log yesterday");
+		macro.command = true;
+		macro.dateOrigin = { kind: "relative", offset: -1, unit: "days" };
+		macro.macro.commands = [createNestedChoiceCommand(workflow.template)];
+		await runChoice(macro, true);
+		await chooseExisting(workflow, true);
+		const yesterday = await workflow.obsidian.dev.evalJson<string>("window.moment().subtract(1, 'day').format('YYYY-MM-DD')");
+		const log = formField(encodeURIComponent(`log of ${yesterday}`));
+		await waitForElement(workflow.obsidian, log);
+		expect(await workflow.obsidian.dev.evalJson<number>(
+			'document.querySelectorAll(".onePageInputModal .qa-date-field").length',
+		)).toBe(0);
+		await typeInto(workflow.obsidian, log, "Shipped");
+		await pressKey(workflow.obsidian, "Enter", true);
+		const content = await workflow.sandbox.waitForContent(workflow.relativePath, (text) => text.includes("Log:"), WAIT_OPTS);
+		expect(content).toBe(`${INITIAL_CONTENT}\nLog: Shipped\n`);
+		await expectNoPrompt(workflow.obsidian);
+	});
+
 	it("submits one combined form, applies the template once, and continues Capture with its own value", async () => {
 		const workflow = await seedTemplate("macro-append", { action: "appendBottom" });
 		const capture = createCaptureChoice("Capture after applying template");

@@ -3,7 +3,7 @@
 import { confirmReply, describeValue } from "./promptProtocol";
 import { formatISODate } from "../utils/dateParser";
 import { decodeDateToken, encodeDateToken, isDateToken } from "../utils/dateTokenCodec";
-import type { FieldRequirement } from "../preflight/RequirementCollector";
+import type { FieldRequirement } from "../preflight/fieldRequirements";
 import type { OnePageFormHeader } from "../preflight/formHeader";
 import {
 	type FormField,

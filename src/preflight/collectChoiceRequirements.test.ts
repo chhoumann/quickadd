@@ -153,6 +153,7 @@ describe("collectChoiceRequirements - template include scanning", () => {
 	const app = {
 		vault: {
 			cachedRead: cachedReadMock,
+			getAbstractFileByPath: () => null,
 		},
 		metadataCache: {
 			getFileCache: vi.fn(() => null),
@@ -225,42 +226,23 @@ describe("collectChoiceRequirements - template include scanning", () => {
 		expectCollectedFields(requirements, { id: "includedValue" });
 	});
 
-	it("does not recurse into TEMPLATE includes introduced by global variables", async () => {
-		templateBodies.set(
-			"Templates/From Global.md",
-			"{{VALUE:fromGlobalTemplate}}",
-		);
-		const choiceExecutor = createChoiceExecutor();
-		const captureChoice = {
-			...captureChoiceInto("Inbox.md"),
-			format: {
-				enabled: true,
-				format: "{{GLOBAL_VAR:TemplateRef}}",
+	it("follows a TEMPLATE include in a global snippet where the run expands snippets first", async () => {
+		templateBodies.set("Templates/From Global.md", "{{VALUE:fromGlobalTemplate}}");
+		templateBodies.set("Templates/Body.md", "{{GLOBAL_VAR:TemplateRef}}");
+		const withGlobal = {
+			settings: {
+				...plugin.settings,
+				globalVariables: { TemplateRef: "{{TEMPLATE:Templates/From Global.md}}" },
 			},
-		} as ICaptureChoice;
+		} as any;
+		const idsOf = async (choice: IChoice) =>
+			(await collectChoiceRequirements(app, withGlobal, createChoiceExecutor(), choice)).map(({ id }) => id);
+		const format = { enabled: true, format: "{{GLOBAL_VAR:TemplateRef}}" };
 
-		const requirements = await collectChoiceRequirements(
-			app,
-			{
-				settings: {
-					...plugin.settings,
-					globalVariables: {
-						TemplateRef: "{{TEMPLATE:Templates/From Global.md}}",
-					},
-				},
-			} as any,
-			choiceExecutor,
-			captureChoice,
-		);
-
-		expect(requirements).not.toEqual(
-			expect.arrayContaining([
-				expect.objectContaining({ id: "fromGlobalTemplate" }),
-			]),
-		);
-		expect(cachedReadMock).not.toHaveBeenCalledWith(
-			expect.objectContaining({ path: "Templates/From Global.md" }),
-		);
+		// A Capture expands the snippets of its text before its includes.
+		expect(await idsOf({ ...captureChoiceInto("Inbox.md"), format } as ICaptureChoice)).toEqual(["fromGlobalTemplate"]);
+		// A Template's content has its includes expanded first, so the snippet's stays as written.
+		expect(await idsOf(templateChoiceUsing("Templates/Body.md"))).toEqual([]);
 	});
 
 	it("still collects ordinary requirements introduced by global variables", async () => {
@@ -341,6 +323,17 @@ describe("collectChoiceRequirements - template include scanning", () => {
 		const requirements = await collect(captureChoice, choiceExecutor);
 
 		expectCollectedFields(requirements, { id: "insertBeforeHeading" });
+	});
+
+	it("does not read the stored line when the run asks which heading to capture under", async () => {
+		const under = (promptHeading: boolean) => ({
+			...captureChoiceInto("Inbox.md"),
+			insertAfter: { ...captureChoiceInto("Inbox.md").insertAfter, enabled: true, after: "## {{VALUE:stored}}", promptHeading },
+		}) as ICaptureChoice;
+		const idsOf = async (choice: ICaptureChoice) => (await collect(choice, createChoiceExecutor())).map(({ id }) => id);
+
+		expect(await idsOf(under(false))).toEqual(["stored"]);
+		expect(await idsOf(under(true))).toEqual([]);
 	});
 
 	it("lists a Template's folder before its file name and content, as the run asks (#1997)", async () => {
@@ -690,6 +683,40 @@ describe("collectChoiceRequirements - macro script metadata", () => {
 		});
 	});
 
+	it("lists a script's other inputs when one of them cannot be read", async () => {
+		const faulty = { id: "faulty", type: "dropdown", options: ["x"], displayOptions: () => { throw new Error("no labels"); } };
+		getUserScriptMock.mockResolvedValue({ quickadd: { inputs: [{ id: "before", type: "text" }, faulty, { id: "after", type: "text" }] } });
+
+		const requirements = await collect(createMacroChoice(scriptCommand), choiceExecutor);
+
+		expect(requirements.map(({ id }) => id)).toEqual(["before", "after"]);
+		expect(logWarningMock.mock.calls).toEqual([[expect.stringMatching(/'script\.js'.*no labels/)]]);
+	});
+
+	// Answered in the form, it would also answer the {{VALUE}}, which takes a name in any letter case.
+	it("leaves a script's input to the run with a {{VALUE}} of the same name that waits, in another letter case", async () => {
+		getUserScriptMock.mockResolvedValue({ quickadd: { inputs: [{ id: "Due", type: "text" }, { id: "other", type: "text" }] } });
+		const capture = { ...captureChoiceInto("Inbox.md"), format: { enabled: true, format: "{{VALUE:due|default:{{CLIPBOARD}}}}" } } as ICaptureChoice;
+		const macroChoice = createMacroChoice(scriptCommand);
+		macroChoice.macro.commands = [{ id: "step", name: "Log", type: CommandType.NestedChoice, choice: capture }, scriptCommand];
+
+		const requirements = await collectChoiceRequirements(app, createPreflightPlugin(), choiceExecutor, macroChoice);
+
+		expect(requirements.map(({ id, runtimeOnly }) => [id, Boolean(runtimeOnly)])).toEqual([["due", true], ["Due", true], ["other", false]]);
+	});
+
+	it("keeps a script's input in the form when another script's input of that name, in another letter case, waits", async () => {
+		getUserScriptMock
+			.mockResolvedValueOnce({ quickadd: { inputs: [{ id: "Work", type: "suggester", options: [{ name: "object" }] }] } })
+			.mockResolvedValueOnce({ quickadd: { inputs: [{ id: "work", type: "text" }] } });
+		const macroChoice = createMacroChoice(scriptCommand);
+		macroChoice.macro.commands = [scriptCommand, { ...scriptCommand, id: "script-2", path: "other.js" }];
+
+		const requirements = await collect(macroChoice, choiceExecutor);
+
+		expect(requirements.map(({ id, runtimeOnly }) => [id, Boolean(runtimeOnly)])).toEqual([["Work", true], ["work", false]]);
+	});
+
 	it("preserves script-declared number and slider inputs", async () => {
 		getUserScriptMock.mockResolvedValue({
 			quickadd: {
@@ -763,6 +790,15 @@ describe("collectChoiceRequirements - macro script metadata", () => {
 			id: "priority",
 			displayOptions: ["High", "lo"],
 		});
+	});
+
+	it("asks for a script's input whose name was answered up front in another letter case, as its requestInputs does", async () => {
+		getUserScriptMock.mockResolvedValue({ quickadd: { inputs: [{ id: "Due", type: "text" }, { id: "who", type: "text" }] } });
+
+		const requirements = await collect(createMacroChoice(scriptCommand), choiceExecutor);
+		const given = new Map<string, unknown>([["due", "2026-09-07"], ["who", "Ada"]]);
+
+		expect(getUnresolvedRequirements(requirements, given).map((requirement) => requirement.id)).toEqual(["Due"]);
 	});
 
 	it("leaves a script input with non-string options to its runtime prompt without running displayOptions", async () => {
@@ -1136,7 +1172,7 @@ describe("collectChoiceRequirements - template path format syntax (issue #620)",
 	const collect = (choice: IChoice, executor: IChoiceExecutor, options?: Parameters<typeof collectChoiceRequirements>[4]) =>
 		collectChoiceRequirements(app, plugin, executor, choice, options);
 
-	const app = {} as App;
+	const app = { vault: { getAbstractFileByPath: () => null } } as unknown as App;
 	const plugin = { settings: { inputPrompt: "single-line" } } as any;
 
 	beforeEach(() => {

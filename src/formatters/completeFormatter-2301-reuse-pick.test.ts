@@ -244,12 +244,10 @@ describe("#2301 one-page form with a placeholder that depends on a pick", () => 
 	it("asks for the pick in the form and leaves the dependent FILE to the run", async () => {
 		const collector = new RequirementCollector(app, plugin);
 		// The order a Template run collects in: the folder, the file name, the body.
-		await collector.scanString("Writing/Fiction/{{VALUE:work}}/Fragments", true, "folder");
-		await collector.scanString("{{VALUE:title}}", true, "noteTitle");
-		await collector.scanString(
-			'work: "{{FIELD:work|name:work}}"\ncharacters: {{FILE:Writing/Fiction/{{VALUE:work}}/Characters|multi|link}}\n',
-			false,
-			"noteBody",
+		await collector.collect("Writing/Fiction/{{VALUE:work}}/Fragments", "folder");
+		await collector.collect("{{VALUE:title}}", "noteTitle");
+		await collector.collect(
+			'work: "{{FIELD:work|name:work}}"\ncharacters: {{FILE:Writing/Fiction/{{VALUE:work}}/Characters|multi|link}}\n', "noteBody"
 		);
 
 		const fields = [...collector.requirements.values()].map(({ id, type }) => ({ id, type }));
@@ -274,8 +272,8 @@ describe("#2301 one-page form with a placeholder that depends on a pick", () => 
 
 	it("upgrades the folder's field when the FIELD's name differs only in case, keeping its default", async () => {
 		const collector = new RequirementCollector(app, plugin);
-		await collector.scanString("Fiction/{{VALUE:work|default:Dune}}", true, "folder");
-		await collector.scanString("{{FIELD:fiction-work|name:Work}}", false, "noteBody");
+		await collector.collect("Fiction/{{VALUE:work|default:Dune}}", "folder");
+		await collector.collect("{{FIELD:fiction-work|name:Work}}", "noteBody");
 
 		expect([...collector.requirements.values()]).toEqual([
 			expect.objectContaining({ id: "work", type: "field-suggest", defaultValue: "Dune" }),
@@ -284,8 +282,8 @@ describe("#2301 one-page form with a placeholder that depends on a pick", () => 
 
 	it("prefills the FIELD's own default over the folder VALUE's when it upgrades the field", async () => {
 		const collector = new RequirementCollector(app, plugin);
-		await collector.scanString("Fiction/{{VALUE:work|default:Dune}}", true, "folder");
-		await collector.scanString("{{FIELD:fiction-work|name:work|default:Emma}}", false, "noteBody");
+		await collector.collect("Fiction/{{VALUE:work|default:Dune}}", "folder");
+		await collector.collect("{{FIELD:fiction-work|name:work|default:Emma}}", "noteBody");
 
 		expect(collector.requirements.get("work")).toEqual(
 			expect.objectContaining({ type: "field-suggest", defaultValue: "Emma" }),
@@ -294,8 +292,8 @@ describe("#2301 one-page form with a placeholder that depends on a pick", () => 
 
 	it("keeps the folder's path context and skips a |default-empty: FIELD default when it upgrades the field", async () => {
 		const collector = new RequirementCollector(app, plugin);
-		await collector.scanString("Fiction/{{VALUE:work|default:Dune}}", true, "folder");
-		await collector.scanString("{{FIELD:fiction-work|name:work|default:Emma|default-empty:true}}", false, "noteBody");
+		await collector.collect("Fiction/{{VALUE:work|default:Dune}}", "folder");
+		await collector.collect("{{FIELD:fiction-work|name:work|default:Emma|default-empty:true}}", "noteBody");
 
 		expect(collector.requirements.get("work")).toEqual(
 			expect.objectContaining({ type: "field-suggest", defaultValue: "Dune", pathContext: true }),

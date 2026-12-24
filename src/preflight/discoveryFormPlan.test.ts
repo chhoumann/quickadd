@@ -1,6 +1,8 @@
 import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
+import moment from "moment";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { App } from "obsidian";
+import type { TemplateNoteSelection } from "src/utils/templateNoteDiscovery";
 import type { IChoiceExecutor } from "src/IChoiceExecutor";
 import type QuickAdd from "src/main";
 import type ICaptureChoice from "src/types/choices/ICaptureChoice";
@@ -127,6 +129,34 @@ describe("discovery form planning", () => {
 		expect(executor.variables.has("value")).toBe(false);
 	});
 
+	it("keeps a field for an existing note when the folder and the template write its name in different letter cases", async () => {
+		template.existingNoteAction = "appendTop";
+		template.folder = { ...template.folder, enabled: true, folders: ["Work/{{VALUE:client}}"] };
+		templateContent = "{{VALUE:Client}}";
+		const plan = await buildDiscoveryFormPlan(app, plugin, executor, template);
+		if (!plan) throw new Error("Expected discovery form");
+		const noteId = plan.config.notes[0].id;
+		expect([...plan.config.visibleForNotes]).toEqual([["client", [{ noteId, includeExisting: true }]]]);
+	});
+
+	it("takes a step's day from the macro, and asks for none of its own", async () => {
+		vi.stubGlobal("moment", moment);
+		vi.useFakeTimers({ now: new Date(2026, 1, 28, 11, 45), toFake: ["Date"] });
+		template.existingNoteAction = "appendTop";
+		template.dateOrigin = { kind: "ask" };
+		templateContent = "{{VALUE:log {{DATE:YYYY-MM-DD}}}}";
+		const run = macro(nested(template, "note"));
+		run.dateOrigin = { kind: "relative", offset: -1, unit: "days" };
+		const plan = await buildDiscoveryFormPlan(app, plugin, executor, run);
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+		if (!plan) throw new Error("Expected discovery form");
+		expect(plan.requirements.map((field) => field.id)).toEqual(["__qa.note.note", "log 2026-02-27"]);
+		expect([...plan.config.visibleForNotes]).toEqual([
+			["log 2026-02-27", [{ noteId: "__qa.note.note", includeExisting: true }]],
+		]);
+	});
+
 	it("retains source-path answers when applying a dynamically selected template", async () => {
 		template.existingNoteAction = "overwrite";
 		template.templatePath = "Templates/{{VALUE:source}}.md";
@@ -156,6 +186,43 @@ describe("discovery form planning", () => {
 		expect(resolveDiscoveryFieldRequirement(usages, new Map([
 			[noteId, { kind: "create", title: "Borealis" }],
 		]))).toMatchObject({ optional: false, pathContext: true });
+	});
+
+	it("shows a field by what the first step that asks for it needs, for the note that is picked", async () => {
+		templateContent = "{{VALUE:owner}}";
+		capture.format = { enabled: true, format: "{{VALUE:owner|default:{{CLIPBOARD}}}}" };
+		const plan = await buildDiscoveryFormPlan(app, plugin, executor, macro(nested(template, "note"), nested(capture, "cap")));
+		if (!plan) throw new Error("Expected discovery form");
+		const usages = plan.config.fieldUsages.get("owner") ?? [];
+		const shownFor = (selection: TemplateNoteSelection) =>
+			!resolveDiscoveryFieldRequirement(usages, new Map([["__qa.note.note", selection]]))?.runtimeOnly;
+
+		// Creating the note asks for the owner, and the Capture reuses it. An existing note is only
+		// opened, so the Capture asks, with the clipboard as its default.
+		expect(shownFor({ kind: "create", title: "Atlas" })).toBe(true);
+		expect(shownFor({ kind: "existing", path: "Atlas.md" })).toBe(false);
+	});
+
+	it("leaves a default from the selected text to the run in a later step, for either note", async () => {
+		selectedText = "words";
+		template.existingNoteAction = "appendBottom";
+		templateContent = "{{VALUE:quote|default:{{SELECTED}}}}";
+		const plan = await buildDiscoveryFormPlan(app, plugin, executor, macro(nested(capture, "cap"), nested(template, "note")));
+
+		expect(plan?.config.fieldUsages.get("quote")).toEqual([expect.objectContaining({
+			create: expect.objectContaining({ runtimeOnly: true }),
+			existing: expect.objectContaining({ runtimeOnly: true }),
+		})]);
+	});
+
+	it("asks for a date whose name was answered up front in another letter case, whatever a later step calls it", async () => {
+		executor.variables.set("due", "2026-09-07");
+		templateContent = "";
+		capture.format = { enabled: true, format: "{{VDATE:Due,YYYY}}" };
+		const reuse = { ...capture, id: "reuse", format: { enabled: true, format: "{{VALUE:Due}}" } };
+		const plan = await buildDiscoveryFormPlan(app, plugin, executor,
+			macro(nested(template, "note"), nested(capture, "cap"), nested(reuse, "reuse")));
+		expect(plan?.requirements.map(({ id, type }) => [id, type])).toEqual([["__qa.note.note", "text"], ["Due", "date"]]);
 	});
 
 	it("does not let a skipped open-only Template restrict a shared Capture field", async () => {

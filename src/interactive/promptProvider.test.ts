@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RemotePromptProvider } from "./promptProvider";
-import type { FieldRequirement } from "../preflight/RequirementCollector";
+import type { FieldRequirement } from "../preflight/fieldRequirements";
 import type { interactivePromptServer } from "./interactivePromptServer";
 import type { FormField } from "./promptProtocol";
 import { promptCancelled } from "../errors/UserCancelError";

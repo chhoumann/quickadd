@@ -47,7 +47,7 @@ describe("RequirementCollector — {{FILE:...}}", () => {
 			"People/Tom.md", // outside the scope; must be excluded
 		]);
 		const rc = new RequirementCollector(app, makePlugin());
-		await rc.scanString("- \"{{FILE:Research Topics|link}}\"");
+		await rc.collect("- \"{{FILE:Research Topics|link}}\"");
 
 		const key = parseFileToken("Research Topics|link")!.variableKey;
 		const req = rc.requirements.get(key);
@@ -69,7 +69,7 @@ describe("RequirementCollector — {{FILE:...}}", () => {
 			"Elsewhere/logo.png",
 		]);
 		const rc = new RequirementCollector(app, makePlugin());
-		await rc.scanString("!{{FILE:Attachments|type:image|link}} {{FILE:Attachments}}");
+		await rc.collect("!{{FILE:Attachments|type:image|link}} {{FILE:Attachments}}");
 
 		const images = rc.requirements.get(
 			parseFileToken("Attachments|type:image|link")!.variableKey,
@@ -87,7 +87,7 @@ describe("RequirementCollector — {{FILE:...}}", () => {
 	it("names the |type: in the default label so same-folder pickers differ", async () => {
 		const app = makeApp(["Attachments/photo.png", "Attachments/scan.pdf"]);
 		const rc = new RequirementCollector(app, makePlugin());
-		await rc.scanString(
+		await rc.collect(
 			"{{FILE:Attachments|type:image|link}} {{FILE:Attachments|type:pdf|link}} {{FILE:Attachments|type:image,.PDF}}",
 		);
 
@@ -107,7 +107,7 @@ describe("RequirementCollector — {{FILE:...}}", () => {
 	it("labels a |type: canvas pick with its extension", async () => {
 		const app = makeApp(["Boards/Plan.canvas", "Boards/Plan.md"]);
 		const rc = new RequirementCollector(app, makePlugin());
-		await rc.scanString("{{FILE:Boards|type:canvas}}");
+		await rc.collect("{{FILE:Boards|type:canvas}}");
 
 		const req = rc.requirements.get(
 			parseFileToken("Boards|type:canvas")!.variableKey,
@@ -120,7 +120,7 @@ describe("RequirementCollector — {{FILE:...}}", () => {
 			"People/01HX.md": { frontmatter: { title: "Ada Lovelace" } },
 		});
 		const rc = new RequirementCollector(app, makePlugin());
-		await rc.scanString("{{FILE:People|link}}");
+		await rc.collect("{{FILE:People|link}}");
 
 		const key = parseFileToken("People|link")!.variableKey;
 		const req = rc.requirements.get(key);
@@ -130,7 +130,7 @@ describe("RequirementCollector — {{FILE:...}}", () => {
 	it("enables custom values only when |custom, with the flags set", async () => {
 		const app = makeApp(["People/Tom.md"]);
 		const rc = new RequirementCollector(app, makePlugin());
-		await rc.scanString("{{FILE:People|optional|custom}}");
+		await rc.collect("{{FILE:People|optional|custom}}");
 
 		const key = parseFileToken("People|optional|custom")!.variableKey;
 		const req = rc.requirements.get(key);
@@ -142,7 +142,7 @@ describe("RequirementCollector — {{FILE:...}}", () => {
 	it("allows custom input when the folder has no markdown files", async () => {
 		const app = makeApp(["People/Tom.md"]); // nothing under Empty/
 		const rc = new RequirementCollector(app, makePlugin());
-		await rc.scanString("{{FILE:Empty}}");
+		await rc.collect("{{FILE:Empty}}");
 
 		const key = parseFileToken("Empty")!.variableKey;
 		const req = rc.requirements.get(key);
@@ -154,7 +154,7 @@ describe("RequirementCollector — {{FILE:...}}", () => {
 	it("collects FILE multi-select requirements in the one-page form", async () => {
 		const app = makeApp(["People/Tom.md", "People/Jack.md"]);
 		const rc = new RequirementCollector(app, makePlugin());
-		await rc.scanString("{{FILE:People|multi|link}}");
+		await rc.collect("{{FILE:People|multi|link}}");
 
 		const key = parseFileToken("People|multi|link")!.variableKey;
 		const req = rc.requirements.get(key);
@@ -166,7 +166,7 @@ describe("RequirementCollector — {{FILE:...}}", () => {
 	it("records ONE requirement for two |name:-shared tokens across modes", async () => {
 		const app = makeApp(["People/Tom.md"]);
 		const rc = new RequirementCollector(app, makePlugin());
-		await rc.scanString(
+		await rc.collect(
 			"{{FILE:People|name:ref}} as {{FILE:People|link|name:ref}}",
 		);
 		expect(rc.requirements.size).toBe(1);
@@ -178,7 +178,7 @@ describe("RequirementCollector — {{FILE:...}}", () => {
 		const app = makeApp(["People/Tom.md"]);
 		const rc = new RequirementCollector(app, makePlugin());
 		// optional first, required second — the shared requirement must be required.
-		await rc.scanString(
+		await rc.collect(
 			"{{FILE:People|optional|name:ref}} then {{FILE:People|link|name:ref}}",
 		);
 		const key = parseFileToken("People|name:ref")!.variableKey;
@@ -189,7 +189,7 @@ describe("RequirementCollector — {{FILE:...}}", () => {
 	it("keeps a shared-id requirement optional only when every occurrence is optional", async () => {
 		const app = makeApp(["People/Tom.md"]);
 		const rc = new RequirementCollector(app, makePlugin());
-		await rc.scanString(
+		await rc.collect(
 			"{{FILE:People|optional|name:ref}} then {{FILE:People|link|optional|name:ref}}",
 		);
 		const key = parseFileToken("People|name:ref")!.variableKey;
@@ -200,7 +200,7 @@ describe("RequirementCollector — {{FILE:...}}", () => {
 		const app = makeApp(["People/Tom.md"]);
 		const rc = new RequirementCollector(app, makePlugin());
 		// non-custom first (would be a forced dropdown), |custom second.
-		await rc.scanString(
+		await rc.collect(
 			"{{FILE:People|name:ref}} then {{FILE:People|custom|name:ref}}",
 		);
 		const key = parseFileToken("People|name:ref")!.variableKey;
@@ -212,7 +212,7 @@ describe("RequirementCollector — {{FILE:...}}", () => {
 	it("does not confuse {{FILENAMECURRENT}} with a FILE requirement", async () => {
 		const app = makeApp(["People/Tom.md"]);
 		const rc = new RequirementCollector(app, makePlugin());
-		await rc.scanString("{{FILENAMECURRENT}} — {{FILE:People}}");
+		await rc.collect("{{FILENAMECURRENT}} - {{FILE:People}}");
 
 		const key = parseFileToken("People")!.variableKey;
 		const fileReq = rc.requirements.get(key);
@@ -227,7 +227,7 @@ describe("RequirementCollector - escaped pipe in a table cell (#2197)", () => {
 	it("records the FILE picker with its label, scoped to the folder", async () => {
 		const app = makeApp(["Persons/Ann.md", "Elsewhere/Bob.md"]);
 		const rc = new RequirementCollector(app, makePlugin());
-		await rc.scanString("| {{FILE:Persons\\|label:Prompt Three}} |");
+		await rc.collect("| {{FILE:Persons\\|label:Prompt Three}} |");
 
 		const key = parseFileToken("Persons|label:Prompt Three")!.variableKey;
 		const req = rc.requirements.get(key);

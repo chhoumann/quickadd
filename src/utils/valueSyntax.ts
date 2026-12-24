@@ -3,7 +3,7 @@ import { parseOptions, extractBareValueFlags } from "./valueOptions";
 import { resolveNumericInput } from "./valueNumeric";
 import { splitQuotedCommaList, unwrapQuotedValue } from "./valueQuotedList";
 export { normalizeNumericValue, normalizeSliderValue } from "./valueNumeric";
-export { splitQuotedCommaList, unwrapQuotedValue } from "./valueQuotedList";
+export { unwrapQuotedValue } from "./valueQuotedList";
 import { splitPipeParts, stripLeadingPipe } from "./pipeSyntax";
 import { isSupportedCaseStyle, SUPPORTED_CASE_STYLES } from "./caseTransform";
 import type { MultiValueFormat } from "./multiValueFormat";
@@ -142,9 +142,33 @@ function resolveInputType(
 	return normalized;
 }
 
+/** Whether the run still has to fill in part of `text`. A list that is open cannot be matched with its labels yet. */
+export type IsOpen = (text: string) => boolean;
+
+function requireMatchingLabels(labels: string[], options: string[], tokenDisplay: string): void {
+	if (options.length < 2) {
+		throw new Error(
+			`QuickAdd: VALUE option "text" is only supported for option-list tokens in "${tokenDisplay}".`,
+		);
+	}
+	if (labels.length !== options.length) {
+		throw new Error(
+			`QuickAdd: VALUE token "${tokenDisplay}" must define the same number of text entries and item entries. To include a comma inside one entry, wrap it in double quotes, e.g. "a, b".`,
+		);
+	}
+	if (new Set(labels).size !== labels.length) {
+		throw new Error(
+			`QuickAdd: VALUE token "${tokenDisplay}" has duplicate text entries. Text entries must be unique.`,
+		);
+	}
+}
+
 export function parseValueToken(
 	raw: string,
-	opts?: { warn?: WarnSink },
+	opts?: {
+		warn?: WarnSink;
+		isOpen?: IsOpen;
+	},
 ): ParsedValueToken | null {
 	if (!raw) return null;
 	const warn = opts?.warn ?? NOTICE_WARN;
@@ -200,30 +224,13 @@ export function parseValueToken(
 		inputTypeOverride,
 		warn,
 	);
-	let displayValues: string[] | undefined;
-
-	if (options.displayValuesRaw !== undefined) {
-		if (!hasOptions) {
-			throw new Error(
-				`QuickAdd: VALUE option "text" is only supported for option-list tokens in "${tokenDisplay}".`,
-			);
-		}
-
-		displayValues = splitQuotedCommaList(options.displayValuesRaw)
+	const displayValues = options.displayValuesRaw === undefined
+		? undefined
+		: splitQuotedCommaList(options.displayValuesRaw)
 			.map((value) => value.trim())
 			.filter(Boolean);
-
-		if (displayValues.length !== suggestedValues.length) {
-			throw new Error(
-				`QuickAdd: VALUE token "${tokenDisplay}" must define the same number of text entries and item entries. To include a comma inside one entry, wrap it in double quotes, e.g. "a, b".`,
-			);
-		}
-
-		if (new Set(displayValues).size !== displayValues.length) {
-			throw new Error(
-				`QuickAdd: VALUE token "${tokenDisplay}" has duplicate text entries. Text entries must be unique.`,
-			);
-		}
+	if (displayValues && !opts?.isOpen?.(`${variablePart}${options.displayValuesRaw}`)) {
+		requireMatchingLabels(displayValues, suggestedValues, tokenDisplay);
 	}
 
 	let aliasName = options.name?.trim() || undefined;

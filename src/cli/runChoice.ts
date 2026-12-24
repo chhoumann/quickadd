@@ -10,7 +10,7 @@ import { getTemplateFile } from "../utils/templateFolderUtils";
 import { applyInvocationDate } from "../utils/resolveDateOrigin";
 import { executeChoice } from "./executeChoice";
 import {
-	describeChoice, extractVariables, isTruthy, missingFlagFor, resolveChoiceFromParams, resolveCurrentNote,
+	describeChoice, extractVariables, isTruthy, missingFlagFor, missingFlagsFor, resolveChoiceFromParams, resolveCurrentNote,
 	RESERVED_INTERACTIVE_PARAMS, RESERVED_RUN_PARAMS, RESERVED_RUN_TEMPLATE_PARAMS,
 	setExecutorVariables, toMissingFieldSummary,
 } from "./params";
@@ -48,7 +48,7 @@ async function runResolvedChoice(
 				error: "Missing required inputs for non-interactive CLI run.",
 				choice: summary,
 				missing: unresolved.map(toMissingFieldSummary),
-				missingFlags: unresolved.map(missingFlagFor),
+				missingFlags: missingFlagsFor(unresolved),
 			};
 		}
 	}

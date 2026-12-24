@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { App } from "obsidian";
 import { TFile } from "obsidian";
-import { resolveCurrentNote } from "./params";
+import { missingFlagsFor, resolveCurrentNote } from "./params";
 
 function file(path: string): TFile {
 	return Object.assign(new TFile(), { path });
@@ -25,5 +25,14 @@ describe("resolveCurrentNote", () => {
 		expect(resolveCurrentNote(app, { current: "none" })).toBeNull();
 		expect(resolveCurrentNote(app, {})).toBeUndefined();
 		expect(() => resolveCurrentNote(app, { current: "Nope" })).toThrow("No note at 'Nope'.");
+	});
+});
+
+describe("missingFlagsFor", () => {
+	it("suggests no flag for an input whose name only the run can know", () => {
+		expect(missingFlagsFor([
+			{ id: "title", label: "title", type: "text" },
+			{ id: "note …", label: "note …", type: "text", runtimeOnly: true, unnamed: true },
+		])).toEqual(["value-title=<value>"]);
 	});
 });
