@@ -81,7 +81,8 @@ env GITHUB_WORKSPACE="$PWD" GITHUB_STEP_SUMMARY=/dev/null INPUT_TYPE=plugin \
 
 `pnpm run test:e2e` runs tests against a real Obsidian app. It needs Obsidian
 installed and the `obsidian` CLI on `PATH`. Each worktree gets its own vault and
-Obsidian instance, so the tests never touch your own vaults:
+Obsidian instance, so the tests never touch your own vaults. On Linux, also
+install Xvfb (`xvfb-run`), or add `--maxWorkers=1` to `pnpm run test:e2e`:
 
 ```bash
 eval "$(pnpm run --silent start:e2e-obsidian -- --print-env)"
