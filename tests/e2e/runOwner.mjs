@@ -102,7 +102,10 @@ export async function removeWorkerInstances(firstVault, checkout) {
 		const worker = name.startsWith(prefix) ? name.slice(prefix.length) : "";
 		if (!/^\d+$/.test(worker)) continue;
 		const { options } = await workerInstance(firstVault, Number(worker), checkout);
+		// Another run may have been started on a vault with such a name.
+		const release = await claimRun(options.vaultPath);
 		await stopInstance(options.instancePath, { profileRoot: options.profileRoot });
 		await rm(options.vaultPath, { recursive: true, force: true });
+		release();
 	}
 }

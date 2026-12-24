@@ -20,10 +20,12 @@ const args = process.argv.slice(2).flatMap((arg) => {
 
 async function stop() {
 	// The parser of obsidian-e2e, so a mistyped option fails before anything stops.
-	const { options } = parseArgs(args, {
+	const { options, rest } = parseArgs(args, {
 		valueOptions: SHARED_VALUE_OPTIONS,
 		booleanOptions: { ...SHARED_BOOLEAN_OPTIONS, "--dry-run": "dryRun", "--prune": "prune" },
 	});
+	// It ignores everything after a stray word, such as a `--dry-run`.
+	if (rest.length > 0) throw new Error(`Unexpected argument: ${rest[0]}`);
 	const obsidianE2EStop = () => runObsidianE2ECli(["stop", ...args]);
 	if (options.help) return obsidianE2EStop();
 

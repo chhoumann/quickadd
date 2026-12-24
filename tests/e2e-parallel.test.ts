@@ -70,6 +70,20 @@ describe.runIf(platform === "linux")("native suite with a started instance on Li
 		expect(readdirSync(root).sort()).toEqual([name, `${name}-2`, `${name}-worker-x`]);
 	});
 
+	it("keeps a vault that has the name of a worker's but belongs to a live run", async () => {
+		const other = `${vault}-worker-2`;
+		mkdirSync(other);
+		const release = await claimRun(other);
+		try {
+			await expect(removeWorkerInstances(vault)).rejects.toThrow("Another native test run is using");
+			expect(existsSync(other)).toBe(true);
+		} finally {
+			release();
+		}
+		await removeWorkerInstances(vault);
+		expect(existsSync(other)).toBe(false);
+	}, 15_000);
+
 	it("lets nobody else claim or stop a live run, and frees the claim when the run is killed", async () => {
 		mkdirSync(`${vault}-worker-2`);
 		const owner = spawn(process.execPath, ["--input-type=module", "-e", `
@@ -142,10 +156,14 @@ describe.runIf(platform === "linux")("pnpm run stop:e2e-obsidian", () => {
 		}
 	}, 15_000);
 
-	it("stops nothing when an option is unknown", () => {
+	it.each([
+		["an unknown option", ["--vualt", "x"], "Unknown option: --vualt"],
+		["a stray word before --dry-run", ["now", "--dry-run"], "Unexpected argument: now"],
+	])("stops nothing with %s", (_name, args, message) => {
 		const here = checkout();
-		expect(stop(here.dir, "--vualt", "x").stderr).toContain("Unknown option: --vualt");
+		const { stderr } = stop(here.dir, ...args);
 		expect(here.hasLeftovers()).toBe(true);
+		expect(stderr).toContain(message);
 	});
 
 	it.each([
