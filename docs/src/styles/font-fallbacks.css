@@ -1,0 +1,26 @@
+/*
+ * Titles are drawn in a local bold font until Archivo has loaded. These are sized
+ * like Archivo, so titles wrap the same before and after the swap. The overrides
+ * are Archivo's own ascent and descent divided by size-adjust. Arial covers
+ * desktop and iOS, Roboto covers Android.
+ */
+@font-face {
+	font-family: "Archivo Fallback";
+	font-weight: 100 900;
+	src: local("Arial Bold"), local("Liberation Sans Bold");
+	size-adjust: 110%;
+	ascent-override: 79.8%;
+	descent-override: 19.1%;
+	line-gap-override: 0%;
+	unicode-range: U+0-FF, U+2000-206F;
+}
+@font-face {
+	font-family: "Archivo Fallback Roboto";
+	font-weight: 100 900;
+	src: local("Roboto Bold");
+	size-adjust: 116%;
+	ascent-override: 75.7%;
+	descent-override: 18.1%;
+	line-gap-override: 0%;
+	unicode-range: U+0-FF, U+2000-206F;
+}

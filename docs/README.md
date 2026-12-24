@@ -16,6 +16,10 @@ The docs site (https://quickadd.obsidian.guide), built with [Astro Starlight](ht
   list in its Markdown, plus each example's `level:` frontmatter and package.
 - `src/styles/docs.css` - QuickAdd's colors, title font, and content width on
   top of the shared theme. `astro.config.mjs` inlines it.
+- `src/styles/font-fallbacks.css` - local fonts sized like Archivo, so titles do
+  not rewrap when it arrives. Used by the docs and the landing page; re-measure
+  the sizes if Archivo changes. Body fonts use `font-display: optional` instead
+  (`astro.config.mjs`), so they never swap in late.
 - `readme/` - pictures for the repository's `README.md`. The dark `<source>`
   there needs an absolute URL, because Obsidian's plugin browser only resolves
   relative paths on `<img>`. It is pinned to a commit so it also works on a

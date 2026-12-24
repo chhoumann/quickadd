@@ -7,6 +7,7 @@ import Icon from "../components/Icon.astro";
 import Keycap from "../components/Keycap.astro";
 import OgIcon from "../obsidian-guide-theme/components/OgIcon.astro";
 import Showcase from "../components/Showcase.astro";
+import "../styles/font-fallbacks.css";
 import "../styles/landing.css";
 
 const title = "QuickAdd for Obsidian";
@@ -111,7 +112,7 @@ const packageCount = Object.keys(import.meta.glob("../../packages/*/package.json
 
 			<header class="wrap nav">
 				<a class="brand" href="/" aria-label="QuickAdd home">
-					<img src="/img/quickadd-icon.png" alt="" width="834" height="940" />
+					<img src="/img/quickadd-icon.png" alt="" width="168" height="192" />
 					QuickAdd
 				</a>
 				<nav aria-label="Main">

@@ -1,2 +1,11 @@
+# HTML: let browsers reuse a page for five minutes, then refresh it in the
+# background for up to an hour. Otherwise every repeat visit waits for the network.
+/
+  Cache-Control: public, max-age=300, stale-while-revalidate=3600
+/docs/*
+  Cache-Control: public, max-age=300, stale-while-revalidate=3600
 /_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+# Not hashed: give a changed font a new file name.
+/fonts/*
   Cache-Control: public, max-age=31536000, immutable
