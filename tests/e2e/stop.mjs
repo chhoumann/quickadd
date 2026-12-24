@@ -1,27 +1,46 @@
 // `pnpm run stop:e2e-obsidian`: `obsidian-e2e stop`, plus the instances that an
 // interrupted run left for its extra workers. Refuses while a run is live.
-import { parseArgs } from "node:util";
-import { loadRunnerConfig, resolveProvisionOptions, runObsidianE2ECli } from "obsidian-e2e/runner";
+import path from "node:path";
+import {
+	loadRunnerConfig,
+	parseArgs,
+	resolveProvisionOptions,
+	runObsidianE2ECli,
+	SHARED_BOOLEAN_OPTIONS,
+	SHARED_VALUE_OPTIONS,
+} from "obsidian-e2e/runner";
 import { claimRun, removeWorkerInstances } from "./runOwner.mjs";
 
-// pnpm passes the `--` of `pnpm run stop:e2e-obsidian -- <options>` through.
-const args = process.argv.slice(2).filter((arg) => arg !== "--");
-const { values } = parseArgs({
-	args,
-	strict: false,
-	options: { vault: { type: "string" }, root: { type: "string" }, "dry-run": { type: "boolean" } },
+// obsidian-e2e knows neither `-h` nor `--option=value`.
+const args = process.argv.slice(2).flatMap((arg) => {
+	if (arg === "-h") return ["--help"];
+	const [name, ...value] = arg.split("=");
+	return value.length > 0 && name in SHARED_VALUE_OPTIONS ? [name, value.join("=")] : [arg];
 });
 
-try {
-	const config = await loadRunnerConfig(process.cwd());
-	const { vaultPath } = resolveProvisionOptions(
-		/** @type {{ vault?: string, root?: string }} */ ({ vault: values.vault, root: values.root }),
-		config,
-	);
+async function stop() {
+	// The parser of obsidian-e2e, so a mistyped option fails before anything stops.
+	const { options } = parseArgs(args, {
+		valueOptions: SHARED_VALUE_OPTIONS,
+		booleanOptions: { ...SHARED_BOOLEAN_OPTIONS, "--dry-run": "dryRun", "--prune": "prune" },
+	});
+	const obsidianE2EStop = () => runObsidianE2ECli(["stop", ...args]);
+	if (options.help) return obsidianE2EStop();
+
+	/** @param {string} key */
+	const value = (key) => /** @type {string | undefined} */ (options[key]);
+	const worktree = path.resolve(value("worktree") ?? ".");
+	const config = await loadRunnerConfig(worktree, value("config"));
+	const { vaultPath } = resolveProvisionOptions({ vault: value("vault"), root: value("root"), worktree }, config);
 	const release = await claimRun(vaultPath);
-	if (!values["dry-run"]) await removeWorkerInstances(vaultPath);
-	process.exitCode = await runObsidianE2ECli(["stop", ...args]);
+	if (!options.dryRun) await removeWorkerInstances(vaultPath, worktree);
+	const code = await obsidianE2EStop();
 	release();
+	return code;
+}
+
+try {
+	process.exitCode = await stop();
 } catch (error) {
 	console.error(error instanceof Error ? error.message : error);
 	process.exitCode = 1;

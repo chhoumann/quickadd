@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -91,4 +91,86 @@ describe.runIf(platform === "linux")("native suite with a started instance on Li
 		const release = await claimRun(vault);
 		release();
 	}, 15_000);
+
+	it("gives one vault one claim, whatever path leads to it", async () => {
+		const real = path.join(root, "real");
+		const link = path.join(root, "link");
+		mkdirSync(real);
+		symlinkSync(real, link);
+		const release = await claimRun(path.join(real, path.basename(vault)));
+		try {
+			const other = path.join(link, path.basename(vault));
+			await expect(claimRun(other)).rejects.toThrow("Another native test run is using");
+			mkdirSync(other);
+			await expect(claimRun(other)).rejects.toThrow("Another native test run is using");
+		} finally {
+			release();
+		}
+	}, 15_000);
+});
+
+// Every checkout here is a temporary one with a profile folder of its own, so
+// the command cannot reach a real instance.
+describe.runIf(platform === "linux")("pnpm run stop:e2e-obsidian", () => {
+	/** A checkout with what an interrupted run leaves. Returns its first vault and what is left of it. */
+	function checkout(vaultPrefix = "quickadd") {
+		const dir = path.join(root, `test-${randomUUID()}`);
+		const vaults = path.join(dir, ".obsidian-e2e-vaults");
+		const config = (prefix: string) => `export default ${JSON.stringify({ pluginId: "quickadd", vaultPrefix: prefix, profileRoot: path.join(root, "profiles") })};`;
+		const firstVault = path.join(vaults, `${vaultPrefix}-${path.basename(dir)}`);
+		mkdirSync(`${firstVault}-worker-2`, { recursive: true });
+		writeFileSync(path.join(dir, "obsidian-e2e.config.mjs"), config("quickadd"));
+		writeFileSync(path.join(dir, "other.config.mjs"), config(vaultPrefix));
+		return { dir, firstVault, hasLeftovers: () => existsSync(`${firstVault}-worker-2`) };
+	}
+	const stop = (cwd: string, ...args: string[]) =>
+		spawnSync(process.execPath, [path.resolve("tests/e2e/stop.mjs"), ...args], { cwd, encoding: "utf8" });
+
+	it.each(["--help", "-h", "-- --help"])("only prints help for %s", async (option) => {
+		const args = option.split(" ");
+		const here = checkout();
+		const idle = stop(here.dir, ...args);
+		expect(here.hasLeftovers()).toBe(true);
+		expect(idle.stdout).toContain("obsidian-e2e stop [flags]");
+		expect(idle.status).toBe(0);
+
+		const release = await claimRun(here.firstVault);
+		try {
+			expect(stop(here.dir, ...args)).toMatchObject({ status: 0, stdout: idle.stdout });
+		} finally {
+			release();
+		}
+	}, 15_000);
+
+	it("stops nothing when an option is unknown", () => {
+		const here = checkout();
+		expect(stop(here.dir, "--vualt", "x").stderr).toContain("Unknown option: --vualt");
+		expect(here.hasLeftovers()).toBe(true);
+	});
+
+	it.each([
+		["--worktree <dir>", (dir: string) => ["--worktree", dir]],
+		["--worktree=<dir>", (dir: string) => [`--worktree=${dir}`]],
+	])("with %s, refuses for and cleans up that checkout only", async (_name, option) => {
+		const here = checkout();
+		const other = checkout();
+		const release = await claimRun(other.firstVault);
+		try {
+			const live = stop(here.dir, ...option(other.dir));
+			expect([here.hasLeftovers(), other.hasLeftovers()]).toEqual([true, true]);
+			expect(live.stderr).toContain("Another native test run is using");
+			expect(live.status).toBe(1);
+		} finally {
+			release();
+		}
+		const { status, stderr } = stop(here.dir, ...option(other.dir));
+		expect(status, stderr).toBe(0);
+		expect([here.hasLeftovers(), other.hasLeftovers()]).toEqual([true, false]);
+	}, 15_000);
+
+	it("finds the vault through --config", () => {
+		const here = checkout("custom");
+		expect(stop(here.dir, "--config=other.config.mjs").status).toBe(0);
+		expect(here.hasLeftovers()).toBe(false);
+	});
 });

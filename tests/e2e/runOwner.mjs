@@ -2,7 +2,7 @@
 // place that removes the instances a run started for its extra workers. Plain
 // JavaScript, because `pnpm run stop:e2e-obsidian` runs it without a build step.
 import { createHash } from "node:crypto";
-import { readdir, rm } from "node:fs/promises";
+import { readdir, realpath, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -22,6 +22,22 @@ export function mayStartExtraInstances(firstVault) {
 }
 
 /**
+ * The path without symbolic links. What does not exist yet stays as written, so
+ * the result is the same before and after the vault is created.
+ *
+ * @param {string} file
+ * @returns {Promise<string>}
+ */
+async function realPath(file) {
+	try {
+		return await realpath(file);
+	} catch (error) {
+		if (/** @type {NodeJS.ErrnoException} */ (error).code !== "ENOENT") throw error;
+		return path.join(await realPath(path.dirname(file)), path.basename(file));
+	}
+}
+
+/**
  * Makes this process the one that may start, stop and delete the instances that
  * belong to `firstVault`, or fails if a live run is. Returns the release.
  *
@@ -34,7 +50,7 @@ export function mayStartExtraInstances(firstVault) {
  */
 export async function claimRun(firstVault) {
 	if (!mayStartExtraInstances(firstVault)) return () => {};
-	const name = createHash("sha256").update(path.resolve(firstVault)).digest("hex").slice(0, 16);
+	const name = createHash("sha256").update(await realPath(path.resolve(firstVault))).digest("hex").slice(0, 16);
 	// An interrupted Vitest needs a moment to exit. A live run outlasts any wait.
 	for (const deadline = Date.now() + 2_000; ;) {
 		const server = createServer();
@@ -56,15 +72,19 @@ export async function claimRun(firstVault) {
 }
 
 /**
- * The instance of Vitest worker 2 and up. Its vault sits next to the first one.
+ * The instance of Vitest worker 2 and up. Its vault sits next to the first one,
+ * and its profile is named after the checkout the run started in.
  *
  * @param {string} firstVault
  * @param {number} worker
+ * @param {string} [checkout]
  */
-export async function workerInstance(firstVault, worker) {
-	const config = await loadRunnerConfig(process.cwd());
+export async function workerInstance(firstVault, worker, checkout = process.cwd()) {
+	// A run sees its working directory without symbolic links.
+	const worktree = await realpath(checkout);
+	const config = await loadRunnerConfig(worktree);
 	const vault = `${path.basename(firstVault)}-worker-${worker}`;
-	const provision = resolveProvisionOptions({ vault, root: path.dirname(firstVault) }, config);
+	const provision = resolveProvisionOptions({ vault, root: path.dirname(firstVault), worktree }, config);
 	return { config, options: resolveInstanceOptions(provision, {}, config) };
 }
 
@@ -73,14 +93,15 @@ export async function workerInstance(firstVault, worker) {
  * it only while holding the claim: nothing that is left then has an owner.
  *
  * @param {string} firstVault
+ * @param {string} [checkout]
  */
-export async function removeWorkerInstances(firstVault) {
+export async function removeWorkerInstances(firstVault, checkout) {
 	const prefix = `${path.basename(firstVault)}-worker-`;
 	const names = await readdir(path.dirname(firstVault)).catch(() => []);
 	for (const name of names) {
 		const worker = name.startsWith(prefix) ? name.slice(prefix.length) : "";
 		if (!/^\d+$/.test(worker)) continue;
-		const { options } = await workerInstance(firstVault, Number(worker));
+		const { options } = await workerInstance(firstVault, Number(worker), checkout);
 		await stopInstance(options.instancePath, { profileRoot: options.profileRoot });
 		await rm(options.vaultPath, { recursive: true, force: true });
 	}
