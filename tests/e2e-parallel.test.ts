@@ -53,6 +53,13 @@ describe.each([
 		expect(process.env.OBSIDIAN_E2E_VAULT).toBe("first");
 		expect(readdirSync(root)).toEqual([]);
 	});
+
+	it("deletes no vault, since none can be an extra worker's", async () => {
+		mkdirSync(`${vault}-worker-2`);
+		arrange();
+		await removeWorkerInstances(process.env.OBSIDIAN_E2E_VAULT_PATH);
+		expect(existsSync(`${vault}-worker-2`)).toBe(true);
+	});
 });
 
 describe.runIf(platform === "linux")("native suite with a started instance on Linux", () => {

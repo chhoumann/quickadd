@@ -92,10 +92,11 @@ export async function workerInstance(firstVault, worker, checkout = process.cwd(
  * Stops every worker instance next to `firstVault` and deletes its vault. Call
  * it only while holding the claim: nothing that is left then has an owner.
  *
- * @param {string} firstVault
+ * @param {string | undefined} firstVault
  * @param {string} [checkout]
  */
 export async function removeWorkerInstances(firstVault, checkout) {
+	if (!mayStartExtraInstances(firstVault)) return;
 	const prefix = `${path.basename(firstVault)}-worker-`;
 	const names = await readdir(path.dirname(firstVault)).catch(() => []);
 	for (const name of names) {
