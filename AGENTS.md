@@ -80,6 +80,9 @@ brief that a skill-less agent still needs.
 - On Linux the suite runs up to six spec files at once, each worker with an
   Obsidian of its own (`tests/e2e/workerInstance.ts`). Specs in one file share
   an instance and run in order. To debug in one instance, add `--maxWorkers=1`.
+  One run at a time owns a checkout's instances (`tests/e2e/runOwner.mjs`): a
+  second run and `pnpm run stop:e2e-obsidian` refuse while it is live. After an
+  interrupted run, `pnpm run stop:e2e-obsidian` stops everything it started.
 - Close modals with Escape or their close button (`closeOpenPrompts` in
   `tests/e2e/uiHelpers.ts`), never by removing their DOM: the dead modal's
   keymap scope stays on the stack and swallows keys. In manual probes, check

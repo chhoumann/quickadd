@@ -29,26 +29,25 @@ for arg; do
 	[[ "$arg" == "--" ]] || set -- "$@" "$arg"
 done
 
+# A running instance keeps its window size, modals and keymap scopes. Stop it
+# before anything else changes: this fails if another run is using it, and a new
+# main.js or a deleted vault would break that run.
+pnpm run --silent stop:e2e-obsidian >/dev/null
+
 # The runner loads whatever main.js is on disk. Build it from the checked-out
 # source so a stale bundle can't pass or fail a run for code it doesn't hold.
 pnpm run --silent build >/dev/null
 
-# Set before the trap below can read them: inherited values must not be used.
+# Set before the trap below can read it: an inherited `results` must not be removed.
 results=""
-first_vault=""
 cleanup() {
-	local status=$? vault
+	local status=$?
 	trap - EXIT INT TERM
 	rm -f -- "${results:-}"
-	# Interrupted, Vitest leaves the instances of its other workers running. Their
-	# vaults are named after the first one, plus the worker's number.
-	for vault in "$first_vault" "$first_vault"-[0-9]*; do
-		[[ -d "$vault" ]] || continue
-		if ! HOME="$ORIGINAL_HOME" pnpm run --silent stop:e2e-obsidian -- --vault "$(basename -- "$vault")"; then
-			echo "Failed to stop the isolated Obsidian E2E instance of $vault." >&2
-			if ((status == 0)); then status=1; fi
-		fi
-	done
+	if ! HOME="$ORIGINAL_HOME" pnpm run --silent stop:e2e-obsidian; then
+		echo "Failed to stop the isolated Obsidian E2E instance." >&2
+		if ((status == 0)); then status=1; fi
+	fi
 	exit "$status"
 }
 trap cleanup EXIT
@@ -61,14 +60,12 @@ trap 'exit 143' TERM
 # macOS /tmp is a link to /private/tmp, and the runner prints the /tmp form.
 physical_dir() { (cd -P -- "$1" 2>/dev/null && pwd -P) || true; }
 
-# A running instance keeps its window size, modals and keymap scopes, and the
-# vault keeps data.json and files from manual testing. Start from fresh ones.
-pnpm run --silent stop:e2e-obsidian >/dev/null
-first_vault="$(pnpm run --silent provision:e2e-vault -- --print-env |
+# The vault keeps data.json and files from manual testing.
+stale_vault="$(pnpm run --silent provision:e2e-vault -- --print-env |
 	sed -n "s/^export OBSIDIAN_E2E_VAULT_PATH='\(.*\)'$/\1/p")"
-if [[ "$(dirname -- "$first_vault")" == "$REPO_ROOT/.obsidian-e2e-vaults" && \
-	"$(physical_dir "$first_vault")" == "$first_vault" ]]; then
-	rm -rf -- "$first_vault"
+if [[ "$(dirname -- "$stale_vault")" == "$REPO_ROOT/.obsidian-e2e-vaults" && \
+	"$(physical_dir "$stale_vault")" == "$stale_vault" ]]; then
+	rm -rf -- "$stale_vault"
 fi
 
 # Keep assignment and status checking separate from parsing. Command

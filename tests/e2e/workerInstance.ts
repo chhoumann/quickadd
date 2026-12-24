@@ -1,37 +1,23 @@
-import { cp, rm } from "node:fs/promises";
+import { cp } from "node:fs/promises";
 import path from "node:path";
 import { createObsidianClient, resolveObsidianEnvOptions } from "obsidian-e2e";
-import {
-	ensureObsidianInstance,
-	isInstanceReady,
-	loadRunnerConfig,
-	resolveInstanceOptions,
-	resolveProvisionOptions,
-	stopInstance,
-} from "obsidian-e2e/runner";
+import { ensureObsidianInstance, isInstanceReady } from "obsidian-e2e/runner";
+import { workerInstance } from "./runOwner.mjs";
 
 /**
  * Vitest runs one spec file per worker and numbers its workers from 1. Worker 1
  * uses the Obsidian that `obsidian-e2e start` printed the environment of. Every
  * other worker has its own, next to it: another vault, profile, CLI socket and
- * X display, so specs in different workers share no state.
+ * X display, so specs in different workers share no state. `runOwner.mjs` says
+ * who removes them.
  */
 const FIRST_VAULT = process.env.OBSIDIAN_E2E_VAULT_PATH ?? "";
 const FIRST_HOME = process.env.OBSIDIAN_E2E_OBSIDIAN_HOME ?? "";
 
-async function workerInstance(worker: number) {
-	const config = await loadRunnerConfig(process.cwd());
-	const provision = resolveProvisionOptions(
-		{ vault: `${path.basename(FIRST_VAULT)}-${worker}`, root: path.dirname(FIRST_VAULT) },
-		config,
-	);
-	return { config, options: resolveInstanceOptions(provision, {}, config) };
-}
-
 /** Points this worker at its own Obsidian, starting it for the worker's first spec file. */
 export async function useWorkerInstance(worker: number) {
 	if (worker === 1) return;
-	const { config, options } = await workerInstance(worker);
+	const { config, options } = await workerInstance(FIRST_VAULT, worker);
 	const { vaultName, vaultPath, obsidianHome } = options;
 	if (!await isInstanceReady(options)) {
 		// Without DISPLAY the harness gives the instance an X display of its own.
@@ -63,13 +49,4 @@ async function enableTemplater(vaultPath: string) {
 		return Boolean(app.plugins.plugins["templater-obsidian"]);
 	})()`);
 	if (!enabled) throw new Error(`Could not enable Templater in ${vaultPath}`);
-}
-
-/** Stops the instances of workers 2 to `workers` and deletes their vaults. */
-export async function removeWorkerInstances(workers: number) {
-	for (let worker = 2; worker <= workers; worker++) {
-		const { options } = await workerInstance(worker);
-		await stopInstance(options.instancePath, { profileRoot: options.profileRoot });
-		await rm(options.vaultPath, { recursive: true, force: true });
-	}
 }

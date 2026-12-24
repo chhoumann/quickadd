@@ -1,9 +1,13 @@
-import type { TestProject } from "vitest/node";
-import { removeWorkerInstances } from "./workerInstance";
+import { claimRun, removeWorkerInstances } from "./runOwner.mjs";
 
-export default async function setup({ config }: TestProject) {
-	const remove = () => removeWorkerInstances(config.maxWorkers);
+export default async function setup() {
+	const firstVault = process.env.OBSIDIAN_E2E_VAULT_PATH;
+	if (!firstVault) return;
+	const release = await claimRun(firstVault);
 	// A killed run leaves its instances behind, running an old main.js.
-	await remove();
-	return remove;
+	await removeWorkerInstances(firstVault);
+	return async () => {
+		await removeWorkerInstances(firstVault);
+		release();
+	};
 }
