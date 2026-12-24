@@ -42,7 +42,7 @@ cleanup() {
 	rm -f -- "${results:-}"
 	# Interrupted, Vitest leaves the instances of its other workers running. Their
 	# vaults are named after the first one, plus the worker's number.
-	for vault in "$first_vault" "$first_vault"-[0-9]; do
+	for vault in "$first_vault" "$first_vault"-[0-9]*; do
 		[[ -d "$vault" ]] || continue
 		if ! HOME="$ORIGINAL_HOME" pnpm run --silent stop:e2e-obsidian -- --vault "$(basename -- "$vault")"; then
 			echo "Failed to stop the isolated Obsidian E2E instance of $vault." >&2
