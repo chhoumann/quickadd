@@ -4,7 +4,7 @@ import { pathAnswerWriter } from "src/formatters/fileNameDisplayFormatter";
 import { protectUserText } from "src/formatters/helpers/userText";
 import { type InputToken, inputTokensIn, isMathAnswer, reusedAnswerKey, type StoredInputToken } from "src/formatters/inputTokens";
 import { isPathScope, type PromptScopeKind } from "src/formatters/promptScope";
-import { TokenPipeline } from "src/formatters/tokenPipeline";
+import { IncludeOutput, TokenPipeline } from "src/formatters/tokenPipeline";
 import type { IChoiceExecutor } from "src/IChoiceExecutor";
 import { log } from "src/logger/logManager";
 import type { RunClocks } from "src/types/dateOrigin";
@@ -65,7 +65,7 @@ export class RequirementCollector extends TokenPipeline {
 	/** The field ids that marks stand for, by number. */
 	private readonly markedIds: string[];
 	/** Each included template's result, and the depth it was read at. Without it a dense include graph fans out exponentially. */
-	private readonly includes: Map<string, string>;
+	private readonly includes: Map<string, IncludeOutput>;
 	protected override readonly isOpen = hasMark;
 	private readonly dayIsUnknown: boolean;
 	private readonly isLater: boolean;
@@ -265,7 +265,7 @@ export class RequirementCollector extends TokenPipeline {
 		// Read again for a path, so that its fields are marked as part of one.
 		const usage = `${isPathScope(this.promptScope) ? "path" : "content"}:${path}`;
 		const known = this.includes.get(usage);
-		if (known !== undefined) return known;
+		if (known?.servesAt(visited.size)) return known.output;
 
 		const body = await this.readTemplate(path);
 		const clocks = this.dayIsUnknown ? "unknown" : this.clocks;
@@ -273,7 +273,7 @@ export class RequirementCollector extends TokenPipeline {
 		include.defaultValueInputType = this.defaultValueInputType;
 		include.setTemplateInclusionState({ visited, includer: this });
 		const output = await include.withPromptScope(this.promptScope, body, () => include.formatTokens(body));
-		this.includes.set(usage, output);
+		this.includes.set(usage, new IncludeOutput(output, visited.size));
 		return output;
 	}
 

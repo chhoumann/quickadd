@@ -17,7 +17,8 @@ const unchangedSyncs = new Map<string, number>();
 export function latestModelSync(provider: AIProvider): AIProvider["lastModelSync"] {
 	const stored = provider.lastModelSync;
 	const unchangedAt = unchangedSyncs.get(providerIdentity(provider));
-	return unchangedAt !== undefined && !stored?.error && unchangedAt > (stored?.at ?? 0)
+	// A connection edit clears the stored outcome: the new connection has none yet.
+	return unchangedAt !== undefined && stored && !stored.error && unchangedAt > stored.at
 		? { at: unchangedAt }
 		: stored;
 }
@@ -186,43 +187,43 @@ export async function autoSyncEnabledProviders(
 		try {
 			const { added, updated } = await syncProviderModels(app, copy);
 			outcomes.push({ provider: copy.name, added, updated });
-			const firstSuccess = !provider.lastModelSync || !!provider.lastModelSync.error;
-			if (added === 0 && updated === 0 && !firstSuccess) {
-				unchangedSyncs.set(providerIdentity(copy), Date.now());
-				continue;
-			}
 			synced.set(providerIdentity(copy), copy);
 		} catch (err) {
 			const error = syncFailureMessage(err);
 			outcomes.push({ provider: copy.name, added: 0, updated: 0, error });
-			// The same failure again (Obsidian started offline twice) is not news.
-			if (provider.lastModelSync?.error === error) continue;
 			// Carries the failure in lastModelSync so settings can show it.
 			synced.set(providerIdentity(copy), copy);
 		}
 	}
 
-	if (synced.size > 0) settingsStore.setState((current) => ({
-		...current,
-		ai: {
-			...current.ai,
-			// Merge each synced model list into the provider as it exists NOW,
-			// keyed by provider id (name+endpoint only as a pre-id fallback).
-			// Providers the user removed mid-sync stay removed; providers the
-			// user edited keep those edits.
-			providers: current.ai.providers.map((provider) => {
-				const result = synced.get(providerIdentity(provider));
-				if (!result) return provider;
-				return {
-					...provider,
-					models: result.lastModelSync?.error
-						? provider.models
-						: mergeSyncedModels(provider.models, result.models),
-					lastModelSync: result.lastModelSync,
-				};
-			}),
-		},
-	}));
+	settingsStore.setState((current) => {
+		// Merge each result into the provider as it exists NOW, keyed by provider id
+		// (name+endpoint only as a pre-id fallback). Providers the user removed
+		// mid-sync stay removed; providers the user edited keep those edits.
+		let changed = false;
+		const providers = current.ai.providers.map((provider) => {
+			const result = synced.get(providerIdentity(provider));
+			if (!result) return provider;
+			const error = result.lastModelSync?.error;
+			const models = error
+				? provider.models
+				: mergeSyncedModels(provider.models, result.models);
+			const { added, updated } = diffModelLists(provider.models, models);
+			// The outcome the settings already hold, for the models they already hold.
+			if (
+				provider.lastModelSync &&
+				provider.lastModelSync.error === error &&
+				added === 0 &&
+				updated === 0
+			) {
+				if (!error) unchangedSyncs.set(providerIdentity(provider), Date.now());
+				return provider;
+			}
+			changed = true;
+			return { ...provider, models, lastModelSync: result.lastModelSync };
+		});
+		return changed ? { ...current, ai: { ...current.ai, providers } } : current;
+	});
 
 	for (const outcome of outcomes) {
 		if (outcome.error) {

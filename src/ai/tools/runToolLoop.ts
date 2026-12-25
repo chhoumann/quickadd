@@ -151,22 +151,27 @@ export function stringifyToolResult(
 	value: unknown,
 	fits: (content: string) => boolean = () => true,
 ): { content: string; isError: boolean } {
-	let s: string;
+	let s: string | undefined;
 	if (typeof value === "string") s = value;
 	else if (value === null || value === undefined) s = '{"ok":true}';
 	else {
 		try {
 			s = JSON.stringify(value);
 		} catch {
-			return {
-				content: "tool returned a value that could not be serialized",
-				isError: true,
-			};
+			s = undefined;
 		}
+	}
+	// JSON.stringify gives undefined, without throwing, for a function or symbol.
+	if (typeof s !== "string") {
+		return {
+			content: "tool returned a value that could not be serialized",
+			isError: true,
+		};
 	}
 	if (!fits(s)) {
 		// The marker counts too. Binary search for the longest prefix that fits.
 		const marker = " ...[truncated: no room for the rest; ask for a smaller range or page]";
+		if (!fits(marker)) return { content: "", isError: false };
 		let low = 0;
 		let high = s.length;
 		while (low < high) {
@@ -329,6 +334,8 @@ export async function runToolLoop(
 		if (!allowed) {
 			return errResult(call, "tool call denied by user");
 		}
+		// Approval can take minutes, and most tools don't watch the signal.
+		deps.abortSignal?.throwIfAborted();
 		let raw: unknown;
 		try {
 			raw = await tool.execute(args, {

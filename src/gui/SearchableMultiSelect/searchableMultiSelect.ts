@@ -103,7 +103,7 @@ export default class SearchableMultiSelect<T> {
 			}
 			if (event.key === "ArrowUp") {
 				event.preventDefault();
-				this.renderedRows.at(-1)?.input.focus();
+				this.focusLastOption();
 			}
 		});
 
@@ -203,6 +203,11 @@ export default class SearchableMultiSelect<T> {
 		this.updateSummary(this.matches.length);
 	}
 
+	private focusLastOption(): void {
+		while (this.renderedRows.length < this.matches.length) this.renderNextBatch();
+		this.renderedRows.at(-1)?.input.focus();
+	}
+
 	private renderNextBatch(): void {
 		const start = this.renderedRows.length;
 		for (const indexed of this.matches.slice(start, start + RENDER_BATCH_SIZE)) {
@@ -262,7 +267,7 @@ export default class SearchableMultiSelect<T> {
 		}
 		if (event.key === "End") {
 			event.preventDefault();
-			this.renderedRows.at(-1)?.input.focus();
+			this.focusLastOption();
 			return;
 		}
 		if (event.key === "Enter" || event.key === " ") {

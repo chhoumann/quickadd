@@ -13,6 +13,7 @@ import { getTemplateFile } from "../utils/templateFolderUtils";
 import { parseVDateOptionsForPreview } from "../utils/vdateSyntax";
 import { DATE_VARIABLE_REGEX } from "../constants";
 import { everyToken } from "./helpers/tokenScan";
+import { IncludeOutput } from "./tokenPipeline";
 import { describePreviewFailure } from "./previewDiagnostics";
 
 /**
@@ -25,6 +26,10 @@ function snappedExampleDate(snap: DateSnap | undefined): Date {
 	const now = new Date();
 	if (!snap) return now;
 	return applyDateSnap(window.moment(now), snap).toDate();
+}
+
+function sameEntries(a: Map<string, unknown>, b: Map<string, unknown>): boolean {
+	return a.size === b.size && [...a].every(([key, value]) => b.has(key) && Object.is(value, b.get(key)));
 }
 
 /** Shared inert resolvers. Concrete previews retain their own pass order. */
@@ -43,9 +48,13 @@ export abstract class PreviewFormatter extends Formatter {
 		for (const [key, value] of Object.entries(values)) this.variables.set(key, value);
 	}
 
-	/** Starts a preview pass: fresh diagnostics. */
+	/** Included templates this pass already formatted, with the answers they were formatted under. */
+	private readonly includes = new Map<string, { result: IncludeOutput; variables: Map<string, unknown> }>();
+
+	/** Starts a preview pass: fresh diagnostics, and templates read again. */
 	protected beginPreviewPass(): void {
 		this.diagnostics = new PreviewDiagnostics();
+		this.includes.clear();
 	}
 
 	/** Formats an included template's body the way this preview formats its own text. */
@@ -109,8 +118,19 @@ export abstract class PreviewFormatter extends Formatter {
 			return `[QuickAdd: template not found] ${templatePath}`;
 		}
 
+		// A preview runs on every keystroke, so templates that include each other
+		// many times over are formatted once, not once per path to them.
+		const usage = `${this.promptScope}:${templatePath}`;
+		const depth = this.templateInclusion?.visited.size ?? 0;
+		const known = this.includes.get(usage);
+		if (known?.result.servesAt(depth) && sameEntries(known.variables, this.variables)) {
+			return known.result.output;
+		}
+		const variables = new Map(this.variables);
 		try {
-			return await this.formatIncludedTemplate(await app.vault.cachedRead(file), templatePath);
+			const output = await this.formatIncludedTemplate(await app.vault.cachedRead(file), templatePath);
+			this.includes.set(usage, { result: new IncludeOutput(output, depth), variables });
+			return output;
 		} catch (error) {
 			// Contained here rather than by format()'s catch, so one bad token
 			// inside an included template does not blank the whole field's preview.

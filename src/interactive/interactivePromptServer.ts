@@ -505,13 +505,14 @@ class InteractivePromptServer {
 		if (event.kind === "done" || event.kind === "error") {
 			res.on("close", () => {
 				if (this.sessions.get(session.id) !== session) return;
-				if (res.writableFinished) {
+				if (res.writableFinished && !session.waiter) {
 					this.destroySession(session);
 					return;
 				}
-				// Lost with the connection: keep it for a client that reconnects.
+				// An overlapping poll is parked, or the event was lost with the
+				// connection: answer that poll, or keep it for a client that reconnects.
 				this.push(session, event);
-				this.expectReconnect(session);
+				if (!res.writableFinished) this.expectReconnect(session);
 			});
 		}
 		this.send(res, 200, event);

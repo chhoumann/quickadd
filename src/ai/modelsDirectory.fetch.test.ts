@@ -51,14 +51,18 @@ describe("fetchModelsDevDirectory validation", () => {
 		]);
 	});
 
-	it("serves its copy when models.dev fails", async () => {
-		const fetch = await loadFetch();
+	it("reports a failed refresh, while its copy still fills in model metadata", async () => {
+		vi.resetModules();
+		const { fetchModelsDevDirectory: fetch, enrichModelsWithDirectoryMetadata } = await import("./modelsDirectory");
+		const known = { openai: { ...VALID.openai, models: { "gpt-a": { id: "gpt-a", limit: { context: 1000 } } } } };
 		requestUrlMock
-			.mockResolvedValueOnce({ status: 200, json: VALID })
-			.mockRejectedValueOnce(new Error("offline"));
+			.mockResolvedValueOnce({ status: 200, json: known })
+			.mockRejectedValue(new Error("offline"));
 
 		await fetch();
-		expect(await fetch()).toEqual(VALID);
+		await expect(fetch()).rejects.toThrow("offline");
+		expect(await enrichModelsWithDirectoryMetadata("https://api.openai.com/v1", [{ name: "gpt-a" }]))
+			.toEqual([{ name: "gpt-a", maxTokens: 1000 }]);
 	});
 
 	it.each([

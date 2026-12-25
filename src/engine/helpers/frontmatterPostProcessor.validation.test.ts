@@ -215,6 +215,17 @@ describe('validateStructuredVariables', () => {
 			expect(result).toEqual({ isValid: true, warnings: [], errors: [] });
 		});
 
+		it('checks an object shared by many branches once', () => {
+			const shared = nest(60, (inner) => ({ a: inner, b: inner }), 'bottom');
+			expect(validateStructuredVariables(new Map([['dag', shared]])).isValid).toBe(true);
+		});
+
+		it('checks what follows a hole in a sparse array', () => {
+			// eslint-disable-next-line no-sparse-arrays
+			const result = validateStructuredVariables(new Map([['items', [, Symbol('bad')]]]));
+			expect(result.errors).toEqual([expect.stringContaining('"items[1]" contains a symbol')]);
+		});
+
 		it('still finds a cycle and an unsupported value far down', () => {
 			const loop: Record<string, unknown> = { run: () => {} };
 			loop.self = loop;

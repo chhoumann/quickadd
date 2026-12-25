@@ -36,4 +36,9 @@ describe("chooseFolder driven by a connected client", () => {
 		await expect(run).rejects.toThrow(/must be under: Work/);
 		expect(suggester).toHaveBeenCalledTimes(2);
 	});
+
+	it("names the reason for the folder that was repeated, not for the last one", async () => {
+		for (const answer of ["Elsewhere", "Work/CON", "Elsewhere"]) suggester.mockResolvedValueOnce(answer);
+		await expect(choose()).rejects.toThrow(/must be under: Work/);
+	});
 });

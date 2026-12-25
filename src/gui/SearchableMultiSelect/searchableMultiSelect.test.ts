@@ -206,6 +206,19 @@ describe("SearchableMultiSelect", () => {
 		expect(row?.querySelector("input")?.getAttribute("type")).toBe("checkbox");
 	});
 
+	it.each([
+		["ArrowUp in the search field", ".qa-searchable-multi-select__search", "ArrowUp"],
+		["End on an option", "input[type=checkbox]", "End"],
+	])("%s goes to the last option of a long list", (_name, target, key) => {
+		const { container } = createPicker(Array.from({ length: 250 }, (_, i) => ({
+			key: `${i}`, value: `${i}`, label: `Option ${i}`,
+		})));
+		document.body.appendChild(container);
+		container.querySelector(target)!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+		expect(document.activeElement?.closest("label")?.textContent).toContain("Option 249");
+		container.remove();
+	});
+
 	it("builds a long list in batches, selected items first, down to its last option", () => {
 		const items = Array.from({ length: 250 }, (_, index) => ({
 			key: String(index),

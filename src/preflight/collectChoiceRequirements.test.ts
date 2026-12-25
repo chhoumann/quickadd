@@ -421,6 +421,18 @@ describe("collectChoiceRequirements - template include scanning", () => {
 		expectCollectedFields(requirements, { id: "deepValue" });
 	});
 
+	it("reads a template again where a cycle no longer cuts it short", async () => {
+		templateBodies.set("Templates/A.md", "{{TEMPLATE:Templates/B.md}}");
+		templateBodies.set("Templates/B.md", "{{TEMPLATE:Templates/A.md}}");
+		const captureChoice = {
+			...captureChoiceInto("Inbox.md"),
+			format: { enabled: true, format: "{{TEMPLATE:Templates/A.md}} {{TEMPLATE:Templates/B.md}}" },
+		} as ICaptureChoice;
+		await collect(captureChoice, createChoiceExecutor());
+		const reads = cachedReadMock.mock.calls.filter(([file]) => (file as { path: string }).path === "Templates/B.md");
+		expect(reads).toHaveLength(2);
+	});
+
 	it("collects requirements from Capture create-with-template literal bodies", async () => {
 		templateBodies.set(
 			"Templates/Create Body.md",

@@ -250,6 +250,17 @@ describe("runToolLoop", () => {
 		expect(res.steps).toHaveLength(2);
 	});
 
+	it("does not run a tool approved after the signal aborted", async () => {
+		const controller = new AbortController();
+		const execute = vi.fn(async () => "x");
+		const deps = makeDeps([turn({ toolCalls: [call("t", {})] })], { t: toolEntry("t", execute) }, {
+			abortSignal: controller.signal,
+			confirm: async () => { controller.abort(new Error("cancelled")); return true; },
+		});
+		await expect(runToolLoop(deps)).rejects.toThrow("cancelled");
+		expect(execute).not.toHaveBeenCalled();
+	});
+
 	it("stops before the next tool call once its signal aborts", async () => {
 		const controller = new AbortController();
 		const execute = vi.fn(async () => controller.abort(new Error("cancelled")));
@@ -275,6 +286,15 @@ describe("stringifyToolResult", () => {
 		const r = stringifyToolResult("y".repeat(5000), (text) => text.length <= 100);
 		expect(r.content).toMatch(/^y+ \.\.\.\[truncated/);
 		expect(r.content).toHaveLength(100);
+	});
+
+	it("leaves the result empty when not even the marker fits", () => {
+		expect(stringifyToolResult("y".repeat(50), (text) => text.length <= 10)).toEqual({ content: "", isError: false });
+	});
+
+	it("returns isError for a function or symbol, which JSON drops without throwing", () => {
+		expect(stringifyToolResult(() => {}).isError).toBe(true);
+		expect(stringifyToolResult(Symbol("s")).isError).toBe(true);
 	});
 
 	it("returns isError for a non-serializable value", () => {

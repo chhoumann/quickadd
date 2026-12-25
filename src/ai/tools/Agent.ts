@@ -12,7 +12,7 @@ import { outputVariables } from "../promptProgress";
 import { ChoiceAbortError } from "../../errors/ChoiceAbortError";
 import { MacroAbortError } from "../../errors/MacroAbortError";
 import { resolveModelInputOrThrow } from "../aiHelpers";
-import { getProviderKind, type AIProvider, type Model } from "../Provider";
+import { getChatWire, type AIProvider, type Model } from "../Provider";
 import { resolveProviderApiKey } from "../providerSecrets";
 import { classifyProviderError } from "../providerErrors";
 import { anthropicMaxTokens } from "../providerRequest";
@@ -28,7 +28,7 @@ import type {
 	NormalizedToolChoice,
 	NormalizedToolDefinition,
 } from "./NormalizedTools";
-import type { ParsedChatResult } from "./providerToolMapping";
+import { requestedOutputTokens, type ParsedChatResult } from "./providerToolMapping";
 import {
 	runToolLoop,
 	type LoopStep,
@@ -181,7 +181,7 @@ export class Agent {
 			const loop = await runToolLoop({
 				request,
 				maxSteps: this.config.maxSteps ?? DEFAULT_MAX_STEPS,
-				inputRoom: this.buildInputRoom(model, modelProvider, request.maxOutputTokens),
+				inputRoom: this.buildInputRoom(model, modelProvider, request),
 				abortSignal: options.abortSignal,
 				dispatch: async (req, ctx) => {
 					const turnReq = this.buildTurnRequest(req, ctx.isFinalStep, responseFormat);
@@ -213,6 +213,9 @@ export class Agent {
 				onStepFinish: (step) => this.reportStep(notice, step),
 			});
 
+			// The last turn may have finished after the caller gave up. No repair
+			// request or variable write may follow that.
+			options.abortSignal?.throwIfAborted();
 			const result = this.toGenerateResult(loop);
 
 			if (options.schema) {
@@ -225,6 +228,7 @@ export class Agent {
 					options.schema,
 					restoreCursor,
 				);
+				options.abortSignal?.throwIfAborted();
 			}
 
 			if (
@@ -305,17 +309,17 @@ export class Agent {
 	private buildInputRoom(
 		model: Model,
 		provider: AIProvider,
-		maxOutputTokens: number | undefined,
+		request: NormalizedChatRequest,
 	): ((usedTokens: number) => number) | undefined {
 		const contextTokens = model.maxTokens;
 		if (!contextTokens) return undefined;
-		// Anthropic requests always name an output amount.
-		const requestedOutputTokens = maxOutputTokens ??
-			(getProviderKind(provider) === "anthropic" ? anthropicMaxTokens(model) : undefined);
+		const outputTokens = requestedOutputTokens(
+			getChatWire(provider), model.name, request, anthropicMaxTokens(model),
+		);
 		return (usedTokens) => estimateInputRoom({
 			contextTokens,
 			usedTokens,
-			requestedOutputTokens,
+			requestedOutputTokens: outputTokens,
 			maxOutputTokens: model.maxOutputTokens,
 		});
 	}

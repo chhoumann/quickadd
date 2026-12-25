@@ -94,6 +94,18 @@ describe("interactivePromptServer long-poll waiter", () => {
 		await expect(prompt).resolves.toBe(true);
 	});
 
+	it("answers an overlapping poll with the outcome too", () => {
+		const s = interactivePromptServer.createSession();
+		interactivePromptServer.finish(s.id, { kind: "done", result: 1 });
+		const first = poll(s);
+		const second = poll(s);
+		expect(second.events).toEqual([]);
+		first.close();
+		expect(second.events).toEqual([{ kind: "done", result: 1 }]);
+		second.close();
+		expect(poll(s).status()).toBe(404);
+	});
+
 	it("keeps the outcome until the client has it, then ends the session", async () => {
 		vi.useFakeTimers();
 		const s = interactivePromptServer.createSession();

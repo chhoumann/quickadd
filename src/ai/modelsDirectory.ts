@@ -47,7 +47,7 @@ function usableDirectory(value: unknown): ModelsDevDirectory | null {
 /**
  * The current models.dev directory. After the first download, each call asks
  * the server whether its copy changed (`If-None-Match`) and downloads it again
- * only then. A copy already in memory also serves when models.dev fails.
+ * only then. A failed refresh throws, so a sync can report it.
  */
 export async function fetchModelsDevDirectory(): Promise<ModelsDevDirectory> {
   assertOnlineFeaturesEnabled(
@@ -55,25 +55,20 @@ export async function fetchModelsDevDirectory(): Promise<ModelsDevDirectory> {
   );
 
   const cached = cachedDirectory;
-  try {
-    const response = await requestUrl({
-      url: "https://models.dev/api.json",
-      method: "GET",
-      ...(cached?.etag ? { headers: { "If-None-Match": cached.etag } } : {}),
-    });
-    if (cached && response.status === 304) return cached.data;
+  const response = await requestUrl({
+    url: "https://models.dev/api.json",
+    method: "GET",
+    ...(cached?.etag ? { headers: { "If-None-Match": cached.etag } } : {}),
+  });
+  if (cached && response.status === 304) return cached.data;
 
-    // Validate before caching so a bad 200 cannot poison later syncs.
-    const data = usableDirectory(response.json);
-    if (!data) {
-      throw new Error("models.dev returned an unexpected response.");
-    }
-    cachedDirectory = { data, etag: responseEtag(response.headers) };
-    return data;
-  } catch (error) {
-    if (cached) return cached.data;
-    throw error;
+  // Validate before caching so a bad 200 cannot poison later syncs.
+  const data = usableDirectory(response.json);
+  if (!data) {
+    throw new Error("models.dev returned an unexpected response.");
   }
+  cachedDirectory = { data, etag: responseEtag(response.headers) };
+  return data;
 }
 
 function responseEtag(headers: Record<string, string> | undefined): string | undefined {
@@ -216,7 +211,9 @@ export async function enrichModelsWithDirectoryMetadata(
   try {
     directory = await fetchModelsDevDirectory();
   } catch {
-    return models;
+    // Metadata from an earlier download beats none.
+    if (!cachedDirectory) return models;
+    directory = cachedDirectory.data;
   }
   const entries = directory[key]?.models;
   if (!entries) return models;

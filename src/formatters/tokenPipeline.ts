@@ -46,6 +46,26 @@ export interface PromptContext {
 	withTime?: boolean; // VDATE |time/|datetime: render a date AND time picker.
 }
 
+/** Starts the placeholder left where a `{{TEMPLATE:}}` would include itself. */
+const TEMPLATE_CYCLE_NOTICE = "[QuickAdd: template inclusion cycle detected";
+
+/**
+ * An included template's output, kept so that a template reached by many paths is
+ * read once. What a cycle cut short depends on the templates around it, so such
+ * an output only serves includes at least as deep as the one that made it.
+ */
+export class IncludeOutput {
+	private readonly cut: boolean;
+
+	constructor(readonly output: string, private readonly depth: number) {
+		this.cut = output.includes(TEMPLATE_CYCLE_NOTICE);
+	}
+
+	servesAt(depth: number): boolean {
+		return !this.cut || this.depth <= depth;
+	}
+}
+
 export interface TemplateInclusionState {
 	/** The templates being included right now, outermost first. */
 	visited: Set<string>;
@@ -422,7 +442,7 @@ export abstract class TokenPipeline {
 	private async includeTemplate(templatePath: string): Promise<string> {
 		const { visited } = (this.templateInclusion ??= { visited: new Set() });
 		if (visited.has(templatePath)) {
-			const placeholder = `[QuickAdd: template inclusion cycle detected at "${templatePath}"]`;
+			const placeholder = `${TEMPLATE_CYCLE_NOTICE} at "${templatePath}"]`;
 			this.reportProblem(placeholder);
 			return placeholder;
 		}

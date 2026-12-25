@@ -218,18 +218,17 @@ async function promptUntilAllowed(
 	// a cancel. A client that repeats a refused answer is not reading the reason
 	// and would do so forever, so that ends the run.
 	let lastRejection: string | null = null;
-	const refused = new Set<string>();
+	const refused = new Map<string, string>();
 
 	for (;;) {
 		const raw = await promptForFolder(app, context, executor, lastRejection);
-		if (executor.promptProvider && lastRejection && refused.has(raw)) {
-			throw new ChoiceAbortError(lastRejection);
-		}
-		refused.add(raw);
+		const refusedBefore = refused.get(raw);
+		if (executor.promptProvider && refusedBefore) throw new ChoiceAbortError(refusedBefore);
 		const selection = await resolveSelection(app, raw, context);
 
 		if (!selection.isAllowed) {
 			lastRejection = folderNotAllowedMessage(context.allowedRoots);
+			refused.set(raw, lastRejection);
 			new Notice(lastRejection);
 			continue;
 		}
@@ -240,6 +239,7 @@ async function promptUntilAllowed(
 		} catch (error) {
 			if (error instanceof InvalidFolderPathError) {
 				lastRejection = error.message;
+				refused.set(raw, lastRejection);
 				new Notice(error.message);
 				continue;
 			}

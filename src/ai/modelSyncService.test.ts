@@ -247,6 +247,27 @@ describe("autoSyncEnabledProviders", () => {
 		expect(latestModelSync(stored)?.at).toBeGreaterThan(1);
 	});
 
+	it("forgets an unchanged sync once a connection edit clears the stored outcome", async () => {
+		storeState.ai.providers = [makeProvider({ id: "edited", lastModelSync: { at: 1 } })];
+		mocks.discoverProviderModelsMock.mockResolvedValue([]);
+		await autoSyncEnabledProviders(undefined);
+		const [stored] = storeState.ai.providers as AIProvider[];
+		expect(latestModelSync(stored)?.at).toBeGreaterThan(1);
+
+		expect(latestModelSync({ ...stored, lastModelSync: undefined })).toBeUndefined();
+	});
+
+	it("records an unchanged sync as a recovery when another sync failed meanwhile", async () => {
+		storeState.ai.providers = [makeProvider({ lastModelSync: { at: 1 } })];
+		mocks.discoverProviderModelsMock.mockImplementation(async () => {
+			storeState.ai.providers = [makeProvider({ lastModelSync: { at: 2, error: "page sync failed" } })];
+			return [];
+		});
+		await autoSyncEnabledProviders(undefined);
+		const [stored] = storeState.ai.providers as AIProvider[];
+		expect(stored.lastModelSync).toEqual({ at: expect.any(Number) });
+	});
+
 	it("respects the online-features gate", async () => {
 		storeState.disableOnlineFeatures = true;
 		expect(await autoSyncEnabledProviders(undefined)).toEqual([]);

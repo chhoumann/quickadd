@@ -33,7 +33,7 @@ export function validateStructuredVariables(
 /**
  * Walks a value iteratively, so nesting of any depth fits. `leave` entries undo
  * a container once its children are done: only an ancestor is a cycle, while one
- * object used in two places is fine.
+ * object used in two places is fine, and is checked once.
  */
 function validateValue(
 	rootKey: string,
@@ -42,6 +42,7 @@ function validateValue(
 	errors: string[],
 ): void {
 	const ancestors = new Set<object>();
+	const done = new WeakSet<object>();
 	const stack: ({ key: string; value: unknown } | { leave: object })[] = [
 		{ key: rootKey, value: root },
 	];
@@ -49,6 +50,7 @@ function validateValue(
 	for (let entry = stack.pop(); entry; entry = stack.pop()) {
 		if ("leave" in entry) {
 			ancestors.delete(entry.leave);
+			done.add(entry.leave);
 			continue;
 		}
 		const { key, value } = entry;
@@ -63,10 +65,12 @@ function validateValue(
 				errors.push(`Variable "${key}" contains a circular reference`);
 				continue;
 			}
+			if (done.has(value)) continue;
 			ancestors.add(value);
 			stack.push({ leave: value });
 			const children = Array.isArray(value)
-				? value.map((child: unknown, index) => ({ key: `${key}[${index}]`, value: child }))
+				// Not `map`: it keeps the holes of a sparse array.
+				? Array.from(value, (child: unknown, index) => ({ key: `${key}[${index}]`, value: child }))
 				: Object.entries(value).map(([name, child]) => ({ key: `${key}.${name}`, value: child as unknown }));
 			// Reversed, so problems are reported in document order.
 			for (const child of children.reverse()) stack.push(child);

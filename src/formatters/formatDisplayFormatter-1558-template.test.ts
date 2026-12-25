@@ -189,6 +189,29 @@ describe("#1558 previewing {{TEMPLATE:...}} is inert", () => {
 		expect(entry.message).toContain("template inclusion cycle detected");
 	});
 
+	it("formats a template reached by many paths once", async () => {
+		for (let i = 0; i < 30; i++) {
+			templates[`T${i}.md`] = `{{TEMPLATE:T${i + 1}.md}}{{TEMPLATE:T${i + 1}.md}}`;
+		}
+		templates["T30.md"] = "";
+		const app = makeApp();
+		const read = vi.spyOn(app.vault, "cachedRead");
+
+		expect(await new FormatDisplayFormatter(app, plugin).format("{{TEMPLATE:T0.md}}")).toBe("");
+		expect(read).toHaveBeenCalledTimes(31);
+	});
+
+	it("does not reuse what a cycle cut short for an include outside the cycle", async () => {
+		templates["A.md"] = "a{{TEMPLATE:B.md}}";
+		templates["B.md"] = "b{{TEMPLATE:A.md}}";
+		const f = new FormatDisplayFormatter(makeApp(), plugin);
+
+		const [insideA, onItsOwn] = (await f.format("{{TEMPLATE:A.md}}|{{TEMPLATE:B.md}}")).split("|");
+
+		expect(insideA).toBe('ab[QuickAdd: template inclusion cycle detected at "A.md"]');
+		expect(onItsOwn).toMatch(/^ba/);
+	});
+
 	it("resolves a long include chain, as the run does", async () => {
 		for (let i = 0; i < 40; i++) {
 			templates[`T${i}.md`] = `{{TEMPLATE:T${i + 1}.md}}`;

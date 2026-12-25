@@ -67,6 +67,23 @@ describe("TextInputSuggest", () => {
 		suggester.destroy();
 	});
 
+	it("wraps from the first match to the last of a long list, and back", async () => {
+		const input = document.createElement("input");
+		document.body.appendChild(input);
+		Element.prototype.scrollIntoView ??= () => {};
+		const suggester = new GenericTextSuggester(createApp(), input, Array.from({ length: 250 }, (_, i) => `Note ${i}`));
+		input.focus();
+		await suggester.onInputChanged();
+		const scope = (suggester as unknown as { scope: { trigger: (key: string) => unknown } }).scope;
+		const selected = () => document.querySelector(".suggestion-item.is-selected")?.textContent;
+
+		scope.trigger("ArrowUp");
+		expect(selected()).toBe("Note 249");
+		scope.trigger("ArrowDown");
+		expect(selected()).toBe("Note 0");
+		suggester.destroy();
+	});
+
 	it("keeps focus during suggestion mousedown so click selection can run", async () => {
 		const input = document.createElement("input");
 		input.trigger = (eventName: string) => {

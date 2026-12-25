@@ -640,6 +640,20 @@ export function buildChatBody(
 	}
 }
 
+/** The output limit such a request sends, wherever its wire puts it, or undefined for none. */
+export function requestedOutputTokens(
+	...[wire, modelName, req, defaultMaxTokens]: Parameters<typeof buildChatBody>
+): number | undefined {
+	const body = buildChatBody(wire, modelName, { ...req, messages: [], tools: undefined }, defaultMaxTokens);
+	const generationConfig = body.generationConfig as Body | undefined;
+	const limit =
+		body.max_completion_tokens ??
+		body.max_tokens ??
+		body.max_output_tokens ??
+		generationConfig?.maxOutputTokens;
+	return typeof limit === "number" ? limit : undefined;
+}
+
 /** The array every successful reply carries on this wire. */
 function envelopeKey(wire: ChatWire): string {
 	switch (wire) {

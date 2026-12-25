@@ -246,10 +246,10 @@ class Suggest<T> {
 
 	setSelectedItem(selectedIndex: number, scrollIntoView: boolean) {
 		if (!this.suggestions.length) return;
-		// Stepping past the last row builds the next ones; it wraps at the real end.
-		if (selectedIndex >= this.suggestions.length) this.renderNextBatch();
 
-		const normalizedIndex = wrapAround(selectedIndex, this.suggestions.length);
+		const normalizedIndex = wrapAround(selectedIndex, this.values.length);
+		// Stepping past the last row, or back over the first, builds up to the target.
+		while (this.suggestions.length <= normalizedIndex) this.renderNextBatch();
 		const prevSelectedSuggestion = this.suggestions[this.selectedItem];
 		const selectedSuggestion = this.suggestions[normalizedIndex];
 
