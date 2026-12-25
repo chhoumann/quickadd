@@ -17,6 +17,9 @@ permissions:
 
 jobs:
     changes:
+        permissions:
+            actions: read
+            contents: read
         runs-on: ubuntu-latest
         outputs:
             plugin: ${{ steps.paths.outputs.plugin }}
@@ -31,7 +34,7 @@ jobs:
               id: paths
               env:
                   GH_TOKEN: ${{ github.token }}
-                  BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+                  BASE: ${{ github.event.pull_request.base.sha }}
                   HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
               shell: python
               run: |
@@ -39,19 +42,28 @@ jobs:
 
                   # Compare includes at most 300 files. Run everything on dispatch,
                   # truncated/unavailable diffs, and changes to CI itself.
+                  def get(path):
+                      endpoint = f"repos/{os.environ['GITHUB_REPOSITORY']}/{path}"
+                      result = subprocess.run(["gh", "api", endpoint], stdout=subprocess.PIPE)
+                      return json.loads(result.stdout) if result.returncode == 0 else {}
+
                   base = os.environ["BASE"]
+                  push = os.environ["GITHUB_EVENT_NAME"] == "push"
+                  if push:
+                      # Include changes from any failed or cancelled master runs.
+                      runs = get("actions/workflows/ci.yml/runs?branch=master&event=push&status=success&per_page=1")
+                      previous = runs.get("workflow_runs", [])
+                      base = previous[0]["head_sha"] if previous else None
+
                   paths = set()
                   if base:
-                      endpoint = f"repos/{os.environ['GITHUB_REPOSITORY']}/compare/{base}...{os.environ['HEAD']}"
-                      result = subprocess.run(["gh", "api", endpoint], stdout=subprocess.PIPE)
-                      if result.returncode == 0:
-                          diff = json.loads(result.stdout)
-                          files = diff["files"]
-                          if len(files) < 300 and (os.environ["GITHUB_EVENT_NAME"] == "pull_request" or diff["status"] == "ahead"):
-                              for file in files:
-                                  paths.add(file["filename"])
-                                  if "previous_filename" in file:
-                                      paths.add(file["previous_filename"])
+                      diff = get(f"compare/{base}...{os.environ['HEAD']}")
+                      files = diff.get("files", [])
+                      if len(files) < 300 and (not push or diff.get("status") == "ahead"):
+                          for file in files:
+                              paths.add(file["filename"])
+                              if "previous_filename" in file:
+                                  paths.add(file["previous_filename"])
 
                   full = not paths or ".github/workflows/ci.yml" in paths
                   docs = full or any(p.startswith("docs/") for p in paths)
@@ -83,22 +95,26 @@ jobs:
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-            - name: Setup pnpm
-              uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
             - name: Use Node.js 24
               uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 24
-                  cache: pnpm
+            - name: Cache pnpm store
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ${{ runner.temp }}/pnpm-store
+                  key: vitest-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+            # Node 24 bundles Corepack. Use the packageManager pin directly,
+            # avoiding pnpm/action-setup's second install on Windows.
             - name: Install dependencies
-              run: pnpm install --frozen-lockfile
+              run: corepack pnpm install --frozen-lockfile --store-dir "${{ runner.temp }}/pnpm-store"
             - name: Run tests
               # Keep isolated forks. Reuse compiled JS within this job only.
               env:
                   NODE_COMPILE_CACHE: ${{ runner.temp }}/node-compile-cache
                   # Preserve the DST-gap coverage on Windows and macOS.
                   TZ: ${{ runner.os == 'Linux' && 'UTC' || 'America/Los_Angeles' }}
-              run: pnpm run test ${{ matrix.shard == 'examples' && 'tests/examplePackages.test.ts tests/scriptApiDocs.test.ts tests/examples/' || format('--shard={0}', matrix.shard) }}
+              run: corepack pnpm run test ${{ matrix.shard == 'examples' && 'tests/examplePackages.test.ts tests/scriptApiDocs.test.ts tests/examples/' || format('--shard={0}', matrix.shard) }}
 
     # Required on master. Only accept a skipped matrix when no tests apply.
     test:
@@ -177,6 +193,14 @@ jobs:
               run: pnpm install --frozen-lockfile
             - name: Type-check site
               run: pnpm run check
+            # Astro keys each optimized image by its source and transform.
+            # Restore unchanged images even when one source changes.
+            - name: Cache optimized images
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: docs/node_modules/.astro/assets
+                  key: astro-${{ hashFiles('docs/pnpm-lock.yaml') }}-${{ hashFiles('docs/src/**/*.{png,jpg,jpeg,webp,gif,svg,avif}') }}
+                  restore-keys: astro-${{ hashFiles('docs/pnpm-lock.yaml') }}-
             - name: Build site
               run: pnpm run build
             - name: Check links and anchors
