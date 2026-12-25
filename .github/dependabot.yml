@@ -30,7 +30,6 @@ updates:
       day: monday
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 10
     groups:
       dev-dependencies:
         dependency-type: development
@@ -54,7 +53,6 @@ updates:
       day: monday
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 5
     groups:
       docs-dependencies:
         patterns: ["*"]

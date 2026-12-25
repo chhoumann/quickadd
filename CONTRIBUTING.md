@@ -11,16 +11,12 @@ or starting a discussion.
 
 ## Before you open a pull request
 
-- Contribute as a user of the plugin. QuickAdd welcomes PRs from people who use
-  it and take part in the community. PRs from accounts with no prior interaction
-  here are likely to be closed.
-- Claim the issue first: comment on it and wait for a maintainer go-ahead before
-  writing code.
-- AI assistance is fine - plenty of good contributions are AI-assisted. But if a
-  PR is purely AI-generated, with no prior interaction and nothing human-written
-  in it, it's likely not going to be accepted. Show that some human thought went
-  into what you're submitting. Review the result yourself; do not send
-  maintainers code you have not read.
+- Check whether someone is already working on the same issue. If so, coordinate
+  with them on the issue instead of opening a competing pull request. Otherwise
+  go ahead: you don't need to claim the issue or wait for approval.
+- AI assistance is fine - plenty of good contributions are AI-assisted. Show that
+  some human thought went into what you're submitting. Review the result
+  yourself; do not send maintainers code you have not read.
 - Describe how the change was verified in a real Obsidian vault - include the
   commands you ran, the Obsidian version or dev vault flow you used, and
   screenshots for UI changes.
