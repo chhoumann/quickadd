@@ -6,31 +6,6 @@ minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   # Ours: Obsidian E2E runner (remove after 2026-12-26 UTC).
   - obsidian-e2e@0.18.1
-  # Ours: Svelte policy checker (remove after 2026-12-24 UTC).
-  - svelte-policy@0.2.1
-  # Native compiler upgrade and its platform binaries (remove after 2026-12-24 UTC).
-  - typescript@7.1.2
-  - "@typescript/typescript-aix-ppc64@7.1.2"
-  - "@typescript/typescript-android-arm64@7.1.2"
-  - "@typescript/typescript-darwin-arm64@7.1.2"
-  - "@typescript/typescript-darwin-x64@7.1.2"
-  - "@typescript/typescript-freebsd-arm64@7.1.2"
-  - "@typescript/typescript-freebsd-x64@7.1.2"
-  - "@typescript/typescript-linux-arm@7.1.2"
-  - "@typescript/typescript-linux-arm64@7.1.2"
-  - "@typescript/typescript-linux-loong64@7.1.2"
-  - "@typescript/typescript-linux-mips64el@7.1.2"
-  - "@typescript/typescript-linux-ppc64@7.1.2"
-  - "@typescript/typescript-linux-riscv64@7.1.2"
-  - "@typescript/typescript-linux-s390x@7.1.2"
-  - "@typescript/typescript-linux-x64@7.1.2"
-  - "@typescript/typescript-netbsd-arm64@7.1.2"
-  - "@typescript/typescript-netbsd-x64@7.1.2"
-  - "@typescript/typescript-openbsd-arm64@7.1.2"
-  - "@typescript/typescript-openbsd-x64@7.1.2"
-  - "@typescript/typescript-sunos-x64@7.1.2"
-  - "@typescript/typescript-win32-arm64@7.1.2"
-  - "@typescript/typescript-win32-x64@7.1.2"
 
 # esbuild's postinstall only swaps its JS launcher for the native binary;
 # the JS API finds the platform package without it.

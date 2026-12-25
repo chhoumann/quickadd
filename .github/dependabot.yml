@@ -53,6 +53,10 @@ updates:
       day: monday
     cooldown:
       default-days: 7
+    # astro check rejects TypeScript 7. Drop this once @astrojs/check supports it or the docs move off astro check.
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     groups:
       docs-dependencies:
         patterns: ["*"]
