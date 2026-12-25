@@ -1,9 +1,7 @@
 name: CI
 
 on:
-    # No paths-ignore: Test + Build + Lint run on every PR so they can be
-    # required status checks without deadlocking docs-only / markdown-only PRs
-    # (a required check that never runs stays pending forever and blocks merge).
+    # Keep required checks and the release-prepare workflow_run on every change.
     push:
         branches: [master]
     pull_request:
@@ -18,48 +16,64 @@ permissions:
     contents: read
 
 jobs:
-    # Named "Test" — required on master. Keep this ubuntu job on every PR so the
-    # required-check name stays stable; platform-test below is mac/win only and
-    # is gated to master pushes to save runner minutes on PRs.
-    test:
-        name: Test
+    changes:
         runs-on: ubuntu-latest
+        outputs:
+            plugin: ${{ steps.paths.outputs.plugin }}
+            docs: ${{ steps.paths.outputs.docs }}
+            examples: ${{ steps.paths.outputs.examples }}
         steps:
             - name: Harden Runner
               uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
               with:
                   egress-policy: audit
-            - name: Checkout
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-            - name: Setup pnpm
-              uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-            - name: Use Node.js 24
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version: 24
-                  cache: pnpm
-            - name: Install dependencies
-              run: pnpm install --frozen-lockfile
-            - name: Run tests
-              run: pnpm run test
+            - name: Classify changed files
+              id: paths
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+                  HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+              shell: python
+              run: |
+                  import json, os, subprocess
 
-    # macOS + Windows Vitest. Same suite as ubuntu Test; wall-clock critical path
-    # on master (~5m) but redundant cost on every PR. Re-run via workflow_dispatch
-    # or by pushing to master when a platform-specific failure is suspected.
-    platform-test:
-        name: Platform Test (${{ matrix.os }})
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+                  # Compare includes at most 300 files. Run everything on dispatch,
+                  # truncated/unavailable diffs, and changes to CI itself.
+                  base = os.environ["BASE"]
+                  paths = set()
+                  if base:
+                      endpoint = f"repos/{os.environ['GITHUB_REPOSITORY']}/compare/{base}...{os.environ['HEAD']}"
+                      result = subprocess.run(["gh", "api", endpoint], stdout=subprocess.PIPE)
+                      if result.returncode == 0:
+                          diff = json.loads(result.stdout)
+                          files = diff["files"]
+                          if len(files) < 300 and (os.environ["GITHUB_EVENT_NAME"] == "pull_request" or diff["status"] == "ahead"):
+                              for file in files:
+                                  paths.add(file["filename"])
+                                  if "previous_filename" in file:
+                                      paths.add(file["previous_filename"])
+
+                  full = not paths or ".github/workflows/ci.yml" in paths
+                  docs = full or any(p.startswith("docs/") for p in paths)
+                  plugin = full or any(not p.startswith("docs/") and
+                                       (not p.endswith(".md") or p.startswith("skills/")) for p in paths)
+                  # These docs are also inputs to tests in the root Vitest suite.
+                  examples = any(p.startswith(("docs/packages/", "docs/public/packages/",
+                                               "docs/public/scripts/", "docs/src/content/")) for p in paths)
+                  with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+                      for key, value in [("plugin", plugin), ("docs", docs), ("examples", examples)]:
+                          print(f"{key}={str(value).lower()}", file=out)
+
+    vitest:
+        needs: changes
+        if: needs.changes.outputs.plugin == 'true' || needs.changes.outputs.examples == 'true'
+        name: Vitest (${{ matrix.os }}, ${{ matrix.shard }})
         runs-on: ${{ matrix.os }}
-        env:
-            # Exercise date parsing in a zone with a DST gap. The chrono-node
-            # 2.10.0 fix specifically removes host-timezone-dependent parsing.
-            TZ: America/Los_Angeles
         strategy:
             fail-fast: false
             matrix:
-                os: [macos-latest, windows-latest]
+                os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
+                shard: ${{ fromJSON(needs.changes.outputs.plugin == 'true' && '["1/3","2/3","3/3"]' || '["examples"]') }}
         steps:
             - name: Harden Runner
               uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -79,10 +93,33 @@ jobs:
             - name: Install dependencies
               run: pnpm install --frozen-lockfile
             - name: Run tests
-              run: pnpm run test
+              # Keep isolated forks. Reuse compiled JS within this job only.
+              env:
+                  NODE_COMPILE_CACHE: ${{ runner.temp }}/node-compile-cache
+                  # Preserve the DST-gap coverage on Windows and macOS.
+                  TZ: ${{ runner.os == 'Linux' && 'UTC' || 'America/Los_Angeles' }}
+              run: pnpm run test ${{ matrix.shard == 'examples' && 'tests/examplePackages.test.ts tests/scriptApiDocs.test.ts tests/examples/' || format('--shard={0}', matrix.shard) }}
+
+    # Required on master. Only accept a skipped matrix when no tests apply.
+    test:
+        name: Test
+        needs: [changes, vitest]
+        if: always()
+        runs-on: ubuntu-latest
+        steps:
+            - name: Check all shards
+              env:
+                  CHANGES: ${{ needs.changes.result }}
+                  EXPECTED: ${{ (needs.changes.outputs.plugin == 'true' || needs.changes.outputs.examples == 'true') && 'success' || 'skipped' }}
+                  RESULT: ${{ needs.vitest.result }}
+              run: |
+                  echo "Changes $CHANGES, Vitest $RESULT (expected $EXPECTED)"
+                  [[ "$CHANGES" == success && "$RESULT" == "$EXPECTED" ]]
 
     build-lint:
         name: Build + Lint
+        needs: changes
+        if: needs.changes.outputs.plugin == 'true'
         runs-on: ubuntu-latest
         steps:
             - name: Harden Runner
@@ -108,9 +145,11 @@ jobs:
     # Builds the docs site the way Cloudflare Pages does (docs/.node-version,
     # frozen docs lockfile) and checks internal links and anchors. Cloudflare
     # skips Dependabot previews, so this is the only build a docs dependency
-    # bump gets before merge. Runs on every PR so it can be a required check.
+    # bump gets before merge.
     docs:
         name: Docs
+        needs: changes
+        if: needs.changes.outputs.docs == 'true'
         runs-on: ubuntu-latest
         defaults:
             run:
