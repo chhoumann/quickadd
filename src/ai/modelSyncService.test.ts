@@ -268,6 +268,16 @@ describe("autoSyncEnabledProviders", () => {
 		expect(stored.lastModelSync).toEqual({ at: expect.any(Number) });
 	});
 
+	it("does not bring back a model the user deleted during the sync", async () => {
+		storeState.ai.providers = [makeProvider({ models: [{ name: "gpt-4o" }, { name: "mine" }], lastModelSync: { at: 1 } })];
+		mocks.discoverProviderModelsMock.mockImplementation(async () => {
+			storeState.ai.providers = [makeProvider({ models: [{ name: "gpt-4o" }], lastModelSync: { at: 1 } })];
+			return [{ name: "gpt-6-sol" }];
+		});
+		await autoSyncEnabledProviders(undefined);
+		expect((storeState.ai.providers as AIProvider[])[0].models.map((m) => m.name)).toEqual(["gpt-4o", "gpt-6-sol"]);
+	});
+
 	it("respects the online-features gate", async () => {
 		storeState.disableOnlineFeatures = true;
 		expect(await autoSyncEnabledProviders(undefined)).toEqual([]);

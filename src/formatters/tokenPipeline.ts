@@ -46,31 +46,42 @@ export interface PromptContext {
 	withTime?: boolean; // VDATE |time/|datetime: render a date AND time picker.
 }
 
-/** Starts the placeholder left where a `{{TEMPLATE:}}` would include itself. */
-const TEMPLATE_CYCLE_NOTICE = "[QuickAdd: template inclusion cycle detected";
-
 /**
  * An included template's output, kept so that a template reached by many paths is
- * read once. What a cycle cut short depends on the templates around it, so such
- * an output only serves an include inside the same ones.
+ * read once. It depends on the templates around it only where one of them is
+ * included again and so cut off as a cycle, so it serves any include for which
+ * the same ones would be.
  */
 export class IncludeOutput {
-	/** The templates it was included from, when a cycle cut it short. */
-	private readonly around?: ReadonlySet<string>;
+	/** Every template tried inside this one, and whether it was a cycle. */
+	private readonly reached = new Map<string, boolean>();
 
-	constructor(readonly output: string, visited: ReadonlySet<string>) {
-		if (output.includes(TEMPLATE_CYCLE_NOTICE)) this.around = new Set(visited);
+	private constructor(readonly output: string) {}
+
+	/** Runs `format` for a template included in `state` and keeps what it gives. */
+	static async record(state: TemplateInclusionState, format: () => Promise<string>): Promise<IncludeOutput> {
+		const start = state.reached.length;
+		const result = new IncludeOutput(await format());
+		for (const path of state.reached.slice(start)) result.reached.set(path, state.visited.has(path));
+		return result;
 	}
 
-	servesInside(visited: ReadonlySet<string>): boolean {
-		const { around } = this;
-		return !around || (around.size === visited.size && [...around].every((path) => visited.has(path)));
+	/** The output for an include in `state`, or undefined when a cycle would be cut elsewhere. */
+	reuseIn(state: TemplateInclusionState): string | undefined {
+		for (const [path, isCycle] of this.reached) {
+			if (state.visited.has(path) !== isCycle) return undefined;
+		}
+		// For the includes around this one, those templates were tried here too.
+		state.reached.push(...this.reached.keys());
+		return this.output;
 	}
 }
 
 export interface TemplateInclusionState {
 	/** The templates being included right now, outermost first. */
 	visited: Set<string>;
+	/** Every template tried so far, cycles included. See {@link IncludeOutput}. */
+	reached: string[];
 	/** What formats the text this `{{TEMPLATE:}}` is spliced into. */
 	includer?: TokenPipeline;
 }
@@ -442,9 +453,10 @@ export abstract class TokenPipeline {
 	}
 
 	private async includeTemplate(templatePath: string): Promise<string> {
-		const { visited } = (this.templateInclusion ??= { visited: new Set() });
+		const { visited, reached } = (this.templateInclusion ??= { visited: new Set(), reached: [] });
+		reached.push(templatePath);
 		if (visited.has(templatePath)) {
-			const placeholder = `${TEMPLATE_CYCLE_NOTICE} at "${templatePath}"]`;
+			const placeholder = `[QuickAdd: template inclusion cycle detected at "${templatePath}"]`;
 			this.reportProblem(placeholder);
 			return placeholder;
 		}

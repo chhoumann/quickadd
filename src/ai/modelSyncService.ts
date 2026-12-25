@@ -178,21 +178,21 @@ export async function autoSyncEnabledProviders(
 	// are in flight, so results are merged back per provider below instead of
 	// writing this snapshot over whatever the state has become.
 	const outcomes: ProviderSyncOutcome[] = [];
-	const synced = new Map<string, AIProvider>();
+	const synced = new Map<string, { discovered: Model[]; lastModelSync: AIProvider["lastModelSync"] }>();
 	for (const provider of enabled) {
 		const copy: AIProvider = {
 			...provider,
 			models: provider.models.map((model) => ({ ...model })),
 		};
 		try {
-			const { added, updated } = await syncProviderModels(app, copy);
+			const { added, updated, discovered } = await syncProviderModels(app, copy);
 			outcomes.push({ provider: copy.name, added, updated });
-			synced.set(providerIdentity(copy), copy);
+			synced.set(providerIdentity(copy), { discovered, lastModelSync: copy.lastModelSync });
 		} catch (err) {
 			const error = syncFailureMessage(err);
 			outcomes.push({ provider: copy.name, added: 0, updated: 0, error });
 			// Carries the failure in lastModelSync so settings can show it.
-			synced.set(providerIdentity(copy), copy);
+			synced.set(providerIdentity(copy), { discovered: [], lastModelSync: copy.lastModelSync });
 		}
 	}
 
@@ -205,9 +205,7 @@ export async function autoSyncEnabledProviders(
 			const result = synced.get(providerIdentity(provider));
 			if (!result) return provider;
 			const error = result.lastModelSync?.error;
-			const models = error
-				? provider.models
-				: mergeSyncedModels(provider.models, result.models);
+			const models = mergeSyncedModels(provider.models, result.discovered);
 			const { added, updated } = diffModelLists(provider.models, models);
 			// The outcome the settings already hold, for the models they already hold.
 			if (

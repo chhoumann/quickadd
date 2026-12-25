@@ -1,7 +1,7 @@
 import { Formatter, type PromptContext } from "./formatter";
 import { PreviewDiagnostics } from "./previewDiagnostics";
 import { DateFormatPreviewGenerator, fieldValuePreview, getCurrentFileLinkPreview, getCurrentFileLinkToSectionPreview, getCurrentFileNamePreview, getCurrentFolderPathPreview, getMacroPreview, getVariableExample, getVariablePromptExample } from "./helpers/previewHelpers";
-import { findDateVariableFormat, rememberDateVariableFormat, renderStoredDateVariable } from "./helpers/dateTokens";
+import { findDateVariableFormat, rememberDateVariableFormat, renderStoredDateVariable, snapshotDateVariableFormats } from "./helpers/dateTokens";
 import { defaultDateVariableFormat } from "../utils/dateTokenCodec";
 import { applyDateSnap, type DateSnap } from "../utils/dateModifiers";
 import { getFileTokenFiles } from "../utils/vaultQueries";
@@ -28,6 +28,22 @@ function snappedExampleDate(snap: DateSnap | undefined): Date {
 	return applyDateSnap(window.moment(now), snap).toDate();
 }
 
+interface PreviewAnswers {
+	values: Map<string, unknown>;
+	/** The format each date answer is reused in, which is kept beside the answers. */
+	dateFormats: Map<string, unknown>;
+}
+
+function snapshotAnswers(variables: Map<string, unknown>): PreviewAnswers {
+	const dateFormats = [...snapshotDateVariableFormats(variables)].map(([name, { answer, dateFormat }]) =>
+		[name, JSON.stringify([dateFormat, answer === variables.get(name)])] as const);
+	return { values: new Map(variables), dateFormats: new Map(dateFormats) };
+}
+
+function sameAnswers(a: PreviewAnswers, b: PreviewAnswers): boolean {
+	return sameEntries(a.values, b.values) && sameEntries(a.dateFormats, b.dateFormats);
+}
+
 function sameEntries(a: Map<string, unknown>, b: Map<string, unknown>): boolean {
 	return a.size === b.size && [...a].every(([key, value]) => b.has(key) && Object.is(value, b.get(key)));
 }
@@ -49,7 +65,7 @@ export abstract class PreviewFormatter extends Formatter {
 	}
 
 	/** Included templates this pass already formatted, with the answers they were formatted under. */
-	private readonly includes = new Map<string, { result: IncludeOutput; variables: Map<string, unknown> }>();
+	private readonly includes = new Map<string, { result: IncludeOutput; answers: PreviewAnswers }>();
 
 	/** Starts a preview pass: fresh diagnostics, and templates read again. */
 	protected beginPreviewPass(): void {
@@ -121,16 +137,18 @@ export abstract class PreviewFormatter extends Formatter {
 		// A preview runs on every keystroke, so templates that include each other
 		// many times over are formatted once, not once per path to them.
 		const usage = `${this.promptScope}:${templatePath}`;
-		const visited = this.templateInclusion?.visited ?? new Set<string>();
+		const inclusion = (this.templateInclusion ??= { visited: new Set<string>(), reached: [] });
+		const answers = snapshotAnswers(this.variables);
 		const known = this.includes.get(usage);
-		if (known?.result.servesInside(visited) && sameEntries(known.variables, this.variables)) {
-			return known.result.output;
+		if (known && sameAnswers(known.answers, answers)) {
+			const output = known.result.reuseIn(inclusion);
+			if (output !== undefined) return output;
 		}
-		const variables = new Map(this.variables);
 		try {
-			const output = await this.formatIncludedTemplate(await app.vault.cachedRead(file), templatePath);
-			this.includes.set(usage, { result: new IncludeOutput(output, visited), variables });
-			return output;
+			const result = await IncludeOutput.record(inclusion, async () =>
+				this.formatIncludedTemplate(await app.vault.cachedRead(file), templatePath));
+			this.includes.set(usage, { result, answers });
+			return result.output;
 		} catch (error) {
 			// Contained here rather than by format()'s catch, so one bad token
 			// inside an included template does not blank the whole field's preview.

@@ -260,21 +260,22 @@ export class RequirementCollector extends TokenPipeline {
 
 	/** As in the run, an included template is read by a pipeline of its own, inside this one. */
 	protected override async getTemplateContent(templatePath: string): Promise<string> {
-		const { visited } = this.templateInclusion ?? { visited: new Set<string>() };
+		const inclusion = (this.templateInclusion ??= { visited: new Set<string>(), reached: [] });
 		const path = normalizeVaultPath(templatePath);
 		// Read again for a path, so that its fields are marked as part of one.
 		const usage = `${isPathScope(this.promptScope) ? "path" : "content"}:${path}`;
-		const known = this.includes.get(usage);
-		if (known?.servesInside(visited)) return known.output;
+		const known = this.includes.get(usage)?.reuseIn(inclusion);
+		if (known !== undefined) return known;
 
 		const body = await this.readTemplate(path);
 		const clocks = this.dayIsUnknown ? "unknown" : this.clocks;
 		const include = new RequirementCollector(this.app, this.plugin, this.executor, { clocks, isLater: this.isLater }, this);
 		include.defaultValueInputType = this.defaultValueInputType;
-		include.setTemplateInclusionState({ visited, includer: this });
-		const output = await include.withPromptScope(this.promptScope, body, () => include.formatTokens(body));
-		this.includes.set(usage, new IncludeOutput(output, visited));
-		return output;
+		include.setTemplateInclusionState({ ...inclusion, includer: this });
+		const result = await IncludeOutput.record(inclusion, () =>
+			include.withPromptScope(this.promptScope, body, () => include.formatTokens(body)));
+		this.includes.set(usage, result);
+		return result.output;
 	}
 
 	/** A day the form asks for is an answer like any other. */

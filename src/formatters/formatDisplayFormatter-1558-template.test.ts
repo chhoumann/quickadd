@@ -201,6 +201,33 @@ describe("#1558 previewing {{TEMPLATE:...}} is inert", () => {
 		expect(read).toHaveBeenCalledTimes(31);
 	});
 
+	it("formats templates above a shared cycle once", async () => {
+		for (let i = 0; i < 25; i++) {
+			templates[`T${i}.md`] = `{{TEMPLATE:T${i + 1}a.md}}{{TEMPLATE:T${i + 1}b.md}}`;
+			templates[`T${i}a.md`] = templates[`T${i}b.md`] = templates[`T${i}.md`];
+		}
+		templates["T25a.md"] = templates["T25b.md"] = "{{TEMPLATE:X.md}}";
+		templates["X.md"] = "{{TEMPLATE:Y.md}}";
+		templates["Y.md"] = "{{TEMPLATE:X.md}}";
+		const app = makeApp();
+		const read = vi.spyOn(app.vault, "cachedRead");
+		// About 2^12 paths through some 27 templates.
+		await new FormatDisplayFormatter(app, plugin).format("{{TEMPLATE:T13.md}}");
+		expect(read.mock.calls.length).toBeLessThan(40);
+	});
+
+	it("shows a date in the format an include in between gave it", async () => {
+		templates["X.md"] = "{{VALUE:d}}";
+		templates["D.md"] = "{{VDATE:d,YYYY}}";
+		const format = async (text: string) => {
+			const f = new FormatDisplayFormatter(makeApp(), plugin);
+			f.seedAnswers({ d: "@date:2026-05-04T10:00:00.000Z" });
+			return f.format(text);
+		};
+		const [, year, last] = (await format("{{TEMPLATE:X.md}}_{{TEMPLATE:D.md}}_{{TEMPLATE:X.md}}")).split("_");
+		expect(last).toBe(year);
+	});
+
 	it("does not reuse what a cycle cut short for an include outside the cycle", async () => {
 		templates["A.md"] = "a{{TEMPLATE:B.md}}";
 		templates["B.md"] = "b{{TEMPLATE:A.md}}";
