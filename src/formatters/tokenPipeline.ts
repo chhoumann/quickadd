@@ -58,12 +58,18 @@ export class IncludeOutput {
 
 	private constructor(readonly output: string) {}
 
-	/** Runs `format` for a template included in `state` and keeps what it gives. */
+	/** Runs `format` for a template included in `state`, which it must read from there, and keeps what it gives. */
 	static async record(state: TemplateInclusionState, format: () => Promise<string>): Promise<IncludeOutput> {
-		const start = state.reached.length;
-		const result = new IncludeOutput(await format());
-		for (const path of state.reached.slice(start)) result.reached.set(path, state.visited.has(path));
-		return result;
+		const around = state.reached;
+		const inside = (state.reached = new Set());
+		try {
+			const result = new IncludeOutput(await format());
+			for (const path of inside) result.reached.set(path, state.visited.has(path));
+			return result;
+		} finally {
+			state.reached = around;
+			for (const path of inside) around.add(path);
+		}
 	}
 
 	/** The output for an include in `state`, or undefined when a cycle would be cut elsewhere. */
@@ -72,7 +78,7 @@ export class IncludeOutput {
 			if (state.visited.has(path) !== isCycle) return undefined;
 		}
 		// For the includes around this one, those templates were tried here too.
-		state.reached.push(...this.reached.keys());
+		for (const path of this.reached.keys()) state.reached.add(path);
 		return this.output;
 	}
 }
@@ -80,8 +86,8 @@ export class IncludeOutput {
 export interface TemplateInclusionState {
 	/** The templates being included right now, outermost first. */
 	visited: Set<string>;
-	/** Every template tried so far, cycles included. See {@link IncludeOutput}. */
-	reached: string[];
+	/** Every template tried inside the current one, cycles included. See {@link IncludeOutput}. */
+	reached: Set<string>;
 	/** What formats the text this `{{TEMPLATE:}}` is spliced into. */
 	includer?: TokenPipeline;
 }
@@ -453,8 +459,8 @@ export abstract class TokenPipeline {
 	}
 
 	private async includeTemplate(templatePath: string): Promise<string> {
-		const { visited, reached } = (this.templateInclusion ??= { visited: new Set(), reached: [] });
-		reached.push(templatePath);
+		const { visited, reached } = (this.templateInclusion ??= { visited: new Set(), reached: new Set() });
+		reached.add(templatePath);
 		if (visited.has(templatePath)) {
 			const placeholder = `[QuickAdd: template inclusion cycle detected at "${templatePath}"]`;
 			this.reportProblem(placeholder);

@@ -260,7 +260,7 @@ export class RequirementCollector extends TokenPipeline {
 
 	/** As in the run, an included template is read by a pipeline of its own, inside this one. */
 	protected override async getTemplateContent(templatePath: string): Promise<string> {
-		const inclusion = (this.templateInclusion ??= { visited: new Set<string>(), reached: [] });
+		const inclusion = (this.templateInclusion ??= { visited: new Set<string>(), reached: new Set<string>() });
 		const path = normalizeVaultPath(templatePath);
 		// Read again for a path, so that its fields are marked as part of one.
 		const usage = `${isPathScope(this.promptScope) ? "path" : "content"}:${path}`;
@@ -271,9 +271,10 @@ export class RequirementCollector extends TokenPipeline {
 		const clocks = this.dayIsUnknown ? "unknown" : this.clocks;
 		const include = new RequirementCollector(this.app, this.plugin, this.executor, { clocks, isLater: this.isLater }, this);
 		include.defaultValueInputType = this.defaultValueInputType;
-		include.setTemplateInclusionState({ ...inclusion, includer: this });
-		const result = await IncludeOutput.record(inclusion, () =>
-			include.withPromptScope(this.promptScope, body, () => include.formatTokens(body)));
+		const result = await IncludeOutput.record(inclusion, () => {
+			include.setTemplateInclusionState({ ...inclusion, includer: this });
+			return include.withPromptScope(this.promptScope, body, () => include.formatTokens(body));
+		});
 		this.includes.set(usage, result);
 		return result.output;
 	}

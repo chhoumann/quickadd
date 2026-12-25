@@ -7,19 +7,19 @@ import type { AIProvider, Model } from "./Provider";
 import { resolveProviderApiKey } from "./providerSecrets";
 
 /**
- * When a background sync last found a provider's models unchanged, by provider
- * identity. Kept out of the settings: rewriting data.json on every launch could
+ * When a background sync last ended as the one before it (models unchanged, or
+ * the same failure), by provider identity. Kept out of the settings: rewriting data.json on every launch could
  * overwrite newer settings that a sync service has yet to deliver.
  */
-const unchangedSyncs = new Map<string, number>();
+const repeatedSyncs = new Map<string, number>();
 
-/** The provider's last sync, including one that changed nothing. */
+/** The provider's last sync, including one that ended as the stored one did. */
 export function latestModelSync(provider: AIProvider): AIProvider["lastModelSync"] {
 	const stored = provider.lastModelSync;
-	const unchangedAt = unchangedSyncs.get(providerIdentity(provider));
+	const repeatedAt = repeatedSyncs.get(providerIdentity(provider));
 	// A connection edit clears the stored outcome: the new connection has none yet.
-	return unchangedAt !== undefined && stored && !stored.error && unchangedAt > stored.at
-		? { at: unchangedAt }
+	return repeatedAt !== undefined && stored && repeatedAt > stored.at
+		? { ...stored, at: repeatedAt }
 		: stored;
 }
 
@@ -117,6 +117,7 @@ export async function syncStoredProvider(
 			providers: current.ai.providers.map((provider) => {
 				if (provider.id !== providerId) return provider;
 				present = true;
+				if (!sameConnection(stored, provider)) return provider;
 				return {
 					...provider,
 					models: discovered
@@ -141,6 +142,12 @@ function syncFailureMessage(err: unknown): string {
 	if (typeof message === "string" && message.length > 0) return message;
 	const asString = String(err);
 	return asString.length > 0 ? asString : "Unknown error";
+}
+
+/** Whether both would sync from the same place; see `withoutSyncStatus`. */
+function sameConnection(a: AIProvider, b: AIProvider): boolean {
+	return (["endpoint", "kind", "apiKey", "apiKeyRef", "modelSource"] as const)
+		.every((key) => a[key] === b[key]);
 }
 
 /**
@@ -178,7 +185,7 @@ export async function autoSyncEnabledProviders(
 	// are in flight, so results are merged back per provider below instead of
 	// writing this snapshot over whatever the state has become.
 	const outcomes: ProviderSyncOutcome[] = [];
-	const synced = new Map<string, { discovered: Model[]; lastModelSync: AIProvider["lastModelSync"] }>();
+	const synced = new Map<string, { from: AIProvider; discovered: Model[]; lastModelSync: AIProvider["lastModelSync"] }>();
 	for (const provider of enabled) {
 		const copy: AIProvider = {
 			...provider,
@@ -187,12 +194,12 @@ export async function autoSyncEnabledProviders(
 		try {
 			const { added, updated, discovered } = await syncProviderModels(app, copy);
 			outcomes.push({ provider: copy.name, added, updated });
-			synced.set(providerIdentity(copy), { discovered, lastModelSync: copy.lastModelSync });
+			synced.set(providerIdentity(copy), { from: provider, discovered, lastModelSync: copy.lastModelSync });
 		} catch (err) {
 			const error = syncFailureMessage(err);
 			outcomes.push({ provider: copy.name, added: 0, updated: 0, error });
 			// Carries the failure in lastModelSync so settings can show it.
-			synced.set(providerIdentity(copy), { discovered: [], lastModelSync: copy.lastModelSync });
+			synced.set(providerIdentity(copy), { from: provider, discovered: [], lastModelSync: copy.lastModelSync });
 		}
 	}
 
@@ -203,7 +210,8 @@ export async function autoSyncEnabledProviders(
 		let changed = false;
 		const providers = current.ai.providers.map((provider) => {
 			const result = synced.get(providerIdentity(provider));
-			if (!result) return provider;
+			// A connection edited meanwhile has not been synced yet.
+			if (!result || !sameConnection(result.from, provider)) return provider;
 			const error = result.lastModelSync?.error;
 			const models = mergeSyncedModels(provider.models, result.discovered);
 			const { added, updated } = diffModelLists(provider.models, models);
@@ -214,11 +222,13 @@ export async function autoSyncEnabledProviders(
 				added === 0 &&
 				updated === 0
 			) {
-				if (!error) unchangedSyncs.set(providerIdentity(provider), Date.now());
+				repeatedSyncs.set(providerIdentity(provider), Date.now());
 				return provider;
 			}
 			changed = true;
-			return { ...provider, models, lastModelSync: result.lastModelSync };
+			// The provider's page may have synced it again while others were pending.
+			const newer = (provider.lastModelSync?.at ?? 0) > (result.lastModelSync?.at ?? 0);
+			return { ...provider, models, lastModelSync: newer ? provider.lastModelSync : result.lastModelSync };
 		});
 		return changed ? { ...current, ai: { ...current.ai, providers } } : current;
 	});

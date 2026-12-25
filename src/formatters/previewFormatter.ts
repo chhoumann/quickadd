@@ -137,7 +137,7 @@ export abstract class PreviewFormatter extends Formatter {
 		// A preview runs on every keystroke, so templates that include each other
 		// many times over are formatted once, not once per path to them.
 		const usage = `${this.promptScope}:${templatePath}`;
-		const inclusion = (this.templateInclusion ??= { visited: new Set<string>(), reached: [] });
+		const inclusion = (this.templateInclusion ??= { visited: new Set<string>(), reached: new Set<string>() });
 		const answers = snapshotAnswers(this.variables);
 		const known = this.includes.get(usage);
 		if (known && sameAnswers(known.answers, answers)) {

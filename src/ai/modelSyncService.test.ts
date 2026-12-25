@@ -278,6 +278,41 @@ describe("autoSyncEnabledProviders", () => {
 		expect((storeState.ai.providers as AIProvider[])[0].models.map((m) => m.name)).toEqual(["gpt-4o", "gpt-6-sol"]);
 	});
 
+	it("shows when a repeated failure last happened without saving it", async () => {
+		storeState.ai.providers = [makeProvider({ lastModelSync: { at: 1, error: "offline" } })];
+		mocks.discoverProviderModelsMock.mockRejectedValue(new Error("offline"));
+		const settings = storeState.ai;
+		await autoSyncEnabledProviders(undefined);
+		expect(storeState.ai).toBe(settings);
+		const shown = latestModelSync((storeState.ai.providers as AIProvider[])[0]);
+		expect(shown).toEqual({ at: expect.any(Number), error: "offline" });
+		expect(shown?.at).toBeGreaterThan(1);
+	});
+
+	it("drops a result from a connection the user has since changed", async () => {
+		storeState.ai.providers = [makeProvider({ lastModelSync: { at: 1 } })];
+		const edited = makeProvider({ endpoint: "https://other.test/v1" });
+		mocks.discoverProviderModelsMock.mockImplementation(async () => {
+			storeState.ai.providers = [edited];
+			return [{ name: "old-connection-model" }];
+		});
+		await autoSyncEnabledProviders(undefined);
+		expect(storeState.ai.providers).toEqual([edited]);
+	});
+
+	it("keeps a newer outcome the provider's page recorded meanwhile", async () => {
+		storeState.ai.providers = [makeProvider({ lastModelSync: { at: 1 } })];
+		const newer = { at: Date.now() + 60_000, error: "page sync failed" };
+		mocks.discoverProviderModelsMock.mockImplementation(async () => {
+			storeState.ai.providers = [makeProvider({ lastModelSync: newer })];
+			return [{ name: "gpt-6-sol" }];
+		});
+		await autoSyncEnabledProviders(undefined);
+		const [stored] = storeState.ai.providers as AIProvider[];
+		expect(stored.lastModelSync).toEqual(newer);
+		expect(stored.models.map((m) => m.name)).toContain("gpt-6-sol");
+	});
+
 	it("respects the online-features gate", async () => {
 		storeState.disableOnlineFeatures = true;
 		expect(await autoSyncEnabledProviders(undefined)).toEqual([]);

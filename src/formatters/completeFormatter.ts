@@ -605,7 +605,7 @@ export class CompleteFormatter extends Formatter {
 	}
 
 	protected async getTemplateContent(templatePath: string): Promise<string> {
-		this.templateInclusion ??= { visited: new Set<string>(), reached: [] };
+		this.templateInclusion ??= { visited: new Set<string>(), reached: new Set<string>() };
 		const { content, templatePropertyVars } = await this.requireRuntime(
 			`{{TEMPLATE:${templatePath}}}`,
 		).runTemplate({
