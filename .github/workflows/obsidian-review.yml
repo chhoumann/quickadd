@@ -15,8 +15,7 @@ permissions:
 
 jobs:
     review:
-        uses: chhoumann/obsidian-plugin-workflows/.github/workflows/obsidian-review.yml@ccb6de389c46526a25af147802a8cbadf02cbd7b # main (#37)
+        uses: chhoumann/obsidian-plugin-workflows/.github/workflows/obsidian-review.yml@e39c3281b3a6bbc37ce7430ea3a37c712c8eb2c0 # v6.0.0
         with:
             package-manager: pnpm
             node-version: "24"
-            css-files: src/styles.css
