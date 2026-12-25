@@ -2,6 +2,7 @@ import type { App, ISuggestOwner } from "obsidian";
 import { debounce, Scope, type Debouncer } from "obsidian";
 import { log } from "src/logger/logManager";
 import { createOwnedElement, getOwnerDocument, getOwnerWindow } from "src/utils/activeWindow";
+import { isNearScrollEnd, RENDER_BATCH_SIZE } from "./renderBatch";
 import { renderExactHighlight } from "./utils";
 
 const wrapAround = (value: number, size: number): number => {
@@ -131,8 +132,9 @@ type CompletionInputEvent = Event & {
 
 class Suggest<T> {
 	private owner: ISuggestOwner<T>;
-	private values: T[];
-	private suggestions: HTMLDivElement[];
+	private values: T[] = [];
+	/** Rows built so far, for the first of the values. See RENDER_BATCH_SIZE. */
+	private suggestions: HTMLDivElement[] = [];
 	private selectedItem: number;
 	private containerEl: HTMLElement;
 	private isOpen = false;
@@ -168,7 +170,7 @@ class Suggest<T> {
 			ArrowUp: () => this.selectedItem - 1,
 			ArrowDown: () => this.selectedItem + 1,
 			PageUp: () => Math.max(0, this.selectedItem - 5),
-			PageDown: () => Math.min(this.suggestions.length - 1, this.selectedItem + 5),
+			PageDown: () => Math.min(this.values.length - 1, this.selectedItem + 5),
 		};
 		for (const [key, nextIndex] of Object.entries(navigation)) {
 			scope.register([], key, (event) => {
@@ -204,21 +206,9 @@ class Suggest<T> {
 
 	setSuggestions(values: T[]) {
 		this.containerEl.replaceChildren();
-		const suggestionEls: HTMLDivElement[] = [];
-
-		values.forEach((value, index) => {
-			const suggestionEl = this.containerEl.createDiv({ cls: "suggestion-item" });
-			suggestionEl.setAttribute("role", "option");
-			suggestionEl.setAttribute("aria-selected", "false");
-			suggestionEl.setAttribute("id", `${this.optionIdPrefix}-option-${index}`);
-
-			this.owner.renderSuggestion(value, suggestionEl);
-			allowBreaksAfterSlashes(suggestionEl);
-			suggestionEls.push(suggestionEl);
-		});
-
 		this.values = values;
-		this.suggestions = suggestionEls;
+		this.suggestions = [];
+		this.renderNextBatch();
 		if (values.length === 0) {
 			this.isOpen = false;
 			this.onActiveOptionChange(null);
@@ -226,6 +216,25 @@ class Suggest<T> {
 		}
 		this.setSelectedItem(0, false);
 		this.isOpen = true;
+	}
+
+	/** Builds more rows once the list is scrolled near the end of those it has. */
+	onScroll(scroller: HTMLElement): void {
+		if (isNearScrollEnd(scroller)) this.renderNextBatch();
+	}
+
+	private renderNextBatch(): void {
+		const start = this.suggestions.length;
+		this.values.slice(start, start + RENDER_BATCH_SIZE).forEach((value, offset) => {
+			const suggestionEl = this.containerEl.createDiv({ cls: "suggestion-item" });
+			suggestionEl.setAttribute("role", "option");
+			suggestionEl.setAttribute("aria-selected", "false");
+			suggestionEl.setAttribute("id", `${this.optionIdPrefix}-option-${start + offset}`);
+
+			this.owner.renderSuggestion(value, suggestionEl);
+			allowBreaksAfterSlashes(suggestionEl);
+			this.suggestions.push(suggestionEl);
+		});
 	}
 
 	useSelectedItem(event: MouseEvent | KeyboardEvent) {
@@ -236,7 +245,9 @@ class Suggest<T> {
 	}
 
 	setSelectedItem(selectedIndex: number, scrollIntoView: boolean) {
-		if (!this.suggestions?.length) return;
+		if (!this.suggestions.length) return;
+		// Stepping past the last row builds the next ones; it wraps at the real end.
+		if (selectedIndex >= this.suggestions.length) this.renderNextBatch();
 
 		const normalizedIndex = wrapAround(selectedIndex, this.suggestions.length);
 		const prevSelectedSuggestion = this.suggestions[this.selectedItem];
@@ -393,9 +404,11 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 		this.globalClickListener = this.onGlobalClick.bind(this);
 		this.globalWheelListener = this.onGlobalWheel.bind(this);
 		// Keep the list on its input when a scroll moves the input (a scrolled
-		// form); scrolling the list itself moves nothing.
+		// form); scrolling the list itself moves nothing, but can reach its end.
 		this.globalScrollListener = (event: Event) => {
-			if (!this.suggestEl.contains(event.target as Node)) this.reposition();
+			const target = event.target as Node;
+			if (this.suggestEl.contains(target)) this.suggest.onScroll(target as HTMLElement);
+			else this.reposition();
 		};
 		this.globalResizeListener = this.close.bind(this);
 		// A list opened as its field took focus was placed before the keyboard

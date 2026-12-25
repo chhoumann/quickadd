@@ -16,6 +16,12 @@ describe("InputPromptDraftStore execution scopes", () => {
 		store.clearAll();
 	});
 
+	it("keeps every draft of the session", () => {
+		const keys = Array.from({ length: 150 }, (_, i) => store.makeKey({ ...key, header: `Prompt ${i}` }));
+		for (const draft of keys) store.set(draft, draft);
+		expect(keys.filter((draft) => store.get(draft) !== draft)).toEqual([]);
+	});
+
 	it("forgets a restored draft when the prompt is cleared and cancelled", () => {
 		store.set(draftKey, "half a thought");
 		const handler = new InputPromptDraftHandler(key, shouldPersist);

@@ -2,7 +2,6 @@ import type { App } from "obsidian";
 import {
 	CLIPBOARD_REGEX,
 	MACRO_REGEX,
-	MAX_TEMPLATE_INCLUSION_DEPTH,
 	NAME_VALUE_REGEX,
 	RANDOM_REGEX,
 	SELECTED_REGEX,
@@ -48,8 +47,8 @@ export interface PromptContext {
 }
 
 export interface TemplateInclusionState {
+	/** The templates being included right now, outermost first. */
 	visited: Set<string>;
-	depth: number;
 	/** What formats the text this `{{TEMPLATE:}}` is spliced into. */
 	includer?: TokenPipeline;
 }
@@ -421,14 +420,9 @@ export abstract class TokenPipeline {
 	}
 
 	private async includeTemplate(templatePath: string): Promise<string> {
-		const { visited, depth } = (this.templateInclusion ??= { visited: new Set(), depth: 0 });
-		const problem = visited.has(templatePath)
-			? `template inclusion cycle detected at "${templatePath}"`
-			: depth >= MAX_TEMPLATE_INCLUSION_DEPTH
-				? `max template inclusion depth (${MAX_TEMPLATE_INCLUSION_DEPTH}) exceeded at "${templatePath}"`
-				: null;
-		if (problem) {
-			const placeholder = `[QuickAdd: ${problem}]`;
+		const { visited } = (this.templateInclusion ??= { visited: new Set() });
+		if (visited.has(templatePath)) {
+			const placeholder = `[QuickAdd: template inclusion cycle detected at "${templatePath}"]`;
 			this.reportProblem(placeholder);
 			return placeholder;
 		}

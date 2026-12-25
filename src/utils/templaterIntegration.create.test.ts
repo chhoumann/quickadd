@@ -54,6 +54,43 @@ describe("createNoteAfterTemplaterTrigger", () => {
 		expect(t.Templater.on_file_creation).toBe(original);
 	});
 
+	it("waits as long as the user takes to answer the template's prompts", async () => {
+		const done = deferred();
+		const t = fakeTemplater(() => done.promise);
+		vi.useFakeTimers();
+		let finished = false;
+		const result = createNoteAfterTemplaterTrigger(t.app, "a.md", t.create("a.md"))
+			.then(() => { finished = true; });
+
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(finished).toBe(false);
+		done.resolve();
+		await result;
+	});
+
+	it("waits until Templater lets go of a note it took on, or is disabled", async () => {
+		for (const release of [
+			(t: ReturnType<typeof fakeTemplater>) => { t.templater.files_with_pending_templates.clear(); },
+			(t: ReturnType<typeof fakeTemplater>) => {
+				(t.app as unknown as { plugins: { plugins: Record<string, unknown> } }).plugins.plugins = {};
+			},
+		]) {
+			const t = fakeTemplater(async () => {});
+			(t.Templater as { on_file_creation?: unknown }).on_file_creation = undefined;
+			t.templater.files_with_pending_templates.add("a.md");
+			vi.useFakeTimers();
+			let finished = false;
+			const run = createNoteAfterTemplaterTrigger(t.app, "a.md", async () => ({ path: "a.md", extension: "md" }) as TFile)
+				.then(() => { finished = true; });
+			await vi.advanceTimersByTimeAsync(60_000);
+			expect(finished).toBe(false);
+			release(t);
+			await vi.advanceTimersByTimeAsync(2000);
+			await run;
+			expect(finished).toBe(true);
+		}
+	});
+
 	it("matches the note by its normalized path, as vault.create stores it", async () => {
 		const done = deferred();
 		const t = fakeTemplater(() => done.promise);

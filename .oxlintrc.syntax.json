@@ -124,6 +124,7 @@
 					"error",
 					{
 						"allow": [
+							"debug",
 							"warn",
 							"error"
 						]

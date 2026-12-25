@@ -7,6 +7,7 @@ import {
 	type PromptSpec,
 	type ReplyBody,
 } from "./interactivePromptServer";
+import { ChoiceAbortError } from "../errors/ChoiceAbortError";
 import { UserCancelError } from "../errors/UserCancelError";
 
 /**
@@ -26,9 +27,7 @@ function replyOverWire(
 
 afterEach(() => {
 	vi.useRealTimers();
-	// Sessions live for SESSION_TTL_MS after finish(), so without this the file
-	// accumulates them across tests and eventually trips MAX_SESSIONS - a capacity
-	// failure that looks like whatever test happens to be 33rd.
+	// A session lasts until its client collects the outcome, which most tests don't.
 	interactivePromptServer.stop();
 });
 
@@ -82,35 +81,35 @@ describe("interactivePromptServer long-poll waiter", () => {
 		interactivePromptServer.finish(s.id, { kind: "done", result: {} });
 	});
 
-	it("aborts the run when an attached client stops polling (disconnect watchdog)", async () => {
+	it("waits as long as the user takes, before the first poll and between polls", async () => {
 		vi.useFakeTimers();
 		const s = interactivePromptServer.createSession();
+		const prompt = interactivePromptServer.emitPrompt(s.id, { type: "confirm", header: "Proceed?" });
+		await vi.advanceTimersByTimeAsync(3_600_000);
 
-		// Client attaches (arms the watchdog), receives a prompt, then goes silent.
-		poll(s);
-		const prompt = interactivePromptServer.emitPrompt(s.id, {
-			type: "confirm",
-			header: "Proceed?",
-		});
-		// Attach the rejection handler before advancing timers so the abort isn't
-		// briefly seen as an unhandled rejection.
-		const rejected = expect(prompt).rejects.toThrow(/ended/i);
+		// The client shows the prompt and sends nothing until the user decides.
+		const requestId = pendingRequestId(s);
+		await vi.advanceTimersByTimeAsync(3_600_000);
+		expect(replyOverWire(s.id, { requestId, value: true }).status).toBe(200);
+		await expect(prompt).resolves.toBe(true);
+	});
 
-		// No further polls: the watchdog must fire and abort the awaiting prompt.
-		await vi.advanceTimersByTimeAsync(75_000 + 10);
-		await rejected;
-		expect(poll(s).events).toEqual([
-			{ kind: "error", error: "Interactive client disconnected." },
-		]);
+	it("keeps the outcome until the client has it, then ends the session", async () => {
+		vi.useFakeTimers();
+		const s = interactivePromptServer.createSession();
+		interactivePromptServer.finish(s.id, { kind: "done", result: 1 });
+		await vi.advanceTimersByTimeAsync(3_600_000);
 
-		// The ended session is dropped once its cleanup timeout passes.
-		await vi.advanceTimersByTimeAsync(60_000);
+		// The connection drops before the response is out: the next poll gets it again.
+		const lost = poll(s);
+		lost.close({ delivered: false });
+		const collected = poll(s);
+		expect(collected.events).toEqual([{ kind: "done", result: 1 }]);
+		collected.close();
 		expect(poll(s).status()).toBe(404);
 	});
 
 	// Raycast closes the in-flight poll socket on Escape and never polls again.
-	// Waiting for the 75s watchdog left the run going in Obsidian for over a minute
-	// after the user had dismissed it.
 	it("aborts the run shortly after the client hangs up its parked poll", async () => {
 		vi.useFakeTimers();
 		const s = interactivePromptServer.createSession();
@@ -129,13 +128,10 @@ describe("interactivePromptServer long-poll waiter", () => {
 
 		await vi.advanceTimersByTimeAsync(3_000 + 10);
 		await rejected;
-		// The terminal event a reconnecting client would collect is the disconnect error.
-		expect(poll(s).events).toEqual([
-			{ kind: "error", error: "Interactive client disconnected." },
-		]);
-
-		await vi.advanceTimersByTimeAsync(60_000);
 		expect(poll(s).status()).toBe(404);
+		// The run may still be unwinding: another prompt must end it, not park.
+		await expect(interactivePromptServer.emitPrompt(s.id, { type: "confirm", header: "Again?" }))
+			.rejects.toBeInstanceOf(ChoiceAbortError);
 	});
 
 	it("keeps the run alive when a new poll arrives within the grace", async () => {
@@ -394,7 +390,7 @@ describe("interactivePromptServer session multiplexing", () => {
 
 	// The replacement for info-cancel-as-bail-out. Without it, making an info cancel
 	// resolve would take away a client's only explicit way out, leaving it to stop
-	// polling and wait out the 75-second watchdog.
+	// polling and wait for the disconnect to be noticed.
 	it("ends the run on abort, whatever prompt it is blocked on", async () => {
 		const s = interactivePromptServer.createSession();
 		const info = interactivePromptServer.emitPrompt(s.id, {
@@ -537,18 +533,9 @@ describe("interactivePromptServer session multiplexing", () => {
 		interactivePromptServer.finish(s.id, { kind: "done", result: {} });
 	});
 
-	it("caps the number of concurrent sessions", () => {
-		const created: string[] = [];
-		try {
-			// Already have some sessions from earlier tests may have been cleaned up;
-			// create until it throws to prove the cap is enforced.
-			for (let i = 0; i < 64; i++) created.push(interactivePromptServer.createSession().id);
-			throw new Error("expected the session cap to be hit");
-		} catch (error) {
-			expect((error as Error).message).toMatch(/too many/i);
-		} finally {
-			for (const id of created) interactivePromptServer.finish(id, { kind: "done", result: {} });
-		}
+	it("runs any number of sessions side by side", () => {
+		const ids = Array.from({ length: 64 }, () => interactivePromptServer.createSession().id);
+		expect(new Set(ids).size).toBe(64);
 	});
 });
 
@@ -562,8 +549,9 @@ type Session = { id: string; token: string };
 function request(method: string, path: string, query: string) {
 	const events: unknown[] = [];
 	let status = 0;
-	let closeHandler: (() => void) | null = null;
+	const closeHandlers: (() => void)[] = [];
 	const res = {
+		writableFinished: true,
 		writeHead(code: number) {
 			status = code;
 		},
@@ -571,7 +559,7 @@ function request(method: string, path: string, query: string) {
 			if (payload) events.push(JSON.parse(payload));
 		},
 		on(event: string, cb: () => void) {
-			if (event === "close") closeHandler = cb;
+			if (event === "close") closeHandlers.push(cb);
 		},
 	};
 	const done = (
@@ -594,8 +582,11 @@ function request(method: string, path: string, query: string) {
 		done,
 		events,
 		status: () => status,
-		/** The client hangs up on this request. */
-		close: () => closeHandler?.(),
+		/** The connection closes: after the response, or before all of it was out. */
+		close: ({ delivered = true } = {}) => {
+			res.writableFinished = delivered;
+			for (const handler of closeHandlers) handler();
+		},
 	};
 }
 

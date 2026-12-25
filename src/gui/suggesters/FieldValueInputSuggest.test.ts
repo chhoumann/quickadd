@@ -44,6 +44,17 @@ describe("FieldValueInputSuggest", () => {
 		input.remove();
 	});
 
+	it("offers every value of the field", async () => {
+		mocks.collectFieldValuesProcessed.mockResolvedValue(Array.from({ length: 300 }, (_, i) => `v${i}`));
+		const app = {
+			dom: { appContainerEl: document.body },
+			keymap: { pushScope: vi.fn(), popScope: vi.fn() },
+		} as unknown as App;
+		const suggest = new FieldValueInputSuggest(app, document.createElement("input"), "status");
+		await expect(suggest.getSuggestions("v")).resolves.toHaveLength(300);
+		suggest.destroy();
+	});
+
 	it("reads a |text field's links as the text they show", async () => {
 		mocks.collectFieldValuesProcessed.mockResolvedValue([]);
 		const input = document.createElement("input");

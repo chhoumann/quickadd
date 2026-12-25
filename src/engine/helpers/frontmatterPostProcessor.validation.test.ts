@@ -199,66 +199,33 @@ describe('validateStructuredVariables', () => {
 		});
 	});
 
-	describe('Nesting depth limits', () => {
-		it('should accept nesting within limits', () => {
-			// Create object with nesting depth of 5 (well within limit of 10)
-			const deepObj = {
-				level1: {
-					level2: {
-						level3: {
-							level4: {
-								level5: { value: 'deep' }
-							}
-						}
-					}
-				}
-			};
+	describe('Deep nesting', () => {
+		const nest = (depth: number, wrap: (inner: unknown) => unknown, bottom: unknown) => {
+			let value = bottom;
+			for (let i = 0; i < depth; i++) value = wrap(value);
+			return value;
+		};
 
-			const vars = new Map<string, unknown>([
-				['deepObj', deepObj],
-			]);
+		it.each([
+			['objects', (inner: unknown) => ({ nested: inner })],
+			['arrays', (inner: unknown) => [inner]],
+		])('accepts valid %s of any depth without overflowing the stack', (_name, wrap) => {
+			const result = validateStructuredVariables(new Map([['deep', nest(50_000, wrap, 'bottom')]]));
 
-			const result = validateStructuredVariables(vars);
-
-			expect(result.isValid).toBe(true);
-			expect(result.errors).toHaveLength(0);
+			expect(result).toEqual({ isValid: true, warnings: [], errors: [] });
 		});
 
-		it('should reject excessive nesting depth', () => {
-			// Create object with nesting depth exceeding limit
-			let deepObj: any = { value: 'bottom' };
-			for (let i = 0; i < 12; i++) {
-				deepObj = { nested: deepObj };
-			}
+		it('still finds a cycle and an unsupported value far down', () => {
+			const loop: Record<string, unknown> = { run: () => {} };
+			loop.self = loop;
+			const result = validateStructuredVariables(
+				new Map([['deep', nest(12, (inner) => ({ a: inner }), loop)]]),
+			);
 
-			const vars = new Map<string, unknown>([
-				['tooDeep', deepObj],
+			expect(result.errors).toEqual([
+				expect.stringMatching(/^Variable "deep(\.a){12}\.run" contains a function/),
+				expect.stringMatching(/^Variable "deep(\.a){12}\.self" contains a circular reference/),
 			]);
-
-			const result = validateStructuredVariables(vars);
-
-			expect(result.isValid).toBe(false);
-			expect(result.errors.length).toBeGreaterThan(0);
-			expect(result.errors[0]).toContain('nesting depth');
-			expect(result.errors[0]).toContain('10');
-		});
-
-		it('should reject excessive nesting in arrays', () => {
-			// Create array with excessive nesting
-			let deepArr: any = ['bottom'];
-			for (let i = 0; i < 12; i++) {
-				deepArr = [deepArr];
-			}
-
-			const vars = new Map<string, unknown>([
-				['deepArray', deepArr],
-			]);
-
-			const result = validateStructuredVariables(vars);
-
-			expect(result.isValid).toBe(false);
-			expect(result.errors.length).toBeGreaterThan(0);
-			expect(result.errors[0]).toContain('nesting depth');
 		});
 	});
 

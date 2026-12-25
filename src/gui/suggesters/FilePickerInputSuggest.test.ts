@@ -23,6 +23,7 @@ function createSuggest(
 	selected = new Set<string>(),
 	allowCustomInput = false,
 	multiSelect = false,
+	available = options,
 ) {
 	const input = document.createElement("input");
 	document.body.appendChild(input);
@@ -34,7 +35,7 @@ function createSuggest(
 	const suggest = new FilePickerInputSuggest(
 		app,
 		input,
-		() => options,
+		() => available,
 		(value) => selected.has(value),
 		onSelect,
 		multiSelect,
@@ -48,6 +49,16 @@ describe("FilePickerInputSuggest", () => {
 		const { suggest } = createSuggest();
 		expect(suggest.getSuggestions("Ada")).toEqual([options[0]]);
 		expect(suggest.getSuggestions("Archive")).toEqual([options[1]]);
+		suggest.destroy();
+	});
+
+	it("offers every file", () => {
+		const many = Array.from({ length: 300 }, (_, i) => ({
+			value: `@file:N/${i}.md`, label: `Note ${i}`, path: `N/${i}.md`,
+		}));
+		const { suggest } = createSuggest(new Set(), true, false, many);
+		expect(suggest.getSuggestions("")).toHaveLength(300);
+		expect(suggest.getSuggestions("Note")).toHaveLength(301);
 		suggest.destroy();
 	});
 

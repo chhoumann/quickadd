@@ -107,7 +107,6 @@ function onTemplaterAfterCaptureChange(value: boolean) {
 						placeholder="Template path"
 						{app}
 						suggestions={templateFilePaths}
-						maxSuggestions={50}
 						validator={(raw) => validateTemplatePath(app, raw)}
 						onChange={(value) =>
 							(choice.createFileIfItDoesntExist.template = value.trim())}

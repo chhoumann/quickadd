@@ -190,9 +190,6 @@ function unhookTemplaterCreateHandler(): void {
 	createHook = null;
 }
 
-// The longest the previous polling wait could take; a stuck Templater run
-// (for example a prompt left open) must not hold the capture forever.
-const TEMPLATER_CREATE_WAIT_MS = 5000;
 
 /**
  * Creates `path`, then returns once Templater's "Trigger on new file creation"
@@ -249,24 +246,23 @@ export async function createNoteAfterTemplaterTrigger(
 		await waitForTemplaterTriggerOnCreateToComplete(app, file);
 		return file;
 	}
-	let timer: number | undefined;
 	try {
-		await Promise.race([
-			run,
-			new Promise<void>((resolve) => { timer = window.setTimeout(resolve, TEMPLATER_CREATE_WAIT_MS); }),
-		]);
+		// Templater writes the note when it is done, however long the user takes to
+		// answer the template's prompts; writing before that would be overwritten.
+		await run;
 	} catch (err) {
 		log.logWarning(`Templater failed on new note ${file.path}: ${(err as Error).message}`);
-	} finally {
-		window.clearTimeout(timer);
 	}
 	return file;
 }
 
+// Nothing says whether Templater will pick a note up at all, so this one wait is
+// bounded: it checks about 300ms after the create, and a busy app adds to that.
+const TEMPLATER_APPEAR_WAIT_MS = 2500;
+
 async function waitForTemplaterTriggerOnCreateToComplete(
 	app: App,
 	file: TFile,
-	opts: { timeoutMs?: number; appearTimeoutMs?: number } = {},
 ): Promise<void> {
 	if (file.extension !== "md") return;
 	if (!isTemplaterTriggerOnCreateEnabled(app)) return;
@@ -275,23 +271,23 @@ async function waitForTemplaterTriggerOnCreateToComplete(
 	const pendingFiles = plugin?.templater?.files_with_pending_templates;
 	if (!(pendingFiles instanceof Set)) {
 		await waitForFileToStopChanging(app, file, {
-			timeoutMs: opts.timeoutMs ?? 5000,
-			gracePeriodMs: opts.appearTimeoutMs ?? 2500,
+			timeoutMs: 5000,
+			gracePeriodMs: TEMPLATER_APPEAR_WAIT_MS,
 			quietPeriodMs: 200,
 		});
 		return;
 	}
 
-	const { timeoutMs = 5000, appearTimeoutMs = 2500 } = opts;
 	const start = Date.now();
 
-	while (Date.now() - start < appearTimeoutMs) {
+	while (Date.now() - start < TEMPLATER_APPEAR_WAIT_MS) {
 		if (pendingFiles.has(file.path)) break;
 		await waitFor(50);
 	}
 
-	while (Date.now() - start < timeoutMs) {
-		if (!pendingFiles.has(file.path)) break;
+	// Once Templater has taken the note on, it is done when it lets go of it, or
+	// never if it was disabled meanwhile.
+	while (pendingFiles.has(file.path) && getTemplaterPlugin(app) === plugin) {
 		await waitFor(50);
 	}
 

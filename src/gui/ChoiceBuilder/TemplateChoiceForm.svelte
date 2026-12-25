@@ -171,7 +171,6 @@ function onModeChange(value: string) {
 				placeholder="Template path"
 				{app}
 				suggestions={templatePaths}
-				maxSuggestions={50}
 				validator={(raw) => validateTemplatePath(app, raw)}
 				onChange={(value) => (choice.templatePath = value.trim())}
 			/>

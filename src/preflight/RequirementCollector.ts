@@ -65,7 +65,7 @@ export class RequirementCollector extends TokenPipeline {
 	/** The field ids that marks stand for, by number. */
 	private readonly markedIds: string[];
 	/** Each included template's result, and the depth it was read at. Without it a dense include graph fans out exponentially. */
-	private readonly includes: Map<string, { depth: number; output: string }>;
+	private readonly includes: Map<string, string>;
 	protected override readonly isOpen = hasMark;
 	private readonly dayIsUnknown: boolean;
 	private readonly isLater: boolean;
@@ -260,21 +260,20 @@ export class RequirementCollector extends TokenPipeline {
 
 	/** As in the run, an included template is read by a pipeline of its own, inside this one. */
 	protected override async getTemplateContent(templatePath: string): Promise<string> {
-		const { visited, depth } = this.templateInclusion ?? { visited: new Set<string>(), depth: 0 };
+		const { visited } = this.templateInclusion ?? { visited: new Set<string>() };
 		const path = normalizeVaultPath(templatePath);
 		// Read again for a path, so that its fields are marked as part of one.
 		const usage = `${isPathScope(this.promptScope) ? "path" : "content"}:${path}`;
 		const known = this.includes.get(usage);
-		// A template met deeper down may have been cut off by the inclusion limit.
-		if (known && known.depth <= depth) return known.output;
+		if (known !== undefined) return known;
 
 		const body = await this.readTemplate(path);
 		const clocks = this.dayIsUnknown ? "unknown" : this.clocks;
 		const include = new RequirementCollector(this.app, this.plugin, this.executor, { clocks, isLater: this.isLater }, this);
 		include.defaultValueInputType = this.defaultValueInputType;
-		include.setTemplateInclusionState({ visited, depth: depth + 1, includer: this });
+		include.setTemplateInclusionState({ visited, includer: this });
 		const output = await include.withPromptScope(this.promptScope, body, () => include.formatTokens(body));
-		this.includes.set(usage, { depth, output });
+		this.includes.set(usage, output);
 		return output;
 	}
 

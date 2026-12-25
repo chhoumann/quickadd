@@ -164,7 +164,6 @@
 						<CodePreview
 							{content}
 							label={`Contents of ${file.originalPath}`}
-							executable={file.executable}
 						/>
 					</div>
 				{/if}

@@ -45,7 +45,6 @@ class LRUCache<T> {
 	}
 }
 
-const MAX_INCREMENTAL_UPDATES = 20;
 const FUSE_UPDATE_DEBOUNCE_MS = 100;
 
 const ALPHANUMERIC_REGEX = /\w/;
@@ -356,16 +355,11 @@ export class FileIndex {
 			return;
 		}
 
-		if (this.pendingFuseUpdates.size > MAX_INCREMENTAL_UPDATES) {
-			this.updateFuseIndex();
-			this.pendingFuseUpdates.clear();
-			return;
-		}
-
-		for (const [path, operation] of this.pendingFuseUpdates) {
-			// Fuse updates replace the old document to avoid duplicates.
-			for (const index of [this.fuseStrict, this.fuseRelaxed]) {
-				index.remove((doc) => doc.path === path);
+		// Old versions go in one pass, however many files changed; Fuse has no
+		// update, and adding without removing would duplicate them.
+		for (const index of [this.fuseStrict, this.fuseRelaxed]) {
+			index.remove((doc) => this.pendingFuseUpdates.has(doc.path));
+			for (const [path, operation] of this.pendingFuseUpdates) {
 				const file = operation !== 'remove' && this.fileMap.get(path);
 				if (file) index.add(file);
 			}
@@ -406,7 +400,7 @@ export class FileIndex {
 		this.unresolvedLinksDirty = false;
 	}
 
-	search(query: string, context: SearchContext = {}, limit = 50): SearchResult[] {
+	search(query: string, context: SearchContext = {}, limit = Infinity): SearchResult[] {
 		if (this.unresolvedLinksDirty) {
 			this.updateUnresolvedLinks();
 		}
@@ -453,25 +447,17 @@ export class FileIndex {
 
 		// Prevent infinite recursion by doing a simple search if no file part
 		if (filePart === '') {
-			let resultCount = 0;
-			const maxResults = 200; // Performance guard for large vaults
-			const allFiles = Array.from(this.fileMap.values());
-			
-			for (const file of allFiles) {
-				if (resultCount >= maxResults) break;
-				
-				for (const heading of file.headings) {
-					if (resultCount >= maxResults) break;
-					
-					if (normalizeForSearch(heading).includes(headingPart)) {
-						results.push({
-							file,
-							score: this.calculateScore(file, query, context, 0.1),
-							matchType: 'heading',
-							displayText: `${file.basename}#${heading}`
-						});
-						resultCount++;
-					}
+			for (const file of this.fileMap.values()) {
+				const headings = file.headings.filter((heading) => normalizeForSearch(heading).includes(headingPart));
+				if (headings.length === 0) continue;
+				const score = this.calculateScore(file, query, context, 0.1);
+				for (const heading of headings) {
+					results.push({
+						file,
+						score,
+						matchType: 'heading',
+						displayText: `${file.basename}#${heading}`
+					});
 				}
 			}
 		} else {
@@ -554,10 +540,11 @@ export class FileIndex {
 		}
 
 		// 3. Fuzzy search with adaptive threshold - Tier 3 and below
-		let fuseResults = this.fuseStrict.search(queryNormalized, { limit: limit * 2 });
+		const fuseOptions = Number.isFinite(limit) ? { limit: limit * 2 } : undefined;
+		let fuseResults = this.fuseStrict.search(queryNormalized, fuseOptions);
 
 		if (fuseResults.length < this.effectiveWeights.thresholds.fuzzyRelaxCount) {
-			fuseResults = this.fuseRelaxed.search(queryNormalized, { limit: limit * 2 });
+			fuseResults = this.fuseRelaxed.search(queryNormalized, fuseOptions);
 		}
 
 		for (const result of fuseResults) {

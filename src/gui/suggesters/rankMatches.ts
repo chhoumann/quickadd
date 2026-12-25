@@ -43,14 +43,13 @@ export function rankMatches<T>(
 	items: T[],
 	text: (item: T) => string,
 	options: {
-		limit: number;
 		caseSensitive?: boolean;
 		aliases?: (item: T) => readonly string[] | undefined;
-	},
+	} = {},
 ): RankedMatch<T>[] {
 	const trimmed = query.trim();
 	if (!trimmed) {
-		return items.slice(0, options.limit).map((item) => ({ item, matches: [] }));
+		return items.map((item) => ({ item, matches: [] }));
 	}
 
 	const search = prepareFuzzySearch(trimmed);
@@ -71,6 +70,5 @@ export function rankMatches<T>(
 
 	return ranked
 		.sort((a, b) => b.score - a.score)
-		.slice(0, options.limit)
 		.map(({ score: _score, ...match }) => match);
 }

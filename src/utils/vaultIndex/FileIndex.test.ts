@@ -251,6 +251,18 @@ describe('FileIndex', () => {
 			expect(fuzzyFinds('rescd', 'rescued.md')).toBe(true);
 		});
 
+		it('indexes a burst of new notes, each once', () => {
+			for (let i = 0; i < 60; i++) {
+				vault.handlers.create(mdFile(`burst${i}.md`));
+				vault.handlers.create(mdFile(`burst${i}.md`));
+			}
+			vi.advanceTimersByTime(150);
+
+			const paths = fileIndex.search('burst').map(({ file }) => file.path);
+			expect(paths).toHaveLength(60);
+			expect(new Set(paths).size).toBe(60);
+		});
+
 		it('leaves no trace of a note created and deleted within the debounce', () => {
 			vault.handlers.create(mdFile('rescued.md'));
 			vault.handlers.delete(mdFile('rescued.md'));

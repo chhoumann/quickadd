@@ -37,6 +37,5 @@ describe("decodeAssetPreview malformed content", () => {
 		expect(result.found).toBe(true);
 		expect(result.error).toBeTruthy();
 		expect(result.text).toBe("");
-		expect(result.truncated).toBe(false);
 	});
 });

@@ -4,10 +4,6 @@ import { log } from "../../logger/logManager";
 import { coerceYamlValue } from "../../utils/yamlValues";
 import { TemplatePropertyCollector } from "../../utils/TemplatePropertyCollector";
 
-const VALIDATION_LIMITS = {
-	MAX_NESTING_DEPTH: 10,
-} as const;
-
 /** Canvas files are JSON, so only Markdown gets YAML front matter. */
 const YAML_FRONTMATTER_EXTENSIONS = ["md"];
 
@@ -24,9 +20,7 @@ export function validateStructuredVariables(
 	const errors: string[] = [];
 
 	for (const [key, value] of templatePropertyVars) {
-		const issues = validateValue(key, value, new Set(), 0);
-		warnings.push(...issues.warnings);
-		errors.push(...issues.errors);
+		validateValue(key, value, warnings, errors);
 	}
 
 	return {
@@ -36,82 +30,48 @@ export function validateStructuredVariables(
 	};
 }
 
+/**
+ * Walks a value iteratively, so nesting of any depth fits. `leave` entries undo
+ * a container once its children are done: only an ancestor is a cycle, while one
+ * object used in two places is fine.
+ */
 function validateValue(
-	key: string,
-	value: unknown,
-	seen: Set<unknown>,
-	depth: number,
-): { warnings: string[]; errors: string[] } {
-	const warnings: string[] = [];
-	const errors: string[] = [];
+	rootKey: string,
+	root: unknown,
+	warnings: string[],
+	errors: string[],
+): void {
+	const ancestors = new Set<object>();
+	const stack: ({ key: string; value: unknown } | { leave: object })[] = [
+		{ key: rootKey, value: root },
+	];
 
-	if (typeof value === "function") {
-		errors.push(`Variable "${key}" contains a function, which cannot be serialized to YAML`);
-		return { warnings, errors };
-	}
-
-	if (typeof value === "symbol") {
-		errors.push(`Variable "${key}" contains a symbol, which cannot be serialized to YAML`);
-		return { warnings, errors };
-	}
-
-	if (typeof value === "bigint") {
-		warnings.push(`Variable "${key}" contains a BigInt, which will be converted to a string`);
-		return { warnings, errors };
-	}
-
-	if (value === null || value === undefined) {
-		return { warnings, errors };
-	}
-
-	if (typeof value !== "object") {
-		return { warnings, errors };
-	}
-
-	if (seen.has(value)) {
-		errors.push(`Variable "${key}" contains a circular reference`);
-		return { warnings, errors };
-	}
-
-	if (depth >= VALIDATION_LIMITS.MAX_NESTING_DEPTH) {
-		errors.push(
-			`Variable "${key}" exceeds maximum nesting depth of ${VALIDATION_LIMITS.MAX_NESTING_DEPTH}`,
-		);
-		return { warnings, errors };
-	}
-
-	seen.add(value);
-
-	try {
-		if (Array.isArray(value)) {
-			for (let i = 0; i < value.length; i++) {
-				const childResult = validateValue(
-					`${key}[${i}]`,
-					value[i],
-					seen,
-					depth + 1,
-				);
-				warnings.push(...childResult.warnings);
-				errors.push(...childResult.errors);
-			}
+	for (let entry = stack.pop(); entry; entry = stack.pop()) {
+		if ("leave" in entry) {
+			ancestors.delete(entry.leave);
+			continue;
 		}
-		else {
-			for (const [childKey, childValue] of Object.entries(value)) {
-				const childResult = validateValue(
-					`${key}.${childKey}`,
-					childValue,
-					seen,
-					depth + 1,
-				);
-				warnings.push(...childResult.warnings);
-				errors.push(...childResult.errors);
+		const { key, value } = entry;
+		if (typeof value === "function") {
+			errors.push(`Variable "${key}" contains a function, which cannot be serialized to YAML`);
+		} else if (typeof value === "symbol") {
+			errors.push(`Variable "${key}" contains a symbol, which cannot be serialized to YAML`);
+		} else if (typeof value === "bigint") {
+			warnings.push(`Variable "${key}" contains a BigInt, which will be converted to a string`);
+		} else if (typeof value === "object" && value !== null) {
+			if (ancestors.has(value)) {
+				errors.push(`Variable "${key}" contains a circular reference`);
+				continue;
 			}
+			ancestors.add(value);
+			stack.push({ leave: value });
+			const children = Array.isArray(value)
+				? value.map((child: unknown, index) => ({ key: `${key}[${index}]`, value: child }))
+				: Object.entries(value).map(([name, child]) => ({ key: `${key}.${name}`, value: child as unknown }));
+			// Reversed, so problems are reported in document order.
+			for (const child of children.reverse()) stack.push(child);
 		}
-	} finally {
-		seen.delete(value);
 	}
-
-	return { warnings, errors };
 }
 
 export function shouldPostProcessFrontMatter(
@@ -146,8 +106,7 @@ export async function postProcessFrontMatter(
 		log.logError(
 			`Cannot post-process front matter for file ${file.path} due to validation errors: ${errorSummary}. ` +
 			`The file was created successfully, but some structured variables may not be properly formatted. ` +
-			`Please check the variable values and ensure they don't contain circular references, ` +
-			`exceed nesting depth of ${VALIDATION_LIMITS.MAX_NESTING_DEPTH}, or contain unsupported types (functions, symbols).`
+			`Please check the variable values and ensure they don't contain circular references or unsupported types (functions, symbols).`
 		);
 		return;
 	}

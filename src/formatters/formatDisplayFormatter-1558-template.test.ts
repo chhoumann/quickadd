@@ -189,16 +189,15 @@ describe("#1558 previewing {{TEMPLATE:...}} is inert", () => {
 		expect(entry.message).toContain("template inclusion cycle detected");
 	});
 
-	it("stops a long include chain at the inclusion depth limit", async () => {
-		for (let i = 0; i < 15; i++) {
-			templates[`T${i}.md`] = `${i} {{TEMPLATE:T${i + 1}.md}}`;
+	it("resolves a long include chain, as the run does", async () => {
+		for (let i = 0; i < 40; i++) {
+			templates[`T${i}.md`] = `{{TEMPLATE:T${i + 1}.md}}`;
 		}
-		templates["T15.md"] = "end";
+		templates["T40.md"] = "end";
 		const f = new FormatDisplayFormatter(makeApp(), plugin);
 
-		const out = await f.format("{{TEMPLATE:T0.md}}");
-
-		expect(out).toContain("max template inclusion depth");
+		expect(await f.format("{{TEMPLATE:T0.md}}")).toBe("end");
+		expect(f.diagnostics.hasError).toBe(false);
 		expect(reported).toEqual([]);
 	});
 

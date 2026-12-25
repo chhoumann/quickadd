@@ -22,14 +22,6 @@ function folderNotAllowedMessage(roots: string[]): string {
 	return `Folder must be under: ${list}`;
 }
 
-/**
- * How many times a REMOTE run may re-ask the folder chooser before giving up. The
- * in-app loop is unbounded because the Notice tells the user why their pick was
- * refused; a client sees an identical prompt with no explanation, so looping there
- * is indistinguishable from a hang.
- */
-const MAX_REMOTE_FOLDER_ATTEMPTS = 3;
-
 type FolderChoiceOptions = {
 	allowCreate?: boolean;
 	placeholder?: string;
@@ -133,6 +125,7 @@ async function promptForFolder(
 	app: App,
 	context: FolderSelectionContext,
 	executor: PromptRoutingContext,
+	lastRejection: string | null,
 ): Promise<string> {
 	const placeholder =
 		context.placeholder ?? "Choose a folder or type to create one";
@@ -150,7 +143,10 @@ async function promptForFolder(
 						value: item,
 						title: context.displayItems[index] ?? item,
 					})),
-					placeholder,
+					// A client gets no Notice, so the reason travels with the question.
+					placeholder: lastRejection
+						? `${lastRejection.replace(/\.?$/, ".")} ${placeholder}`
+						: placeholder,
 					allowCustomInput: context.allowCreate,
 					what: "the folder chooser",
 				}),
@@ -218,24 +214,18 @@ async function promptUntilAllowed(
 	context: FolderSelectionContext,
 	executor: PromptRoutingContext,
 ): Promise<FolderSelection> {
-	// A rejected selection is re-asked, and in Obsidian the reason arrives as a
-	// Notice next to the reopened modal. A remote client gets no Notice, so the
-	// re-prompt is indistinguishable from the first one - an unbounded loop of an
-	// identical question. Bound it there and end with the text the Notice carries.
-	let remoteAttempts = executor.promptProvider ? MAX_REMOTE_FOLDER_ATTEMPTS : 0;
-	// The reason the LAST answer was refused, so the abort says what the Notice
-	// would have. The loop rejects for two different reasons - a disallowed root and
-	// a name Obsidian cannot use - and blaming the roots for an invalid name would
-	// send the client looking in the wrong place.
+	// A refused selection is re-asked with the reason, until an allowed folder or
+	// a cancel. A client that repeats a refused answer is not reading the reason
+	// and would do so forever, so that ends the run.
 	let lastRejection: string | null = null;
+	const refused = new Set<string>();
 
 	for (;;) {
-		if (executor.promptProvider && remoteAttempts-- <= 0) {
-			throw new ChoiceAbortError(
-				lastRejection ?? folderNotAllowedMessage(context.allowedRoots),
-			);
+		const raw = await promptForFolder(app, context, executor, lastRejection);
+		if (executor.promptProvider && lastRejection && refused.has(raw)) {
+			throw new ChoiceAbortError(lastRejection);
 		}
-		const raw = await promptForFolder(app, context, executor);
+		refused.add(raw);
 		const selection = await resolveSelection(app, raw, context);
 
 		if (!selection.isAllowed) {

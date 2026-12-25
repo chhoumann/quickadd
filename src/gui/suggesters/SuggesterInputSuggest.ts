@@ -9,8 +9,6 @@ import {
 	renderHighlightRanges,
 } from "./utils";
 
-const MAX_RESULTS = 200;
-
 export interface SuggesterOption {
 	key: string;
 	value: string;
@@ -90,7 +88,6 @@ export class SuggesterInputSuggest extends TextInputSuggest<SuggesterOption> {
 			? options.filter((option) => !this.isSelected(option))
 			: [...options];
 		const ranked = rankMatches(text, available, (option) => option.label, {
-			limit: MAX_RESULTS,
 			caseSensitive: this.caseSensitive,
 		});
 		this.matchesByOption = new Map(ranked.map(({ item, matches }) => [item, matches]));

@@ -605,7 +605,7 @@ export class CompleteFormatter extends Formatter {
 	}
 
 	protected async getTemplateContent(templatePath: string): Promise<string> {
-		this.templateInclusion ??= { visited: new Set<string>(), depth: 0 };
+		this.templateInclusion ??= { visited: new Set<string>() };
 		const { content, templatePropertyVars } = await this.requireRuntime(
 			`{{TEMPLATE:${templatePath}}}`,
 		).runTemplate({
@@ -613,7 +613,6 @@ export class CompleteFormatter extends Formatter {
 			choiceExecutor: this.choiceExecutor,
 			inclusion: {
 				visited: this.templateInclusion.visited,
-				depth: this.templateInclusion.depth + 1,
 				includer: this,
 			},
 			targetFolderPath: this.targetFolderPath,

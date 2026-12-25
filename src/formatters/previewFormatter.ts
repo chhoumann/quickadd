@@ -27,13 +27,6 @@ function snappedExampleDate(snap: DateSnap | undefined): Date {
 	return applyDateSnap(window.moment(now), snap).toDate();
 }
 
-/**
- * Includes one preview pass may expand, across the whole format string.
- * Generous next to any real naming template (which includes one file, or none),
- * and small enough that a pathological include tree cannot stall a keystroke.
- */
-const MAX_PREVIEW_TEMPLATE_INCLUDES = 25;
-
 /** Shared inert resolvers. Concrete previews retain their own pass order. */
 export abstract class PreviewFormatter extends Formatter {
 	public diagnostics = new PreviewDiagnostics();
@@ -45,18 +38,14 @@ export abstract class PreviewFormatter extends Formatter {
 	 */
 	protected abstract readonly showsTokenHints: boolean;
 
-	/** Includes this pass may still expand. See {@link getTemplateContent}. */
-	private templateIncludeBudget = MAX_PREVIEW_TEMPLATE_INCLUDES;
-
 	/** Answers the run already has, so the preview shows what it will write. */
 	public seedAnswers(values: Readonly<Record<string, unknown>>): void {
 		for (const [key, value] of Object.entries(values)) this.variables.set(key, value);
 	}
 
-	/** Starts a preview pass: fresh diagnostics and a full include budget. */
+	/** Starts a preview pass: fresh diagnostics. */
 	protected beginPreviewPass(): void {
 		this.diagnostics = new PreviewDiagnostics();
-		this.templateIncludeBudget = MAX_PREVIEW_TEMPLATE_INCLUDES;
 	}
 
 	/** Formats an included template's body the way this preview formats its own text. */
@@ -111,15 +100,6 @@ export abstract class PreviewFormatter extends Formatter {
 			return `[QuickAdd: template preview unavailable] ${templatePath}`;
 		}
 
-		// Depth and cycle detection (in the shared `replaceTemplateInString`) end
-		// every include tree, but not soon enough for a wide one on a field that
-		// resolves on every keystroke. One budget for the whole pass bounds it.
-		if (this.templateIncludeBudget <= 0) {
-			const placeholder = `[QuickAdd: too many template includes to preview]`;
-			this.reportProblem(placeholder);
-			return placeholder;
-		}
-
 		const file = getTemplateFile(app, templatePath);
 		if (!file) {
 			// An error, not a quiet placeholder: the run THROWS here
@@ -129,12 +109,6 @@ export abstract class PreviewFormatter extends Formatter {
 			return `[QuickAdd: template not found] ${templatePath}`;
 		}
 
-		this.templateIncludeBudget--;
-		// Depth is counted here, preview-local: at run time the child engine gets a
-		// copy with depth + 1 while `visited` is shared, so counting in the shared
-		// replaceTemplateInString would halve the runtime limit.
-		this.templateInclusion ??= { visited: new Set<string>(), depth: 0 };
-		this.templateInclusion.depth++;
 		try {
 			return await this.formatIncludedTemplate(await app.vault.cachedRead(file), templatePath);
 		} catch (error) {
@@ -143,8 +117,6 @@ export abstract class PreviewFormatter extends Formatter {
 			const described = describePreviewFailure(error);
 			if (described) this.diagnostics.add("error", described);
 			return `[QuickAdd: template preview failed] ${templatePath}`;
-		} finally {
-			this.templateInclusion.depth--;
 		}
 	}
 

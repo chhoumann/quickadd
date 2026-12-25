@@ -1,4 +1,5 @@
 import { addAliasFlair } from "../suggesters/aliasFlair";
+import { isNearScrollEnd, RENDER_BATCH_SIZE } from "../suggesters/renderBatch";
 
 export interface SearchableMultiSelectItem<T> {
 	/** Selection identity. Rows with the same key share selected state. */
@@ -43,7 +44,6 @@ interface RenderedRow<T> {
 	input: HTMLInputElement;
 }
 
-const MAX_VISIBLE_OPTIONS = 200;
 let pickerId = 0;
 
 function normalizeSearchText(value: string): string {
@@ -61,6 +61,8 @@ export default class SearchableMultiSelect<T> {
 	private readonly listEl: HTMLDivElement;
 	private readonly instanceId = ++pickerId;
 	private indexedItems: IndexedItem<T>[] = [];
+	/** The matches in display order; `renderedRows` holds the first of them. */
+	private matches: MatchedItem<T>[] = [];
 	private renderedRows: RenderedRow<T>[] = [];
 	private query = "";
 
@@ -103,6 +105,10 @@ export default class SearchableMultiSelect<T> {
 				event.preventDefault();
 				this.renderedRows.at(-1)?.input.focus();
 			}
+		});
+
+		this.listEl.addEventListener("scroll", () => {
+			if (isNearScrollEnd(this.listEl)) this.renderNextBatch();
 		});
 
 		this.setItems(options.items);
@@ -166,8 +172,9 @@ export default class SearchableMultiSelect<T> {
 		return matches;
 	}
 
-	private getVisibleItems(matches: MatchedItem<T>[]): MatchedItem<T>[] {
-		if (matches.length <= MAX_VISIBLE_OPTIONS) return matches;
+	/** A list too long to build at once starts with what is selected. */
+	private inDisplayOrder(matches: MatchedItem<T>[]): MatchedItem<T>[] {
+		if (matches.length <= RENDER_BATCH_SIZE) return matches;
 		const selected: MatchedItem<T>[] = [];
 		const unselected: MatchedItem<T>[] = [];
 		for (const indexed of matches) {
@@ -175,16 +182,16 @@ export default class SearchableMultiSelect<T> {
 				indexed,
 			);
 		}
-		return [...selected, ...unselected].slice(0, MAX_VISIBLE_OPTIONS);
+		return [...selected, ...unselected];
 	}
 
 	private renderList(): void {
 		this.listEl.replaceChildren();
 		this.renderedRows = [];
-		const matches = this.getMatchingItems();
-		const visible = this.getVisibleItems(matches);
+		this.listEl.scrollTop = 0;
+		this.matches = this.inDisplayOrder(this.getMatchingItems());
 
-		if (visible.length === 0) {
+		if (this.matches.length === 0) {
 			const empty = this.listEl.createDiv({ cls: "qa-searchable-multi-select__empty" });
 			empty.setAttribute("role", "status");
 			empty.textContent = this.indexedItems.length
@@ -192,17 +199,15 @@ export default class SearchableMultiSelect<T> {
 				: (this.options.emptyText ?? "No options available");
 		}
 
-		for (const indexed of visible) {
+		this.renderNextBatch();
+		this.updateSummary(this.matches.length);
+	}
+
+	private renderNextBatch(): void {
+		const start = this.renderedRows.length;
+		for (const indexed of this.matches.slice(start, start + RENDER_BATCH_SIZE)) {
 			this.renderRow(indexed);
 		}
-
-		if (matches.length > visible.length) {
-			const limit = this.listEl.createDiv({ cls: "qa-searchable-multi-select__limit" });
-			limit.setAttribute("role", "status");
-			limit.textContent = `Showing ${visible.length} of ${matches.length} options. Refine your search to see the rest.`;
-		}
-
-		this.updateSummary(matches.length);
 	}
 
 	private renderRow(indexed: MatchedItem<T>): void {
@@ -240,6 +245,7 @@ export default class SearchableMultiSelect<T> {
 		const index = this.renderedRows.findIndex((row) => row.input === input);
 		if (event.key === "ArrowDown") {
 			event.preventDefault();
+			if (index === this.renderedRows.length - 1) this.renderNextBatch();
 			this.renderedRows[index + 1]?.input.focus();
 			return;
 		}

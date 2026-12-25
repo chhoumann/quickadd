@@ -11,8 +11,6 @@ import { rankMatches } from "./rankMatches";
 import { TextInputSuggest } from "./suggest";
 import { dispatchCompletion, renderHighlightRanges } from "./utils";
 
-const MAX_RESULTS = 200;
-
 export class FieldValueInputSuggest extends TextInputSuggest<string> {
 	private readonly fieldName: string;
 	private readonly filters: FieldFilter;
@@ -56,9 +54,7 @@ export class FieldValueInputSuggest extends TextInputSuggest<string> {
 		// The lookup is async; one that a newer lookup has overtaken must not
 		// replace the newer highlight ranges (the base class discards its items).
 		if (lookup !== this.lookupSequence) return [];
-		const ranked = rankMatches(inputStr, values, (value) => value, {
-			limit: MAX_RESULTS,
-		});
+		const ranked = rankMatches(inputStr, values, (value) => value);
 		this.matchesByItem = new Map(ranked.map(({ item, matches }) => [item, matches]));
 		return ranked.map(({ item }) => item);
 	}

@@ -490,7 +490,7 @@ export function timeZoneSuggestions(query: string): FormatTokenSuggestion[] {
 		...new Set(["UTC", Intl.DateTimeFormat().resolvedOptions().timeZone, ...known]),
 	].filter((name) => name === "UTC" || (name.includes("/") && !/^etc\//i.test(name)));
 
-	return rankMatches(query, names, (name) => name, { limit: names.length }).map(({ item }) => ({
+	return rankMatches(query, names, (name) => name).map(({ item }) => ({
 		insert: item,
 		description: formatUtcOffset(
 			item === "UTC" ? 0 : offsetAt({ kind: "iana", name: item }, now),
