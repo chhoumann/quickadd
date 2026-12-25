@@ -265,7 +265,7 @@ export class RequirementCollector extends TokenPipeline {
 		// Read again for a path, so that its fields are marked as part of one.
 		const usage = `${isPathScope(this.promptScope) ? "path" : "content"}:${path}`;
 		const known = this.includes.get(usage);
-		if (known?.servesAt(visited.size)) return known.output;
+		if (known?.servesInside(visited)) return known.output;
 
 		const body = await this.readTemplate(path);
 		const clocks = this.dayIsUnknown ? "unknown" : this.clocks;
@@ -273,7 +273,7 @@ export class RequirementCollector extends TokenPipeline {
 		include.defaultValueInputType = this.defaultValueInputType;
 		include.setTemplateInclusionState({ visited, includer: this });
 		const output = await include.withPromptScope(this.promptScope, body, () => include.formatTokens(body));
-		this.includes.set(usage, new IncludeOutput(output, visited.size));
+		this.includes.set(usage, new IncludeOutput(output, visited));
 		return output;
 	}
 

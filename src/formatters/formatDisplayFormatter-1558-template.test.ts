@@ -209,7 +209,7 @@ describe("#1558 previewing {{TEMPLATE:...}} is inert", () => {
 		const [insideA, onItsOwn] = (await f.format("{{TEMPLATE:A.md}}|{{TEMPLATE:B.md}}")).split("|");
 
 		expect(insideA).toBe('ab[QuickAdd: template inclusion cycle detected at "A.md"]');
-		expect(onItsOwn).toMatch(/^ba/);
+		expect(onItsOwn).toBe('ba[QuickAdd: template inclusion cycle detected at "B.md"]');
 	});
 
 	it("resolves a long include chain, as the run does", async () => {

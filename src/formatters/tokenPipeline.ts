@@ -52,17 +52,19 @@ const TEMPLATE_CYCLE_NOTICE = "[QuickAdd: template inclusion cycle detected";
 /**
  * An included template's output, kept so that a template reached by many paths is
  * read once. What a cycle cut short depends on the templates around it, so such
- * an output only serves includes at least as deep as the one that made it.
+ * an output only serves an include inside the same ones.
  */
 export class IncludeOutput {
-	private readonly cut: boolean;
+	/** The templates it was included from, when a cycle cut it short. */
+	private readonly around?: ReadonlySet<string>;
 
-	constructor(readonly output: string, private readonly depth: number) {
-		this.cut = output.includes(TEMPLATE_CYCLE_NOTICE);
+	constructor(readonly output: string, visited: ReadonlySet<string>) {
+		if (output.includes(TEMPLATE_CYCLE_NOTICE)) this.around = new Set(visited);
 	}
 
-	servesAt(depth: number): boolean {
-		return !this.cut || this.depth <= depth;
+	servesInside(visited: ReadonlySet<string>): boolean {
+		const { around } = this;
+		return !around || (around.size === visited.size && [...around].every((path) => visited.has(path)));
 	}
 }
 

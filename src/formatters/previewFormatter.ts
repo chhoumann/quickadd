@@ -121,15 +121,15 @@ export abstract class PreviewFormatter extends Formatter {
 		// A preview runs on every keystroke, so templates that include each other
 		// many times over are formatted once, not once per path to them.
 		const usage = `${this.promptScope}:${templatePath}`;
-		const depth = this.templateInclusion?.visited.size ?? 0;
+		const visited = this.templateInclusion?.visited ?? new Set<string>();
 		const known = this.includes.get(usage);
-		if (known?.result.servesAt(depth) && sameEntries(known.variables, this.variables)) {
+		if (known?.result.servesInside(visited) && sameEntries(known.variables, this.variables)) {
 			return known.result.output;
 		}
 		const variables = new Map(this.variables);
 		try {
 			const output = await this.formatIncludedTemplate(await app.vault.cachedRead(file), templatePath);
-			this.includes.set(usage, { result: new IncludeOutput(output, depth), variables });
+			this.includes.set(usage, { result: new IncludeOutput(output, visited), variables });
 			return output;
 		} catch (error) {
 			// Contained here rather than by format()'s catch, so one bad token
