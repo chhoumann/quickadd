@@ -33,13 +33,32 @@ describe("fetchModelsDevDirectory validation", () => {
 		storeState.disableOnlineFeatures = false;
 	});
 
-	it("caches a valid directory for the session", async () => {
+	it("asks whether its copy changed and downloads the directory again only then", async () => {
 		const fetch = await loadFetch();
-		requestUrlMock.mockResolvedValueOnce({ status: 200, json: VALID });
+		const updated = { openai: { ...VALID.openai, models: { "gpt-b": { id: "gpt-b" } } } };
+		requestUrlMock
+			.mockResolvedValueOnce({ status: 200, json: VALID, headers: { ETag: '"v1"' } })
+			.mockResolvedValueOnce({ status: 304, headers: {} })
+			.mockResolvedValueOnce({ status: 200, json: updated, headers: { etag: '"v2"' } });
 
 		expect(await fetch()).toEqual(VALID);
 		expect(await fetch()).toEqual(VALID);
-		expect(requestUrlMock).toHaveBeenCalledTimes(1);
+		expect(await fetch()).toEqual(updated);
+		expect(requestUrlMock.mock.calls.map(([request]) => request.headers)).toEqual([
+			undefined,
+			{ "If-None-Match": '"v1"' },
+			{ "If-None-Match": '"v1"' },
+		]);
+	});
+
+	it("serves its copy when models.dev fails", async () => {
+		const fetch = await loadFetch();
+		requestUrlMock
+			.mockResolvedValueOnce({ status: 200, json: VALID })
+			.mockRejectedValueOnce(new Error("offline"));
+
+		await fetch();
+		expect(await fetch()).toEqual(VALID);
 	});
 
 	it.each([

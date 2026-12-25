@@ -12,9 +12,11 @@ import { outputVariables } from "../promptProgress";
 import { ChoiceAbortError } from "../../errors/ChoiceAbortError";
 import { MacroAbortError } from "../../errors/MacroAbortError";
 import { resolveModelInputOrThrow } from "../aiHelpers";
-import type { AIProvider, Model } from "../Provider";
+import { getProviderKind, type AIProvider, type Model } from "../Provider";
 import { resolveProviderApiKey } from "../providerSecrets";
 import { classifyProviderError } from "../providerErrors";
+import { anthropicMaxTokens } from "../providerRequest";
+import { estimateInputRoom } from "../tokenEstimator";
 import { preventCursorChange } from "../preventCursorChange";
 import { reportError } from "../../utils/errorUtils";
 import { chatRequest } from "../OpenAIRequest";
@@ -47,7 +49,6 @@ import type {
 
 const TOOL_NAME_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 const DEFAULT_MAX_STEPS = 20;
-const MAX_STEPS_CEILING = 100;
 
 // Cross-instance guard: only one assignToVariable run at a time per choiceExecutor
 // (they would race the shared variables map). Read-only runs are unaffected.
@@ -171,11 +172,6 @@ export class Agent {
 			modelParams: this.config.modelOptions,
 		};
 
-		const maxSteps = Math.max(
-			1,
-			Math.min(this.config.maxSteps ?? DEFAULT_MAX_STEPS, MAX_STEPS_CEILING),
-		);
-
 		// One persistent Notice updated through the run, only with "Show assistant
 		// messages" on.
 		const notice = makeNoticeHandler(pluginSettings.ai.showAssistant);
@@ -184,7 +180,9 @@ export class Agent {
 		try {
 			const loop = await runToolLoop({
 				request,
-				maxSteps,
+				maxSteps: this.config.maxSteps ?? DEFAULT_MAX_STEPS,
+				inputRoom: this.buildInputRoom(model, modelProvider, request.maxOutputTokens),
+				abortSignal: options.abortSignal,
 				dispatch: async (req, ctx) => {
 					const turnReq = this.buildTurnRequest(req, ctx.isFinalStep, responseFormat);
 					try {
@@ -302,6 +300,24 @@ export class Agent {
 			});
 		}
 		return registry;
+	}
+
+	private buildInputRoom(
+		model: Model,
+		provider: AIProvider,
+		maxOutputTokens: number | undefined,
+	): ((usedTokens: number) => number) | undefined {
+		const contextTokens = model.maxTokens;
+		if (!contextTokens) return undefined;
+		// Anthropic requests always name an output amount.
+		const requestedOutputTokens = maxOutputTokens ??
+			(getProviderKind(provider) === "anthropic" ? anthropicMaxTokens(model) : undefined);
+		return (usedTokens) => estimateInputRoom({
+			contextTokens,
+			usedTokens,
+			requestedOutputTokens,
+			maxOutputTokens: model.maxOutputTokens,
+		});
 	}
 
 	private buildShouldStop():

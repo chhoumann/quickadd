@@ -1,5 +1,6 @@
 import { log } from "src/logger/logManager";
 import type { QATool, ToolSet } from "../aiToolTypes";
+import type { JSONSchema } from "../NormalizedTools";
 
 export type ToolSetMap = ToolSet;
 
@@ -45,14 +46,48 @@ export function defineTool(def: Omit<QATool, "__qaTool">): QATool {
 	return { ...def, __qaTool: true };
 }
 
-/** Longest note text a read tool hands the model, to bound cost and exfiltration. */
-const MAX_READ_CHARS = 16_000;
+/** Input fields every tool that returns note text takes, to read part of a long note. */
+export const TEXT_RANGE_PROPERTIES: Record<string, JSONSchema> = {
+	offset: { type: "integer", description: "Character to start at (default 0)." },
+	length: { type: "integer", description: "Characters to return (default: to the end)." },
+};
 
-/** Note text as a read tool returns it: cut at MAX_READ_CHARS with a marker. */
-export function truncateNoteText(content: string): string {
-	return content.length > MAX_READ_CHARS
-		? content.slice(0, MAX_READ_CHARS) + "\n…[truncated]"
-		: content;
+/**
+ * Note text as a read tool returns it: all of it, or the range asked for. A
+ * range also says how long the note is and where to continue.
+ */
+export function readTextRange(
+	text: string,
+	range: { offset?: unknown; length?: unknown },
+): { content: string; totalLength?: number; nextOffset?: number } {
+	const { offset, limit } = pageBounds(range.offset, range.length);
+	if (offset === 0 && limit === undefined) return { content: text };
+	const end = limit === undefined ? text.length : Math.min(text.length, offset + limit);
+	return {
+		content: text.slice(offset, end),
+		totalLength: text.length,
+		...(end < text.length ? { nextOffset: end } : {}),
+	};
+}
+
+/** Model-chosen paging values; a missing limit means everything. */
+export function pageBounds(
+	offset: unknown,
+	limit: unknown,
+): { offset: number; limit?: number } {
+	return {
+		offset: Math.max(0, toInteger(offset) ?? 0),
+		limit: positiveInteger(limit),
+	};
+}
+
+function positiveInteger(value: unknown): number | undefined {
+	const integer = toInteger(value);
+	return integer === undefined ? undefined : Math.max(1, integer);
+}
+
+function toInteger(value: unknown): number | undefined {
+	return typeof value === "number" && Number.isFinite(value) ? Math.floor(value) : undefined;
 }
 
 /**

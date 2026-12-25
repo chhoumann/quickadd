@@ -4,7 +4,7 @@ import { assertOnlineFeaturesEnabled } from "./onlineFeatures";
 import { OpenAIRequest } from "./OpenAIRequest";
 import { isLikelyContextLimitError } from "./providerErrors";
 import { makeNoticeHandler } from "./makeNoticeHandler";
-import { estimateModelInputBudget, estimateTokenCount } from "./tokenEstimator";
+import { estimateInputRoom, estimateTokenCount } from "./tokenEstimator";
 import { log } from "src/logger/logManager";
 import {
 	GLOBAL_VAR_REGEX,
@@ -24,6 +24,7 @@ export class RateLimiter {
 	// entries are pruned on every schedule() so this acts as a sliding window:
 	// no more than `maxRequests` may START within any `intervalMs` span.
 	private startTimes: number[] = [];
+	private timer: number | undefined;
 
 	constructor(private maxRequests: number, private intervalMs: number) {}
 
@@ -41,38 +42,26 @@ export class RateLimiter {
 	}
 
 	private schedule() {
-		if (this.queue.length === 0) {
-			return;
-		}
-
 		const now = Date.now();
 		this.startTimes = this.startTimes.filter(
 			(t) => now - t < this.intervalMs
 		);
 
-		if (this.startTimes.length >= this.maxRequests) {
-			// Window is full; wait until the oldest in-window start ages out,
-			// then re-evaluate.
-			const oldest = this.startTimes[0];
-			const waitMs = Math.max(0, this.intervalMs - (now - oldest));
-			window.setTimeout(() => this.schedule(), waitMs + 1);
-			return;
+		while (this.startTimes.length < this.maxRequests) {
+			const promiseFactory = this.queue.shift();
+			if (!promiseFactory) return;
+			this.startTimes.push(now);
+			void promiseFactory();
 		}
 
-		const promiseFactory = this.queue.shift();
-		if (!promiseFactory) {
-			return;
-		}
-
-		this.startTimes.push(now);
-		const promise = promiseFactory();
-		// A freed slot opens only when an in-window start ages out, so re-check
-		// once this dispatch leaves the window.
-		window.setTimeout(() => this.schedule(), this.intervalMs);
-		// Keep draining the queue immediately for any remaining slots in the
-		// current window.
-		this.schedule();
-		void promise;
+		// The window is full. One timer serves the whole queue, however long:
+		// it fires when the oldest in-window start ages out.
+		if (this.queue.length === 0 || this.timer !== undefined) return;
+		const waitMs = Math.max(0, this.intervalMs - (now - this.startTimes[0]));
+		this.timer = window.setTimeout(() => {
+			this.timer = undefined;
+			this.schedule();
+		}, waitMs + 1);
 	}
 }
 
@@ -88,8 +77,6 @@ type ChunkedPromptParams = Omit<
 	"prompt"
 >;
 
-const MAX_CONTEXT_RETRY_DEPTH = 12;
-const MAX_CHUNKED_PROMPTS = 500;
 const CHUNK_PROBE_VALUE = "quickadd_chunk_probe_123456789";
 
 /** The probe as each `|case:` style writes it, longest first. */
@@ -173,17 +160,8 @@ function removeChunkProbeFromRenderedPrompt(renderedPrompt: string): string {
 	);
 }
 
-function assertWithinChunkBudget(count: number): void {
-	if (count > MAX_CHUNKED_PROMPTS) {
-		throw new Error(
-			`This chunked AI request would split into more than ${MAX_CHUNKED_PROMPTS} prompts, which exceeds the safety limit. Increase the chunk size, use a larger chunk separator, or reduce the input text.`
-		);
-	}
-}
-
 // Depth-first split of one chunk down to the budget, emitting pieces left to
-// right. The cap applies to pieces from this one chunk, so a separator-poor input
-// bails out early; the post-merge count is capped by the caller.
+// right. Every split is strictly shorter, so this ends at single characters.
 function appendSplitToBudget(
 	chunk: string,
 	budgetTokens: number,
@@ -191,7 +169,6 @@ function appendSplitToBudget(
 ): void {
 	const budget = Math.max(1, Math.floor(budgetTokens));
 	const stack = [chunk];
-	let producedFromChunk = 0;
 
 	while (stack.length > 0) {
 		const current = stack.pop() as string;
@@ -200,8 +177,6 @@ function appendSplitToBudget(
 
 		if (!split) {
 			out.push(current);
-			producedFromChunk += 1;
-			assertWithinChunkBudget(producedFromChunk);
 			continue;
 		}
 
@@ -404,23 +379,31 @@ export async function ChunkedPrompt(
 			);
 		}
 
-		const fullContextTokens = model.maxTokens;
-		const estimatedInputBudget = estimateModelInputBudget(fullContextTokens);
 		const overheadPrompt = removeChunkProbeFromRenderedPrompt(overheadProbe);
 		const promptOverhead =
 			estimateTokenCount(systemPrompt) + estimateTokenCount(overheadPrompt);
 
-		// Only hard-stop when the static overhead exceeds the model's ENTIRE context
-		// window (truly no room). If it merely exceeds the 45% planning budget, we
-		// still proceed with a minimal chunk budget and let the provider decide.
-		if (promptOverhead >= fullContextTokens) {
+		const fullContextTokens = model.maxTokens;
+		if (!fullContextTokens && !((settings.maxChunkTokens ?? 0) > 0)) {
+			throw new Error(
+				`QuickAdd doesn't know the context window of ${model.name}, so it can't size the chunks. Pass maxChunkTokens, or delete the model under Settings → QuickAdd → AI Assistant and add it again with its context window.`
+			);
+		}
+		// Hard-stop only when the static overhead leaves no room at all.
+		if (fullContextTokens && promptOverhead >= fullContextTokens) {
 			throw new Error(
 				`The estimated prompt overhead (${promptOverhead} tokens) exceeds the model's entire context window (${fullContextTokens} tokens). Shorten the system prompt or prompt template, or use a model with a larger context window.`
 			);
 		}
 
 		const { budget: maxEstimatedChunkTokens, clamped } = clampChunkBudget(
-			estimatedInputBudget - promptOverhead,
+			fullContextTokens
+				? estimateInputRoom({
+					contextTokens: fullContextTokens,
+					usedTokens: promptOverhead,
+					maxOutputTokens: model.maxOutputTokens,
+				})
+				: Number.POSITIVE_INFINITY,
 			settings.maxChunkTokens
 		);
 		if (clamped) {
@@ -437,9 +420,6 @@ export async function ChunkedPrompt(
 			maxEstimatedChunkTokens,
 			shouldMerge
 		);
-
-		// Final safety cap on the number of prompts actually dispatched (post-merge).
-		assertWithinChunkBudget(chunkedText.length);
 
 		const makeRequest = OpenAIRequest(
 			app,
@@ -459,7 +439,6 @@ export async function ChunkedPrompt(
 
 		const rateLimiter = new RateLimiter(5, 1000 * 30); // 5 requests per half minute
 		let hasTerminalFailure = false;
-		let providerRequestCount = 0;
 
 		// Render prompts through the formatter, but serialize the calls so the
 		// formatter's shared variables map is never mutated concurrently: concurrent
@@ -485,10 +464,7 @@ export async function ChunkedPrompt(
 			return rendered;
 		};
 
-		const requestChunk = async (
-			chunk: string,
-			depth = 0
-		): Promise<string[]> => {
+		const requestChunk = async (chunk: string): Promise<string[]> => {
 			if (hasTerminalFailure) {
 				throw new Error("Chunked prompt stopped after an earlier failure.");
 			}
@@ -512,23 +488,14 @@ export async function ChunkedPrompt(
 						);
 					}
 
-					providerRequestCount += 1;
-					if (providerRequestCount > MAX_CHUNKED_PROMPTS) {
-						throw new Error(
-							`Chunked AI request exceeded the safety limit of ${MAX_CHUNKED_PROMPTS} provider requests.`
-						);
-					}
-
 					return makeRequest(prompt);
 				});
 				return [response.content];
 			} catch (error) {
+				// A chunk that can't get shorter ends the run: the first one the
+				// provider still rejects proves that splitting doesn't help.
 				const split = splitChunkNearMiddle(chunk);
-				if (
-					depth >= MAX_CONTEXT_RETRY_DEPTH ||
-					!split ||
-					!isLikelyContextLimitError(error)
-				) {
+				if (!split || !isLikelyContextLimitError(error)) {
 					hasTerminalFailure = true;
 					throw error;
 				}
@@ -539,8 +506,8 @@ export async function ChunkedPrompt(
 				);
 
 				const [left, right] = split;
-				const leftOutput = await requestChunk(left, depth + 1);
-				const rightOutput = await requestChunk(right, depth + 1);
+				const leftOutput = await requestChunk(left);
+				const rightOutput = await requestChunk(right);
 				return [...leftOutput, ...rightOutput];
 			}
 		};

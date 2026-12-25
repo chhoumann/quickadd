@@ -77,7 +77,7 @@ export function OpenAIRequest(
 				const estimatedTokenCount =
 					estimateTokenCount(prompt) + estimateTokenCount(systemPrompt);
 				if (
-					Number.isFinite(model.maxTokens) &&
+					model.maxTokens &&
 					model.maxTokens > 0 &&
 					estimatedTokenCount > model.maxTokens
 				) {

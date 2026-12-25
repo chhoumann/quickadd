@@ -3,7 +3,7 @@
  */
 import { type App, MarkdownView, TFile } from "obsidian";
 import { isWithinAllowedRoots } from "../allowedRoots";
-import { applyGroupOptions, defineTool, truncateNoteText, type BuiltinGroupOptions, type ToolSetMap } from "./shared";
+import { applyGroupOptions, defineTool, readTextRange, TEXT_RANGE_PROPERTIES, type BuiltinGroupOptions, type ToolSetMap } from "./shared";
 
 export function createWorkspaceTools(
 	app: App,
@@ -42,9 +42,9 @@ export function createWorkspaceTools(
 		get_active_note: defineTool({
 			description:
 				"Get the currently active note (path, basename, and content). Returns active:null if there is none.",
-			inputSchema: { type: "object", properties: {} },
+			inputSchema: { type: "object", properties: TEXT_RANGE_PROPERTIES },
 			readOnly: true,
-			execute: async () => {
+			execute: async (range) => {
 				const file = confinedActiveMarkdownFile();
 				if (!file) return { active: null };
 				const content = await app.vault.cachedRead(file);
@@ -52,7 +52,7 @@ export function createWorkspaceTools(
 					active: {
 						path: file.path,
 						basename: file.basename,
-						content: truncateNoteText(content),
+						...readTextRange(content, range),
 					},
 				};
 			},

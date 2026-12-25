@@ -5,7 +5,6 @@ const storeState = vi.hoisted(() => ({
 	disableOnlineFeatures: false,
 	ai: {
 		providers: [] as unknown[],
-		lastModelAutoSyncAt: undefined as number | undefined,
 	},
 }));
 
@@ -43,7 +42,7 @@ vi.mock("src/logger/logManager", () => ({
 	log: { logMessage: mocks.logMessageMock, logError: vi.fn() },
 }));
 
-const { autoSyncEnabledProviders, diffModelLists, syncProviderModels } = await import(
+const { autoSyncEnabledProviders, diffModelLists, latestModelSync, syncProviderModels } = await import(
 	"./modelSyncService"
 );
 
@@ -109,7 +108,6 @@ describe("autoSyncEnabledProviders", () => {
 	beforeEach(() => {
 		mocks.discoverProviderModelsMock.mockReset();
 		storeState.disableOnlineFeatures = false;
-		storeState.ai.lastModelAutoSyncAt = undefined;
 		storeState.ai.providers = [makeProvider()];
 	});
 
@@ -233,26 +231,23 @@ describe("autoSyncEnabledProviders", () => {
 		expect(storeState.ai.providers).toEqual([]);
 	});
 
-	it("advances the daily throttle only when at least one provider synced", async () => {
-		mocks.discoverProviderModelsMock.mockRejectedValue(
-			new Error("offline"),
-		);
+	it("syncs on every pass, but leaves the settings alone when nothing changed", async () => {
+		mocks.discoverProviderModelsMock.mockResolvedValue([{ name: "gpt-5.5", maxTokens: 1050000 }]);
+		await autoSyncEnabledProviders(undefined);
+		const settings = storeState.ai;
+		const [stored] = storeState.ai.providers as AIProvider[];
+		stored.lastModelSync = { at: 1 };
 
 		await autoSyncEnabledProviders(undefined);
-		expect(storeState.ai.lastModelAutoSyncAt).toBeUndefined();
 
-		mocks.discoverProviderModelsMock.mockResolvedValue([
-			{ name: "gpt-5.5", maxTokens: 1050000 },
-		]);
-		await autoSyncEnabledProviders(undefined);
-		expect(storeState.ai.lastModelAutoSyncAt).toBeGreaterThan(0);
+		expect(mocks.discoverProviderModelsMock).toHaveBeenCalledTimes(2);
+		expect(storeState.ai).toBe(settings);
+		expect(stored.lastModelSync).toEqual({ at: 1 });
+		// The settings page still shows the check that just happened.
+		expect(latestModelSync(stored)?.at).toBeGreaterThan(1);
 	});
 
-	it("respects the daily throttle and the online-features gate", async () => {
-		storeState.ai.lastModelAutoSyncAt = Date.now();
-		expect(await autoSyncEnabledProviders(undefined)).toEqual([]);
-
-		storeState.ai.lastModelAutoSyncAt = undefined;
+	it("respects the online-features gate", async () => {
 		storeState.disableOnlineFeatures = true;
 		expect(await autoSyncEnabledProviders(undefined)).toEqual([]);
 		expect(mocks.discoverProviderModelsMock).not.toHaveBeenCalled();

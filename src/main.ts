@@ -179,8 +179,8 @@ export default class QuickAdd extends Plugin {
 			}
 		});
 
-		// Keep AI provider model lists current without plugin releases: a quiet,
-		// daily-throttled background sync for providers that opted in. Deferred
+		// Keep AI provider model lists current without plugin releases: a quiet
+		// background sync per launch for providers that opted in. Deferred
 		// past layout-ready so it never competes with startup work, and cancelled
 		// if this instance unloads first.
 		if (!this.settingsPersistence.isCorruptLoad()) {

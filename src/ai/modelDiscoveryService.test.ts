@@ -91,7 +91,7 @@ beforeEach(() => {
 		);
 	});
 
-	it("uses default maxTokens when provider omits limits", async () => {
+	it("leaves the context window unknown when the provider omits limits", async () => {
 		requestUrlMock.mockResolvedValue({
 			json: Promise.resolve([
 				{ name: "mystery-model" },
@@ -108,7 +108,7 @@ beforeEach(() => {
 		});
 
 		expect(models).toEqual([
-			{ name: "mystery-model", maxTokens: 128000 },
+			{ name: "mystery-model" },
 		]);
 
 		// ensure trailing slash stripped but existing /v1 preserved
@@ -379,9 +379,9 @@ beforeEach(() => {
 		expect(sonnet.maxTokens).toBe(1_000_000);
 		expect(sonnet.maxOutputTokens).toBe(128_000);
 		expect(sonnet.supportsTemperature).toBe(false);
-		// Unknown ids keep the conservative placeholder.
+		// Unknown ids get no invented limits.
 		const unknown = models.find((m) => m.name === "claude-unknown-model")!;
-		expect(unknown.maxTokens).toBe(128_000);
+		expect(unknown.maxTokens).toBeUndefined();
 		expect(unknown.maxOutputTokens).toBeUndefined();
 	});
 

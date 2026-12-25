@@ -110,6 +110,34 @@ describe("Agent.generate — tool loop", () => {
 	});
 });
 
+describe("Agent.generate — budgets", () => {
+	it("runs as many steps as the caller asks for", async () => {
+		chatRequestMock.mockResolvedValue(
+			turnResponse({ toolCalls: [{ id: "c", name: "create_note", args: { path: "a.md" } }] }),
+		);
+		const t = tool();
+		const res = await makeAgent({ tools: { create_note: t }, maxSteps: 130 }).generate({ prompt: "x" });
+
+		expect(t.execute).toHaveBeenCalledTimes(129);
+		expect(res.steps).toHaveLength(130);
+		expect(res.finishReason).toBe("max-steps");
+	});
+
+	it("rejects once its abortSignal fires", async () => {
+		const controller = new AbortController();
+		chatRequestMock.mockResolvedValue(
+			turnResponse({ toolCalls: [{ id: "c", name: "create_note", args: { path: "a.md" } }] }),
+		);
+		const t = tool({ execute: vi.fn(async () => controller.abort(new Error("cancelled"))) });
+
+		await expect(
+			makeAgent({ tools: { create_note: t }, maxSteps: 130 })
+				.generate({ prompt: "x", abortSignal: controller.signal }),
+		).rejects.toThrow("cancelled");
+		expect(chatRequestMock).toHaveBeenCalledTimes(1);
+	});
+});
+
 describe("Agent.generate — seed request", () => {
 	// #1565 / #1568: the system prompt reaches the model verbatim; only the
 	// prompt goes through the QuickAdd formatter.

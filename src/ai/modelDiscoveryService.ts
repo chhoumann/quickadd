@@ -12,8 +12,6 @@ import {
 import { buildProviderError } from "./providerErrors";
 import { assertOnlineFeaturesEnabled } from "./onlineFeatures";
 
-const DEFAULT_MAX_TOKENS = 128_000;
-
 type ProviderApiModel = {
 	id?: string;
 	name?: string;
@@ -115,7 +113,7 @@ async function fetchViaProviderApi(
 	// The native endpoints rarely report output caps or sampling support;
 	// overlay models.dev metadata for ids it knows (best effort), then fill
 	// remaining gaps from the shipped seed catalog so an offline models.dev
-	// never downgrades a known model to placeholder limits.
+	// never leaves a known model without its limits.
 	const enriched = await enrichModelsWithDirectoryMetadata(
 		provider.endpoint,
 		models,
@@ -139,12 +137,7 @@ function applySeedMetadataFallback(endpoint: string, models: Model[]): Model[] {
 		if (!seed) return model;
 		return {
 			...model,
-			// Only replace the fabricated placeholder — a real limit reported by
-			// the provider or the directory wins over the seed.
-			maxTokens:
-				model.maxTokens === DEFAULT_MAX_TOKENS
-					? seed.maxTokens
-					: model.maxTokens,
+			maxTokens: model.maxTokens ?? seed.maxTokens,
 			maxOutputTokens: model.maxOutputTokens ?? seed.maxOutputTokens,
 			supportsTemperature:
 				model.supportsTemperature ?? seed.supportsTemperature,
@@ -227,7 +220,7 @@ async function fetchAnthropicModels(
 			);
 		for (const entry of data.data ?? []) {
 			if (entry.id) {
-				models.push({ name: entry.id, maxTokens: DEFAULT_MAX_TOKENS });
+				models.push({ name: entry.id });
 			}
 		}
 		if (!data.has_more || !data.last_id) break;
@@ -274,12 +267,13 @@ async function fetchGeminiModels(
 			const model: Model = {
 				// The API name is "models/gemini-2.5-flash"; requests take the bare id.
 				name: entry.name.replace(/^models\//, ""),
-				maxTokens:
-					typeof entry.inputTokenLimit === "number" &&
-					entry.inputTokenLimit > 0
-						? entry.inputTokenLimit
-						: DEFAULT_MAX_TOKENS,
 			};
+			if (
+				typeof entry.inputTokenLimit === "number" &&
+				entry.inputTokenLimit > 0
+			) {
+				model.maxTokens = entry.inputTokenLimit;
+			}
 			if (
 				typeof entry.outputTokenLimit === "number" &&
 				entry.outputTokenLimit > 0
@@ -309,13 +303,12 @@ function mapProviderEntry(entry: ProviderApiModel): Model | null {
 	if (!name) {
 		return null;
 	}
-	return {
-		name,
-		maxTokens: deriveMaxTokens(entry),
-	};
+	const maxTokens = deriveMaxTokens(entry);
+	return maxTokens === undefined ? { name } : { name, maxTokens };
 }
 
-function deriveMaxTokens(entry: ProviderApiModel): number {
+/** The context window the entry states, under whichever name the provider uses. */
+function deriveMaxTokens(entry: ProviderApiModel): number | undefined {
 	const candidates = [
 		entry.context_length,
 		entry.contextLength,
@@ -334,7 +327,7 @@ function deriveMaxTokens(entry: ProviderApiModel): number {
 		}
 	}
 
-	return DEFAULT_MAX_TOKENS;
+	return undefined;
 }
 
 function coerceNumber(value: unknown): number | null {

@@ -108,7 +108,7 @@ export function anthropicMaxTokens(model: Model): number {
 		return Math.floor(model.maxOutputTokens);
 	}
 	const ceiling = 4096;
-	return Number.isFinite(model.maxTokens) && model.maxTokens > 0
+	return model.maxTokens && model.maxTokens > 0
 		? Math.min(ceiling, model.maxTokens)
 		: ceiling;
 }

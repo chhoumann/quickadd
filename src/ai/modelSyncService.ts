@@ -6,7 +6,21 @@ import { mergeSyncedModels } from "./modelsDirectory";
 import type { AIProvider, Model } from "./Provider";
 import { resolveProviderApiKey } from "./providerSecrets";
 
-const AUTO_SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000;
+/**
+ * When a background sync last found a provider's models unchanged, by provider
+ * identity. Kept out of the settings: rewriting data.json on every launch could
+ * overwrite newer settings that a sync service has yet to deliver.
+ */
+const unchangedSyncs = new Map<string, number>();
+
+/** The provider's last sync, including one that changed nothing. */
+export function latestModelSync(provider: AIProvider): AIProvider["lastModelSync"] {
+	const stored = provider.lastModelSync;
+	const unchangedAt = unchangedSyncs.get(providerIdentity(provider));
+	return unchangedAt !== undefined && !stored?.error && unchangedAt > (stored?.at ?? 0)
+		? { at: unchangedAt }
+		: stored;
+}
 
 interface ProviderSyncOutcome {
 	provider: string;
@@ -147,26 +161,17 @@ function providerIdentity(provider: AIProvider): string {
  * Background auto-sync for every provider with the toggle on. This is what
  * keeps model lists and context metadata current WITHOUT plugin releases.
  * Quiet by design: successes and failures go to the log, never to a Notice —
- * it runs on plugin load (throttled to once a day) and when provider settings
- * open, and neither moment should interrupt the user.
+ * it runs on plugin load, which should not interrupt the user. The settings are
+ * written only when a model or a provider's sync outcome changed.
  */
 export async function autoSyncEnabledProviders(
 	app: App | undefined,
-	options: { ignoreThrottle?: boolean } = {},
 ): Promise<ProviderSyncOutcome[]> {
 	const state = settingsStore.getState();
 	if (state.disableOnlineFeatures) return [];
 
 	const enabled = state.ai.providers.filter((p) => p.autoSyncModels);
 	if (enabled.length === 0) return [];
-
-	const lastSyncAt = state.ai.lastModelAutoSyncAt ?? 0;
-	if (
-		!options.ignoreThrottle &&
-		Date.now() - lastSyncAt < AUTO_SYNC_INTERVAL_MS
-	) {
-		return [];
-	}
 
 	// Sync against detached copies; the user may edit settings while requests
 	// are in flight, so results are merged back per provider below instead of
@@ -181,22 +186,23 @@ export async function autoSyncEnabledProviders(
 		try {
 			const { added, updated } = await syncProviderModels(app, copy);
 			outcomes.push({ provider: copy.name, added, updated });
+			const firstSuccess = !provider.lastModelSync || !!provider.lastModelSync.error;
+			if (added === 0 && updated === 0 && !firstSuccess) {
+				unchangedSyncs.set(providerIdentity(copy), Date.now());
+				continue;
+			}
 			synced.set(providerIdentity(copy), copy);
 		} catch (err) {
-			outcomes.push({
-				provider: copy.name,
-				added: 0,
-				updated: 0,
-				error: syncFailureMessage(err),
-			});
+			const error = syncFailureMessage(err);
+			outcomes.push({ provider: copy.name, added: 0, updated: 0, error });
+			// The same failure again (Obsidian started offline twice) is not news.
+			if (provider.lastModelSync?.error === error) continue;
 			// Carries the failure in lastModelSync so settings can show it.
 			synced.set(providerIdentity(copy), copy);
 		}
 	}
 
-	const anySucceeded = outcomes.some((outcome) => !outcome.error);
-
-	settingsStore.setState((current) => ({
+	if (synced.size > 0) settingsStore.setState((current) => ({
 		...current,
 		ai: {
 			...current.ai,
@@ -215,12 +221,6 @@ export async function autoSyncEnabledProviders(
 					lastModelSync: result.lastModelSync,
 				};
 			}),
-			// A completely failed pass (e.g. Obsidian started offline) must not
-			// suppress retries for a day — leave the throttle untouched so the
-			// next launch tries again.
-			lastModelAutoSyncAt: anySucceeded
-				? Date.now()
-				: current.ai.lastModelAutoSyncAt,
 		},
 	}));
 

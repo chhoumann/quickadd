@@ -19,7 +19,7 @@ interface AIRequestLogEntry {
 	errorMessage?: string;
 }
 
-const MAX_AI_REQUEST_LOG_ENTRIES = 25;
+/** Every request of this session; `clearAIRequestLogEntries` empties it. */
 const aiRequestLogEntries: AIRequestLogEntry[] = [];
 
 function cloneRequestLogEntry(entry: AIRequestLogEntry): AIRequestLogEntry {
@@ -44,8 +44,6 @@ export function beginAIRequestLogEntry(
 		status: "pending",
 	});
 
-	trimAIRequestLogEntries();
-
 	return id;
 }
 
@@ -60,40 +58,16 @@ export function finishAIRequestLogEntry(
 	entry.durationMs = result.durationMs;
 	entry.usage = result.usage;
 	entry.errorMessage = result.errorMessage;
-
-	trimAIRequestLogEntries();
 }
 
 export function getAIRequestLogEntries(limit = 10): AIRequestLogEntry[] {
-	if (!Number.isFinite(limit)) {
-		limit = 10;
-	}
-
-	const boundedLimit = Math.floor(limit);
-	if (boundedLimit <= 0) return [];
+	const count = Number.isNaN(limit) ? 10 : Math.floor(limit);
+	if (count <= 0) return [];
 
 	return aiRequestLogEntries
-		.slice(-boundedLimit)
+		.slice(-count)
 		.map(cloneRequestLogEntry)
 		.reverse();
-}
-
-function trimAIRequestLogEntries() {
-	if (aiRequestLogEntries.length <= MAX_AI_REQUEST_LOG_ENTRIES) return;
-
-	let overflow = aiRequestLogEntries.length - MAX_AI_REQUEST_LOG_ENTRIES;
-	while (overflow > 0) {
-		const oldestCompletedIndex = aiRequestLogEntries.findIndex(
-			(item) => item.status !== "pending"
-		);
-		if (oldestCompletedIndex === -1) {
-			// Avoid dropping in-flight entries. We'll trim once requests finish.
-			break;
-		}
-
-		aiRequestLogEntries.splice(oldestCompletedIndex, 1);
-		overflow -= 1;
-	}
 }
 
 export function getAIRequestLogEntryById(

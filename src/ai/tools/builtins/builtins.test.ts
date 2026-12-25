@@ -92,6 +92,94 @@ describe("get_property_values", () => {
 	});
 });
 
+describe("vault read tools — nothing is hidden", () => {
+	const ctx = { toolCallId: "c", toolName: "t" };
+	const notes = Array.from({ length: 450 }, (_, i) => fileLike(`N/${i}.md`, `${i}`));
+
+	it("search_notes finds a match past the 400th file, and all matches", async () => {
+		const cachedRead = vi.fn(async (f: TFile) => (f.path === "N/449.md" ? "a needle" : "hay"));
+		const tools = createVaultTools(makeApp({ vault: { getMarkdownFiles: () => notes, cachedRead } }));
+
+		expect(await tools.search_notes.execute({ query: "needle" }, ctx)).toEqual({
+			results: [{ path: "N/449.md", snippet: "a needle" }],
+			scannedFiles: 450,
+			truncated: false,
+		});
+		const all = (await tools.search_notes.execute({ query: "hay" }, ctx)) as { results: unknown[] };
+		expect(all.results).toHaveLength(449);
+	});
+
+	it("search_notes pages through the matches", async () => {
+		const cachedRead = vi.fn(async () => "hay");
+		const tools = createVaultTools(makeApp({ vault: { getMarkdownFiles: () => notes, cachedRead } }));
+		const search = (offset?: number) =>
+			tools.search_notes.execute({ query: "hay", limit: 200, offset }, ctx) as Promise<{
+				results: Array<{ path: string }>;
+				truncated: boolean;
+				nextOffset?: number;
+			}>;
+
+		const first = await search();
+		expect(first).toMatchObject({ truncated: true, nextOffset: 200 });
+		// The scan stops at the first match past the page.
+		expect(cachedRead).toHaveBeenCalledTimes(201);
+		const last = await search(400);
+		expect(last.results.map((r) => r.path)).toEqual(notes.slice(400).map((f) => f.path));
+		expect(last.truncated).toBe(false);
+		expect(last.nextOffset).toBeUndefined();
+	});
+
+	it("search_notes stops reading files once the run is aborted", async () => {
+		const controller = new AbortController();
+		const cachedRead = vi.fn(async () => {
+			controller.abort(new Error("cancelled"));
+			return "hay";
+		});
+		const tools = createVaultTools(makeApp({ vault: { getMarkdownFiles: () => notes, cachedRead } }));
+		await expect(
+			tools.search_notes.execute({ query: "x" }, { ...ctx, abortSignal: controller.signal }),
+		).rejects.toThrow("cancelled");
+		expect(cachedRead).toHaveBeenCalledTimes(1);
+	});
+
+	it("list_notes lists every note, or the page asked for", async () => {
+		const tools = createVaultTools(makeApp({ vault: { getMarkdownFiles: () => notes } }));
+		const all = (await tools.list_notes.execute({}, ctx)) as { notes: unknown[]; nextOffset?: number };
+		expect(all.notes).toHaveLength(450);
+		expect(all.nextOffset).toBeUndefined();
+		expect(await tools.list_notes.execute({ offset: 1, limit: 1 }, ctx)).toEqual({
+			total: 450,
+			notes: [{ path: "N/1.md", basename: "1" }],
+			nextOffset: 2,
+		});
+	});
+
+	it("get_property_values returns every value", async () => {
+		const tools = createVaultTools(makeApp({
+			vault: { getMarkdownFiles: () => notes },
+			metadataCache: { getFileCache: (f: TFile) => ({ frontmatter: { id: f.basename } }) },
+		}));
+		const res = (await tools.get_property_values.execute({ field: "id" }, ctx)) as { values: string[] };
+		expect(res.values).toHaveLength(450);
+	});
+
+	it("read_note returns a long note whole, or the range asked for", async () => {
+		const text = "a".repeat(20_000) + "tail";
+		const tools = createVaultTools(makeApp({
+			vault: { getAbstractFileByPath: () => fileLike("Long.md"), cachedRead: async () => text },
+		}));
+		const read = (range: object) => tools.read_note.execute({ path: "Long.md", ...range }, ctx);
+
+		expect(await read({})).toEqual({ found: true, path: "Long.md", content: text });
+		expect(await read({ offset: 19_999, length: 3 })).toEqual({
+			found: true, path: "Long.md", content: "ata", totalLength: 20_004, nextOffset: 20_002,
+		});
+		expect(await read({ offset: 20_000 })).toEqual({
+			found: true, path: "Long.md", content: "tail", totalLength: 20_004,
+		});
+	});
+});
+
 describe("vault write tools — safety", () => {
 	it("create_note rejects an unsafe (config-dir) path before touching the vault", async () => {
 		const app = makeApp();
@@ -336,58 +424,6 @@ describe("vault read tools — allowedRoots confinement is identity-preserving",
 // MAX_SEARCH_FILE_SCAN (400). When that cap is hit while files remain, `truncated` must
 // be true so the agent knows coverage was partial — returning truncated:false would tell
 // the agent the term is absent / the search was exhaustive when it silently stopped.
-describe("search_notes — content-scan cap reports truncated", () => {
-	const ctx = (name: string) => ({ toolCallId: "c", toolName: name });
-
-	it("flags truncated when the >400th file (the only match) is never scanned", async () => {
-		// 401 markdown files. Only the LAST one contains the query; the first 400 do not.
-		const files: TFile[] = [];
-		for (let i = 0; i < 400; i++) files.push(fileLike(`big/note${i}.md`, `note${i}`));
-		files.push(fileLike("big/match.md", "match"));
-		const cachedRead = vi.fn(async (f: TFile) => (f.path === "big/match.md" ? "the needle is here" : "no hit"));
-		const app = makeApp({ vault: { getMarkdownFiles: () => files, cachedRead } });
-		const tools = createVaultTools(app);
-		const res = (await tools.search_notes.execute(
-			{ query: "needle", in: "content" },
-			ctx("search_notes"),
-		)) as { results: unknown[]; scannedFiles: number; truncated: boolean };
-		expect(res.results).toEqual([]);
-		expect(res.scannedFiles).toBe(400);
-		// The match in file #401 was silently skipped — coverage was NOT exhaustive.
-		expect(res.truncated).toBe(true);
-	});
-
-	it("does NOT over-report truncated for a small fully-scanned vault", async () => {
-		const files = [fileLike("a.md", "a"), fileLike("b.md", "b")];
-		const cachedRead = vi.fn(async () => "nothing here");
-		const app = makeApp({ vault: { getMarkdownFiles: () => files, cachedRead } });
-		const tools = createVaultTools(app);
-		const res = (await tools.search_notes.execute(
-			{ query: "zzz", in: "content" },
-			ctx("search_notes"),
-		)) as { results: unknown[]; truncated: boolean };
-		expect(res.results).toEqual([]);
-		expect(res.truncated).toBe(false);
-	});
-
-	it("does NOT over-report truncated at exactly the scan cap (every file scanned)", async () => {
-		// Exactly 400 content-eligible files: all are scanned, none is skipped, so the
-		// cap is reached but never EXCEEDED — coverage is complete, truncated must be false.
-		const files: TFile[] = [];
-		for (let i = 0; i < 400; i++) files.push(fileLike(`big/note${i}.md`, `note${i}`));
-		const cachedRead = vi.fn(async () => "no hit");
-		const app = makeApp({ vault: { getMarkdownFiles: () => files, cachedRead } });
-		const tools = createVaultTools(app);
-		const res = (await tools.search_notes.execute(
-			{ query: "zzz", in: "content" },
-			ctx("search_notes"),
-		)) as { scannedFiles: number; truncated: boolean };
-		expect(res.scannedFiles).toBe(400);
-		expect(res.truncated).toBe(false);
-		expect(cachedRead).toHaveBeenCalledTimes(400);
-	});
-});
-
 // insert_under_heading writes like Capture's After line: it adds only the line
 // break that ends the new text and keeps every blank line the note had (#1909).
 describe("insert_under_heading — keeps the note's blank lines", () => {
