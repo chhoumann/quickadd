@@ -120,7 +120,16 @@ describe("TagSuggester getSuggestions (behavior-preserving over the shared index
 		expect(out).toContain("#alpha");
 		expect(out).toContain("#alpine");
 		expect(out).not.toContain("#beta");
-		expect(out.length).toBeLessThanOrEqual(15); // combined cap preserved
+	});
+
+	it("offers every tag with the typed prefix", () => {
+		const tags = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`#project/${i}`, 1]));
+		const suggester = suggesterFor(tags);
+		const input = (suggester as unknown as { inputEl: HTMLInputElement }).inputEl;
+		input.value = "#proj";
+		input.setSelectionRange(5, 5);
+
+		expect(new Set(suggester.getSuggestions("#proj"))).toEqual(new Set(Object.keys(tags)));
 	});
 
 	it("returns nothing when the cursor is inside a wikilink", () => {

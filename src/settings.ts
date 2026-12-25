@@ -81,8 +81,6 @@ export interface QuickAddSettings {
 		promptTemplatesFolderPath: string;
 		showAssistant: boolean;
 		providers: AIProvider[];
-		/** Epoch ms of the last background model auto-sync (throttles to daily). */
-		lastModelAutoSyncAt?: number;
 		/**
 		 * When AI tool calling runs a script-defined or built-in tool, ask before
 		 * executing. 'destructive' (default) confirms any tool not marked read-only;

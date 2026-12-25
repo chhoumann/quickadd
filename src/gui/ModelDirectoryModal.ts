@@ -132,7 +132,9 @@ export class ModelDirectoryModal extends Modal {
       row.createDiv({ text: m.name, cls: "qa-model-row-title" });
 
       row.createDiv({
-        text: `${m.maxTokens.toLocaleString()} tokens max`,
+        text: m.maxTokens
+          ? `${m.maxTokens.toLocaleString()} tokens max`
+          : "Context window unknown",
         cls: "qa-model-row-meta",
       });
     }

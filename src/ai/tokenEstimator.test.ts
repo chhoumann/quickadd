@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimateModelInputBudget, estimateTokenCount } from "./tokenEstimator";
+import { estimateInputRoom, estimateTokenCount } from "./tokenEstimator";
 
 describe("tokenEstimator", () => {
 	it("estimates empty input as zero tokens", () => {
@@ -15,8 +15,17 @@ describe("tokenEstimator", () => {
 		expect(estimateTokenCount("😀")).toBe(2);
 	});
 
-	it("reserves less than the full model context for prompt input", () => {
-		expect(estimateModelInputBudget(1000)).toBe(450);
-		expect(estimateModelInputBudget(0)).toBe(1);
+	it("gives input the window minus what is used and the output asked for", () => {
+		expect(estimateInputRoom({ contextTokens: 1000, usedTokens: 100, requestedOutputTokens: 200 })).toBe(700);
+		expect(estimateInputRoom({ contextTokens: 1000, usedTokens: 900, requestedOutputTokens: 200 })).toBe(0);
+	});
+
+	it("reserves the model's output cap when nothing specific is asked for", () => {
+		expect(estimateInputRoom({ contextTokens: 1_000_000, usedTokens: 0, maxOutputTokens: 128_000 })).toBe(872_000);
+	});
+
+	it("still leaves input room when the output cap is unknown or as large as the window", () => {
+		expect(estimateInputRoom({ contextTokens: 1000, usedTokens: 200 })).toBe(400);
+		expect(estimateInputRoom({ contextTokens: 1000, usedTokens: 200, maxOutputTokens: 1000 })).toBe(400);
 	});
 });

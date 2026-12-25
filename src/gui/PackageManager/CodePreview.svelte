@@ -4,14 +4,11 @@
 	let {
 		content,
 		label,
-		executable,
 		wrap = false,
 	}: {
 		content: AssetPreviewContent;
 		/** Accessible name of the code region, e.g. "Contents of scripts/a.js". */
 		label: string;
-		/** Whether the shown text runs, for the truncation note. */
-		executable: boolean;
 		/**
 		 * Wrap long lines instead of scrolling sideways. For a one-line setting,
 		 * where code mid-line would otherwise run out of view.
@@ -44,13 +41,6 @@
 			tabindex="0"
 			role="region"
 			aria-labelledby={labelId}>{content.text}</pre>
-		{#if content.truncated}
-			<p class="qa-code-preview-note mod-warning">
-				Preview truncated. The full {executable
-					? "script will run"
-					: "file will be imported"}.
-			</p>
-		{/if}
 	{/if}
 </div>
 

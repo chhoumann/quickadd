@@ -214,26 +214,93 @@ describe("runToolLoop", () => {
 		const res = await runToolLoop(deps);
 		expect(res.finishReason).toBe("aborted");
 	});
+
+	it("passes a large result on whole when no budget is set", async () => {
+		const big = "x".repeat(600 * 1024);
+		const deps = makeDeps(
+			[turn({ toolCalls: [call("t", {})] }), turn({ toolCalls: [call("t", {})] }), turn({ content: "done" })],
+			{ t: toolEntry("t", async () => big) },
+			{ maxSteps: 8 },
+		);
+		const res = await runToolLoop(deps);
+		expect(res.steps.map((s) => s.toolResults[0]?.content.length)).toEqual([big.length, big.length, undefined]);
+	});
+
+	it("cuts a result to the room left in the context, then asks for the answer once it is full", async () => {
+		const deps = makeDeps(
+			[],
+			{ t: toolEntry("t", async () => "x".repeat(4000)) },
+			{
+				maxSteps: 8,
+				inputRoom: (used) => Math.max(0, 1500 - used),
+				dispatch: vi.fn(async (_req, ctx) =>
+					turn({
+						content: ctx.isFinalStep ? "answer" : "",
+						toolCalls: ctx.isFinalStep ? [] : [call("t", {})],
+						normalizedStopReason: ctx.isFinalStep ? "stop" : "tool_calls",
+						usage: { promptTokens: 1000, completionTokens: 0, totalTokens: 1000 },
+					}),
+				),
+			},
+		);
+		const res = await runToolLoop(deps);
+		expect(res.steps[0].toolResults[0].content).toMatch(/^x+ \.\.\.\[truncated/);
+		expect(res.steps[0].toolResults[0].content.length).toBeGreaterThan(1900);
+		expect(res.text).toBe("answer");
+		expect(res.steps).toHaveLength(2);
+	});
+
+	it("does not run a tool approved after the signal aborted", async () => {
+		const controller = new AbortController();
+		const execute = vi.fn(async () => "x");
+		const deps = makeDeps([turn({ toolCalls: [call("t", {})] })], { t: toolEntry("t", execute) }, {
+			abortSignal: controller.signal,
+			confirm: async () => { controller.abort(new Error("cancelled")); return true; },
+		});
+		await expect(runToolLoop(deps)).rejects.toThrow("cancelled");
+		expect(execute).not.toHaveBeenCalled();
+	});
+
+	it("stops before the next tool call once its signal aborts", async () => {
+		const controller = new AbortController();
+		const execute = vi.fn(async () => controller.abort(new Error("cancelled")));
+		const deps = makeDeps(
+			[turn({ toolCalls: [call("t", {}), call("t", {})] })],
+			{ t: toolEntry("t", execute) },
+			{ abortSignal: controller.signal },
+		);
+		await expect(runToolLoop(deps)).rejects.toThrow("cancelled");
+		expect(execute).toHaveBeenCalledTimes(1);
+	});
 });
 
 describe("stringifyToolResult", () => {
 	it("passes strings through, JSON-stringifies objects, and marks null/undefined as ok", () => {
-		expect(stringifyToolResult("hi", 1000)).toEqual({ content: "hi", isError: false });
-		expect(stringifyToolResult({ a: 1 }, 1000)).toEqual({ content: '{"a":1}', isError: false });
-		expect(stringifyToolResult(null, 1000)).toEqual({ content: '{"ok":true}', isError: false });
-		expect(stringifyToolResult(undefined, 1000)).toEqual({ content: '{"ok":true}', isError: false });
+		expect(stringifyToolResult("hi")).toEqual({ content: "hi", isError: false });
+		expect(stringifyToolResult({ a: 1 })).toEqual({ content: '{"a":1}', isError: false });
+		expect(stringifyToolResult(null)).toEqual({ content: '{"ok":true}', isError: false });
+		expect(stringifyToolResult(undefined)).toEqual({ content: '{"ok":true}', isError: false });
 	});
 
 	it("truncates oversized results with a marker", () => {
-		const r = stringifyToolResult("y".repeat(5000), 100);
-		expect(r.content.endsWith("…[truncated]")).toBe(true);
-		expect(r.content.length).toBeLessThan(5000);
+		const r = stringifyToolResult("y".repeat(5000), (text) => text.length <= 100);
+		expect(r.content).toMatch(/^y+ \.\.\.\[truncated/);
+		expect(r.content).toHaveLength(100);
+	});
+
+	it("leaves the result empty when not even the marker fits", () => {
+		expect(stringifyToolResult("y".repeat(50), (text) => text.length <= 10)).toEqual({ content: "", isError: false });
+	});
+
+	it("returns isError for a function or symbol, which JSON drops without throwing", () => {
+		expect(stringifyToolResult(() => {}).isError).toBe(true);
+		expect(stringifyToolResult(Symbol("s")).isError).toBe(true);
 	});
 
 	it("returns isError for a non-serializable value", () => {
 		const circular: Record<string, unknown> = {};
 		circular.self = circular;
-		expect(stringifyToolResult(circular, 1000).isError).toBe(true);
+		expect(stringifyToolResult(circular).isError).toBe(true);
 	});
 });
 

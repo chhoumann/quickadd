@@ -73,15 +73,16 @@ function isProviderLike(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Model-shaped entries look like `Model` (name + maxTokens). Do not treat bare
- * `{ name }` objects as models: choices also have `name` and would otherwise be
- * incorrectly merged by display name during conflict saves.
+ * Model-shaped entries look like `Model`: a name, and a numeric maxTokens when
+ * the context window is known. Choices also have `name`, but carry an `id` and
+ * must not be merged by display name during conflict saves.
  */
 function isModelLike(value: unknown): value is Record<string, unknown> {
 	return (
 		isPlainObject(value) &&
 		typeof value.name === "string" &&
-		typeof value.maxTokens === "number" &&
+		(value.maxTokens === undefined || typeof value.maxTokens === "number") &&
+		value.id === undefined &&
 		!Array.isArray(value.models)
 	);
 }

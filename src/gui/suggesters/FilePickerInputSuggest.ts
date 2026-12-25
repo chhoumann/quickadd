@@ -14,8 +14,6 @@ export interface FilePickerOption {
 	aliases?: string[];
 }
 
-const MAX_RESULTS = 200;
-
 /**
  * Searchable inline FILE picker used by the one-page form. Unlike the generic
  * multi suggester, this control never serializes selections into comma-separated
@@ -57,7 +55,7 @@ export class FilePickerInputSuggest extends TextInputSuggest<FilePickerOption> {
 			trimmed,
 			available,
 			(option) => `${option.label} ${option.path}`,
-			{ limit: MAX_RESULTS, aliases: (option) => option.aliases },
+			{ aliases: (option) => option.aliases },
 		);
 		this.matchesByOption = new Map(ranked.map(({ item, matches }) => [item, matches]));
 		this.aliasByOption = new Map(
@@ -80,7 +78,7 @@ export class FilePickerInputSuggest extends TextInputSuggest<FilePickerOption> {
 				? { value: trimmed, label: `Create new note: ${trimmed}`, path: "", isCustom: true }
 				: { value: trimmed, label: `Use “${trimmed}”`, path: "Custom value", isCustom: true },
 			...matches,
-		].slice(0, MAX_RESULTS);
+		];
 	}
 
 	/** An option's names in lower case, cached: the custom-value check reads every option per keystroke. */

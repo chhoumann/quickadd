@@ -211,27 +211,51 @@ describe("ChunkedPrompt", () => {
 		expect(mocks.makeRequest.mock.calls.length).toBeGreaterThanOrEqual(1);
 	});
 
-	// Finding #4 (regression): a separator-poor over-budget input must bail via the
-	// safety cap (during splitting) without dispatching any provider request.
-	it("bails via the safety cap without dispatching for over-budget input", async () => {
-		await expect(
-			ChunkedPrompt(
+	it("sends every chunk of an input that needs more than 500 requests", async () => {
+		vi.useFakeTimers();
+		try {
+			const run = ChunkedPrompt(
 				makeApp(),
-				makeSettings({
-					text: "a".repeat(4000),
-					maxChunkTokens: 1,
-					shouldMerge: false,
-					chunkSeparator: /\n/g,
-				}),
+				makeSettings({ text: "a".repeat(2404), maxChunkTokens: 1, shouldMerge: false }),
 				chunkFormatter
-			)
-		).rejects.toThrow(/safety limit/i);
-		expect(mocks.makeRequest).not.toHaveBeenCalled();
+			);
+			await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000);
+			await run;
+		} finally {
+			vi.useRealTimers();
+		}
+
+		const sent = mocks.makeRequest.mock.calls.map(([prompt]) => String(prompt).slice("Chunk: ".length));
+		expect(sent.length).toBeGreaterThan(600);
+		expect(sent.join("")).toBe("a".repeat(2404));
 	});
 
-	// Iter-2 regression: the cap must count FINAL (post-merge) prompts, not raw
-	// pre-merge line fragments. Many short lines should merge into a few prompts.
-	it("merges many short lines into a few prompts instead of hitting the cap", async () => {
+	it("stops splitting when the provider rejects even the smallest chunk", async () => {
+		mocks.makeRequest.mockRejectedValue(new Error("maximum context length exceeded"));
+		vi.useFakeTimers();
+		try {
+			const run = ChunkedPrompt(makeApp(), makeSettings({ text: "a".repeat(1024) }), chunkFormatter);
+			const outcome = expect(run).rejects.toThrow(/context length/);
+			await vi.runAllTimersAsync();
+			await outcome;
+		} finally {
+			vi.useRealTimers();
+		}
+		// One request per halving, 1024 characters down to 1.
+		expect(mocks.makeRequest).toHaveBeenCalledTimes(11);
+	});
+
+	it("asks for a chunk size when the model's context window is unknown", async () => {
+		const model = { name: "mystery" };
+		await expect(ChunkedPrompt(makeApp(), makeSettings({ model }), chunkFormatter))
+			.rejects.toThrow(/context window of mystery/);
+		expect(mocks.makeRequest).not.toHaveBeenCalled();
+
+		await ChunkedPrompt(makeApp(), makeSettings({ model, maxChunkTokens: 100 }), chunkFormatter);
+		expect(mocks.makeRequest).toHaveBeenCalledTimes(1);
+	});
+
+	it("merges many short lines into a few prompts", async () => {
 		const text = Array.from({ length: 501 }, () => "x").join("\n");
 
 		const result = await ChunkedPrompt(

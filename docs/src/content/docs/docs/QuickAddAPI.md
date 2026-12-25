@@ -831,7 +831,9 @@ plugin's settings or in the Macro AI Assistant command.
 
 The system prompt and prompt template are counted separately. Token counts are
 estimated locally, and values above the selected model's estimated input budget
-are capped automatically.
+are capped automatically. That budget is the context window minus the system
+prompt, the template, and room for the answer. When the model's context window is
+unknown, `maxChunkTokens` is required.
 
 ### Give the model tools to call: `ai.agent(config)` {#tool--function-calling--aiagentconfig}
 
@@ -862,7 +864,7 @@ const agent = quickAddApi.ai.agent({
       },
     }),
   },
-  maxSteps: 12, // optional; default 20, hard-capped at 100
+  maxSteps: 12, // optional; default 20
 });
 
 const { text, steps, toolCalls } = await agent.generate({
@@ -880,7 +882,7 @@ const { text, steps, toolCalls } = await agent.generate({
   `"required"` and `{ type: "tool", toolName }`, and QuickAdd's error says so. Use
   `"auto"` and say in the prompt when the tool applies, or pass a `schema` for a fixed JSON shape.
 - `stopWhen`: one or more stop conditions from `ai.stepCountIs(n)` / `ai.hasToolCall(name)`.
-- `maxSteps`: step budget (default 20, hard cap 100). Sugar for `stopWhen: ai.stepCountIs(n)`.
+- `maxSteps`: step budget (default 20). The last step is always a text answer.
 - `maxOutputTokens`, `modelOptions`: passed to the provider.
 
 **`agent.generate(options)`** runs the loop and resolves to a result:
@@ -892,7 +894,11 @@ const { text, steps, toolCalls } = await agent.generate({
 - `finishReason`: `"stop" | "max-steps" | "length" | "aborted" | "context-overflow"`.
 
 Options: `prompt` (formatted, like `ai.prompt`), `schema`, `system`/`toolChoice`/`maxOutputTokens`
-(per-call overrides), and `assignToVariable` (write `text` into `{{VALUE:name}}`).
+(per-call overrides), `abortSignal` (an `AbortSignal` that cancels the run before its next model
+turn or tool call), and `assignToVariable` (write `text` into `{{VALUE:name}}`).
+
+QuickAdd passes tool results on whole. It shortens one, and says so in the result, only when it
+would not fit the model's context window next to the answer.
 
 The agent only holds config. Each `generate()` is independent (no retained
 conversation). Reuse means reusing the config; run one `generate()` at a time per agent.
@@ -939,6 +945,10 @@ folders).
 | `vault` | `read_note`, `list_notes`, `search_notes`, `get_property_values` | `create_note`, `append_to_note`, `insert_under_heading` |
 | `workspace` | `get_active_note`, `get_selection` | - |
 | `system` | `get_date` | - |
+
+Read tools return everything they find. For large vaults and notes the model can ask for a part:
+`offset` and `limit` on the lists, `offset` and `length` on note text. A partial result carries
+`nextOffset`, where the next part starts.
 
 Write tools sanitise every model-chosen path (rejecting traversal and config dirs like `.obsidian`/
 `.git`, and symlinks that escape the vault), fail rather than overwrite an existing note, and are
@@ -999,9 +1009,10 @@ const models = quickAddApi.ai.getModels();
 const selectedModel = await quickAddApi.suggester(models, models);
 ```
 
-### `getMaxTokens(model: string | {name: string, provider?: string}): number`
-Returns the model's context window in tokens. Takes the same model forms as
-`prompt`, and throws if the model isn't configured.
+### `getMaxTokens(model: string | {name: string, provider?: string}): number | undefined`
+Returns the model's context window in tokens, or `undefined` when neither the
+provider nor you stated it. Takes the same model forms as `prompt`, and throws
+if the model isn't configured.
 
 ### `estimateTokens(text: string): number`
 
@@ -1028,7 +1039,8 @@ object) is accepted for existing scripts but ignored, since QuickAdd no longer
 bundles model-specific tokenizers. Prefer `estimateTokens(text)`.
 
 ### `getRequestLogs(limit?: number): Array<object>`
-Returns recent in-memory AI request logs (newest first). `limit` defaults to 10.
+Returns in-memory AI request logs (newest first). `limit` defaults to 10; pass
+`Infinity` for all of them.
 
 **What each entry includes:**
 - `id`: unique request id (also shown in console lifecycle logs)
@@ -1043,9 +1055,7 @@ Returns recent in-memory AI request logs (newest first). `limit` defaults to 10.
 
 **Notes:**
 - Logs are stored in memory only (not persisted to vault files).
-- QuickAdd keeps up to 25 completed entries.
-- If more than 25 requests are still in-flight (`pending`), those pending entries
-  are kept until they finish, then older completed entries are trimmed.
+- QuickAdd keeps every request until Obsidian closes or you call `clearRequestLogs()`.
 
 **Example:**
 ```javascript

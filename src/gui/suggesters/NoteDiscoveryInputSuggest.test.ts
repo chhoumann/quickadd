@@ -12,7 +12,7 @@ afterEach(() => {
 	document.body.replaceChildren();
 });
 
-function createSuggest() {
+function createSuggest(extraNotes: TFile[] = []) {
 	const file = Object.assign(new TFile(), {
 		path: "Projects/Project Atlas.md", basename: "Project Atlas", extension: "md",
 	});
@@ -21,7 +21,7 @@ function createSuggest() {
 		dom: { appContainerEl: document.body },
 		keymap: { pushScope: vi.fn(), popScope: vi.fn() },
 		vault: {
-			getMarkdownFiles: () => [other, file],
+			getMarkdownFiles: () => [other, file, ...extraNotes],
 			getAbstractFileByPath: (path: string) => path === file.path ? file : null,
 		},
 		metadataCache: { getFileCache: (entry: TFile) => entry === file ? ({ frontmatter: { aliases: ["Atlas plan", "Launch plan"] } }) : null, unresolvedLinks: { "Source.md": { "Not Yet Created": 1 } } },
@@ -42,6 +42,14 @@ describe("NoteDiscoveryInputSuggest", () => {
 		expect(suggestions).toHaveLength(2);
 		suggester.selectSuggestion(suggestions[0]);
 		expect(selected).toHaveBeenCalledWith({ kind: "create", title: "Project At" });
+	});
+
+	it("offers every matching note", () => {
+		const notes = Array.from({ length: 150 }, (_, i) =>
+			Object.assign(new TFile(), { path: `Log ${i}.md`, basename: `Log ${i}`, extension: "md" }));
+		const { suggester } = createSuggest(notes);
+		expect(suggester.getSuggestions("Log").filter((option) => /^Log \d+\.md$/.test(option.detail))).toHaveLength(150);
+		expect(suggester.getSuggestions("").length).toBeGreaterThanOrEqual(150);
 	});
 
 	it("selects an exact existing title without offering a duplicate Create row", () => {

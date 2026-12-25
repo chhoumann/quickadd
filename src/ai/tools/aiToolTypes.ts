@@ -12,6 +12,8 @@ import type { JSONSchema } from "./NormalizedTools";
 interface ToolExecuteContext {
 	toolCallId: string;
 	toolName: string;
+	/** Aborts when the run's `abortSignal` does; long-running tools should stop then. */
+	abortSignal?: AbortSignal;
 }
 
 /** What a script passes to `ai.tool()`. */
@@ -51,7 +53,7 @@ type ToolChoice =
 /**
  * A stop condition (AI-SDK parity). Built via `ai.stepCountIs(n)` / `ai.hasToolCall(name)`.
  * Evaluated after each tool-execution step; returning true ends the loop on a final
- * text turn. The hard `maxSteps` clamp always applies on top of these.
+ * text turn. The `maxSteps` budget applies on top of these.
  */
 export type StopCondition = (ctx: {
 	stepNumber: number;
@@ -111,7 +113,7 @@ export interface AgentConfig {
 	tools?: ToolSet;
 	toolChoice?: ToolChoice;
 	stopWhen?: StopCondition | StopCondition[];
-	/** Sugar for `stopWhen: ai.stepCountIs(N)`. If both given, `stopWhen` also applies. */
+	/** Step budget (default 20). If `stopWhen` is given too, whichever ends first wins. */
 	maxSteps?: number;
 	maxOutputTokens?: number;
 	modelOptions?: Record<string, number>;
@@ -126,6 +128,8 @@ export interface GenerateOptions {
 	system?: string;
 	toolChoice?: ToolChoice;
 	maxOutputTokens?: number;
+	/** Cancels the run: generate() rejects before the next model turn or tool call. */
+	abortSignal?: AbortSignal;
 	/** Write result.text into choiceExecutor.variables as <name> + <name>-quoted for {{VALUE:name}}. */
 	assignToVariable?: string;
 }

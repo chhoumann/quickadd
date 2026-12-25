@@ -133,7 +133,6 @@
 							<CodePreview
 								content={textPreview(script.text)}
 								label={`${conflict.name} › ${script.setting}`}
-								executable
 								wrap
 							/>
 						{/each}

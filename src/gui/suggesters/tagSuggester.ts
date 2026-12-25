@@ -74,25 +74,14 @@ export class TagSuggester extends TextInputSuggest<string> {
 		const tagInputLower = tagInput.toLowerCase();
 		const prefixMatches = sortedTags.filter(tag =>
 			tag.replace(/^#/, "").toLowerCase().startsWith(tagInputLower)
-		).slice(0, 5);
+		);
 
 		const fuzzyResults = this.tagIndex.search(tagInput)
 			.filter(result => result.score !== undefined && result.score < 0.8)
-			.map(result => result.item)
-			.slice(0, 10);
+			.map(result => result.item);
 
 		// Combine and deduplicate, preserving prefix match priority
-		const seen = new Set(prefixMatches);
-		const combined = [...prefixMatches];
-
-		for (const tag of fuzzyResults) {
-			if (!seen.has(tag) && combined.length < 15) {
-				combined.push(tag);
-				seen.add(tag);
-			}
-		}
-
-		return combined;
+		return [...new Set([...prefixMatches, ...fuzzyResults])];
 	}
 
 	renderSuggestion(item: string, el: HTMLElement): void {

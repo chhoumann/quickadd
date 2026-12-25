@@ -138,13 +138,11 @@ pass code via `code=...` from a heredoc/file to avoid shell-quoting corruption.
 - If not reproducible after solid evidence gathering, respond with exact tested
   setup and ask for a fresh issue with versions, config, and repro artifacts.
 
-## CLI-Verifiable Development
-- Verifiability is required: work is not complete until behavior can be checked
-  through the Obsidian CLI in the checkout's isolated vault.
-- If a flow is UI-only (for example forms/modals), add a CLI-native verification
-  seam first (command/API entrypoint, inspectable state, and deterministic logs).
-- Prefer verification paths that can run both manually and scripted:
-  command execution, `eval`, `dev:console`, `dev:errors`, `tabs`, and
-  `workspace`.
-- Add or update automated tests around the new seam so regressions are caught
-  without depending on manual modal interaction.
+## Verification
+- Check behavior where it runs: the Obsidian CLI in the checkout's isolated
+  vault, native specs, or DOM tests, whichever exercises the change most
+  directly.
+- Test modals and other UI-only flows through the UI itself. Do not add
+  production commands or API entry points only so a test can reach them.
+- Prefer verification that can run both manually and scripted: command
+  execution, `eval`, `dev:console`, `dev:errors`, `tabs`, and `workspace`.

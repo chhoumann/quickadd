@@ -27,11 +27,6 @@ interface MultiSuggesterOptions {
 	customValueSuggestions?: string[];
 }
 
-// The suggestion list is rebuilt on every keystroke, one DOM row per name, and
-// the names can be every note in the vault. The cap is the one the checklist
-// above it and the one-page form's suggesters use.
-const CUSTOM_VALUE_SUGGESTION_LIMIT = 200;
-
 /**
  * A modal multi-select for `{{VALUE:a,b,c|multi}}`. Each option is a toggle;
  * the resolved value is the ordered list of selected option VALUES (display
@@ -156,7 +151,6 @@ export default class MultiSuggester extends Modal {
 							this.app,
 							text.inputEl,
 							this.opts.customValueSuggestions,
-							CUSTOM_VALUE_SUGGESTION_LIMIT,
 						);
 					}
 					// Enter is the natural "commit this value" gesture; without it the

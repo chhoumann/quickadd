@@ -40,16 +40,9 @@ describe("GenericTextSuggester", () => {
 		expect(suggest.getSuggestions("star")).toEqual(["star", "star-half", "align-start"]);
 	});
 
-	it("keeps the best matches when a limit cuts the list", () => {
-		// The icon picker shows 50 of ~600 icons; an exact match late in the list
-		// must not be cut off by earlier substring matches.
-		const suggest = new GenericTextSuggester(
-			createApp(),
-			createInput(),
-			["box", "axe", "x"],
-			1,
-		);
-		expect(suggest.getSuggestions("x")).toEqual(["x"]);
+	it("offers every match", () => {
+		const names = Array.from({ length: 600 }, (_, i) => `icon-${i}`);
+		expect(new GenericTextSuggester(createApp(), createInput(), names).getSuggestions("icon")).toHaveLength(600);
 	});
 
 	it("highlights the matched text and hides a trailing .md", () => {

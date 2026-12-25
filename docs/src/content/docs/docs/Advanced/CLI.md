@@ -368,7 +368,7 @@ background. `date=` sets the run's day as on
 
 - `GET  http://127.0.0.1:<port>/poll?session=<id>&token=<token>`: long-polls for the next event: `{"kind":"prompt","requestId":…,"prompt":{…}}`, `{"kind":"done","result":…}`, `{"kind":"error","error":…}`, or a periodic `{"kind":"idle"}` keepalive (just poll again).
 - `POST http://127.0.0.1:<port>/reply?session=<id>&token=<token>` with body `{"requestId":…,"value":…}` to answer, or `{"requestId":…,"cancelled":true}` to cancel (which ends the run, except on an `info` panel; see below).
-- `POST http://127.0.0.1:<port>/abort?session=<id>&token=<token>`: end the run. Answers `{"ok":true,"interrupted":<n>}`, where `n` is how many pending prompts it rejected; `409` if the run had already finished (benign: poll for the terminal event); `404` for an unknown session or token, or for any method other than `POST`.
+- `POST http://127.0.0.1:<port>/abort?session=<id>&token=<token>`: end the run. Answers `{"ok":true,"interrupted":<n>}`, where `n` is how many pending prompts it rejected; `409` if the run had already finished (benign: poll for the terminal event); `404` for an unknown or ended session, a wrong token, or for any method other than `POST`.
 
 Prompts a Template or Capture run opens itself (the "file already exists" chooser,
 the folder picker, the note-discovery picker, the heading picker, the capture-target
@@ -443,4 +443,4 @@ A `409` from `/reply` means nothing was waiting on that `requestId`.
 
 - **Desktop only.** The bridge binds to `127.0.0.1`, is gated by the per-session `token`, rejects browser (`Origin`/`Referer`) and non-loopback `Host` requests, and the server is ephemeral: it starts on the first session and stops when the last one ends.
 - **Concurrency.** Each run gets its own `sessionId` + `token`; many can run at once without interfering.
-- If no client attaches within ~30s the run is aborted so a prompt can't hang forever.
+- **Lifetime.** QuickAdd waits as long as the user takes, both for the first poll and for each answer. A session ends when you collect the `done`/`error` event, or about 3 seconds after you close a waiting poll without polling again. After that, its URL answers `404`, or refuses the connection if no other session is open. If you no longer need a run, `POST /abort`: a prompt you never answer keeps it waiting until QuickAdd unloads.

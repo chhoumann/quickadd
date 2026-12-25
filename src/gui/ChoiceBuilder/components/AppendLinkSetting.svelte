@@ -312,7 +312,6 @@ function validateDestinationFile(raw: string) {
 					placeholder="Index.md"
 					{app}
 					suggestions={markdownFilePaths}
-					maxSuggestions={50}
 					required
 					requiredMessage="Destination file is required"
 					validator={validateDestinationFile}

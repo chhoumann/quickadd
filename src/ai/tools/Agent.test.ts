@@ -110,6 +110,53 @@ describe("Agent.generate — tool loop", () => {
 	});
 });
 
+describe("Agent.generate — budgets", () => {
+	it("runs as many steps as the caller asks for", async () => {
+		chatRequestMock.mockResolvedValue(
+			turnResponse({ toolCalls: [{ id: "c", name: "create_note", args: { path: "a.md" } }] }),
+		);
+		const t = tool();
+		const res = await makeAgent({ tools: { create_note: t }, maxSteps: 130 }).generate({ prompt: "x" });
+
+		expect(t.execute).toHaveBeenCalledTimes(129);
+		expect(res.steps).toHaveLength(130);
+		expect(res.finishReason).toBe("max-steps");
+	});
+
+	it("leaves room for the output limit modelOptions sends, not a guess", async () => {
+		// 100,000 of the model's 128,000 tokens are left after the first turn.
+		const big = "x".repeat(4 * 95_000);
+		const run = async (modelOptions?: Record<string, number>) => {
+			chatRequestMock
+				.mockResolvedValueOnce(turnResponse({
+					toolCalls: [{ id: "c", name: "read", args: { path: "a.md" } }],
+					usage: { promptTokens: 28_000, completionTokens: 0, totalTokens: 28_000 },
+				}))
+				.mockResolvedValueOnce(turnResponse({ content: "ok" }));
+			const res = await makeAgent({ tools: { read: tool({ execute: async () => big }) }, modelOptions })
+				.generate({ prompt: "x" });
+			return res.steps[0].toolResults[0].output.length;
+		};
+
+		expect(await run({ max_tokens: 1000 })).toBe(big.length);
+		expect(await run({ max_tokens: 60_000 })).toBe(4 * 40_000);
+	});
+
+	it("rejects once its abortSignal fires", async () => {
+		const controller = new AbortController();
+		chatRequestMock.mockResolvedValue(
+			turnResponse({ toolCalls: [{ id: "c", name: "create_note", args: { path: "a.md" } }] }),
+		);
+		const t = tool({ execute: vi.fn(async () => controller.abort(new Error("cancelled"))) });
+
+		await expect(
+			makeAgent({ tools: { create_note: t }, maxSteps: 130 })
+				.generate({ prompt: "x", abortSignal: controller.signal }),
+		).rejects.toThrow("cancelled");
+		expect(chatRequestMock).toHaveBeenCalledTimes(1);
+	});
+});
+
 describe("Agent.generate — seed request", () => {
 	// #1565 / #1568: the system prompt reaches the model verbatim; only the
 	// prompt goes through the QuickAdd formatter.
@@ -142,6 +189,38 @@ describe("Agent.generate — structured output", () => {
 			schema: { type: "object", properties: { title: { type: "string" }, tags: { type: "array", items: { type: "string" } } }, required: ["title"] },
 		});
 		expect(res.object).toEqual({ title: "Hi", tags: ["a"] });
+	});
+
+	it("sends no repair and writes no variable once aborted during the last turn", async () => {
+		const controller = new AbortController();
+		const vars = new Map<string, unknown>();
+		chatRequestMock.mockImplementation(async () => {
+			controller.abort(new Error("cancelled"));
+			return turnResponse({ content: "not json", normalizedStopReason: "stop" });
+		});
+		await expect(makeAgent({}, vars).generate({
+			prompt: "extract",
+			schema: { type: "object", properties: { title: { type: "string" } }, required: ["title"] },
+			assignToVariable: "summary",
+			abortSignal: controller.signal,
+		})).rejects.toThrow("cancelled");
+		expect(chatRequestMock).toHaveBeenCalledTimes(1);
+		expect(vars.size).toBe(0);
+	});
+
+	it("rejects when aborted during the repair", async () => {
+		const controller = new AbortController();
+		chatRequestMock
+			.mockResolvedValueOnce(turnResponse({ content: "not json", normalizedStopReason: "stop" }))
+			.mockImplementationOnce(async () => {
+				controller.abort(new Error("cancelled"));
+				return turnResponse({ content: '{"title":"Late"}', normalizedStopReason: "stop" });
+			});
+		await expect(makeAgent().generate({
+			prompt: "extract",
+			schema: { type: "object", properties: { title: { type: "string" } }, required: ["title"] },
+			abortSignal: controller.signal,
+		})).rejects.toThrow("cancelled");
 	});
 
 	it("repairs once when the first structured reply is invalid", async () => {

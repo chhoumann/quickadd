@@ -529,20 +529,15 @@ describe("CompleteFormatter - macro / template / inline-script integration", () 
 		expect(result).not.toContain("template inclusion cycle detected");
 	});
 
-	it("terminates over-depth template chains with a visible placeholder", async () => {
+	it("resolves a deep chain of templates that never repeats", async () => {
 		const templates: Record<string, string> = {};
-		for (let i = 0; i < 12; i++) {
-			templates[`T${i}.md`] =
-				i === 11 ? "leaf" : `{{TEMPLATE:T${i + 1}.md}}`;
+		for (let i = 0; i < 40; i++) {
+			templates[`T${i}.md`] = i === 39 ? "leaf" : `{{TEMPLATE:T${i + 1}.md}}`;
 		}
 		mockTemplateVault(templates);
 		const f = defaultFormatter();
 
-		const result = await f.formatFileContent("{{TEMPLATE:T0.md}}");
-
-		expect(result).toContain(
-			'[QuickAdd: max template inclusion depth (10) exceeded at "T10.md"]',
-		);
+		expect(await f.formatFileContent("{{TEMPLATE:T0.md}}")).toBe("leaf");
 	});
 
 	it("replaces inline JavaScript with its string output", async () => {

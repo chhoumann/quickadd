@@ -12,9 +12,11 @@ import { outputVariables } from "../promptProgress";
 import { ChoiceAbortError } from "../../errors/ChoiceAbortError";
 import { MacroAbortError } from "../../errors/MacroAbortError";
 import { resolveModelInputOrThrow } from "../aiHelpers";
-import type { AIProvider, Model } from "../Provider";
+import { getChatWire, type AIProvider, type Model } from "../Provider";
 import { resolveProviderApiKey } from "../providerSecrets";
 import { classifyProviderError } from "../providerErrors";
+import { anthropicMaxTokens } from "../providerRequest";
+import { estimateInputRoom } from "../tokenEstimator";
 import { preventCursorChange } from "../preventCursorChange";
 import { reportError } from "../../utils/errorUtils";
 import { chatRequest } from "../OpenAIRequest";
@@ -26,7 +28,7 @@ import type {
 	NormalizedToolChoice,
 	NormalizedToolDefinition,
 } from "./NormalizedTools";
-import type { ParsedChatResult } from "./providerToolMapping";
+import { requestedOutputTokens, type ParsedChatResult } from "./providerToolMapping";
 import {
 	runToolLoop,
 	type LoopStep,
@@ -47,7 +49,6 @@ import type {
 
 const TOOL_NAME_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 const DEFAULT_MAX_STEPS = 20;
-const MAX_STEPS_CEILING = 100;
 
 // Cross-instance guard: only one assignToVariable run at a time per choiceExecutor
 // (they would race the shared variables map). Read-only runs are unaffected.
@@ -171,11 +172,6 @@ export class Agent {
 			modelParams: this.config.modelOptions,
 		};
 
-		const maxSteps = Math.max(
-			1,
-			Math.min(this.config.maxSteps ?? DEFAULT_MAX_STEPS, MAX_STEPS_CEILING),
-		);
-
 		// One persistent Notice updated through the run, only with "Show assistant
 		// messages" on.
 		const notice = makeNoticeHandler(pluginSettings.ai.showAssistant);
@@ -184,7 +180,9 @@ export class Agent {
 		try {
 			const loop = await runToolLoop({
 				request,
-				maxSteps,
+				maxSteps: this.config.maxSteps ?? DEFAULT_MAX_STEPS,
+				inputRoom: this.buildInputRoom(model, modelProvider, request),
+				abortSignal: options.abortSignal,
 				dispatch: async (req, ctx) => {
 					const turnReq = this.buildTurnRequest(req, ctx.isFinalStep, responseFormat);
 					try {
@@ -215,6 +213,9 @@ export class Agent {
 				onStepFinish: (step) => this.reportStep(notice, step),
 			});
 
+			// The last turn may have finished after the caller gave up. No repair
+			// request or variable write may follow that.
+			options.abortSignal?.throwIfAborted();
 			const result = this.toGenerateResult(loop);
 
 			if (options.schema) {
@@ -227,6 +228,7 @@ export class Agent {
 					options.schema,
 					restoreCursor,
 				);
+				options.abortSignal?.throwIfAborted();
 			}
 
 			if (
@@ -302,6 +304,24 @@ export class Agent {
 			});
 		}
 		return registry;
+	}
+
+	private buildInputRoom(
+		model: Model,
+		provider: AIProvider,
+		request: NormalizedChatRequest,
+	): ((usedTokens: number) => number) | undefined {
+		const contextTokens = model.maxTokens;
+		if (!contextTokens) return undefined;
+		const outputTokens = requestedOutputTokens(
+			getChatWire(provider), model.name, request, anthropicMaxTokens(model),
+		);
+		return (usedTokens) => estimateInputRoom({
+			contextTokens,
+			usedTokens,
+			requestedOutputTokens: outputTokens,
+			maxOutputTokens: model.maxOutputTokens,
+		});
 	}
 
 	private buildShouldStop():

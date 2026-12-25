@@ -3,7 +3,7 @@ import { Notice, Setting, SettingGroup, SettingPage } from "obsidian";
 import type { AIProvider, Model } from "src/ai/Provider";
 import { sortModelsForDisplay } from "src/ai/Provider";
 import { mergeModels } from "src/ai/modelsDirectory";
-import { diffModelLists, syncStoredProvider } from "src/ai/modelSyncService";
+import { diffModelLists, latestModelSync, syncStoredProvider } from "src/ai/modelSyncService";
 import {
 	describeConnectionResult,
 	testProviderConnection,
@@ -66,7 +66,11 @@ function setStatusLine(
 
 /** "Context: 128,000 tokens · Output: … · Released 2024-05-13". */
 function describeModel(model: Model): string {
-	const parts = [`Context: ${model.maxTokens.toLocaleString()} tokens`];
+	const parts = [
+		model.maxTokens
+			? `Context: ${model.maxTokens.toLocaleString()} tokens`
+			: "Context window unknown",
+	];
 	if (model.maxOutputTokens) {
 		parts.push(`Output: ${model.maxOutputTokens.toLocaleString()} tokens`);
 	}
@@ -303,7 +307,7 @@ export class AIProviderSettingPage extends SettingPage {
 			setting
 				.setName("Auto-sync models")
 				.setDesc(
-					`Import new models and refreshed context limits from ${source} once a day and when this page opens.`,
+					`Import new models and refreshed context limits from ${source} when Obsidian starts and when this page opens.`,
 				);
 			this.syncStatusEl = setting.descEl.createDiv({ cls: "qa-ai-status-line" });
 			this.renderSyncStatus();
@@ -519,7 +523,7 @@ export class AIProviderSettingPage extends SettingPage {
 		if (!this.syncStatusEl || !provider) return;
 		setStatusLine(
 			this.syncStatusEl,
-			describeSyncStatus(provider, Date.now()),
+			describeSyncStatus({ ...provider, lastModelSync: latestModelSync(provider) }, Date.now()),
 			provider.lastModelSync?.error ? "error" : undefined,
 		);
 	}

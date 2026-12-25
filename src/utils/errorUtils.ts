@@ -3,8 +3,6 @@ import type { ErrorLevel } from "../logger/errorLevel";
 import { ErrorLevel as ErrorLevelEnum } from "../logger/errorLevel";
 import { UserCancelError } from "../errors/UserCancelError";
 
-export const MAX_ERROR_LOG_SIZE = 100;
-
 /**
  * Preserve Error identity unless adding context. Context wrapping preserves the
  * original name and stack without mutating the caller's error.

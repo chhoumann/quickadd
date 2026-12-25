@@ -10,7 +10,6 @@ export class FieldSuggestionCache {
 	private static instance: FieldSuggestionCache;
 	private cache: Map<string, CacheEntry> = new Map();
 	private readonly TTL = 5 * 60 * 1000;
-	private readonly MAX_CACHE_ENTRIES = 100;
 	private cleanupInterval: number | null = null;
 	private revision = 0;
 
@@ -35,7 +34,7 @@ export class FieldSuggestionCache {
 
 	/**
 	 * Filters make any entry depend on any Markdown file, so every indexed vault
-	 * change clears the small bounded cache.
+	 * change clears the cache.
 	 */
 	registerInvalidationListeners(
 		app: App,
@@ -68,10 +67,6 @@ export class FieldSuggestionCache {
 	set(fieldName: string, values: Set<string>, cacheKey?: string): void {
 		const key = this.makeKey(fieldName, cacheKey);
 
-		if (this.cache.size >= this.MAX_CACHE_ENTRIES && !this.cache.has(key)) {
-			this.evictOldestEntries(1);
-		}
-
 		this.cache.set(key, {
 			fieldName,
 			values: new Set(values),
@@ -96,16 +91,6 @@ export class FieldSuggestionCache {
 		if (this.revision !== expectedRevision) return false;
 		this.set(fieldName, values, cacheKey);
 		return true;
-	}
-
-	private evictOldestEntries(count: number): void {
-		const entries = Array.from(this.cache.entries())
-			.sort(([, a], [, b]) => a.timestamp - b.timestamp)
-			.slice(0, count);
-
-		for (const [key] of entries) {
-			this.cache.delete(key);
-		}
 	}
 
 	clear(fieldName?: string): void {

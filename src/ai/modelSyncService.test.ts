@@ -5,7 +5,6 @@ const storeState = vi.hoisted(() => ({
 	disableOnlineFeatures: false,
 	ai: {
 		providers: [] as unknown[],
-		lastModelAutoSyncAt: undefined as number | undefined,
 	},
 }));
 
@@ -43,7 +42,7 @@ vi.mock("src/logger/logManager", () => ({
 	log: { logMessage: mocks.logMessageMock, logError: vi.fn() },
 }));
 
-const { autoSyncEnabledProviders, diffModelLists, syncProviderModels } = await import(
+const { autoSyncEnabledProviders, diffModelLists, latestModelSync, syncProviderModels } = await import(
 	"./modelSyncService"
 );
 
@@ -109,7 +108,6 @@ describe("autoSyncEnabledProviders", () => {
 	beforeEach(() => {
 		mocks.discoverProviderModelsMock.mockReset();
 		storeState.disableOnlineFeatures = false;
-		storeState.ai.lastModelAutoSyncAt = undefined;
 		storeState.ai.providers = [makeProvider()];
 	});
 
@@ -233,26 +231,103 @@ describe("autoSyncEnabledProviders", () => {
 		expect(storeState.ai.providers).toEqual([]);
 	});
 
-	it("advances the daily throttle only when at least one provider synced", async () => {
-		mocks.discoverProviderModelsMock.mockRejectedValue(
-			new Error("offline"),
-		);
+	it("syncs on every pass, but leaves the settings alone when nothing changed", async () => {
+		mocks.discoverProviderModelsMock.mockResolvedValue([{ name: "gpt-5.5", maxTokens: 1050000 }]);
+		await autoSyncEnabledProviders(undefined);
+		const settings = storeState.ai;
+		const [stored] = storeState.ai.providers as AIProvider[];
+		stored.lastModelSync = { at: 1 };
 
 		await autoSyncEnabledProviders(undefined);
-		expect(storeState.ai.lastModelAutoSyncAt).toBeUndefined();
 
-		mocks.discoverProviderModelsMock.mockResolvedValue([
-			{ name: "gpt-5.5", maxTokens: 1050000 },
-		]);
-		await autoSyncEnabledProviders(undefined);
-		expect(storeState.ai.lastModelAutoSyncAt).toBeGreaterThan(0);
+		expect(mocks.discoverProviderModelsMock).toHaveBeenCalledTimes(2);
+		expect(storeState.ai).toBe(settings);
+		expect(stored.lastModelSync).toEqual({ at: 1 });
+		// The settings page still shows the check that just happened.
+		expect(latestModelSync(stored)?.at).toBeGreaterThan(1);
 	});
 
-	it("respects the daily throttle and the online-features gate", async () => {
-		storeState.ai.lastModelAutoSyncAt = Date.now();
-		expect(await autoSyncEnabledProviders(undefined)).toEqual([]);
+	it("forgets an unchanged sync once a connection edit clears the stored outcome", async () => {
+		storeState.ai.providers = [makeProvider({ id: "edited", lastModelSync: { at: 1 } })];
+		mocks.discoverProviderModelsMock.mockResolvedValue([]);
+		await autoSyncEnabledProviders(undefined);
+		const [stored] = storeState.ai.providers as AIProvider[];
+		expect(latestModelSync(stored)?.at).toBeGreaterThan(1);
 
-		storeState.ai.lastModelAutoSyncAt = undefined;
+		expect(latestModelSync({ ...stored, lastModelSync: undefined })).toBeUndefined();
+	});
+
+	it("records an unchanged sync as a recovery when another sync failed meanwhile", async () => {
+		storeState.ai.providers = [makeProvider({ lastModelSync: { at: 1 } })];
+		mocks.discoverProviderModelsMock.mockImplementation(async () => {
+			storeState.ai.providers = [makeProvider({ lastModelSync: { at: 2, error: "page sync failed" } })];
+			return [];
+		});
+		await autoSyncEnabledProviders(undefined);
+		const [stored] = storeState.ai.providers as AIProvider[];
+		expect(stored.lastModelSync).toEqual({ at: expect.any(Number) });
+	});
+
+	it("does not bring back a model the user deleted during the sync", async () => {
+		storeState.ai.providers = [makeProvider({ models: [{ name: "gpt-4o" }, { name: "mine" }], lastModelSync: { at: 1 } })];
+		mocks.discoverProviderModelsMock.mockImplementation(async () => {
+			storeState.ai.providers = [makeProvider({ models: [{ name: "gpt-4o" }], lastModelSync: { at: 1 } })];
+			return [{ name: "gpt-6-sol" }];
+		});
+		await autoSyncEnabledProviders(undefined);
+		expect((storeState.ai.providers as AIProvider[])[0].models.map((m) => m.name)).toEqual(["gpt-4o", "gpt-6-sol"]);
+	});
+
+	it("shows when a repeated failure last happened without saving it", async () => {
+		storeState.ai.providers = [makeProvider({ lastModelSync: { at: 1, error: "offline" } })];
+		mocks.discoverProviderModelsMock.mockRejectedValue(new Error("offline"));
+		const settings = storeState.ai;
+		await autoSyncEnabledProviders(undefined);
+		expect(storeState.ai).toBe(settings);
+		const shown = latestModelSync((storeState.ai.providers as AIProvider[])[0]);
+		expect(shown).toEqual({ at: expect.any(Number), error: "offline" });
+		expect(shown?.at).toBeGreaterThan(1);
+	});
+
+	it("drops a result from a connection the user has since changed", async () => {
+		storeState.ai.providers = [makeProvider({ lastModelSync: { at: 1 } })];
+		const edited = makeProvider({ endpoint: "https://other.test/v1" });
+		mocks.discoverProviderModelsMock.mockImplementation(async () => {
+			storeState.ai.providers = [edited];
+			return [{ name: "old-connection-model" }];
+		});
+		await autoSyncEnabledProviders(undefined);
+		expect(storeState.ai.providers).toEqual([edited]);
+	});
+
+	it("keeps a newer outcome the provider's page recorded meanwhile", async () => {
+		storeState.ai.providers = [makeProvider({ lastModelSync: { at: 1 } })];
+		const newer = { at: Date.now() + 60_000, error: "page sync failed" };
+		mocks.discoverProviderModelsMock.mockImplementation(async () => {
+			storeState.ai.providers = [makeProvider({ lastModelSync: newer })];
+			return [{ name: "gpt-6-sol" }];
+		});
+		await autoSyncEnabledProviders(undefined);
+		const [stored] = storeState.ai.providers as AIProvider[];
+		expect(stored.lastModelSync).toEqual(newer);
+		expect(stored.models.map((m) => m.name)).toContain("gpt-6-sol");
+	});
+
+	it("leaves the models of a newer successful sync alone", async () => {
+		storeState.ai.providers = [makeProvider({ lastModelSync: { at: 1 } })];
+		const refreshed = makeProvider({
+			models: [{ name: "gpt-4o", maxTokens: 200000 }],
+			lastModelSync: { at: Date.now() + 60_000 },
+		});
+		mocks.discoverProviderModelsMock.mockImplementation(async () => {
+			storeState.ai.providers = [refreshed];
+			return [{ name: "gpt-4o", maxTokens: 100000 }];
+		});
+		await autoSyncEnabledProviders(undefined);
+		expect(storeState.ai.providers).toEqual([refreshed]);
+	});
+
+	it("respects the online-features gate", async () => {
 		storeState.disableOnlineFeatures = true;
 		expect(await autoSyncEnabledProviders(undefined)).toEqual([]);
 		expect(mocks.discoverProviderModelsMock).not.toHaveBeenCalled();

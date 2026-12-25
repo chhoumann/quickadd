@@ -3,9 +3,9 @@
  * injected. Each step runs every tool call (one result per call id) and repeats
  * until the model stops. The last allowed step forces toolChoice:'none' so the
  * run ends on a text answer. Abort errors propagate; any other handler throw
- * becomes an `isError` result the model can recover from. A step ceiling, a
- * per-result byte cap and a cumulative transcript-bytes ceiling bound cost and
- * exfiltration.
+ * becomes an `isError` result the model can recover from. The caller's step
+ * budget bounds cost, and results are cut only where the model's context
+ * window (or a byte budget the caller sets) has no room for them.
  */
 import type {
 	NormalizedChatRequest,
@@ -15,12 +15,13 @@ import type {
 	NormalizedToolResult,
 } from "./NormalizedTools";
 import type { ParsedChatResult } from "./providerToolMapping";
+import { estimateTokenCount } from "../tokenEstimator";
 
 export interface ToolEntry {
 	definition: NormalizedToolDefinition;
 	execute: (
 		args: Record<string, unknown>,
-		ctx: { toolCallId: string; toolName: string },
+		ctx: { toolCallId: string; toolName: string; abortSignal?: AbortSignal },
 	) => unknown;
 	readOnly?: boolean;
 }
@@ -75,19 +76,24 @@ export interface RunToolLoopDeps {
 	/**
 	 * Evaluated after each tool-execution step (backs AI-SDK `stopWhen`/`hasToolCall`).
 	 * Returning true makes the NEXT step the forced-final text turn. The `maxSteps`
-	 * hard clamp always applies on top of this.
+	 * budget always applies on top of this.
 	 */
 	shouldStop?: (info: { steps: LoopStep[] }) => boolean;
 	onStepFinish?: (step: LoopStep) => void | Promise<void>;
 	maxSteps: number;
-	/** Per-tool-result byte cap (truncate + marker). Default 32 KB. */
+	/** Per-tool-result byte budget (truncate + marker). Unlimited when omitted. */
 	maxResultBytes?: number;
-	/** Cumulative transcript-uploaded-bytes ceiling. Default 512 KB. */
+	/** Budget for bytes uploaded across all turns. Unlimited when omitted. */
 	maxTranscriptBytes?: number;
+	/**
+	 * Estimated tokens of new input the model's context still takes once
+	 * `usedTokens` are in it. Omitted when the context window is unknown; the
+	 * provider then enforces it.
+	 */
+	inputRoom?: (usedTokens: number) => number;
+	/** Checked before every turn and tool call; throws its reason once aborted. */
+	abortSignal?: AbortSignal;
 }
-
-const DEFAULT_MAX_RESULT_BYTES = 32 * 1024;
-const DEFAULT_MAX_TRANSCRIPT_BYTES = 512 * 1024;
 
 function byteLength(s: string): number {
 	return new TextEncoder().encode(s).length;
@@ -98,19 +104,23 @@ function byteLength(s: string): number {
  * cumulative size of all messages across turns. Wire framing is ignored.
  */
 function transcriptBytes(messages: NormalizedMessage[]): number {
-	let n = 0;
+	return transcriptTexts(messages).reduce((n, text) => n + byteLength(text), 0);
+}
+
+function transcriptTexts(messages: NormalizedMessage[]): string[] {
+	const texts: string[] = [];
 	for (const m of messages) {
 		if (m.role === "tool") {
-			for (const r of m.results) n += byteLength(r.content);
+			for (const r of m.results) texts.push(r.content);
 			continue;
 		}
-		n += byteLength(m.content);
+		texts.push(m.content);
 		if (m.role === "assistant" && m.toolCalls) {
 			for (const c of m.toolCalls) {
-				if (typeof c.rawArgs === "string") n += byteLength(c.rawArgs);
+				if (typeof c.rawArgs === "string") texts.push(c.rawArgs);
 				else if (c.args) {
 					try {
-						n += byteLength(JSON.stringify(c.args));
+						texts.push(JSON.stringify(c.args));
 					} catch {
 						/* unserializable args — skip; can't be uploaded as JSON anyway */
 					}
@@ -118,38 +128,61 @@ function transcriptBytes(messages: NormalizedMessage[]): number {
 			}
 		}
 	}
-	return n;
+	return texts;
 }
 
-/** Coerce a handler return value to a string for the wire, capped + crash-safe. */
+/** Tokens in the context after `turn`: the provider's count, else an estimate. */
+function contextTokensAfter(
+	turn: ParsedChatResult,
+	request: NormalizedChatRequest,
+	messages: NormalizedMessage[],
+): number {
+	const { promptTokens, completionTokens } = turn.usage;
+	if (promptTokens > 0) return promptTokens + completionTokens;
+	const tools = request.tools ? [JSON.stringify(request.tools)] : [];
+	return [...tools, ...transcriptTexts(messages)].reduce(
+		(n, text) => n + estimateTokenCount(text),
+		0,
+	);
+}
+
+/** Coerce a handler return value to a string for the wire, crash-safe and cut to `fits`. */
 export function stringifyToolResult(
 	value: unknown,
-	maxBytes: number,
+	fits: (content: string) => boolean = () => true,
 ): { content: string; isError: boolean } {
-	let s: string;
+	let s: string | undefined;
 	if (typeof value === "string") s = value;
 	else if (value === null || value === undefined) s = '{"ok":true}';
 	else {
 		try {
 			s = JSON.stringify(value);
 		} catch {
-			return {
-				content: "tool returned a value that could not be serialized",
-				isError: true,
-			};
+			s = undefined;
 		}
 	}
-	if (byteLength(s) > maxBytes) {
-		// Byte-accurate truncation: reserve room for the marker so the FINAL string
-		// (content + marker) still fits maxBytes, and shrink the char cut until the
-		// prefix fits that budget without splitting a code point.
-		const marker = " …[truncated]";
-		const budget = Math.max(0, maxBytes - byteLength(marker));
-		let cut = Math.min(s.length, budget);
-		while (cut > 0 && byteLength(s.slice(0, cut)) > budget) {
-			cut = Math.floor(cut * 0.9) || cut - 1;
+	// JSON.stringify gives undefined, without throwing, for a function or symbol.
+	if (typeof s !== "string") {
+		return {
+			content: "tool returned a value that could not be serialized",
+			isError: true,
+		};
+	}
+	if (!fits(s)) {
+		// The marker counts too. Binary search for the longest prefix that fits.
+		const marker = " ...[truncated: no room for the rest; ask for a smaller range or page]";
+		if (!fits(marker)) return { content: "", isError: false };
+		let low = 0;
+		let high = s.length;
+		while (low < high) {
+			const middle = Math.ceil((low + high) / 2);
+			if (fits(s.slice(0, middle) + marker)) low = middle;
+			else high = middle - 1;
 		}
-		s = s.slice(0, cut) + marker;
+		// Never cut a surrogate pair in two.
+		const lastCode = s.charCodeAt(low - 1);
+		if (lastCode >= 0xd800 && lastCode <= 0xdbff) low--;
+		s = s.slice(0, low) + marker;
 	}
 	return { content: s, isError: false };
 }
@@ -157,24 +190,24 @@ export function stringifyToolResult(
 export async function runToolLoop(
 	deps: RunToolLoopDeps,
 ): Promise<RunToolLoopResult> {
-	const maxResultBytes = deps.maxResultBytes ?? DEFAULT_MAX_RESULT_BYTES;
-	const maxTranscriptBytes = deps.maxTranscriptBytes ?? DEFAULT_MAX_TRANSCRIPT_BYTES;
-	const maxSteps = Math.max(1, deps.maxSteps);
+	const maxSteps = Math.max(1, Math.floor(deps.maxSteps));
 
 	const messages: NormalizedMessage[] = [...deps.request.messages];
 	const steps: LoopStep[] = [];
 	const usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
 	let uploadedBytes = 0;
+	let contextTokens = 0;
 	let forceFinal = false;
 	let lastTurn: ParsedChatResult | null = null;
 
 	for (let step = 0; step < maxSteps; step++) {
+		deps.abortSignal?.throwIfAborted();
 		if (step > 0 && deps.isOnlineDisabled?.()) {
 			return finish("aborted");
 		}
 
-		// Final because the step budget ran out, or because stopWhen or the byte
-		// ceiling forced it; only the budget reports 'max-steps'.
+		// Final because the step budget ran out, or because stopWhen, the byte
+		// budget or a full context forced it; only the budget reports 'max-steps'.
 		const budgetForcedFinal = step === maxSteps - 1;
 		const isFinalStep = forceFinal || budgetForcedFinal;
 		const turnReq: NormalizedChatRequest = {
@@ -183,10 +216,8 @@ export async function runToolLoop(
 			...(isFinalStep ? { toolChoice: "none" as const } : {}),
 		};
 
-		// Account for the bytes THIS dispatch uploads (the full transcript, re-sent),
-		// before sending — so a model that re-runs read tools to stream MB upstream
-		// trips the ceiling even though each individual result is small.
-		uploadedBytes += transcriptBytes(messages);
+		// The full transcript is re-sent, so small results add up across turns.
+		if (deps.maxTranscriptBytes !== undefined) uploadedBytes += transcriptBytes(messages);
 
 		let turn: ParsedChatResult;
 		try {
@@ -235,10 +266,15 @@ export async function runToolLoop(
 			providerRaw: turn.providerRaw,
 		});
 
+		contextTokens = contextTokensAfter(turn, deps.request, messages);
+
 		// Resolve EVERY tool call to exactly one result (in id order, sequential).
 		const results: NormalizedToolResult[] = [];
 		for (const call of turn.toolCalls) {
-			results.push(await resolveCall(call));
+			deps.abortSignal?.throwIfAborted();
+			const result = await resolveCall(call);
+			contextTokens += estimateTokenCount(result.content);
+			results.push(result);
 		}
 		messages.push({ role: "tool", results });
 
@@ -252,7 +288,8 @@ export async function runToolLoop(
 		});
 		await deps.onStepFinish?.(steps[steps.length - 1]);
 
-		if (uploadedBytes > maxTranscriptBytes) forceFinal = true;
+		if (deps.maxTranscriptBytes !== undefined && uploadedBytes > deps.maxTranscriptBytes) forceFinal = true;
+		if (deps.inputRoom && deps.inputRoom(contextTokens) <= 0) forceFinal = true;
 		if (deps.shouldStop?.({ steps })) forceFinal = true;
 	}
 
@@ -297,17 +334,29 @@ export async function runToolLoop(
 		if (!allowed) {
 			return errResult(call, "tool call denied by user");
 		}
+		// Approval can take minutes, and most tools don't watch the signal.
+		deps.abortSignal?.throwIfAborted();
 		let raw: unknown;
 		try {
-			raw = await tool.execute(args, { toolCallId: call.id, toolName: call.name });
+			raw = await tool.execute(args, {
+				toolCallId: call.id,
+				toolName: call.name,
+				abortSignal: deps.abortSignal,
+			});
 		} catch (e) {
+			deps.abortSignal?.throwIfAborted();
 			if (deps.isAbortError(e)) throw e;
 			return errResult(
 				call,
 				`tool execution failed: ${e instanceof Error ? e.message : String(e)}`,
 			);
 		}
-		const { content, isError } = stringifyToolResult(raw, maxResultBytes);
+		const maxBytes = deps.maxResultBytes ?? Number.POSITIVE_INFINITY;
+		const room = deps.inputRoom?.(contextTokens) ?? Number.POSITIVE_INFINITY;
+		const { content, isError } = stringifyToolResult(
+			raw,
+			(text) => byteLength(text) <= maxBytes && estimateTokenCount(text) <= room,
+		);
 		return { toolCallId: call.id, name: call.name, content, isError };
 	}
 

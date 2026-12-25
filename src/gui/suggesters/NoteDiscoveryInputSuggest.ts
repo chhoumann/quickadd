@@ -46,7 +46,7 @@ export class NoteDiscoveryInputSuggest extends TextInputSuggest<NoteOption> {
 
 	getSuggestions(query: string): NoteOption[] {
 		const text = query.trim();
-		if (!text) return this.options.slice(0, 100);
+		if (!text) return this.options;
 		const key = normalizedKey(text);
 		const match = prepareFuzzySearch(text);
 		const matches = this.options
@@ -54,7 +54,6 @@ export class NoteDiscoveryInputSuggest extends TextInputSuggest<NoteOption> {
 			.filter((entry) => entry.match !== null)
 			.sort((a, b) => Number(b.option.exactKeys.includes(key)) - Number(a.option.exactKeys.includes(key)) ||
 				(b.match?.score ?? 0) - (a.match?.score ?? 0))
-			.slice(0, 99)
 			.map(({ option }) => option);
 		if (!this.existingKeys.has(key) && !this.options.some((option) => option.exactKeys.includes(key))) {
 			matches.unshift({ item: text, exactKeys: [key], label: `Create new note: ${text}`, detail: "", search: text });

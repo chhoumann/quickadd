@@ -1,7 +1,7 @@
 import { Formatter, type PromptContext } from "./formatter";
 import { PreviewDiagnostics } from "./previewDiagnostics";
 import { DateFormatPreviewGenerator, fieldValuePreview, getCurrentFileLinkPreview, getCurrentFileLinkToSectionPreview, getCurrentFileNamePreview, getCurrentFolderPathPreview, getMacroPreview, getVariableExample, getVariablePromptExample } from "./helpers/previewHelpers";
-import { findDateVariableFormat, rememberDateVariableFormat, renderStoredDateVariable } from "./helpers/dateTokens";
+import { findDateVariableFormat, rememberDateVariableFormat, renderStoredDateVariable, snapshotDateVariableFormats } from "./helpers/dateTokens";
 import { defaultDateVariableFormat } from "../utils/dateTokenCodec";
 import { applyDateSnap, type DateSnap } from "../utils/dateModifiers";
 import { getFileTokenFiles } from "../utils/vaultQueries";
@@ -13,6 +13,7 @@ import { getTemplateFile } from "../utils/templateFolderUtils";
 import { parseVDateOptionsForPreview } from "../utils/vdateSyntax";
 import { DATE_VARIABLE_REGEX } from "../constants";
 import { everyToken } from "./helpers/tokenScan";
+import { IncludeOutput } from "./tokenPipeline";
 import { describePreviewFailure } from "./previewDiagnostics";
 
 /**
@@ -27,12 +28,25 @@ function snappedExampleDate(snap: DateSnap | undefined): Date {
 	return applyDateSnap(window.moment(now), snap).toDate();
 }
 
-/**
- * Includes one preview pass may expand, across the whole format string.
- * Generous next to any real naming template (which includes one file, or none),
- * and small enough that a pathological include tree cannot stall a keystroke.
- */
-const MAX_PREVIEW_TEMPLATE_INCLUDES = 25;
+interface PreviewAnswers {
+	values: Map<string, unknown>;
+	/** The format each date answer is reused in, which is kept beside the answers. */
+	dateFormats: Map<string, unknown>;
+}
+
+function snapshotAnswers(variables: Map<string, unknown>): PreviewAnswers {
+	const dateFormats = [...snapshotDateVariableFormats(variables)].map(([name, { answer, dateFormat }]) =>
+		[name, JSON.stringify([dateFormat, answer === variables.get(name)])] as const);
+	return { values: new Map(variables), dateFormats: new Map(dateFormats) };
+}
+
+function sameAnswers(a: PreviewAnswers, b: PreviewAnswers): boolean {
+	return sameEntries(a.values, b.values) && sameEntries(a.dateFormats, b.dateFormats);
+}
+
+function sameEntries(a: Map<string, unknown>, b: Map<string, unknown>): boolean {
+	return a.size === b.size && [...a].every(([key, value]) => b.has(key) && Object.is(value, b.get(key)));
+}
 
 /** Shared inert resolvers. Concrete previews retain their own pass order. */
 export abstract class PreviewFormatter extends Formatter {
@@ -45,18 +59,18 @@ export abstract class PreviewFormatter extends Formatter {
 	 */
 	protected abstract readonly showsTokenHints: boolean;
 
-	/** Includes this pass may still expand. See {@link getTemplateContent}. */
-	private templateIncludeBudget = MAX_PREVIEW_TEMPLATE_INCLUDES;
-
 	/** Answers the run already has, so the preview shows what it will write. */
 	public seedAnswers(values: Readonly<Record<string, unknown>>): void {
 		for (const [key, value] of Object.entries(values)) this.variables.set(key, value);
 	}
 
-	/** Starts a preview pass: fresh diagnostics and a full include budget. */
+	/** Included templates this pass already formatted, with the answers they were formatted under. */
+	private readonly includes = new Map<string, { result: IncludeOutput; answers: PreviewAnswers }>();
+
+	/** Starts a preview pass: fresh diagnostics, and templates read again. */
 	protected beginPreviewPass(): void {
 		this.diagnostics = new PreviewDiagnostics();
-		this.templateIncludeBudget = MAX_PREVIEW_TEMPLATE_INCLUDES;
+		this.includes.clear();
 	}
 
 	/** Formats an included template's body the way this preview formats its own text. */
@@ -111,15 +125,6 @@ export abstract class PreviewFormatter extends Formatter {
 			return `[QuickAdd: template preview unavailable] ${templatePath}`;
 		}
 
-		// Depth and cycle detection (in the shared `replaceTemplateInString`) end
-		// every include tree, but not soon enough for a wide one on a field that
-		// resolves on every keystroke. One budget for the whole pass bounds it.
-		if (this.templateIncludeBudget <= 0) {
-			const placeholder = `[QuickAdd: too many template includes to preview]`;
-			this.reportProblem(placeholder);
-			return placeholder;
-		}
-
 		const file = getTemplateFile(app, templatePath);
 		if (!file) {
 			// An error, not a quiet placeholder: the run THROWS here
@@ -129,22 +134,27 @@ export abstract class PreviewFormatter extends Formatter {
 			return `[QuickAdd: template not found] ${templatePath}`;
 		}
 
-		this.templateIncludeBudget--;
-		// Depth is counted here, preview-local: at run time the child engine gets a
-		// copy with depth + 1 while `visited` is shared, so counting in the shared
-		// replaceTemplateInString would halve the runtime limit.
-		this.templateInclusion ??= { visited: new Set<string>(), depth: 0 };
-		this.templateInclusion.depth++;
+		// A preview runs on every keystroke, so templates that include each other
+		// many times over are formatted once, not once per path to them.
+		const usage = `${this.promptScope}:${templatePath}`;
+		const inclusion = (this.templateInclusion ??= { visited: new Set<string>(), reached: new Set<string>() });
+		const answers = snapshotAnswers(this.variables);
+		const known = this.includes.get(usage);
+		if (known && sameAnswers(known.answers, answers)) {
+			const output = known.result.reuseIn(inclusion);
+			if (output !== undefined) return output;
+		}
 		try {
-			return await this.formatIncludedTemplate(await app.vault.cachedRead(file), templatePath);
+			const result = await IncludeOutput.record(inclusion, async () =>
+				this.formatIncludedTemplate(await app.vault.cachedRead(file), templatePath));
+			this.includes.set(usage, { result, answers });
+			return result.output;
 		} catch (error) {
 			// Contained here rather than by format()'s catch, so one bad token
 			// inside an included template does not blank the whole field's preview.
 			const described = describePreviewFailure(error);
 			if (described) this.diagnostics.add("error", described);
 			return `[QuickAdd: template preview failed] ${templatePath}`;
-		} finally {
-			this.templateInclusion.depth--;
 		}
 	}
 

@@ -1,6 +1,7 @@
 /**
  * Built-in `vault` tools for the AI Agent. Read tools are readOnly and
- * auto-run, capped to bound cost and exfiltration. Write tools need approval,
+ * auto-run; they return everything unless the model asks for a page, and say
+ * where the next page starts. Write tools need approval,
  * run every model-chosen path through sanitizeVaultPath and the realpath guard,
  * check existence (create fails on an existing file; append/insert require
  * one), and respect frontmatter. run_choice/apply_template/set_frontmatter are
@@ -17,13 +18,7 @@ import { sanitizeVaultPath } from "../sanitizeVaultPath";
 import { assertWriteStaysInVault } from "../../../utils/vaultWriteGuards";
 import type { JSONSchema } from "../NormalizedTools";
 import { addPropertyValues } from "../../../utils/propertyValues";
-import { applyGroupOptions, defineTool, truncateNoteText, type BuiltinGroupOptions, type ToolSetMap } from "./shared";
-
-const DEFAULT_LIST = 100;
-const MAX_LIST = 200;
-const DEFAULT_SEARCH = 25;
-const MAX_SEARCH = 50;
-const MAX_SEARCH_FILE_SCAN = 400;
+import { applyGroupOptions, defineTool, pageBounds, readTextRange, TEXT_RANGE_PROPERTIES, type BuiltinGroupOptions, type ToolSetMap } from "./shared";
 
 export function createVaultTools(
 	app: App,
@@ -37,15 +32,19 @@ export function createVaultTools(
 
 	const tools: ToolSetMap = {
 		read_note: defineTool({
-			description: "Read a note's full markdown content by vault path.",
-			inputSchema: obj({ path: str("Vault path to the note, e.g. Notes/Foo.md") }, ["path"]),
+			description:
+				"Read a note's markdown content by vault path: all of it, or a range of a long note.",
+			inputSchema: obj(
+				{ path: str("Vault path to the note, e.g. Notes/Foo.md"), ...TEXT_RANGE_PROPERTIES },
+				["path"],
+			),
 			readOnly: true,
-			execute: async ({ path }) => {
+			execute: async ({ path, ...range }) => {
 				const norm = sanitizeVaultPath(String(path), { allowedRoots: roots });
 				const file = app.vault.getAbstractFileByPath(norm);
 				if (!(file instanceof TFile)) return { found: false, path: norm };
 				const content = await app.vault.cachedRead(file);
-				return { found: true, path: norm, content: truncateNoteText(content) };
+				return { found: true, path: norm, ...readTextRange(content, range) };
 			},
 		}),
 
@@ -54,20 +53,21 @@ export function createVaultTools(
 			inputSchema: obj(
 				{
 					folder: str("Folder to list (omit for the whole vault)."),
-					limit: int("Max results (default 100, capped at 200)."),
+					...PAGE_PROPERTIES,
 				},
 				[],
 			),
 			readOnly: true,
-			execute: async ({ folder, limit }) => {
+			execute: async ({ folder, offset, limit }) => {
 				const base = folder ? sanitizeVaultPath(String(folder), { allowedRoots: roots }) : "";
-				const cap = clamp(toInt(limit, DEFAULT_LIST), 1, MAX_LIST);
 				const files = getMarkdownFilesInFolder(app, base).filter((f) =>
 					isWithinAllowedRoots(f.path, roots),
 				);
+				const { items, nextOffset } = page(files, offset, limit);
 				return {
 					total: files.length,
-					notes: files.slice(0, cap).map((f) => ({ path: f.path, basename: f.basename })),
+					notes: items.map((f) => ({ path: f.path, basename: f.basename })),
+					...(nextOffset === undefined ? {} : { nextOffset }),
 				};
 			},
 		}),
@@ -79,50 +79,48 @@ export function createVaultTools(
 				{
 					query: str("Text to search for."),
 					in: enumStr(["name", "content", "both"], "Where to search (default both)."),
-					limit: int("Max results (default 25, capped at 50)."),
+					...PAGE_PROPERTIES,
 				},
 				["query"],
 			),
 			readOnly: true,
-			execute: async ({ query, in: where, limit }) => {
+			execute: async ({ query, in: where, offset, limit }, { abortSignal }) => {
 				const q = String(query).toLowerCase();
 				const scope = (where as string) ?? "both";
-				const cap = clamp(toInt(limit, DEFAULT_SEARCH), 1, MAX_SEARCH);
+				const bounds = pageBounds(offset, limit);
+				const end = bounds.offset + (bounds.limit ?? Number.POSITIVE_INFINITY);
 				const files = app.vault
 					.getMarkdownFiles()
 					.filter((f) => isWithinAllowedRoots(f.path, roots));
 				const results: Array<{ path: string; snippet?: string }> = [];
-				let scanned = 0;
-				// True once the content-scan cap forces us to skip a file we WOULD have
-				// scanned. Without this, a search whose only match sits past the 400th file
-				// returns truncated:false — telling the agent the term is absent when scanning
-				// silently stopped. Name matches are exhaustive (no scan cap), so the flag is
-				// only ever set on the content path.
-				let scanCapHit = false;
+				let matches = 0;
+				let scannedFiles = 0;
+				let truncated = false;
 				for (const f of files) {
-					if (results.length >= cap) break;
-					const nameHit = scope !== "content" && f.basename.toLowerCase().includes(q);
-					if (nameHit) {
-						results.push({ path: f.path });
-						continue;
-					}
-					if (scope !== "name") {
-						if (scanned >= MAX_SEARCH_FILE_SCAN) {
-							scanCapHit = true;
-							continue;
-						}
-						scanned++;
+					abortSignal?.throwIfAborted();
+					let match: { path: string; snippet?: string } | null = null;
+					if (scope !== "content" && f.basename.toLowerCase().includes(q)) {
+						match = { path: f.path };
+					} else if (scope !== "name") {
+						scannedFiles++;
 						const text = await app.vault.cachedRead(f);
 						const idx = text.toLowerCase().indexOf(q);
-						if (idx >= 0) {
-							results.push({ path: f.path, snippet: snippetAround(text, idx) });
-						}
+						if (idx >= 0) match = { path: f.path, snippet: snippetAround(text, idx) };
 					}
+					if (!match) continue;
+					// One match past the page proves there is more; the scan can stop.
+					if (matches >= end) {
+						truncated = true;
+						break;
+					}
+					if (matches >= bounds.offset) results.push(match);
+					matches++;
 				}
 				return {
 					results,
-					scannedFiles: scanned,
-					truncated: results.length >= cap || scanCapHit,
+					scannedFiles,
+					truncated,
+					...(truncated ? { nextOffset: end } : {}),
 				};
 			},
 		}),
@@ -131,11 +129,15 @@ export function createVaultTools(
 			description:
 				"List the distinct values a frontmatter property takes across the vault (e.g. existing tags or statuses).",
 			inputSchema: obj(
-				{ field: str("Frontmatter property name."), folder: str("Optional folder scope.") },
+				{
+					field: str("Frontmatter property name."),
+					folder: str("Optional folder scope."),
+					...PAGE_PROPERTIES,
+				},
 				["field"],
 			),
 			readOnly: true,
-			execute: async ({ field, folder }) => {
+			execute: async ({ field, folder, offset, limit }) => {
 				const base = folder ? sanitizeVaultPath(String(folder), { allowedRoots: roots }) : "";
 				const files = (
 					folder ? getMarkdownFilesInFolder(app, base) : app.vault.getMarkdownFiles()
@@ -144,7 +146,12 @@ export function createVaultTools(
 				for (const f of files) {
 					addPropertyValues(values, app.metadataCache.getFileCache(f)?.frontmatter?.[String(field)]);
 				}
-				return { field: String(field), values: [...values].sort().slice(0, 200) };
+				const { items, nextOffset } = page([...values].sort(), offset, limit);
+				return {
+					field: String(field),
+					values: items,
+					...(nextOffset === undefined ? {} : { nextOffset }),
+				};
 			},
 		}),
 
@@ -245,12 +252,19 @@ function int(description: string): JSONSchema {
 function enumStr(values: string[], description: string): JSONSchema {
 	return { type: "string", enum: values, description };
 }
-function toInt(v: unknown, fallback: number): number {
-	const n = Number(v);
-	return Number.isFinite(n) ? Math.floor(n) : fallback;
-}
-function clamp(n: number, lo: number, hi: number): number {
-	return Math.max(lo, Math.min(hi, n));
+/** Paging fields for tools that return a list. */
+const PAGE_PROPERTIES = {
+	offset: int("Results to skip (default 0). Pass the previous nextOffset to continue."),
+	limit: int("Max results (default: all)."),
+};
+/** The requested page of `items`, and where the next one starts when there is more. */
+function page<T>(items: T[], offset: unknown, limit: unknown): { items: T[]; nextOffset?: number } {
+	const bounds = pageBounds(offset, limit);
+	const end = bounds.limit === undefined ? items.length : bounds.offset + bounds.limit;
+	return {
+		items: items.slice(bounds.offset, end),
+		...(end < items.length ? { nextOffset: end } : {}),
+	};
 }
 // These are NOTE tools: confine them to markdown. A bare name gets `.md`; an
 // explicit non-`.md` extension is refused so a model can't create/modify a `.js`

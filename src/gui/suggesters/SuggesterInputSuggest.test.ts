@@ -35,6 +35,11 @@ describe("SuggesterInputSuggest ranking", () => {
 		expect(labelsOf(makeSuggest(companies).suggest.getSuggestions(""))).toEqual(companies);
 	});
 
+	it("offers every match of a long list", () => {
+		const many = Array.from({ length: 300 }, (_, i) => `Item ${i}`);
+		expect(makeSuggest(many).suggest.getSuggestions("item")).toHaveLength(300);
+	});
+
 	it("ranks an exact match, then prefixes, then the rest", () => {
 		expect(labelsOf(makeSuggest(companies).suggest.getSuggestions("c"))).toEqual([
 			"C",

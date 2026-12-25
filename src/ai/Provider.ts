@@ -227,8 +227,12 @@ export function activeModelRef(
 
 export interface Model {
 	name: string;
-	/** Context window (total input budget) in tokens. Historical field name. */
-	maxTokens: number;
+	/**
+	 * Context window (total input budget) in tokens. Historical field name.
+	 * Absent when neither the provider, the model directory, nor the user
+	 * states it.
+	 */
+	maxTokens?: number;
 	/** Output cap (max completion tokens), when known from model metadata. */
 	maxOutputTokens?: number;
 	/**

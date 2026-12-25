@@ -206,18 +206,39 @@ describe("SearchableMultiSelect", () => {
 		expect(row?.querySelector("input")?.getAttribute("type")).toBe("checkbox");
 	});
 
-	it("caps large result sets while keeping a selected item visible", () => {
-		const items = Array.from({ length: 500 }, (_, index) => ({
+	it.each([
+		["ArrowUp in the search field", ".qa-searchable-multi-select__search", "ArrowUp"],
+		["End on an option", "input[type=checkbox]", "End"],
+	])("%s goes to the last option of a long list", (_name, target, key) => {
+		const { container } = createPicker(Array.from({ length: 250 }, (_, i) => ({
+			key: `${i}`, value: `${i}`, label: `Option ${i}`,
+		})));
+		document.body.appendChild(container);
+		container.querySelector(target)!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+		expect(document.activeElement?.closest("label")?.textContent).toContain("Option 249");
+		container.remove();
+	});
+
+	it("builds a long list in batches, selected items first, down to its last option", () => {
+		const items = Array.from({ length: 250 }, (_, index) => ({
 			key: String(index),
 			value: String(index),
 			label: `Option ${index}`,
 		}));
-		const { container } = createPicker(items, ["499"]);
+		const { container } = createPicker(items, ["249"]);
+		const list = container.querySelector<HTMLElement>(".qa-searchable-multi-select__list")!;
 
-		expect(
-			container.querySelectorAll(".qa-searchable-multi-select__option"),
-		).toHaveLength(200);
-		expect(optionLabels(container)).toContain("Option 499");
-		expect(container.querySelector(".qa-searchable-multi-select__limit")?.textContent).toContain("Showing 200 of 500 options");
+		expect(optionLabels(container)).toHaveLength(100);
+		expect(optionLabels(container)[0]).toBe("Option 249");
+
+		// jsdom has no layout, so every scroll is "near the end".
+		list.dispatchEvent(new Event("scroll"));
+		expect(optionLabels(container)).toHaveLength(200);
+
+		// ArrowDown on the last row builds the next batch and moves into it.
+		const inputs = () => [...list.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
+		inputs().at(-1)!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+		expect(optionLabels(container)).toHaveLength(250);
+		expect(optionLabels(container)).toContain("Option 248");
 	});
 });

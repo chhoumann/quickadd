@@ -225,7 +225,7 @@ exact model id and the model's context-window token count.
 
 Each provider has an **Auto-sync models** toggle. While it is on, QuickAdd
 imports new models and refreshed context limits from the provider's model source
-once a day and whenever you open the provider's page, so model lists stay current
+each time Obsidian starts and whenever you open the provider's page, so model lists stay current
 without plugin updates. Auto-sync only adds models and updates metadata; it
 never removes models you have configured, and it does not add models the
 directory already marks as deprecated. Use **Sync now** to refresh on demand.
@@ -514,7 +514,7 @@ Agent results include:
 - `usage`: input, output, and total token counts
 - `finishReason`: why the run stopped
 
-By default, agents use up to 20 steps. `maxSteps` is capped at 100.
+By default, agents use up to 20 steps. Set `maxSteps` to allow more or fewer.
 
 ### Tool approval and safety {#tool-approval-and-safety}
 
@@ -552,7 +552,7 @@ the sparkles icon in the bar under the choice list.
 
 Open **Settings → QuickAdd → AI Assistant** > your provider, then click
 **Sync now**. Providers with **Auto-sync models** on pick up new
-models automatically once a day. You can also browse and import models, or add
+models automatically when Obsidian starts. You can also browse and import models, or add
 the model manually. The model name must exactly match what the provider expects.
 
 ### A local provider does not respond {#a-local-provider-does-not-respond}

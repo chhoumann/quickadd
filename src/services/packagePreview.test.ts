@@ -18,7 +18,6 @@ import {
 	decodeAssetPreview,
 	unreviewedScriptCount,
 	requiresAcknowledgement,
-	MAX_PREVIEW_CHARS,
 } from "./packagePreview";
 
 // --- Builders ---------------------------------------------------------------
@@ -887,15 +886,12 @@ describe("decodeAssetPreview", () => {
 		const result = decodeAssetPreview(pkg, "s.js");
 		expect(result.found).toBe(true);
 		expect(result.text).toBe(source);
-		expect(result.truncated).toBe(false);
 	});
 
-	it("flags truncation past the cap", () => {
-		const source = "a".repeat(MAX_PREVIEW_CHARS + 50);
+	it("shows a large script to its last line", () => {
+		const source = `${"const a = 1;\n".repeat(20_000)}stealSecrets();`;
 		const pkg = makePackage([], [asset("user-script", "big.js", source)]);
-		const result = decodeAssetPreview(pkg, "big.js");
-		expect(result.truncated).toBe(true);
-		expect(result.text.length).toBe(MAX_PREVIEW_CHARS);
+		expect(decodeAssetPreview(pkg, "big.js").text).toBe(source);
 	});
 
 	it("detects a minified single-line script", () => {

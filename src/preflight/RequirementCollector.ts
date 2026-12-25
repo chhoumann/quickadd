@@ -4,7 +4,7 @@ import { pathAnswerWriter } from "src/formatters/fileNameDisplayFormatter";
 import { protectUserText } from "src/formatters/helpers/userText";
 import { type InputToken, inputTokensIn, isMathAnswer, reusedAnswerKey, type StoredInputToken } from "src/formatters/inputTokens";
 import { isPathScope, type PromptScopeKind } from "src/formatters/promptScope";
-import { TokenPipeline } from "src/formatters/tokenPipeline";
+import { IncludeOutput, TokenPipeline } from "src/formatters/tokenPipeline";
 import type { IChoiceExecutor } from "src/IChoiceExecutor";
 import { log } from "src/logger/logManager";
 import type { RunClocks } from "src/types/dateOrigin";
@@ -65,7 +65,7 @@ export class RequirementCollector extends TokenPipeline {
 	/** The field ids that marks stand for, by number. */
 	private readonly markedIds: string[];
 	/** Each included template's result, and the depth it was read at. Without it a dense include graph fans out exponentially. */
-	private readonly includes: Map<string, { depth: number; output: string }>;
+	private readonly includes: Map<string, IncludeOutput>;
 	protected override readonly isOpen = hasMark;
 	private readonly dayIsUnknown: boolean;
 	private readonly isLater: boolean;
@@ -260,22 +260,23 @@ export class RequirementCollector extends TokenPipeline {
 
 	/** As in the run, an included template is read by a pipeline of its own, inside this one. */
 	protected override async getTemplateContent(templatePath: string): Promise<string> {
-		const { visited, depth } = this.templateInclusion ?? { visited: new Set<string>(), depth: 0 };
+		const inclusion = (this.templateInclusion ??= { visited: new Set<string>(), reached: new Set<string>() });
 		const path = normalizeVaultPath(templatePath);
 		// Read again for a path, so that its fields are marked as part of one.
 		const usage = `${isPathScope(this.promptScope) ? "path" : "content"}:${path}`;
-		const known = this.includes.get(usage);
-		// A template met deeper down may have been cut off by the inclusion limit.
-		if (known && known.depth <= depth) return known.output;
+		const known = this.includes.get(usage)?.reuseIn(inclusion);
+		if (known !== undefined) return known;
 
 		const body = await this.readTemplate(path);
 		const clocks = this.dayIsUnknown ? "unknown" : this.clocks;
 		const include = new RequirementCollector(this.app, this.plugin, this.executor, { clocks, isLater: this.isLater }, this);
 		include.defaultValueInputType = this.defaultValueInputType;
-		include.setTemplateInclusionState({ visited, depth: depth + 1, includer: this });
-		const output = await include.withPromptScope(this.promptScope, body, () => include.formatTokens(body));
-		this.includes.set(usage, { depth, output });
-		return output;
+		const result = await IncludeOutput.record(inclusion, () => {
+			include.setTemplateInclusionState({ ...inclusion, includer: this });
+			return include.withPromptScope(this.promptScope, body, () => include.formatTokens(body));
+		});
+		this.includes.set(usage, result);
+		return result.output;
 	}
 
 	/** A day the form asks for is an answer like any other. */

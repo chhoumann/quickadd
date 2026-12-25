@@ -18,14 +18,10 @@ interface ExecutionScope {
 	failed: boolean;
 }
 
-interface DraftEntry {
-	value: string;
-	timestamp: number;
-}
-
 export class InputPromptDraftStore {
 	private static instance: InputPromptDraftStore;
-	private drafts: Map<string, DraftEntry> = new Map();
+	/** Unsubmitted text by prompt. Submitting or clearing a prompt removes its draft. */
+	private drafts: Map<string, string> = new Map();
 	/**
 	 * One entry per running choice, innermost last. A choice clears the drafts
 	 * it submitted once it completes, so a nested choice (a Macro step or an
@@ -33,7 +29,6 @@ export class InputPromptDraftStore {
 	 * next run, even if the enclosing Macro is cancelled later.
 	 */
 	private executionScopes: ExecutionScope[] = [];
-	private readonly MAX_ENTRIES = 100;
 
 	static getInstance(): InputPromptDraftStore {
 		if (!InputPromptDraftStore.instance) {
@@ -58,10 +53,7 @@ export class InputPromptDraftStore {
 	}
 
 	get(key: string): string | undefined {
-		const entry = this.drafts.get(key);
-		if (!entry) return undefined;
-		entry.timestamp = Date.now();
-		return entry.value;
+		return this.drafts.get(key);
 	}
 
 	/**
@@ -81,14 +73,7 @@ export class InputPromptDraftStore {
 	}
 
 	set(key: string, value: string): void {
-		if (this.drafts.size >= this.MAX_ENTRIES && !this.drafts.has(key)) {
-			this.evictOldest(1);
-		}
-
-		this.drafts.set(key, {
-			value,
-			timestamp: Date.now(),
-		});
+		this.drafts.set(key, value);
 	}
 
 	handleSubmittedDraft(key: string, value: string): void {
@@ -151,15 +136,5 @@ export class InputPromptDraftStore {
 
 		this.executionScopes.splice(index, 1);
 		return true;
-	}
-
-	private evictOldest(count: number): void {
-		const entries = Array.from(this.drafts.entries())
-			.sort(([, a], [, b]) => a.timestamp - b.timestamp)
-			.slice(0, count);
-
-		for (const [key] of entries) {
-			this.clear(key);
-		}
 	}
 }

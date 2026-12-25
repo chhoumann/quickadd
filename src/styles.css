@@ -1631,8 +1631,7 @@ body:has(> .modal-container:not(.quickAddModal)) .quickAddModal .qa-peek-button 
 	margin-top: 2px;
 }
 
-.qa-searchable-multi-select__empty,
-.qa-searchable-multi-select__limit {
+.qa-searchable-multi-select__empty {
 	padding: var(--size-4-4) var(--size-4-3);
 	color: var(--text-muted);
 	font-size: var(--font-ui-small);

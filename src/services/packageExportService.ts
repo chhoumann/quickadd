@@ -1,7 +1,6 @@
 import { isScannableTemplateAsset, packageSecretOptionNames } from "./packageAssets";
 import type { App } from "obsidian";
 import { normalizePath } from "obsidian";
-import { MAX_TEMPLATE_INCLUSION_DEPTH } from "../constants";
 import { log } from "../logger/logManager";
 import type IChoice from "../types/choices/IChoice";
 import type {
@@ -159,8 +158,8 @@ function collectAssetDescriptors(
 }
 
 // A template can itself say `{{TEMPLATE:other.md}}`, and that one can too. Walk
-// the bundled Markdown until nothing new turns up, as deep as the formatter
-// resolves includes.
+// the bundled Markdown until nothing new turns up; each path is read once, so
+// notes that include each other end the walk too.
 async function bundleTransitiveIncludes(
 	app: App,
 	assets: EncodedAssets,
@@ -169,7 +168,7 @@ async function bundleTransitiveIncludes(
 	for (const missing of assets.missingAssets) known.add(missing.path);
 
 	let frontier = assets.encodedAssets.filter((asset) => isScannableTemplateAsset(asset));
-	for (let round = 0; round < MAX_TEMPLATE_INCLUSION_DEPTH && frontier.length > 0; round++) {
+	while (frontier.length > 0) {
 		const next: AssetDescriptor[] = [];
 		for (const asset of frontier) {
 			for (const path of collectTemplateIncludePaths(decodeFromBase64(asset.content))) {

@@ -98,7 +98,7 @@ describe("mapModelsDevToQuickAdd", () => {
 		];
 		expect(mapModelsDevToQuickAdd(models)).toEqual([
 			{ name: "gpt-x", maxTokens: 200000 },
-			{ name: "no-limit", maxTokens: 128000 },
+			{ name: "no-limit" },
 			{ name: "tiny", maxTokens: 1 },
 		]);
 	});

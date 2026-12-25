@@ -1,9 +1,6 @@
 export type * from "../types/packages/PackagePreview";
 export { flagDescription, flagLabel, flagSeverity } from "./packagePreviewFlags";
-import {
-	MARKDOWN_FILE_EXTENSION_REGEX,
-	MAX_TEMPLATE_INCLUSION_DEPTH,
-} from "../constants";
+import { MARKDOWN_FILE_EXTENSION_REGEX } from "../constants";
 import { inlineScriptBodies } from "../utils/inlineScriptSpans";
 import type IChoice from "../types/choices/IChoice";
 import type { CapabilityRow, MissingReference, PackagePreview, PreviewChoice, PreviewFile, PreviewFlag, PreviewSeverity, PreviewSummary, PreviewUsageSite } from "../types/packages/PackagePreview";
@@ -155,7 +152,7 @@ function collectPackageUsages(
 	);
 	const scanned = new Set<string>();
 	let frontier = Array.from(usagesByPath.keys());
-	for (let round = 0; round < MAX_TEMPLATE_INCLUSION_DEPTH && frontier.length > 0; round++) {
+	while (frontier.length > 0) {
 		const next: string[] = [];
 		for (const path of frontier) {
 			if (scanned.has(path)) continue;
@@ -439,13 +436,9 @@ export function buildPackagePreview(
 
 // --- Lazy content preview + gate predicates ---------------------------------
 
-/** Cap on previewed characters; larger scripts are flagged truncated. */
-export const MAX_PREVIEW_CHARS = 100_000;
-
 export interface AssetPreviewContent {
 	found: boolean;
 	text: string;
-	truncated: boolean;
 	sizeBytes: number;
 	looksMinified: boolean;
 	error?: string;
@@ -477,17 +470,13 @@ function looksMinified(text: string): boolean {
 	return longestLine > 1000 || avgPerLine > 250;
 }
 
-/** What the review shows of some code: capped, and flagged when too dense to read. */
+/** What the review shows of some code: all of it, flagged when too dense to read. */
 export function textPreview(text: string): AssetPreviewContent {
-	const truncated = text.length > MAX_PREVIEW_CHARS;
-	const shown = truncated ? text.slice(0, MAX_PREVIEW_CHARS) : text;
 	return {
 		found: true,
-		text: shown,
-		truncated,
+		text,
 		sizeBytes: byteLength(text),
-		// Scan only the previewed slice — enough to spot minification.
-		looksMinified: looksMinified(shown),
+		looksMinified: looksMinified(text),
 	};
 }
 
@@ -504,7 +493,6 @@ export function decodeAssetPreview(
 		return {
 			found: false,
 			text: "",
-			truncated: false,
 			sizeBytes: 0,
 			looksMinified: false,
 			error: "File is not bundled in this package.",
@@ -517,7 +505,6 @@ export function decodeAssetPreview(
 		return {
 			found: true,
 			text: "",
-			truncated: false,
 			sizeBytes: 0,
 			looksMinified: false,
 			error: error instanceof Error ? error.message : String(error),

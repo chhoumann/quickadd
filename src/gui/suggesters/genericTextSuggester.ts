@@ -16,16 +16,13 @@ export class GenericTextSuggester extends TextInputSuggest<string> {
 		public app: App,
 		public inputEl: HTMLInputElement | HTMLTextAreaElement,
 		private items: string[],
-		private maxSuggestions = Infinity
 	) {
 		super(app, inputEl);
 		this.items = items.map((item) => normalizeDisplayItem(item));
 	}
 
 	getSuggestions(inputStr: string): string[] {
-		const ranked = rankMatches(normalizeDisplayItem(inputStr), this.items, (item) => item, {
-			limit: this.maxSuggestions,
-		});
+		const ranked = rankMatches(normalizeDisplayItem(inputStr), this.items, (item) => item);
 		this.matchesByItem = new Map(ranked.map(({ item, matches }) => [item, matches]));
 		return ranked.map(({ item }) => item);
 	}

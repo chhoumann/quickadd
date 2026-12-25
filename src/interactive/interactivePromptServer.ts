@@ -7,7 +7,9 @@ export type { FormField, PromptSpec, ReplyBody } from "./promptProtocol";
  * script raises at run time, which the requirement collector cannot pre-satisfy.
  * Long-polls on 127.0.0.1 with an ephemeral port; `http` is required lazily on
  * desktop so the mobile bundle stays clean. Each run gets its own session id and
- * token, and the server stops once the last session is cleaned up.
+ * token. A session lasts until its client collects the run's outcome, aborts or
+ * hangs up, or until QuickAdd unloads; how long the user takes to answer is up to
+ * them. The server stops with the last session.
  */
 
 import {
@@ -34,6 +36,8 @@ interface HttpIncomingMessage extends AsyncIterable<Buffer> {
 interface HttpServerResponse {
 	writeHead(status: number, headers: Record<string, string>): void;
 	end(payload?: string): void;
+	/** False when the connection closed before the whole response was handed over. */
+	readonly writableFinished: boolean;
 	on(event: "close", listener: () => void): void;
 }
 type HttpModule = {
@@ -72,38 +76,21 @@ interface Session {
 	 * prompt rather than carrying on to completion.
 	 */
 	aborted: boolean;
-	cleanupTimer: number | null;
-	/** True once a client has polled at least once. */
-	attached: boolean;
-	/** Aborts the run if no client attaches in time (avoids a hung executor). */
-	attachTimer: number | null;
-	/** Aborts the run if an attached client stops polling (disconnect/crash). */
-	pollWatchdog: number | null;
-	/** Aborts the run if a client that hung up mid-poll does not poll again. */
+	/** Ends the session if a client that hung up mid-poll does not poll again. */
 	disconnectGrace: number | null;
 }
 
-const LONG_POLL_MS = 25_000;
-/** Keep a finished session around briefly so the client can still poll its final event. */
-const SESSION_TTL_MS = 60_000;
-/** Abort a run whose caller never attached, so a prompt can't park forever. */
-const ATTACH_TIMEOUT_MS = 30_000;
 /**
- * Abort a run whose attached client stopped polling. A healthy client re-polls
- * at least every LONG_POLL_MS (25s), so this generous multiple only fires on a
- * genuine disconnect/crash — otherwise a prompt awaiting a reply would hang the
- * executor and leak the session forever.
+ * How often a quiet poll is answered with `idle`. Part of the protocol: it stays
+ * under the time common HTTP clients wait for a response before giving up.
  */
-const POLL_TIMEOUT_MS = 75_000;
+const LONG_POLL_MS = 25_000;
 /**
  * A client that closes its parked poll is gone or reconnecting. Raycast closes
  * the socket on Escape and never polls again; a live client re-polls within
- * milliseconds. Waiting out the 75s watchdog would leave the run going for over
- * a minute after the user dismissed it.
+ * milliseconds. HTTP gives no other sign that tells the two apart.
  */
 const DISCONNECT_GRACE_MS = 3_000;
-/** Bound concurrent sessions so a runaway caller can't exhaust memory. */
-const MAX_SESSIONS = 32;
 
 /** Length-independent, constant-time string comparison (localhost, but cheap to be safe). */
 export function safeEqual(a: string, b: string): boolean {
@@ -198,9 +185,6 @@ class InteractivePromptServer {
 	}
 
 	createSession(): { id: string; token: string } {
-		if (this.sessions.size >= MAX_SESSIONS) {
-			throw new Error("Too many active interactive sessions.");
-		}
 		const id = randomId();
 		const token = randomId() + randomId();
 		const session: Session = {
@@ -212,20 +196,8 @@ class InteractivePromptServer {
 			pending: new Map(),
 			finished: false,
 			aborted: false,
-			cleanupTimer: null,
-			attached: false,
-			attachTimer: null,
-			pollWatchdog: null,
 			disconnectGrace: null,
 		};
-		session.attachTimer = window.setTimeout(() => {
-			if (!session.attached && !session.finished) {
-				this.finish(session.id, {
-					kind: "error",
-					error: "No client attached to the interactive session.",
-				});
-			}
-		}, ATTACH_TIMEOUT_MS);
 		this.sessions.set(id, session);
 		return { id, token };
 	}
@@ -233,11 +205,9 @@ class InteractivePromptServer {
 	/** Raise a prompt for a session and resolve when the client replies. */
 	emitPrompt(sessionId: string, prompt: PromptSpec): Promise<unknown> {
 		const session = this.sessions.get(sessionId);
-		if (!session) return Promise.reject(new Error("Unknown session"));
-		// A prompt raised after the session ended (e.g. the no-attach timeout
-		// already fired finish()) must reject, not park forever, so the executor
-		// aborts instead of hanging.
-		if (session.finished) {
+		// A prompt raised after the session ended (its client hung up) must reject,
+		// not park forever, so the executor aborts instead of hanging.
+		if (!session || session.finished) {
 			return Promise.reject(new ChoiceAbortError(SESSION_ENDED_REASON));
 		}
 		// The client already asked to end this run; do not park a new prompt it will
@@ -256,7 +226,7 @@ class InteractivePromptServer {
 		});
 	}
 
-	/** Deliver the run's final outcome and schedule the session for cleanup. */
+	/** Queue the run's final outcome; the session ends once the client has it. */
 	finish(
 		sessionId: string,
 		event: { kind: "done"; result: unknown } | { kind: "error"; error: string },
@@ -264,27 +234,11 @@ class InteractivePromptServer {
 		const session = this.sessions.get(sessionId);
 		if (!session || session.finished) return;
 		session.finished = true;
-		if (session.attachTimer) {
-			window.clearTimeout(session.attachTimer);
-			session.attachTimer = null;
-		}
-		if (session.pollWatchdog) {
-			window.clearTimeout(session.pollWatchdog);
-			session.pollWatchdog = null;
-		}
-		if (session.disconnectGrace) {
-			window.clearTimeout(session.disconnectGrace);
-			session.disconnectGrace = null;
-		}
 		for (const [, pending] of session.pending) {
 			pending.reject(new ChoiceAbortError(SESSION_ENDED_REASON));
 		}
 		session.pending.clear();
 		this.push(session, event);
-		session.cleanupTimer = window.setTimeout(
-			() => this.destroySession(session),
-			SESSION_TTL_MS,
-		);
 	}
 
 	/**
@@ -355,9 +309,6 @@ class InteractivePromptServer {
 	private clearSessionTimers(session: Session): void {
 		for (const timer of [
 			session.waiterTimer,
-			session.cleanupTimer,
-			session.attachTimer,
-			session.pollWatchdog,
 			session.disconnectGrace,
 		]) {
 			if (timer) window.clearTimeout(timer);
@@ -512,29 +463,13 @@ class InteractivePromptServer {
 	}
 
 	private handlePoll(session: Session, res: HttpServerResponse): void {
-		// First poll = the caller attached; cancel the no-attach abort.
-		if (!session.attached) {
-			session.attached = true;
-			if (session.attachTimer) {
-				window.clearTimeout(session.attachTimer);
-				session.attachTimer = null;
-			}
-		}
-		// Reset the disconnect watchdog on every poll: while the client keeps
-		// polling the run stays alive; if it goes silent, abort so a pending
-		// prompt doesn't hang the executor and leak the session.
-		if (session.pollWatchdog) window.clearTimeout(session.pollWatchdog);
-		session.pollWatchdog = window.setTimeout(
-			() => this.finishDisconnected(session),
-			POLL_TIMEOUT_MS,
-		);
 		if (session.disconnectGrace) {
 			window.clearTimeout(session.disconnectGrace);
 			session.disconnectGrace = null;
 		}
 		const queued = session.queue.shift();
 		if (queued) {
-			this.send(res, 200, queued);
+			this.deliver(session, res, queued);
 			return;
 		}
 		// Only one poll may park at a time. A concurrent/overlapping poll (a
@@ -547,7 +482,7 @@ class InteractivePromptServer {
 		// Long-poll: hold the request until the next event or a keepalive timeout.
 		// The identity checks below ensure a stale timeout/close only clears the
 		// waiter it created, never a newer one.
-		const waiter = (event: ServerEvent) => this.send(res, 200, event);
+		const waiter = (event: ServerEvent) => this.deliver(session, res, event);
 		session.waiter = waiter;
 		session.waiterTimer = window.setTimeout(() => {
 			if (session.waiter !== waiter) return;
@@ -561,19 +496,40 @@ class InteractivePromptServer {
 			if (session.waiterTimer) window.clearTimeout(session.waiterTimer);
 			session.waiter = null;
 			session.waiterTimer = null;
-			if (session.disconnectGrace) window.clearTimeout(session.disconnectGrace);
-			session.disconnectGrace = window.setTimeout(
-				() => this.finishDisconnected(session),
-				DISCONNECT_GRACE_MS,
-			);
+			this.expectReconnect(session);
 		});
 	}
 
-	private finishDisconnected(session: Session): void {
-		this.finish(session.id, {
-			kind: "error",
-			error: "Interactive client disconnected.",
-		});
+	/** Answer a poll. The final event ends the session once the client has it. */
+	private deliver(session: Session, res: HttpServerResponse, event: ServerEvent): void {
+		if (event.kind === "done" || event.kind === "error") {
+			res.on("close", () => {
+				if (this.sessions.get(session.id) !== session) return;
+				if (res.writableFinished && !session.waiter) {
+					this.destroySession(session);
+					return;
+				}
+				// An overlapping poll is parked, or the event was lost with the
+				// connection: answer that poll, or keep it for a client that reconnects.
+				this.push(session, event);
+				if (!res.writableFinished) this.expectReconnect(session);
+			});
+		}
+		this.send(res, 200, event);
+	}
+
+	/** The client hung up. Unless it polls again shortly, it is gone and so is its run. */
+	private expectReconnect(session: Session): void {
+		if (session.waiter) return;
+		if (session.disconnectGrace) window.clearTimeout(session.disconnectGrace);
+		session.disconnectGrace = window.setTimeout(() => {
+			this.finish(session.id, {
+				kind: "error",
+				error: "Interactive client disconnected.",
+			});
+			// Nobody is left to collect the outcome.
+			this.destroySession(session);
+		}, DISCONNECT_GRACE_MS);
 	}
 
 	/**

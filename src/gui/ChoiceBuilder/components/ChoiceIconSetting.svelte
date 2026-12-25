@@ -26,7 +26,7 @@ function attachIconSuggester(
 ): GenericTextSuggester {
 	// Obsidian lists its Lucide icons as `lucide-<name>` and takes either form.
 	const icons = new Set(getIconIds().map((id) => id.replace(/^lucide-/, "")));
-	return new GenericTextSuggester(app, el, [...icons].sort(), 50);
+	return new GenericTextSuggester(app, el, [...icons].sort());
 }
 
 function onInput(event: Event) {

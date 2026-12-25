@@ -25,9 +25,8 @@ type ModelsDevProvider = {
 
 type ModelsDevDirectory = Record<string, ModelsDevProvider>;
 
-let cachedDirectory: { data: ModelsDevDirectory; fetchedAt: number } | null = null;
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-
+/** The last good response with its validator, so a refresh can be conditional. */
+let cachedDirectory: { data: ModelsDevDirectory; etag?: string } | null = null;
 
 /**
  * The providers in a models.dev response that have a `models` map, or null
@@ -45,31 +44,35 @@ function usableDirectory(value: unknown): ModelsDevDirectory | null {
     : null;
 }
 
+/**
+ * The current models.dev directory. After the first download, each call asks
+ * the server whether its copy changed (`If-None-Match`) and downloads it again
+ * only then. A failed refresh throws, so a sync can report it.
+ */
 export async function fetchModelsDevDirectory(): Promise<ModelsDevDirectory> {
-  if (
-    cachedDirectory &&
-    Date.now() - cachedDirectory.fetchedAt < ONE_DAY_MS
-  ) {
-    return cachedDirectory.data;
-  }
-
   assertOnlineFeaturesEnabled(
     "Fetching models directory is disabled: Online features are turned off."
   );
 
+  const cached = cachedDirectory;
   const response = await requestUrl({
     url: "https://models.dev/api.json",
     method: "GET",
+    ...(cached?.etag ? { headers: { "If-None-Match": cached.etag } } : {}),
   });
+  if (cached && response.status === 304) return cached.data;
 
-  // Validate before the 24h memory cache so a bad 200 cannot poison Sync now
-  // for the rest of the session.
+  // Validate before caching so a bad 200 cannot poison later syncs.
   const data = usableDirectory(response.json);
   if (!data) {
     throw new Error("models.dev returned an unexpected response.");
   }
-  cachedDirectory = { data, fetchedAt: Date.now() };
+  cachedDirectory = { data, etag: responseEtag(response.headers) };
   return data;
+}
+
+function responseEtag(headers: Record<string, string> | undefined): string | undefined {
+  return Object.entries(headers ?? {}).find(([name]) => name.toLowerCase() === "etag")?.[1];
 }
 
 export function mapEndpointToModelsDevKey(endpoint: string): string | null {
@@ -146,10 +149,10 @@ export function isChatCapableDirectoryModel(model: ModelsDevModel): boolean {
 
 export function mapModelsDevToQuickAdd(models: ModelsDevModel[]): Model[] {
   return models.filter(isChatCapableDirectoryModel).map((m) => {
-    const model: Model = {
-      name: m.id,
-      maxTokens: Math.max(1, Math.floor(m.limit?.context ?? 128000)),
-    };
+    const model: Model = { name: m.id };
+    if (typeof m.limit?.context === "number" && m.limit.context > 0) {
+      model.maxTokens = Math.max(1, Math.floor(m.limit.context));
+    }
     if (typeof m.limit?.output === "number" && m.limit.output > 0) {
       model.maxOutputTokens = Math.floor(m.limit.output);
     }
@@ -208,7 +211,9 @@ export async function enrichModelsWithDirectoryMetadata(
   try {
     directory = await fetchModelsDevDirectory();
   } catch {
-    return models;
+    // Metadata from an earlier download beats none.
+    if (!cachedDirectory) return models;
+    directory = cachedDirectory.data;
   }
   const entries = directory[key]?.models;
   if (!entries) return models;
@@ -253,7 +258,7 @@ export function mergeModels(existing: Model[], incoming: Model[]): Model[] {
     if (!update) return model;
     const merged: Model = {
       ...model,
-      maxTokens: update.maxTokens,
+      maxTokens: update.maxTokens ?? model.maxTokens,
       maxOutputTokens: update.maxOutputTokens ?? model.maxOutputTokens,
       supportsTemperature:
         update.supportsTemperature ?? model.supportsTemperature,

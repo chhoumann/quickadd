@@ -163,7 +163,6 @@ function validateCaptureTo(value: string) {
 				placeholder={"Daily/{{DATE}}.md"}
 				{app}
 				suggestions={captureTargetSuggestions}
-				maxSuggestions={50}
 				makeSuggesters={suggesters}
 				validator={validateCaptureTo}
 				onChange={onCaptureToChange}

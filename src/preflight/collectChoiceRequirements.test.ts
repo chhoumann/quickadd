@@ -406,67 +406,31 @@ describe("collectChoiceRequirements - template include scanning", () => {
 		expectCollectedFields(requirements, { id: "nestedIncludedValue" });
 	});
 
-	it("does not collect requirements beyond the runtime TEMPLATE inclusion depth", async () => {
-		for (let index = 0; index < 9; index++) {
-			templateBodies.set(
-				`Templates/T${index}.md`,
-				`{{TEMPLATE:Templates/T${index + 1}.md}}`,
-			);
+	it("collects requirements however deep the includes nest, as the run asks them", async () => {
+		for (let index = 0; index < 25; index++) {
+			templateBodies.set(`Templates/T${index}.md`, `{{TEMPLATE:Templates/T${index + 1}.md}}`);
 		}
-		templateBodies.set(
-			"Templates/T9.md",
-			"{{VALUE:atRuntimeLimit}} {{TEMPLATE:Templates/T10.md}}",
-		);
-		templateBodies.set("Templates/T10.md", "{{VALUE:tooDeep}}");
-		const choiceExecutor = createChoiceExecutor();
+		templateBodies.set("Templates/T25.md", "{{VALUE:deepValue}} {{TEMPLATE:Templates/T0.md}}");
 		const captureChoice = {
 			...captureChoiceInto("Inbox.md"),
-			format: {
-				enabled: true,
-				format: "{{TEMPLATE:Templates/T0.md}}",
-			},
+			format: { enabled: true, format: "{{TEMPLATE:Templates/T0.md}}" },
 		} as ICaptureChoice;
 
-		const requirements = await collect(captureChoice, choiceExecutor);
+		const requirements = await collect(captureChoice, createChoiceExecutor());
 
-		expectCollectedFields(requirements, { id: "atRuntimeLimit" });
-		expect(requirements).not.toEqual(
-			expect.arrayContaining([expect.objectContaining({ id: "tooDeep" })]),
-		);
-		expect(cachedReadMock).not.toHaveBeenCalledWith(
-			expect.objectContaining({ path: "Templates/T10.md" }),
-		);
+		expectCollectedFields(requirements, { id: "deepValue" });
 	});
 
-	it("allows a template reached at max depth to be scanned again after the stack unwinds", async () => {
-		templateBodies.set(
-			"Templates/Root Deep.md",
-			"{{TEMPLATE:Templates/Deep0.md}} {{TEMPLATE:Templates/Shared.md}}",
-		);
-		for (let index = 0; index < 8; index++) {
-			templateBodies.set(
-				`Templates/Deep${index}.md`,
-				`{{TEMPLATE:Templates/Deep${index + 1}.md}}`,
-			);
-		}
-		templateBodies.set("Templates/Deep8.md", "{{TEMPLATE:Templates/Shared.md}}");
-		templateBodies.set("Templates/Shared.md", "{{TEMPLATE:Templates/Nested.md}}");
-		templateBodies.set("Templates/Nested.md", "{{VALUE:sharedNestedValue}}");
-		const choiceExecutor = createChoiceExecutor();
+	it("reads a template again where a cycle no longer cuts it short", async () => {
+		templateBodies.set("Templates/A.md", "{{TEMPLATE:Templates/B.md}}");
+		templateBodies.set("Templates/B.md", "{{TEMPLATE:Templates/A.md}}");
 		const captureChoice = {
 			...captureChoiceInto("Inbox.md"),
-			format: {
-				enabled: true,
-				format: "{{TEMPLATE:Templates/Root Deep.md}}",
-			},
+			format: { enabled: true, format: "{{TEMPLATE:Templates/A.md}} {{TEMPLATE:Templates/B.md}}" },
 		} as ICaptureChoice;
-
-		const requirements = await collect(captureChoice, choiceExecutor);
-
-		expectCollectedFields(requirements, { id: "sharedNestedValue" });
-		expect(cachedReadMock).toHaveBeenCalledWith(
-			expect.objectContaining({ path: "Templates/Nested.md" }),
-		);
+		await collect(captureChoice, createChoiceExecutor());
+		const reads = cachedReadMock.mock.calls.filter(([file]) => (file as { path: string }).path === "Templates/B.md");
+		expect(reads).toHaveLength(2);
 	});
 
 	it("collects requirements from Capture create-with-template literal bodies", async () => {
@@ -535,29 +499,6 @@ describe("collectChoiceRequirements - template include scanning", () => {
 		expect(cachedReadMock.mock.calls.length).toBeLessThan(2 * LAYERS * WIDTH);
 	});
 
-	it("re-scans a template met again at a shallower depth (memo must not truncate)", async () => {
-		// Chain T1→…→T10 exhausts the inclusion depth cap, so T10's child T11 is
-		// NOT scanned on that path. The root also references T10 directly; the
-		// depth-aware memo must re-scan it there so T11's requirement surfaces -
-		// a naive "already seen" set would silently drop it.
-		for (let i = 1; i < 10; i++) {
-			templateBodies.set(
-				`Templates/T${i}.md`,
-				`{{TEMPLATE:Templates/T${i + 1}.md}}`,
-			);
-		}
-		templateBodies.set("Templates/T10.md", "{{TEMPLATE:Templates/T11.md}}");
-		templateBodies.set("Templates/T11.md", "deep {{VALUE:deepEleven}}");
-		templateBodies.set(
-			"Templates/Root.md",
-			"{{TEMPLATE:Templates/T1.md}} {{TEMPLATE:Templates/T10.md}}",
-		);
-		const choiceExecutor = createChoiceExecutor();
-
-		const requirements = await collect(templateChoiceUsing("Templates/Root.md"), choiceExecutor);
-
-		expectCollectedFields(requirements, { id: "deepEleven" });
-	});
 });
 
 describe("collectChoiceRequirements - macro script metadata", () => {

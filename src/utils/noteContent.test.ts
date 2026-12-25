@@ -221,41 +221,37 @@ describe("processNote", () => {
 		expect(editor?.transactions).toEqual([]);
 	});
 
-	it("writes nothing when an autosave never finishes", async () => {
+	it("waits as long as an autosave takes, and writes only after it", async () => {
 		vi.useFakeTimers();
 		try {
 			const { app, file, view, editor, state } = setup({ disk: "a\n", editor: "a\ntyped\n", unsaved: true });
-			(view as unknown as { saving: boolean }).saving = true;
+			const saving = view as unknown as { saving: boolean };
+			saving.saving = true;
 			view.save = vi.fn(async () => {});
 
-			const result = expect(processNote(app, file, text => `${text}c\n`)).rejects.toThrow(/still saving/);
-			await vi.advanceTimersByTimeAsync(10_000);
-			await result;
-
+			const result = processNote(app, file, text => `${text}c\n`);
+			await vi.advanceTimersByTimeAsync(60_000);
 			expect(state.disk).toBe("a\n");
 			expect(editor?.value).toBe("a\ntyped\n");
-			expect(app.vault.process).not.toHaveBeenCalled();
+
+			state.disk = "a\ntyped\n";
+			saving.saving = false;
+			await vi.advanceTimersByTimeAsync(10);
+
+			await expect(result).resolves.toBe("a\ntyped\nc\n");
+			expect(editor?.value).toBe("a\ntyped\nc\n");
 		} finally {
 			vi.useRealTimers();
 		}
 	});
 
-	it("keeps an edit it already made to the editor when the save after it never finishes", async () => {
-		vi.useFakeTimers();
-		try {
-			const { app, file, view, editor } = setup({ disk: "a\n", editor: "a\n" });
-			const saving = view as unknown as { saving: boolean };
-			view.save = vi.fn(async () => { if (editor?.value !== "a\n") saving.saving = true; });
+	it("keeps an edit it already made to the editor when the save after it fails", async () => {
+		const { app, file, view, editor } = setup({ disk: "a\n", editor: "a\n" });
+		view.save = vi.fn(async () => { if (editor?.value !== "a\n") throw new Error("disk full"); });
 
-			const result = processNote(app, file, text => `${text}b\n`);
-			await vi.advanceTimersByTimeAsync(10_000);
-
-			await expect(result).resolves.toBe("a\nb\n");
-			expect(editor?.value).toBe("a\nb\n");
-			expect(app.vault.process).not.toHaveBeenCalled();
-		} finally {
-			vi.useRealTimers();
-		}
+		await expect(processNote(app, file, text => `${text}b\n`)).resolves.toBe("a\nb\n");
+		expect(editor?.value).toBe("a\nb\n");
+		expect(app.vault.process).not.toHaveBeenCalled();
 	});
 
 	it("waits for an autosave already in flight before reading the disk", async () => {

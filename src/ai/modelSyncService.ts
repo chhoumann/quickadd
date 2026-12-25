@@ -6,7 +6,22 @@ import { mergeSyncedModels } from "./modelsDirectory";
 import type { AIProvider, Model } from "./Provider";
 import { resolveProviderApiKey } from "./providerSecrets";
 
-const AUTO_SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000;
+/**
+ * When a background sync last ended as the one before it (models unchanged, or
+ * the same failure), by provider identity. Kept out of the settings: rewriting data.json on every launch could
+ * overwrite newer settings that a sync service has yet to deliver.
+ */
+const repeatedSyncs = new Map<string, number>();
+
+/** The provider's last sync, including one that ended as the stored one did. */
+export function latestModelSync(provider: AIProvider): AIProvider["lastModelSync"] {
+	const stored = provider.lastModelSync;
+	const repeatedAt = repeatedSyncs.get(providerIdentity(provider));
+	// A connection edit clears the stored outcome: the new connection has none yet.
+	return repeatedAt !== undefined && stored && repeatedAt > stored.at
+		? { ...stored, at: repeatedAt }
+		: stored;
+}
 
 interface ProviderSyncOutcome {
 	provider: string;
@@ -72,7 +87,7 @@ export async function syncProviderModels(
  * meantime survive (a model the user deleted comes back only if the source
  * still lists it). The outcome is recorded in `lastModelSync` either way.
  * Rethrows on failure; resolves to the discovered models, or null when the
- * provider was removed before the request returned.
+ * provider was removed, or its connection edited, before the request returned.
  */
 export async function syncStoredProvider(
 	app: App | undefined,
@@ -101,6 +116,7 @@ export async function syncStoredProvider(
 			...current.ai,
 			providers: current.ai.providers.map((provider) => {
 				if (provider.id !== providerId) return provider;
+				if (!sameConnection(stored, provider)) return provider;
 				present = true;
 				return {
 					...provider,
@@ -113,8 +129,9 @@ export async function syncStoredProvider(
 		},
 	}));
 
+	if (!present) return null;
 	if (failure) throw failure.error;
-	return present ? (discovered ?? []) : null;
+	return discovered ?? [];
 }
 
 /**
@@ -126,6 +143,12 @@ function syncFailureMessage(err: unknown): string {
 	if (typeof message === "string" && message.length > 0) return message;
 	const asString = String(err);
 	return asString.length > 0 ? asString : "Unknown error";
+}
+
+/** Whether both would sync from the same place; see `withoutSyncStatus`. */
+function sameConnection(a: AIProvider, b: AIProvider): boolean {
+	return (["endpoint", "kind", "apiKey", "apiKeyRef", "modelSource"] as const)
+		.every((key) => a[key] === b[key]);
 }
 
 /**
@@ -147,12 +170,11 @@ function providerIdentity(provider: AIProvider): string {
  * Background auto-sync for every provider with the toggle on. This is what
  * keeps model lists and context metadata current WITHOUT plugin releases.
  * Quiet by design: successes and failures go to the log, never to a Notice —
- * it runs on plugin load (throttled to once a day) and when provider settings
- * open, and neither moment should interrupt the user.
+ * it runs on plugin load, which should not interrupt the user. The settings are
+ * written only when a model or a provider's sync outcome changed.
  */
 export async function autoSyncEnabledProviders(
 	app: App | undefined,
-	options: { ignoreThrottle?: boolean } = {},
 ): Promise<ProviderSyncOutcome[]> {
 	const state = settingsStore.getState();
 	if (state.disableOnlineFeatures) return [];
@@ -160,69 +182,58 @@ export async function autoSyncEnabledProviders(
 	const enabled = state.ai.providers.filter((p) => p.autoSyncModels);
 	if (enabled.length === 0) return [];
 
-	const lastSyncAt = state.ai.lastModelAutoSyncAt ?? 0;
-	if (
-		!options.ignoreThrottle &&
-		Date.now() - lastSyncAt < AUTO_SYNC_INTERVAL_MS
-	) {
-		return [];
-	}
-
 	// Sync against detached copies; the user may edit settings while requests
 	// are in flight, so results are merged back per provider below instead of
 	// writing this snapshot over whatever the state has become.
 	const outcomes: ProviderSyncOutcome[] = [];
-	const synced = new Map<string, AIProvider>();
+	const synced = new Map<string, { from: AIProvider; discovered: Model[]; lastModelSync: AIProvider["lastModelSync"] }>();
 	for (const provider of enabled) {
 		const copy: AIProvider = {
 			...provider,
 			models: provider.models.map((model) => ({ ...model })),
 		};
 		try {
-			const { added, updated } = await syncProviderModels(app, copy);
+			const { added, updated, discovered } = await syncProviderModels(app, copy);
 			outcomes.push({ provider: copy.name, added, updated });
-			synced.set(providerIdentity(copy), copy);
+			synced.set(providerIdentity(copy), { from: provider, discovered, lastModelSync: copy.lastModelSync });
 		} catch (err) {
-			outcomes.push({
-				provider: copy.name,
-				added: 0,
-				updated: 0,
-				error: syncFailureMessage(err),
-			});
+			const error = syncFailureMessage(err);
+			outcomes.push({ provider: copy.name, added: 0, updated: 0, error });
 			// Carries the failure in lastModelSync so settings can show it.
-			synced.set(providerIdentity(copy), copy);
+			synced.set(providerIdentity(copy), { from: provider, discovered: [], lastModelSync: copy.lastModelSync });
 		}
 	}
 
-	const anySucceeded = outcomes.some((outcome) => !outcome.error);
-
-	settingsStore.setState((current) => ({
-		...current,
-		ai: {
-			...current.ai,
-			// Merge each synced model list into the provider as it exists NOW,
-			// keyed by provider id (name+endpoint only as a pre-id fallback).
-			// Providers the user removed mid-sync stay removed; providers the
-			// user edited keep those edits.
-			providers: current.ai.providers.map((provider) => {
-				const result = synced.get(providerIdentity(provider));
-				if (!result) return provider;
-				return {
-					...provider,
-					models: result.lastModelSync?.error
-						? provider.models
-						: mergeSyncedModels(provider.models, result.models),
-					lastModelSync: result.lastModelSync,
-				};
-			}),
-			// A completely failed pass (e.g. Obsidian started offline) must not
-			// suppress retries for a day — leave the throttle untouched so the
-			// next launch tries again.
-			lastModelAutoSyncAt: anySucceeded
-				? Date.now()
-				: current.ai.lastModelAutoSyncAt,
-		},
-	}));
+	settingsStore.setState((current) => {
+		// Merge each result into the provider as it exists NOW, keyed by provider id
+		// (name+endpoint only as a pre-id fallback). Providers the user removed
+		// mid-sync stay removed; providers the user edited keep those edits.
+		let changed = false;
+		const providers = current.ai.providers.map((provider) => {
+			const result = synced.get(providerIdentity(provider));
+			// A connection edited meanwhile has not been synced yet.
+			if (!result || !sameConnection(result.from, provider)) return provider;
+			// The provider's page may have synced it again while others were pending.
+			const newer = (provider.lastModelSync?.at ?? 0) > (result.lastModelSync?.at ?? 0);
+			if (newer && !provider.lastModelSync?.error) return provider;
+			const error = result.lastModelSync?.error;
+			const models = mergeSyncedModels(provider.models, result.discovered);
+			const { added, updated } = diffModelLists(provider.models, models);
+			// The outcome the settings already hold, for the models they already hold.
+			if (
+				provider.lastModelSync &&
+				provider.lastModelSync.error === error &&
+				added === 0 &&
+				updated === 0
+			) {
+				repeatedSyncs.set(providerIdentity(provider), result.lastModelSync?.at ?? Date.now());
+				return provider;
+			}
+			changed = true;
+			return { ...provider, models, lastModelSync: newer ? provider.lastModelSync : result.lastModelSync };
+		});
+		return changed ? { ...current, ai: { ...current.ai, providers } } : current;
+	});
 
 	for (const outcome of outcomes) {
 		if (outcome.error) {

@@ -34,7 +34,6 @@ let {
 	validator = undefined,
 	trim = true,
 	suggestions = undefined,
-	maxSuggestions = Infinity,
 	makeSuggesters = [],
 	app = undefined,
 	id = undefined,
@@ -50,7 +49,6 @@ let {
 	validator?: Validator | undefined;
 	trim?: boolean;
 	suggestions?: string[] | undefined;
-	maxSuggestions?: number;
 	makeSuggesters?: SuggesterFactory[];
 	app?: App | undefined;
 	/** Set by LabeledField so the row's `<label for>` binds to this control. */
@@ -136,7 +134,7 @@ $effect(() => () => {
 function attach(el: HTMLInputElement | HTMLTextAreaElement): AnySuggest[] {
 	const made: AnySuggest[] = [];
 	if (app && suggestions && suggestions.length) {
-		made.push(new GenericTextSuggester(app, el, suggestions, maxSuggestions));
+		made.push(new GenericTextSuggester(app, el, suggestions));
 	}
 	for (const make of makeSuggesters) {
 		const instance = make(el);

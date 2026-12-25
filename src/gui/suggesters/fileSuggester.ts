@@ -145,7 +145,7 @@ export class FileSuggester extends TextInputSuggest<SearchResult> {
 		 currentFolder: sourceFolder
 	};
 
-	return this.fileIndex.search(fileNameInput, context, 50);
+	return this.fileIndex.search(fileNameInput, context);
 	}
 
 	private getHeadingSuggestions(input: string): SearchResult[] {
@@ -175,8 +175,7 @@ export class FileSuggester extends TextInputSuggest<SearchResult> {
 			const headings = this.fileIndex.getHeadings(file);
 
 			const filteredHeadings = headings
-				.filter(h => headingQuery === '' || normalizeForSearch(h).includes(headingQueryNormalized))
-				.slice(0, 20);
+				.filter(h => headingQuery === '' || normalizeForSearch(h).includes(headingQueryNormalized));
 
 			for (const heading of filteredHeadings) {
 				results.push({
@@ -206,7 +205,6 @@ export class FileSuggester extends TextInputSuggest<SearchResult> {
 
 		return blockIds
 			.filter(b => blockQuery === '' || normalizeForSearch(b).includes(blockQueryNormalized))
-			.slice(0, 20)
 			.map(blockId => ({
 				file,
 				score: 0,
@@ -222,12 +220,12 @@ export class FileSuggester extends TextInputSuggest<SearchResult> {
 		if (query) {
 			return this.fileIndex.search(query, {
 				currentFolder: folder
-			}, 20);
+			});
 		}
 
 		const allResults = this.fileIndex.search('', {
 			currentFolder: folder
-		}, 50);
+		});
 
 		const normalize = (p?: string) => this.normalizeFolderPath(p || "");
 		return allResults.filter(r => normalize(r.file.folder) === normalize(folder));
@@ -244,7 +242,6 @@ export class FileSuggester extends TextInputSuggest<SearchResult> {
 		);
 
 		return attachmentFiles
-			.slice(0, 20)
 			.map(file => ({
 				file: {
 					path: file.path,

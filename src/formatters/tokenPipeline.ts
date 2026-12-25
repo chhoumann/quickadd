@@ -2,7 +2,6 @@ import type { App } from "obsidian";
 import {
 	CLIPBOARD_REGEX,
 	MACRO_REGEX,
-	MAX_TEMPLATE_INCLUSION_DEPTH,
 	NAME_VALUE_REGEX,
 	RANDOM_REGEX,
 	SELECTED_REGEX,
@@ -47,9 +46,48 @@ export interface PromptContext {
 	withTime?: boolean; // VDATE |time/|datetime: render a date AND time picker.
 }
 
+/**
+ * An included template's output, kept so that a template reached by many paths is
+ * read once. It depends on the templates around it only where one of them is
+ * included again and so cut off as a cycle, so it serves any include for which
+ * the same ones would be.
+ */
+export class IncludeOutput {
+	/** Every template tried inside this one, and whether it was a cycle. */
+	private readonly reached = new Map<string, boolean>();
+
+	private constructor(readonly output: string) {}
+
+	/** Runs `format` for a template included in `state`, which it must read from there, and keeps what it gives. */
+	static async record(state: TemplateInclusionState, format: () => Promise<string>): Promise<IncludeOutput> {
+		const around = state.reached;
+		const inside = (state.reached = new Set());
+		try {
+			const result = new IncludeOutput(await format());
+			for (const path of inside) result.reached.set(path, state.visited.has(path));
+			return result;
+		} finally {
+			state.reached = around;
+			for (const path of inside) around.add(path);
+		}
+	}
+
+	/** The output for an include in `state`, or undefined when a cycle would be cut elsewhere. */
+	reuseIn(state: TemplateInclusionState): string | undefined {
+		for (const [path, isCycle] of this.reached) {
+			if (state.visited.has(path) !== isCycle) return undefined;
+		}
+		// For the includes around this one, those templates were tried here too.
+		for (const path of this.reached.keys()) state.reached.add(path);
+		return this.output;
+	}
+}
+
 export interface TemplateInclusionState {
+	/** The templates being included right now, outermost first. */
 	visited: Set<string>;
-	depth: number;
+	/** Every template tried inside the current one, cycles included. See {@link IncludeOutput}. */
+	reached: Set<string>;
 	/** What formats the text this `{{TEMPLATE:}}` is spliced into. */
 	includer?: TokenPipeline;
 }
@@ -421,14 +459,10 @@ export abstract class TokenPipeline {
 	}
 
 	private async includeTemplate(templatePath: string): Promise<string> {
-		const { visited, depth } = (this.templateInclusion ??= { visited: new Set(), depth: 0 });
-		const problem = visited.has(templatePath)
-			? `template inclusion cycle detected at "${templatePath}"`
-			: depth >= MAX_TEMPLATE_INCLUSION_DEPTH
-				? `max template inclusion depth (${MAX_TEMPLATE_INCLUSION_DEPTH}) exceeded at "${templatePath}"`
-				: null;
-		if (problem) {
-			const placeholder = `[QuickAdd: ${problem}]`;
+		const { visited, reached } = (this.templateInclusion ??= { visited: new Set(), reached: new Set() });
+		reached.add(templatePath);
+		if (visited.has(templatePath)) {
+			const placeholder = `[QuickAdd: template inclusion cycle detected at "${templatePath}"]`;
 			this.reportProblem(placeholder);
 			return placeholder;
 		}

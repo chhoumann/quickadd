@@ -248,16 +248,15 @@ describe("#1563 the file-name preview bounds and reports include failures", () =
 		expect(reported).toEqual([]);
 	});
 
-	it("stops a long include chain at the inclusion depth limit", async () => {
-		for (let i = 0; i < 15; i++) {
-			templates[`T${i}.md`] = `${i} {{TEMPLATE:T${i + 1}.md}}`;
+	it("resolves a long include chain, as the run does", async () => {
+		for (let i = 0; i < 40; i++) {
+			templates[`T${i}.md`] = `{{TEMPLATE:T${i + 1}.md}}`;
 		}
-		templates["T15.md"] = "end";
+		templates["T40.md"] = "end";
 		const f = makeFormatter();
 
-		expect(await f.format("{{TEMPLATE:T0.md}}")).toContain(
-			"max template inclusion depth",
-		);
+		expect(await f.format("{{TEMPLATE:T0.md}}")).toBe("end");
+		expect(f.diagnostics.hasError).toBe(false);
 		expect(reported).toEqual([]);
 	});
 
@@ -277,14 +276,12 @@ describe("#1563 the file-name preview bounds and reports include failures", () =
 			.settings.globalVariables = {};
 	});
 
-	it("stops expanding a wide include tree after a budget", async () => {
+	it("expands every include of a wide tree", async () => {
 		templates["A.md"] = "a";
 		const f = makeFormatter();
 
-		const out = await f.format("{{TEMPLATE:A.md}}".repeat(30));
-
-		expect(out).toContain("too many template includes");
-		expect(f.diagnostics.hasError).toBe(true);
+		expect(await f.format("{{TEMPLATE:A.md}}".repeat(30))).toBe("a".repeat(30));
+		expect(f.diagnostics.hasError).toBe(false);
 	});
 
 	it("leaves a {{TEMPLATE:}} produced by a global literal, as the run does", async () => {

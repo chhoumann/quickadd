@@ -48,6 +48,42 @@ describe("TextInputSuggest", () => {
 		document.body.replaceChildren();
 	});
 
+	it("builds a long list in batches, down to its last match", async () => {
+		const input = document.createElement("input");
+		document.body.appendChild(input);
+		const names = Array.from({ length: 250 }, (_, i) => `Note ${i}`);
+		const suggester = new GenericTextSuggester(createApp(), input, names);
+		input.focus();
+		await suggester.onInputChanged();
+		const rows = () => [...document.querySelectorAll<HTMLElement>(".suggestion-item")];
+		expect(rows()).toHaveLength(100);
+
+		// jsdom has no layout, so every scroll is "near the end".
+		document.querySelector(".suggestion")!.dispatchEvent(new Event("scroll"));
+		expect(rows()).toHaveLength(200);
+		document.querySelector(".suggestion")!.dispatchEvent(new Event("scroll"));
+		expect(rows().map((row) => row.textContent)).toEqual(names);
+		expect(new Set(rows().map((row) => row.id)).size).toBe(250);
+		suggester.destroy();
+	});
+
+	it("wraps from the first match to the last of a long list, and back", async () => {
+		const input = document.createElement("input");
+		document.body.appendChild(input);
+		Element.prototype.scrollIntoView ??= () => {};
+		const suggester = new GenericTextSuggester(createApp(), input, Array.from({ length: 250 }, (_, i) => `Note ${i}`));
+		input.focus();
+		await suggester.onInputChanged();
+		const scope = (suggester as unknown as { scope: { trigger: (key: string) => unknown } }).scope;
+		const selected = () => document.querySelector(".suggestion-item.is-selected")?.textContent;
+
+		scope.trigger("ArrowUp");
+		expect(selected()).toBe("Note 249");
+		scope.trigger("ArrowDown");
+		expect(selected()).toBe("Note 0");
+		suggester.destroy();
+	});
+
 	it("keeps focus during suggestion mousedown so click selection can run", async () => {
 		const input = document.createElement("input");
 		input.trigger = (eventName: string) => {
