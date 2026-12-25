@@ -83,14 +83,13 @@ jobs:
         if: >-
             !cancelled() && (github.event_name == 'workflow_dispatch' ||
             needs.changes.outputs.plugin == 'true' || needs.changes.outputs.examples == 'true')
-        name: Vitest (${{ matrix.os }}, ${{ matrix.shard }})
-        runs-on: ${{ matrix.os }}
-        strategy:
+        name: Vitest (Linux, ${{ matrix.shard }})
+        runs-on: ubuntu-latest
+        strategy: &four-shards
             fail-fast: false
             matrix:
-                os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
                 shard: ${{ fromJSON(needs.changes.outputs.plugin != 'false' && '["1/4","2/4","3/4","4/4"]' || '["examples"]') }}
-        steps:
+        steps: &vitest-steps
             - name: Harden Runner
               uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
               with:
@@ -119,6 +118,31 @@ jobs:
                   # Preserve the DST-gap coverage on Windows and macOS.
                   TZ: ${{ runner.os == 'Linux' && 'UTC' || 'America/Los_Angeles' }}
               run: corepack pnpm run test ${{ matrix.shard == 'examples' && 'tests/examplePackages.test.ts tests/scriptApiDocs.test.ts tests/examples/' || format('--shard={0}', matrix.shard) }}
+
+    # As before, platform failures block CI and release preparation on master.
+    # Keep these independent of the required Linux Test check.
+    windows:
+        name: Platform Test (windows-latest, ${{ matrix.shard }})
+        needs: changes
+        if: &platform-tests >-
+            !cancelled() && github.event_name != 'pull_request' &&
+            (github.event_name == 'workflow_dispatch' || needs.changes.outputs.plugin == 'true' ||
+            needs.changes.outputs.examples == 'true')
+        runs-on: windows-latest
+        strategy: *four-shards
+        steps: *vitest-steps
+
+    # Beyond two hosted macOS runners, queue time outweighs the smaller shards.
+    macos:
+        name: Platform Test (macos-latest, ${{ matrix.shard }})
+        needs: changes
+        if: *platform-tests
+        runs-on: macos-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                shard: ${{ fromJSON(needs.changes.outputs.plugin != 'false' && '["1/2","2/2"]' || '["examples"]') }}
+        steps: *vitest-steps
 
     # Required on master. Only accept a skipped matrix when no tests apply.
     test:
