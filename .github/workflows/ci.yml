@@ -16,7 +16,9 @@ permissions:
     contents: read
 
 jobs:
+    # Manual runs always exercise every job and need no comparison.
     changes:
+        if: github.event_name != 'workflow_dispatch'
         permissions:
             actions: read
             contents: read
@@ -78,14 +80,16 @@ jobs:
 
     vitest:
         needs: changes
-        if: needs.changes.outputs.plugin == 'true' || needs.changes.outputs.examples == 'true'
+        if: >-
+            !cancelled() && (github.event_name == 'workflow_dispatch' ||
+            needs.changes.outputs.plugin == 'true' || needs.changes.outputs.examples == 'true')
         name: Vitest (${{ matrix.os }}, ${{ matrix.shard }})
         runs-on: ${{ matrix.os }}
         strategy:
             fail-fast: false
             matrix:
                 os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
-                shard: ${{ fromJSON(needs.changes.outputs.plugin == 'true' && '["1/3","2/3","3/3"]' || '["examples"]') }}
+                shard: ${{ fromJSON(needs.changes.outputs.plugin != 'false' && '["1/4","2/4","3/4","4/4"]' || '["examples"]') }}
         steps:
             - name: Harden Runner
               uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -125,17 +129,18 @@ jobs:
         steps:
             - name: Check all shards
               env:
-                  CHANGES: ${{ needs.changes.result }}
-                  EXPECTED: ${{ (needs.changes.outputs.plugin == 'true' || needs.changes.outputs.examples == 'true') && 'success' || 'skipped' }}
+                  CHANGES_OK: ${{ github.event_name == 'workflow_dispatch' || needs.changes.result == 'success' }}
+                  EXPECTED: ${{ (needs.changes.outputs.plugin != 'false' || needs.changes.outputs.examples == 'true') && 'success' || 'skipped' }}
                   RESULT: ${{ needs.vitest.result }}
               run: |
-                  echo "Changes $CHANGES, Vitest $RESULT (expected $EXPECTED)"
-                  [[ "$CHANGES" == success && "$RESULT" == "$EXPECTED" ]]
+                  echo "Changes OK $CHANGES_OK, Vitest $RESULT (expected $EXPECTED)"
+                  [[ "$CHANGES_OK" == true && "$RESULT" == "$EXPECTED" ]]
 
     build-lint:
         name: Build + Lint
         needs: changes
-        if: needs.changes.outputs.plugin == 'true'
+        if: >-
+            !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.plugin == 'true')
         runs-on: ubuntu-latest
         steps:
             - name: Harden Runner
@@ -165,7 +170,8 @@ jobs:
     docs:
         name: Docs
         needs: changes
-        if: needs.changes.outputs.docs == 'true'
+        if: >-
+            !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.docs == 'true')
         runs-on: ubuntu-latest
         defaults:
             run:
@@ -199,7 +205,7 @@ jobs:
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: docs/node_modules/.astro/assets
-                  key: astro-${{ hashFiles('docs/pnpm-lock.yaml') }}-${{ hashFiles('docs/src/**/*.{png,jpg,jpeg,webp,gif,svg,avif}') }}
+                  key: astro-${{ hashFiles('docs/pnpm-lock.yaml') }}-${{ hashFiles('docs/src/**/*.png', 'docs/src/**/*.gif', 'docs/src/**/*.webp', 'docs/src/**/*.jpg') }}
                   restore-keys: astro-${{ hashFiles('docs/pnpm-lock.yaml') }}-
             - name: Build site
               run: pnpm run build
