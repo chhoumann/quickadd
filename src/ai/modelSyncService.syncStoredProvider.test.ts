@@ -18,6 +18,9 @@ function install(...providers: AIProvider[]): void {
 	settingsStore.setState((state) => ({ ai: { ...state.ai, providers } }));
 }
 
+const edited = { ...provider("target", []), endpoint: "https://edited.example" };
+const edit = () => install(edited);
+
 describe("syncStoredProvider", () => {
 	beforeEach(() => {
 		settingsStore.replaceState(deepClone(DEFAULT_SETTINGS));
@@ -65,6 +68,16 @@ describe("syncStoredProvider", () => {
 
 		await expect(pending).resolves.toBeNull();
 		expect(settingsStore.getState().ai.providers).toEqual([]);
+	});
+
+	it.each([
+		["result", () => discovery.discover.mockImplementation(async () => { edit(); return [{ name: "late" }]; })],
+		["failure", () => discovery.discover.mockImplementation(async () => { edit(); throw new Error("old key"); })],
+	])("returns null and drops the %s when the connection is edited meanwhile", async (_what, arrange) => {
+		install(provider("target", []));
+		arrange();
+		await expect(syncStoredProvider(undefined, "target")).resolves.toBeNull();
+		expect(settingsStore.getState().ai.providers).toEqual([edited]);
 	});
 
 	it("never mutates another provider", async () => {

@@ -313,6 +313,20 @@ describe("autoSyncEnabledProviders", () => {
 		expect(stored.models.map((m) => m.name)).toContain("gpt-6-sol");
 	});
 
+	it("leaves the models of a newer successful sync alone", async () => {
+		storeState.ai.providers = [makeProvider({ lastModelSync: { at: 1 } })];
+		const refreshed = makeProvider({
+			models: [{ name: "gpt-4o", maxTokens: 200000 }],
+			lastModelSync: { at: Date.now() + 60_000 },
+		});
+		mocks.discoverProviderModelsMock.mockImplementation(async () => {
+			storeState.ai.providers = [refreshed];
+			return [{ name: "gpt-4o", maxTokens: 100000 }];
+		});
+		await autoSyncEnabledProviders(undefined);
+		expect(storeState.ai.providers).toEqual([refreshed]);
+	});
+
 	it("respects the online-features gate", async () => {
 		storeState.disableOnlineFeatures = true;
 		expect(await autoSyncEnabledProviders(undefined)).toEqual([]);

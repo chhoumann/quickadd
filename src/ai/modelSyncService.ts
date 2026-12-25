@@ -87,7 +87,7 @@ export async function syncProviderModels(
  * meantime survive (a model the user deleted comes back only if the source
  * still lists it). The outcome is recorded in `lastModelSync` either way.
  * Rethrows on failure; resolves to the discovered models, or null when the
- * provider was removed before the request returned.
+ * provider was removed, or its connection edited, before the request returned.
  */
 export async function syncStoredProvider(
 	app: App | undefined,
@@ -116,8 +116,8 @@ export async function syncStoredProvider(
 			...current.ai,
 			providers: current.ai.providers.map((provider) => {
 				if (provider.id !== providerId) return provider;
-				present = true;
 				if (!sameConnection(stored, provider)) return provider;
+				present = true;
 				return {
 					...provider,
 					models: discovered
@@ -129,8 +129,9 @@ export async function syncStoredProvider(
 		},
 	}));
 
+	if (!present) return null;
 	if (failure) throw failure.error;
-	return present ? (discovered ?? []) : null;
+	return discovered ?? [];
 }
 
 /**
@@ -212,6 +213,9 @@ export async function autoSyncEnabledProviders(
 			const result = synced.get(providerIdentity(provider));
 			// A connection edited meanwhile has not been synced yet.
 			if (!result || !sameConnection(result.from, provider)) return provider;
+			// The provider's page may have synced it again while others were pending.
+			const newer = (provider.lastModelSync?.at ?? 0) > (result.lastModelSync?.at ?? 0);
+			if (newer && !provider.lastModelSync?.error) return provider;
 			const error = result.lastModelSync?.error;
 			const models = mergeSyncedModels(provider.models, result.discovered);
 			const { added, updated } = diffModelLists(provider.models, models);
@@ -222,12 +226,10 @@ export async function autoSyncEnabledProviders(
 				added === 0 &&
 				updated === 0
 			) {
-				repeatedSyncs.set(providerIdentity(provider), Date.now());
+				repeatedSyncs.set(providerIdentity(provider), result.lastModelSync?.at ?? Date.now());
 				return provider;
 			}
 			changed = true;
-			// The provider's page may have synced it again while others were pending.
-			const newer = (provider.lastModelSync?.at ?? 0) > (result.lastModelSync?.at ?? 0);
 			return { ...provider, models, lastModelSync: newer ? provider.lastModelSync : result.lastModelSync };
 		});
 		return changed ? { ...current, ai: { ...current.ai, providers } } : current;
