@@ -2,6 +2,7 @@ import type { Model, ModelRef } from "./ai/Provider";
 import { DefaultProviders, type AIProvider } from "./ai/Provider";
 import type IChoice from "./types/choices/IChoice";
 import { DEFAULT_DATE_ALIASES } from "./utils/dateAliases";
+import type { DisplacedCommand } from "./types/hotkeyPresetAssistant";
 
 /** Position of the "New note from template" row in the Run QuickAdd launcher. */
 type TemplateFolderLauncherRowPosition = "off" | "top" | "bottom";
@@ -68,6 +69,15 @@ export interface QuickAddSettings {
 	dateAliases: Record<string, string>;
 	/** Whether date fields show their calendar. The calendar button in each date field toggles it. */
 	showDateCalendar: boolean;
+	hotkeyPresetAssistant: {
+		/** Each command group's expanded state, by block id. Missing: the group's own `defaultOpen`. */
+		groupOpen: Record<string, boolean>;
+		/** Individual column visibility, shared across every group and the Displaced table's header. */
+		individualColumnOpen: boolean;
+		displacedOpen: boolean;
+		/** Hotkeys taken from other commands by an Apply/Set/Override, pending Restore. */
+		displaced: DisplacedCommand[];
+	};
 	ai: {
 		// A configured model's name or the "Ask me" sentinel.
 		defaultModel: Model["name"];
@@ -132,6 +142,12 @@ export const DEFAULT_SETTINGS: QuickAddSettings = {
 	enableTemplatePropertyTypes: false,
 	dateAliases: DEFAULT_DATE_ALIASES,
 	showDateCalendar: true,
+	hotkeyPresetAssistant: {
+		groupOpen: {},
+		individualColumnOpen: false,
+		displacedOpen: true,
+		displaced: [],
+	},
 	ai: {
 		defaultModel: "Ask me",
 		defaultSystemPrompt: `As an AI assistant within Obsidian, your primary goal is to help users manage their ideas and knowledge more effectively. Format your responses using Markdown syntax. Please use the [[Obsidian]] link format. You can write aliases for the links by writing [[Obsidian|the alias after the pipe symbol]]. To use mathematical notation, use LaTeX syntax. LaTeX syntax for larger equations should be on separate lines, surrounded with double dollar signs ($$). You can also inline math expressions by wrapping it in $ symbols. For example, use $$w_{ij}^{\\text{new}}:=w_{ij}^{\\text{current}}+\\eta\\cdot\\delta_j\\cdot x_{ij}$$ on a separate line, but you can write "($\\eta$ = learning rate, $\\delta_j$ = error term, $x_{ij}$ = input)" inline.`,

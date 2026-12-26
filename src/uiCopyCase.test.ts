@@ -92,6 +92,7 @@ describe("settings tab copy", () => {
 			dateAliases: vi.fn(),
 			globalVariables: vi.fn(),
 			developmentInfo: vi.fn(),
+			hotkeys: vi.fn(),
 		}, true);
 
 		// Pages (Advanced) hold their own groups; check their copy too.

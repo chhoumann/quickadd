@@ -1,7 +1,7 @@
-import type { App, SettingPage, SettingTab } from "obsidian";
+import type { App, Modifier, SettingPage, SettingTab } from "obsidian";
 import { Notice } from "obsidian";
 import { log } from "../logger/logManager";
-import { getAppSetting } from "./obsidianInternals";
+import { getAppSetting, type HotkeySettingTab } from "./obsidianInternals";
 
 /** Opens a plugin's settings tab. Returns false if the internal API is unavailable or throws. */
 export function tryOpenPluginSettings(app: App, pluginId: string): boolean {
@@ -82,6 +82,58 @@ export function retitleSettingPage(app: App, page: SettingPage, title: string): 
 	page.title = title;
 	page.titlebarEl.querySelector(".setting-page-title")?.setText(title);
 	getAppSetting(app)?.updatePageTitle?.();
+}
+
+/** Opens Obsidian's Hotkeys settings tab. Returns null when unavailable or on error. */
+function openHotkeysTab(app: App): HotkeySettingTab | null {
+	try {
+		const setting = getAppSetting(app);
+		if (!setting?.open || !setting?.openTabById) {
+			log.logMessage("QuickAdd: Obsidian's Hotkeys settings tab is unavailable.");
+			return null;
+		}
+		setting.open();
+		return setting.openTabById("hotkeys") ?? null;
+	} catch (error) {
+		log.logMessage(`QuickAdd: Failed to open the Hotkeys settings tab: ${error}`);
+		return null;
+	}
+}
+
+/**
+ * Opens Obsidian's Hotkeys tab filtered by command name, for the Hotkey Preset
+ * Assistant's command links. The tab's search box is not ready the instant
+ * `openTabById` returns, so the filter is applied on the next tick.
+ */
+export function openHotkeySettingsForCommand(app: App, commandName: string): boolean {
+	const tab = openHotkeysTab(app);
+	if (!tab) return false;
+	window.setTimeout(() => {
+		tab.searchComponent?.setValue?.(commandName);
+		tab.searchComponent?.inputEl?.dispatchEvent(new Event("input"));
+	}, 0);
+	return true;
+}
+
+/**
+ * Opens Obsidian's Hotkeys tab filtered by a specific hotkey, for the Hotkey
+ * Preset Assistant's hotkey chips. `modifiers` must already be resolved (no
+ * literal `Mod`) or the filter silently matches nothing.
+ */
+export function openHotkeySettingsForHotkey(
+	app: App,
+	hotkey: { modifiers: Modifier[]; key: string },
+): boolean {
+	const tab = openHotkeysTab(app);
+	if (!tab) return false;
+	window.setTimeout(() => {
+		if (typeof tab.setActiveHotkeyFilter === "function") {
+			tab.setActiveHotkeyFilter(hotkey);
+		} else {
+			tab.setHotkeyFilter?.(hotkey);
+		}
+	}, 0);
+	return true;
 }
 
 /**

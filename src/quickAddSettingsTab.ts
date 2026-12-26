@@ -52,6 +52,7 @@ import {
 } from "./utils/openPluginSettings";
 import { storedProviders } from "./gui/ai/aiSettingsState";
 import { isCancellationError } from "./utils/errorUtils";
+import { renderHotkeyPresetAssistant } from "./gui/hotkeyPresetAssistant/hotkeyPresetAssistantView";
 
 const AI_KEY_PREFIX = "ai.";
 
@@ -200,7 +201,13 @@ export class QuickAddSettingsTab extends PluginSettingTab {
 			dateAliases: (setting) => this.renderDateAliases(setting),
 			globalVariables: (setting) => this.renderGlobalVariablesView(setting),
 			developmentInfo: (setting) => this.renderDevInfo(setting),
+			hotkeys: (setting) => this.renderHotkeys(setting),
 		}, __IS_DEV_BUILD__, createAIAssistantPage(this.app), this.templateFoldersList());
+	}
+
+	private renderHotkeys(setting: Setting): () => void {
+		this.prepareFullWidthSetting(setting);
+		return renderHotkeyPresetAssistant(setting.controlEl, this.app, this.plugin.manifest.id);
 	}
 
 	private templateFoldersList(): SettingDefinitionGroup<SettingsKey> | SettingDefinitionList<SettingsKey> {

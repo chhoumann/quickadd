@@ -21,7 +21,8 @@ type SettingsRenderers = Record<
 	| "packages"
 	| "dateAliases"
 	| "globalVariables"
-	| "developmentInfo",
+	| "developmentInfo"
+	| "hotkeys",
 	(setting: Setting) => void | (() => void)
 >;
 
@@ -124,6 +125,17 @@ export function createSettingDefinitions(
 					name: "Show icon in sidebar",
 					desc: "Add QuickAdd icon to the sidebar ribbon. Requires a reload.",
 					control: { type: "toggle", key: "enableRibbonIcon" },
+				},
+			],
+		},
+		{
+			type: "group",
+			heading: "Hotkeys",
+			items: [
+				{
+					name: "Hotkey preset assistant",
+					desc: "See QuickAdd's commands and their current hotkey at a glance, and apply recommended hotkeys without losing whatever they'd replace.",
+					render: render.hotkeys,
 				},
 			],
 		},
