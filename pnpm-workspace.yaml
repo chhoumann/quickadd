@@ -5,7 +5,7 @@
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   # Ours: Obsidian E2E runner (remove after 2027-01-03 UTC).
-  - obsidian-e2e@0.19.1
+  - obsidian-e2e@0.19.3
 
 # esbuild's postinstall only swaps its JS launcher for the native binary;
 # the JS API finds the platform package without it.
