@@ -220,6 +220,26 @@ describe.each(prompts)("$name suggestions", ({ Prompt }) => {
 		expect(input.value).toBe("x ^to");
 	});
 
+	it("ignores a pick after the cursor moved to another token", async () => {
+		let asked = 0;
+		const { input } = open(Prompt, { suggest: (context) => (asked++ ? new Promise(() => {}) : dates(context)) });
+		await type(input, "^to and ^to");
+		input.setSelectionRange(3, 3);
+		await press(input, "Enter");
+		expect(input.value).toBe("^to and ^to");
+	});
+
+	it("asks the script about the latest text before Enter picks a tag", async () => {
+		const { input } = open(Prompt, { suggest: ({ value }) => (value.startsWith("mine") ? [] : undefined) });
+		await type(input, "#vault");
+		expect(rows()).toEqual(["#vault-tag"]);
+		// Enter lands before the input event's debounce has run.
+		input.value = "mine #vault";
+		input.setSelectionRange(11, 11);
+		await press(input, "Enter");
+		expect(input.value).toBe("mine #vault");
+	});
+
 	it("opens nothing when an answer arrives after the prompt closed", async () => {
 		const late = deferred<string[]>();
 		const latePreview = deferred<string>();

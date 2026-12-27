@@ -316,7 +316,7 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 	private destroyed = false;
 	private currentQuery = "";
 	// The input text the shown list was built for.
-	protected listQuery: string | null = null;
+	private listQuery: string | null = null;
 
 	private globalClickListener: (event: MouseEvent) => void;
 	private globalWheelListener: (event: WheelEvent) => void;
