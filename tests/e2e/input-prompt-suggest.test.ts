@@ -98,6 +98,30 @@ it("picks a clicked row and keeps the field focused", async () => {
 	expect(await answer()).toBe("pending");
 });
 
+it("keeps [[ and # working beside a script that filters its own list", async () => {
+	const { obsidian, sandbox } = getContext();
+	await seedVaultFile(obsidian, sandbox, "Household budget.md", "#household");
+	await page(`(() => {
+		const books = ["Dune", "Emma"];
+		window.__qaAnswer = "pending";
+		void app.plugins.plugins.quickadd.api.inputPrompt("Book", "", "", {
+			suggest: ({ value }) => books.filter((title) => title.includes(value)),
+		}).then((answer) => { window.__qaAnswer = answer; }, () => { window.__qaAnswer = "cancelled"; });
+		return true;
+	})()`);
+	await waitForElement(obsidian, FIELD);
+	await insertText(obsidian, "[[Household bud");
+	await waitForElement(obsidian, ".qaFileSuggestionItem");
+	await pressKey(obsidian, "Tab");
+	await expect.poll(fieldValue, POLL_OPTS).toMatch(/^\[\[.*Household budget.*\]\]$/);
+	const link = await fieldValue();
+	await insertText(obsidian, " #househ");
+	await expect.poll(rows, POLL_OPTS).toEqual(["#household"]);
+	await pressKey(obsidian, "Tab");
+	await expect.poll(fieldValue, POLL_OPTS).toBe(`${link} #household`);
+	expect(await answer()).toBe("pending");
+});
+
 it("leaves [[ to QuickAdd's note suggestions, in one list", async () => {
 	const { obsidian, sandbox } = getContext();
 	await seedVaultFile(obsidian, sandbox, "Household budget.md", "# Budget");

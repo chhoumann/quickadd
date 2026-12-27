@@ -268,7 +268,7 @@ try {
 
 #### Suggestions and a live preview {#input-prompt-suggestions}
 
-`suggest` and `preview` are functions you pass to `inputPrompt` or `wideInputPrompt`. QuickAdd calls them as the user types. Both can be async: only the answer for the latest text is shown.
+`suggest` and `preview` are functions you pass to `inputPrompt` or `wideInputPrompt`. QuickAdd calls `suggest` as the user types, and `preview` when the prompt opens and whenever the text changes. Both can be async: only the answer for the latest text is shown.
 
 Return strings from `suggest` to complete the whole field:
 
@@ -300,11 +300,9 @@ module.exports = async ({ quickAddApi, variables, obsidian: { moment } }) => {
 		const token = matchBefore(/\B([\^#+])([^\^#+]*)/);
 		if (!token) return;
 		const [, symbol, query] = token;
-		const matches = sources[symbol]
-			.filter(({ label }) => label.toLowerCase().includes(query.toLowerCase()));
-		// Nothing to add here, so leave the text to QuickAdd's [[ and # suggestions.
-		if (!matches.length) return;
-		return matches.map((item) => ({ ...item, insertText: `${symbol}${item.label} `, replace: token }));
+		return sources[symbol]
+			.filter(({ label }) => label.toLowerCase().includes(query.toLowerCase()))
+			.map((item) => ({ ...item, insertText: `${symbol}${item.label} `, replace: token }));
 	};
 
 	const preview = ({ value }) => {
@@ -335,16 +333,17 @@ Both functions receive:
 | `label` | The text in the list |
 | `detail` | (Optional) Muted text at the end of the row |
 | `insertText` | (Optional) The text that picking the row types. Defaults to `label` |
-| `replace` | (Optional) `{ start, end }`, the part of `value` it replaces. Defaults to the whole field. A range outside `value` is reported as an error |
+| `replace` | (Optional) `{ start, end }`, the part of `value` it replaces. Defaults to the whole field. With `null`, as from a `matchBefore` that found nothing, the suggestion is not offered |
 | `cursorOffset` | (Optional) Where the cursor lands inside `insertText`. Defaults to its end |
+| `render` | (Optional) `(el) => void`: draws the row itself, for example with an icon. `label` shows if it fails |
 
 `preview` returns a string or a DOM node. Return nothing or an empty string to hide the preview.
 
 **Keyboard:** While the list is open, **↑** and **↓** move through it, **Enter** and **Tab** pick the highlighted row, and **Escape** closes the list but not the prompt. The keys work as usual again once it is closed.
 
-**QuickAdd's own suggestions:** The prompt keeps suggesting [tags after `#` and notes after `[[`](/docs/SuggesterSystem/) wherever `suggest` returns nothing or `false`. When it returns an array, even an empty one, only your suggestions are used for that text.
+**QuickAdd's own suggestions:** [Notes after `[[` and tags after `#`](/docs/SuggesterSystem/) show whenever `suggest` has nothing to offer: it returns nothing, `false` or an empty array.
 
-If one of the functions throws or rejects, QuickAdd shows the error once and the prompt keeps working. When a run's prompts are answered outside Obsidian, as with the [CLI](/docs/Advanced/CLI/), neither function is called.
+If one of the functions throws or rejects, or a suggestion has no label or a `replace` outside the text, QuickAdd shows the error once and the prompt keeps working. When a run's prompts are answered outside Obsidian, as with the [CLI](/docs/Advanced/CLI/), neither function is called.
 
 ### `wideInputPrompt(header: string, placeholder?: string, value?: string, options?: { cursorAtEnd?: boolean, suggest?: Function, preview?: Function, imagePaste?: { sourcePath?: string } }): Promise<string>`
 Opens a wider prompt for longer text input (multi-line).

@@ -158,6 +158,28 @@ describe("TextInputSuggest", () => {
 		);
 	});
 
+	it("leaves the field's state to another list that has opened on it", async () => {
+		class OtherSuggest extends DeferredSuggest {}
+		const input = document.createElement("input");
+		document.body.appendChild(input);
+		const [first, second] = [new DeferredSuggest(createApp(), input), new OtherSuggest(createApp(), input)];
+		input.focus();
+		for (const suggest of [first, second]) {
+			const opened = suggest.onInputChanged();
+			suggest.resolvePending?.(["row"]);
+			await opened;
+		}
+
+		first.close();
+		const list = document.querySelector("[role=listbox]")!;
+		expect(input.getAttribute("aria-controls")).toBe(list.id);
+		expect(input.getAttribute("aria-expanded")).toBe("true");
+		expect(input.getAttribute("aria-activedescendant")).toBe(list.querySelector("[role=option]")!.id);
+		second.close();
+		expect(input.getAttribute("aria-expanded")).toBe("false");
+		expect(input.hasAttribute("aria-activedescendant")).toBe(false);
+	});
+
 	it("exposes the input as a combobox wired to the listbox and active option", async () => {
 		const input = document.createElement("input");
 		input.trigger = (eventName: string) => {

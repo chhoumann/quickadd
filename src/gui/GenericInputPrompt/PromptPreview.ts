@@ -27,6 +27,8 @@ export class PromptPreview {
 	}
 
 	private async renderLatest(update: number): Promise<void> {
+		// The prompt's constructor makes the first one, before a subclass is ready.
+		await Promise.resolve();
 		try {
 			const content = await this.render(readInputPromptContext(this.inputEl));
 			if (update !== this.latestUpdate) return;

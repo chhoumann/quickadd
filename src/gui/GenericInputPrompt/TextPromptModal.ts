@@ -1,9 +1,8 @@
 import type { App } from "obsidian";
 import { ButtonComponent, Modal } from "obsidian";
 import type { TextComponent, TextAreaComponent } from "obsidian";
-import { FileSuggester } from "../suggesters/fileSuggester";
-import { TagSuggester } from "../suggesters/tagSuggester";
-import { ScriptSuggester } from "../suggesters/scriptSuggester";
+import { PromptSuggester } from "../suggesters/promptSuggester";
+import { vaultSuggestions } from "../suggesters/vaultSuggestions";
 import { PromptPreview } from "./PromptPreview";
 import { InputPromptDraftHandler } from "../../utils/InputPromptDraftHandler";
 import type { InputPromptOptions } from "../../types/inputPrompt";
@@ -33,9 +32,7 @@ export abstract class TextPromptModal<
 	private readonly placeholder: string;
 	private readonly draftHandler: InputPromptDraftHandler;
 	private readonly description?: string;
-	private fileSuggester: FileSuggester;
-	private tagSuggester: TagSuggester;
-	private scriptSuggester?: ScriptSuggester;
+	private suggester?: PromptSuggester;
 	private preview?: PromptPreview;
 	private imagePasteHandle?: ImagePasteHandle;
 	private readonly peek: InputPromptPeek;
@@ -74,7 +71,7 @@ export abstract class TextPromptModal<
 			getValue: () => this.input,
 			setValue: (value) => {
 				this.input = value;
-				this.preview?.update();
+				this.refreshPreview();
 			},
 			markDraftChanged: () => this.draftHandler.markChanged(),
 			persistDraft: () => this.persistDraft(),
@@ -83,7 +80,11 @@ export abstract class TextPromptModal<
 
 		this.display();
 		this.open();
-		this.attachSuggesters();
+		const { suggest, linkSourcePath } = this.options ?? {};
+		this.suggester = new PromptSuggester(this.app, this.inputComponent.inputEl, [
+			...(suggest ? [suggest] : []),
+			...vaultSuggestions(this.app, linkSourcePath),
+		]);
 	}
 
 	private display() {
@@ -123,10 +124,11 @@ export abstract class TextPromptModal<
 		);
 		if (this.options?.preview) {
 			this.preview = new PromptPreview(
-				mainContentContainer,
+				this.previewHost(mainContentContainer),
 				this.inputComponent.inputEl,
 				this.options.preview,
-				() => this.repositionSuggesters(),
+				// Its height moves the input, and the list belongs next to it.
+				() => this.suggester?.reposition(),
 			);
 		}
 		this.createButtonBar(mainContentContainer);
@@ -176,6 +178,11 @@ export abstract class TextPromptModal<
 	protected abstract shouldSubmit(evt: KeyboardEvent): boolean;
 
 	protected disposeInput(): void {}
+
+	/** Where the `preview` option's region goes: after the field. */
+	protected previewHost(container: HTMLElement): HTMLElement {
+		return container;
+	}
 
 	private createButton(
 		container: HTMLElement,
@@ -295,6 +302,10 @@ export abstract class TextPromptModal<
 	protected onInputChanged(value: string) {
 		this.draftHandler.markChanged();
 		this.input = value;
+		this.refreshPreview();
+	}
+
+	protected refreshPreview(): void {
 		this.preview?.update();
 	}
 
@@ -306,27 +317,6 @@ export abstract class TextPromptModal<
 
 	private persistDraft() {
 		this.draftHandler.persist(this.input, this.didSubmit);
-	}
-
-	private attachSuggesters() {
-		const { inputEl } = this.inputComponent;
-		// First, so it has been asked about the text by the time the others look.
-		if (this.options?.suggest) {
-			this.scriptSuggester = new ScriptSuggester(this.app, inputEl, this.options.suggest);
-		}
-		this.fileSuggester = new FileSuggester(this.app, inputEl, {
-			sourcePath: this.options?.linkSourcePath,
-		});
-		this.tagSuggester = new TagSuggester(this.app, inputEl);
-		this.fileSuggester.deferTo = this.scriptSuggester;
-		this.tagSuggester.deferTo = this.scriptSuggester;
-	}
-
-	/** The preview's height moves the input, and the list belongs next to it. */
-	private repositionSuggesters() {
-		this.scriptSuggester?.reposition();
-		this.fileSuggester?.reposition();
-		this.tagSuggester?.reposition();
 	}
 
 	private removeInputListener() {
@@ -354,15 +344,10 @@ export abstract class TextPromptModal<
 		this.peek.onHostClosed();
 		this.resolveInput();
 		this.removeInputListener();
-		// Tear down the suggesters deterministically. close() intentionally keeps
-		// each suggester's input/focus/blur listeners and its instanceMap entry
-		// alive so typing can reopen the dropdown; destroy() removes those and,
-		// via close(), the popper plus the global document/window listeners - so
-		// nothing lingers past the modal (and nothing leaks if the dropdown was
-		// still open at teardown). Optional-chained for the constructor-throw path.
-		this.scriptSuggester?.destroy();
-		this.fileSuggester?.destroy();
-		this.tagSuggester?.destroy();
+		// close() keeps the suggester's input listeners alive so typing can reopen
+		// the list; destroy() removes those too, and any list still open.
+		// Optional-chained for the constructor-throw path.
+		this.suggester?.destroy();
 		this.preview?.destroy();
 		super.onClose();
 	}

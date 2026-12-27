@@ -301,11 +301,6 @@ const instanceMap = new WeakMap<
 export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 	protected app: App;
 	protected inputEl: HTMLInputElement | HTMLTextAreaElement;
-	/**
-	 * A suggester on the same input that goes first. While it claims the text,
-	 * this one stays closed, so one input never shows two lists.
-	 */
-	public deferTo?: { claimsInput(): Promise<boolean> };
 
 	private scope: Scope;
 	private suggestEl: HTMLElement;
@@ -375,7 +370,9 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 		// False keeps the key from the page. There, Escape in a textarea focuses the
 		// open note; the prompt takes the focus back, which opens the list again.
 		this.scope.register([], "Escape", () => {
-			this.dismissAll();
+			// A keystroke just before may still be waiting to refresh the list.
+			this.debouncedOnInputChanged.cancel();
+			this.close();
 			return false;
 		});
 		this.acceptOn("Enter");
@@ -425,17 +422,6 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 		this.globalBlurListener = this.close.bind(this);
 	}
 
-	/**
-	 * Closes the list for the text as it is now, also when a keystroke just
-	 * before is still waiting to refresh it, here or in the input's other lists.
-	 */
-	private dismissAll(): void {
-		for (const suggester of instanceMap.get(this.inputEl)?.values() ?? []) {
-			suggester.debouncedOnInputChanged.cancel();
-			suggester.close();
-		}
-	}
-
 	/** Makes `key` pick the highlighted suggestion while the list is open. */
 	protected acceptOn(key: "Enter" | "Tab"): void {
 		this.scope.register([], key, (event) => {
@@ -477,14 +463,6 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 		const requestId = ++this.currentRequestId;
 		this.currentQuery = inputStr;
 		try {
-			if (this.deferTo) {
-				const claimed = await this.deferTo.claimsInput();
-				if (requestId !== this.currentRequestId) return;
-				if (claimed) {
-					this.close();
-					return;
-				}
-			}
 			const suggestions = await this.getSuggestions(inputStr);
 			if (requestId !== this.currentRequestId) return;
 			if (!suggestions?.length) {

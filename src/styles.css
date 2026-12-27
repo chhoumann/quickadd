@@ -682,6 +682,13 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 	overflow-wrap: anywhere;
 }
 
+/* The date prompt has its own box for it, with a label and the aliases. */
+.quickAddModal .vdate-preview-container > .qa-prompt-preview {
+	margin-top: 0;
+	font-size: inherit;
+	line-height: inherit;
+}
+
 .quickAddModal .qa-prompt-preview:empty {
 	display: none;
 }

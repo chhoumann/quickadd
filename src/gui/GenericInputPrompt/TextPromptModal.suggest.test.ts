@@ -217,37 +217,97 @@ describe.each(prompts)("$name suggestions", ({ Prompt }) => {
 		expect(input.isConnected).toBe(true);
 	});
 
-	it("offers QuickAdd's own tags only where the script returns nothing", async () => {
-		const { input } = open(Prompt, {
-			suggest: ({ value }) => (value.startsWith("none") ? [] : value.startsWith("mine") ? ["mine"] : undefined),
-		});
-		await type(input, "#vault");
+	it.each([
+		{ gives: "nothing", answer: undefined },
+		{ gives: "null", answer: null },
+		{ gives: "false", answer: false },
+		{ gives: "an empty array", answer: [] },
+		{ gives: "only empty items", answer: [false, null, undefined, ""] as never },
+		{ gives: "a replace from a failed matchBefore", answer: [{ label: "x", replace: null }] },
+	] as const)("offers QuickAdd's own tags when the script gives $gives", async ({ answer }) => {
+		const { input, outcome } = open(Prompt, { suggest: () => answer });
+		await type(input, "rent #vault");
 		expect(rows()).toEqual(["#vault-tag"]);
-		await type(input, "none #vault");
-		expect(rows()).toEqual([]);
-		await type(input, "mine #vault");
-		expect(rows()).toEqual(["mine"]);
-		expect(document.querySelectorAll(".suggestion-container")).toHaveLength(1);
-	});
-
-	it("treats false like nothing: no error, and QuickAdd's own tags", async () => {
-		const { input } = open(Prompt, { suggest: ({ value }) => value.startsWith("mine") && ["mine"] });
-		await type(input, "#vault");
-		expect(rows()).toEqual(["#vault-tag"]);
+		expect(document.querySelector("mark")?.textContent).toBe("vault");
+		await press(input, "Tab");
+		expect(input.value).toBe("rent #vault-tag");
+		expect(outcome).not.toHaveBeenCalled();
 		expect(logged.logWarning).not.toHaveBeenCalled();
 	});
 
-	it("hands the field's list to the script's without telling screen readers it closed", async () => {
-		const { input } = open(Prompt, { suggest: ({ value }) => value.startsWith("mine") && ["mine"] });
+	it("shows the script's suggestions instead of QuickAdd's, in the one list", async () => {
+		const { input } = open(Prompt, { suggest: ({ value }) => value.startsWith("mine") && ["my row"] });
 		await type(input, "#vault");
-		await type(input, "mine #vault");
-		const list = document.querySelector("[role=listbox]")!;
-		expect(input.getAttribute("aria-controls")).toBe(list.id);
-		expect(input.getAttribute("aria-expanded")).toBe("true");
-		expect(input.getAttribute("aria-activedescendant")).toBe(list.querySelector("[role=option]")!.id);
-		await press(input, "Escape");
-		expect(input.getAttribute("aria-expanded")).toBe("false");
-		expect(input.hasAttribute("aria-activedescendant")).toBe(false);
+		expect(rows()).toEqual(["#vault-tag"]);
+		// Enter before the list has caught up with the text picks from its new rows.
+		input.value = "mine #vault";
+		input.setSelectionRange(11, 11);
+		await press(input, "Enter");
+		expect(input.value).toBe("my row");
+		expect(document.querySelectorAll(".suggestion-container")).toHaveLength(0);
+	});
+
+	it.each([
+		{ item: 2024, shows: "2024" },
+		{ item: { label: 2024 }, shows: "2024" },
+		{ item: { label: "Rent", detail: false }, shows: "Rent" },
+		{ item: { label: "Rent", detail: null }, shows: "Rent" },
+		{ item: { label: "Rent", detail: 0 }, shows: "Rent | 0" },
+		{ item: { label: "Rent", insertText: false }, shows: "Rent" },
+	])("reads $item as $shows", async ({ item, shows }) => {
+		const { input } = open(Prompt, { suggest: () => [item as never] });
+		await type(input, "x");
+		expect(rows()).toEqual([shows]);
+		await press(input, "Enter");
+		expect(input.value).toBe(shows.split(" | ")[0]);
+		expect(logged.logWarning).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		{ why: "an object without a label", bad: { name: "Rent" } },
+		{ why: "a blank label", bad: { label: " " } },
+	])("leaves out $why, reports it once, and keeps the rest", async ({ bad }) => {
+		const { input } = open(Prompt, { suggest: () => [bad as never, "Rent"] });
+		await type(input, "x");
+		await type(input, "xy");
+		expect(rows()).toEqual(["Rent"]);
+		expect(logged.logWarning).toHaveBeenCalledTimes(1);
+	});
+
+	it("lets a suggestion draw its own row", async () => {
+		const { input } = open(Prompt, {
+			suggest: () => [{ label: "drawn", render: (el) => el.createEl("em", { text: "mine" }) }],
+		});
+		await type(input, "x");
+		expect(document.querySelector(".suggestion-item")?.innerHTML).toBe("<em>mine</em>");
+	});
+
+	it.each([
+		{ how: "throws", render: (el: HTMLElement) => { el.createSpan({ text: "half" }); throw new Error("broken script"); } },
+		{ how: "draws nothing", render: () => {} },
+	])("shows the label when render $how", async ({ render }) => {
+		const { input } = open(Prompt, { suggest: () => [{ label: "Rent", detail: "Fri", render }] });
+		await type(input, "x");
+		expect(rows()).toEqual(["Rent | Fri"]);
+	});
+
+	it("leaves Enter to an input method that is composing", async () => {
+		const { input } = open(Prompt, { suggest: dates });
+		await type(input, "^to");
+		await press(input, "Enter", { isComposing: true });
+		expect(input.value).toBe("^to");
+		expect(rows()).toHaveLength(2);
+	});
+
+	it("matches before the cursor whatever the pattern's flags", async () => {
+		const suggest = vi.fn();
+		const { input } = open(Prompt, { suggest });
+		await type(input, "one\ntwo #bi", "one\ntwo #bi".length);
+		const { matchBefore } = suggest.mock.lastCall![0];
+		for (const pattern of [/#(\w*)/, /#(\w*)$/, /#(\w*)/g, /#(\w*)/y, /#(\w*)/m]) {
+			expect(matchBefore(pattern)?.[1], String(pattern)).toBe("bi");
+		}
+		expect(matchBefore(/one$/m)).toBeNull();
 	});
 
 	it("shows the answer for the latest text when answers arrive out of order", async () => {
@@ -279,17 +339,6 @@ describe.each(prompts)("$name suggestions", ({ Prompt }) => {
 		expect(input.value).toBe("^to and ^to");
 	});
 
-	it("asks the script about the latest text before Enter picks a tag", async () => {
-		const { input } = open(Prompt, { suggest: ({ value }) => (value.startsWith("mine") ? [] : undefined) });
-		await type(input, "#vault");
-		expect(rows()).toEqual(["#vault-tag"]);
-		// Enter lands before the input event's debounce has run.
-		input.value = "mine #vault";
-		input.setSelectionRange(11, 11);
-		await press(input, "Enter");
-		expect(input.value).toBe("mine #vault");
-	});
-
 	it("opens nothing when an answer arrives after the prompt closed", async () => {
 		const late = deferred<string[]>();
 		const latePreview = deferred<string>();
@@ -309,7 +358,8 @@ describe.each(prompts)("$name suggestions", ({ Prompt }) => {
 	it.each([
 		{ how: "throws", fail: () => { throw new Error("broken script"); } },
 		{ how: "rejects", fail: () => Promise.reject(new Error("broken script")) },
-		{ how: "returns something else", fail: () => 5 as never },
+		{ how: "returns a number", fail: () => 5 as never },
+		{ how: "returns a string", fail: () => "Rent" as never },
 	])("keeps the prompt working, and warns once, when suggest $how", async ({ fail }) => {
 		const { input, outcome } = open(Prompt, { suggest: fail });
 		await type(input, "a");
@@ -403,6 +453,45 @@ describe.each(prompts)("$name preview", ({ Prompt }) => {
 		await press(input, "Enter", { ctrlKey: true });
 		expect(outcome).toHaveBeenCalledWith({ answer: "worse" });
 		expect(logged.logWarning).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps the newer answer when an older one fails late", async () => {
+		const old = deferred<never>();
+		const { input } = open(Prompt, {
+			preview: ({ value }) => (value === "a" ? old.promise.then(() => { throw new Error("broken script"); }) : "newer"),
+		});
+		await type(input, "a");
+		await type(input, "ab");
+		old.resolve(undefined as never);
+		await settle();
+		expect(preview()?.textContent).toBe("newer");
+	});
+
+	it("follows text inserted from the note while peeking", async () => {
+		app = { ...app, workspace: makeFakeApp("selected text").workspace } as unknown as App;
+		const { input } = open(Prompt, { allowPeek: true, preview: ({ value }) => `Creates ${value}` }, "a ");
+		await settle();
+		expect(preview()?.textContent).toBe("Creates a ");
+		input.setSelectionRange(2, 2);
+		[...document.querySelectorAll("button")].find((button) => button.textContent === "Peek at note")!.click();
+		[...document.querySelectorAll("button")].find((button) => /^Insert/.test(button.textContent ?? ""))!.click();
+		await settle();
+		expect(input.value).toBe("a selected text");
+		expect(preview()?.textContent).toBe("Creates a selected text");
+	});
+
+	it("moves the open list along when its height moves the field", async () => {
+		const answer = deferred<string>();
+		let top = 300;
+		const { input } = open(Prompt, { suggest: () => ["Rent"], preview: ({ value }) => value && answer.promise });
+		input.getBoundingClientRect = () => new DOMRect(0, top, 400, 30);
+		await type(input, "x");
+		const list = document.querySelector<HTMLElement>(".suggestion-container")!;
+		const before = parseFloat(list.style.top);
+		top = 280;
+		answer.resolve("A taller preview");
+		await settle();
+		expect(parseFloat(list.style.top)).toBe(before - 20);
 	});
 
 	it("adds nothing to a prompt that has none", () => {

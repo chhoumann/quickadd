@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type * as ObsidianModule from "obsidian";
 import type { App } from "obsidian";
 import type QuickAdd from "../../main";
 import { setQuickAddInstance } from "../../quickAddInstance";
@@ -9,7 +10,7 @@ import "../../../tests/helpers/prompts/dom";
 
 // Obsidian's debounce, which waits. The shared stub runs at once.
 vi.mock("obsidian", async (importOriginal) => ({
-	...(await importOriginal<typeof import("obsidian")>()),
+	...(await importOriginal<typeof ObsidianModule>()),
 	debounce: (run: (...args: unknown[]) => unknown, wait: number) => {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		let latest: unknown[] = [];
@@ -51,8 +52,8 @@ async function typeThenWait(input: HTMLInputElement, value: string, wait: number
 }
 
 it.each([
-	{ next: "^tom", list: "the script's list" },
-	{ next: "^to #vault", list: "QuickAdd's tag list" },
+	{ next: "^tom", list: "the script's suggestions" },
+	{ next: "^to #vault", list: "QuickAdd's tags" },
 ])("Escape right after typing $next does not let $list open", async ({ next }) => {
 	const app = {
 		...makeFakeApp(),

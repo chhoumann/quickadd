@@ -64,7 +64,7 @@ You can drive the suggester entirely from the keyboard:
 | Key | Action |
 | --- | --- |
 | `↑` / `↓` | Move up and down through the suggestions |
-| `Enter` | Pick the highlighted suggestion |
+| `Enter` or `Tab` | Pick the highlighted suggestion |
 | `Escape` | Close the suggester without picking |
 
 The list wraps around: pressing `↓` on the last item jumps back to the first.

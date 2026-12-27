@@ -8,37 +8,68 @@ export interface InputPromptContext {
 	/** Same as `selectionStart` when no text is selected. */
 	readonly selectionEnd: number;
 	/**
-	 * Matches `pattern` against the text that ends at the cursor, such as
-	 * `/\B#(\w*)/` for the tag being typed. Pass the match as a suggestion's
-	 * `replace` to swap that text for the suggestion.
+	 * Finds the text being typed: the match of `pattern` that ends at the
+	 * cursor, or null. Pass it on as a suggestion's `replace`.
+	 *
+	 * @example
+	 * const tag = matchBefore(/#(\w*)/); // "#bi" in "pay rent #bi|"
+	 * // tag[1] is "bi", and tag.start and tag.end are its place in `value`.
 	 */
-	matchBefore(pattern: RegExp): InputPromptMatch | null;
+	readonly matchBefore: (pattern: RegExp) => InputPromptMatch | null;
 }
 
 /** A range of the field's text, as offsets into `value`. */
-interface InputPromptRange {
+export interface InputPromptRange {
 	start: number;
 	end: number;
 }
 
 type InputPromptMatch = RegExpExecArray & InputPromptRange;
 
+/** A row of the list, and what picking it does to the text. */
 export interface InputPromptSuggestion {
 	label: string;
 	/** Muted text beside the label, such as the date "tomorrow" stands for. */
-	detail?: string;
+	detail?: string | false | null;
 	/** What picking the suggestion types. Defaults to `label`. */
-	insertText?: string;
-	/** The text it replaces, inside `value`. Defaults to everything in the field. */
-	replace?: InputPromptRange;
+	insertText?: string | false | null;
+	/**
+	 * The text it replaces. Defaults to everything in the field. With null, as
+	 * from a `matchBefore` that found nothing, the suggestion is not offered.
+	 */
+	replace?: InputPromptRange | null;
 	/** Where the cursor lands inside `insertText`. Defaults to its end. */
 	cursorOffset?: number;
+	/** Draws the row instead of `label` and `detail`, which show if this fails. */
+	render?: (el: HTMLElement) => void;
 }
 
+/**
+ * Suggests completions for a text prompt as the user types.
+ *
+ * @example
+ * // Complete the whole field.
+ * ({ value }) => books.filter((title) => title.includes(value))
+ *
+ * @example
+ * // Complete the word at the cursor.
+ * ({ matchBefore }) => {
+ * 	const tag = matchBefore(/#(\w*)/);
+ * 	return tag && tags
+ * 		.filter((name) => name.startsWith(tag[1]))
+ * 		.map((name) => ({ label: name, insertText: `#${name} `, replace: tag }));
+ * }
+ */
 export type InputPromptSuggest = (
 	context: InputPromptContext,
 ) => MaybePromise<readonly (string | InputPromptSuggestion)[] | false | null | undefined | void>;
 
+/**
+ * Shows what a text prompt's text will do.
+ *
+ * @example
+ * ({ value }) => value && `Creates ${value}.md`
+ */
 export type InputPromptPreview = (
 	context: InputPromptContext,
 ) => MaybePromise<string | Node | false | null | undefined | void>;
@@ -46,14 +77,13 @@ export type InputPromptPreview = (
 export interface InputPromptOptions {
 	cursorAtEnd?: boolean;
 	/**
-	 * Suggests completions as the user types. An array, even an empty one, takes
-	 * the place of QuickAdd's own `[[` and `#` suggestions for the current text.
-	 * Return nothing, or `false`, to leave the text to them.
+	 * Suggests completions as the user types. While it has none to offer,
+	 * QuickAdd's own `[[` and `#` suggestions show as usual.
 	 */
 	suggest?: InputPromptSuggest;
 	/**
-	 * Shows text or an element between the field and the buttons, updated as the
-	 * text changes. Return nothing, or an empty string, to hide it.
+	 * Shows text or an element between the field and the buttons, from when the
+	 * prompt opens. Return nothing, or an empty string, to hide it.
 	 */
 	preview?: InputPromptPreview;
 	/**
