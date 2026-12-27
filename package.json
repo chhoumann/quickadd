@@ -20,7 +20,8 @@
 		"test:e2e:orb": ".agents/run-e2e",
 		"test:safari-touch": "node tests/safari-touch/run.mjs",
 		"lint:native": "oxlint -c .oxlintrc.syntax.json src tests && oxlint --type-aware --ignore-pattern '**/*.test.ts' src",
-		"lint:svelte": "svelte-policy"
+		"lint:svelte": "svelte-policy",
+		"knip": "knip"
 	},
 	"keywords": [],
 	"author": "Christian B. B. Houmann",
@@ -34,6 +35,7 @@
 		"esbuild": "^0.28.2",
 		"esbuild-svelte": "^0.9.5",
 		"jsdom": "^31.3.0",
+		"knip": "6.57.0",
 		"moment": "2.31.0",
 		"obsidian": "1.16.0",
 		"obsidian-e2e": "^0.18.1",

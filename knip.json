@@ -1,0 +1,11 @@
+{
+	"$schema": "./node_modules/knip/schema.json",
+	"entry": [
+		"obsidian-e2e.config.mjs",
+		"svelte.config.mjs",
+		"tests/fixtures/UnanchoredGlobal.svelte",
+		"tests/safari-touch/{fixture,icon}.ts"
+	],
+	"project": ["**/*.{js,mjs,cjs,ts,mts,cts,svelte}", "!docs/**"],
+	"ignoreBinaries": ["lim"]
+}
