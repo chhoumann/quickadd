@@ -20,6 +20,7 @@ interface Offer {
  */
 export class PromptSuggester extends TextInputSuggest<Offer> {
 	private askedFor = "";
+	private latestAsk = 0;
 	private readonly warnFailure = createRenderFallbackWarner("Suggestions for the prompt failed");
 	/**
 	 * The suggestions are for the text at the cursor, so moving it asks again.
@@ -46,14 +47,18 @@ export class PromptSuggester extends TextInputSuggest<Offer> {
 		const context = readInputPromptContext(this.inputEl);
 		const askedFor = this.inputState();
 		this.askedFor = askedFor;
+		const ask = ++this.latestAsk;
 		for (const source of this.sources) {
 			try {
 				const suggestions = await source(context);
+				if (ask !== this.latestAsk) return [];
 				if (!suggestions) continue;
 				if (typeof suggestions === "string") throw new TypeError("suggest must return a list");
 				const offers = [...suggestions].flatMap((item) => this.offer(item, context.value, askedFor));
 				if (offers.length > 0) return offers;
 			} catch (error) {
+				// A script may cancel its older request, which is not a failure.
+				if (ask !== this.latestAsk) return [];
 				this.warnFailure(error);
 			}
 		}
@@ -74,7 +79,7 @@ export class PromptSuggester extends TextInputSuggest<Offer> {
 			? "a suggestion needs a label"
 			: !isPosition(replace.start, value.length) || !isPosition(replace.end, value.length) || replace.start > replace.end
 				? "replace needs a start and an end inside the field's text"
-				: suggestion.cursorOffset !== undefined && !isPosition(suggestion.cursorOffset, insertedText(suggestion).length)
+				: !isAbsent(suggestion.cursorOffset) && !isPosition(suggestion.cursorOffset, insertedText(suggestion).length)
 					? "cursorOffset must be inside insertText"
 					: null;
 		if (problem) {
@@ -89,17 +94,25 @@ export class PromptSuggester extends TextInputSuggest<Offer> {
 		return `${selectionStart}-${selectionEnd} ${value}`;
 	}
 
-	renderSuggestion({ suggestion, label }: Offer, el: HTMLElement): void {
-		if (suggestion.render) {
-			try {
-				suggestion.render(el);
-				if (el.hasChildNodes()) return;
-			} catch (error) {
+	renderSuggestion(offer: Offer, el: HTMLElement): void {
+		try {
+			const drawing: unknown = offer.suggestion.render?.(el);
+			// `render` may be an async function, which fails later.
+			Promise.resolve(drawing).catch((error) => {
+				if (!el.isConnected) return;
 				this.warnFailure(error);
-				el.replaceChildren();
-			}
+				this.renderLabel(offer, el);
+			});
+			if (el.hasChildNodes()) return;
+		} catch (error) {
+			this.warnFailure(error);
 		}
+		this.renderLabel(offer, el);
+	}
+
+	private renderLabel({ suggestion, label }: Offer, el: HTMLElement): void {
 		const detail = toText(suggestion.detail);
+		el.replaceChildren();
 		el.addClass("qa-prompt-suggestion");
 		el.createSpan({ text: label });
 		if (detail) el.createSpan({ cls: "qa-prompt-suggestion-detail", text: detail });
@@ -111,12 +124,13 @@ export class PromptSuggester extends TextInputSuggest<Offer> {
 		if (askedFor !== this.inputState()) return;
 		replaceInputRange(this.inputEl, replace.start, replace.end, insertedText(suggestion), {
 			fromCompletion: true,
-			cursorOffset: suggestion.cursorOffset,
+			cursorOffset: isAbsent(suggestion.cursorOffset) ? undefined : suggestion.cursorOffset,
 		});
 		this.close();
 	}
 
 	override destroy(): void {
+		this.latestAsk++;
 		this.cursorDocument.removeEventListener("selectionchange", this.cursorListener);
 		super.destroy();
 	}
@@ -128,7 +142,7 @@ function insertedText({ insertText, label }: InputPromptSuggestion): string {
 }
 
 /** `cond && text` is `false` when there is no text. */
-function isAbsent(value: unknown): boolean {
+function isAbsent(value: unknown): value is null | undefined | false {
 	return value === null || value === undefined || value === false;
 }
 

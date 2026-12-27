@@ -254,12 +254,15 @@ describe.each(prompts)("$name suggestions", ({ Prompt }) => {
 		{ item: { label: "Rent", detail: null }, shows: "Rent" },
 		{ item: { label: "Rent", detail: 0 }, shows: "Rent | 0" },
 		{ item: { label: "Rent", insertText: false }, shows: "Rent" },
+		{ item: { label: "Rent", cursorOffset: null }, shows: "Rent" },
+		{ item: { label: "Rent", cursorOffset: false }, shows: "Rent" },
 	])("reads $item as $shows", async ({ item, shows }) => {
 		const { input } = open(Prompt, { suggest: () => [item as never] });
 		await type(input, "x");
 		expect(rows()).toEqual([shows]);
 		await press(input, "Enter");
 		expect(input.value).toBe(shows.split(" | ")[0]);
+		expect(input.selectionStart).toBe(input.value.length);
 		expect(logged.logWarning).not.toHaveBeenCalled();
 	});
 
@@ -289,6 +292,29 @@ describe.each(prompts)("$name suggestions", ({ Prompt }) => {
 		const { input } = open(Prompt, { suggest: () => [{ label: "Rent", detail: "Fri", render }] });
 		await type(input, "x");
 		expect(rows()).toEqual(["Rent | Fri"]);
+	});
+
+	it("shows the label when an async render rejects, and only while the row is there", async () => {
+		const failures: Array<(reason: Error) => void> = [];
+		const { input } = open(Prompt, {
+			suggest: () => [{
+				label: "Rent",
+				render: async (el) => {
+					el.createSpan({ text: "half" });
+					await new Promise((_, reject) => failures.push(reject));
+				},
+			}],
+		});
+		await type(input, "x");
+		await type(input, "xy");
+		failures[0](new Error("a row that is gone"));
+		await settle();
+		expect(logged.logWarning).not.toHaveBeenCalled();
+		expect(document.querySelector(".suggestion-item")?.textContent).toBe("half");
+		failures[1](new Error("broken script"));
+		await settle();
+		expect(rows()).toEqual(["Rent"]);
+		expect(logged.logWarning).toHaveBeenCalledTimes(1);
 	});
 
 	it("leaves Enter to an input method that is composing", async () => {
@@ -370,6 +396,39 @@ describe.each(prompts)("$name suggestions", ({ Prompt }) => {
 		expect(outcome).toHaveBeenCalledWith({ answer: "#vault" });
 		expect(logged.logWarning).toHaveBeenCalledTimes(1);
 		expect(logged.logError).not.toHaveBeenCalled();
+	});
+
+	it("stays quiet when a script cancels a request that no longer counts", async () => {
+		const calls = { suggest: [] as Array<() => void>, preview: [] as Array<() => void> };
+		// Like fetch with an AbortSignal: a newer call aborts the one before it.
+		const request = (cancel: Array<() => void>) => () => new Promise<never>((_, reject) => {
+			cancel.at(-1)?.();
+			cancel.push(() => reject(new DOMException("aborted", "AbortError")));
+		});
+		const { input, outcome } = open(Prompt, { suggest: request(calls.suggest), preview: request(calls.preview) });
+		await type(input, "a");
+		await type(input, "ab");
+		// Regaining focus asks again for the same text.
+		input.dispatchEvent(new Event("focus"));
+		await settle();
+		expect(calls.suggest).toHaveLength(3);
+		expect(calls.preview).toHaveLength(3);
+		await press(input, "Enter", { ctrlKey: true });
+		expect(outcome).toHaveBeenCalledWith({ answer: "ab" });
+		for (const abort of [...calls.suggest, ...calls.preview]) abort();
+		await settle();
+		expect(logged.logWarning).not.toHaveBeenCalled();
+	});
+
+	it("does not report a bad suggestion in an answer that no longer counts", async () => {
+		const late = deferred<never[]>();
+		const { input } = open(Prompt, { suggest: ({ value }) => (value === "a" ? late.promise : ["Rent"]) });
+		await type(input, "a");
+		await type(input, "ab");
+		late.resolve([{ name: "no label" }] as never);
+		await settle();
+		expect(rows()).toEqual(["Rent"]);
+		expect(logged.logWarning).not.toHaveBeenCalled();
 	});
 
 	it("removes the open list and every listener when the prompt closes", async () => {

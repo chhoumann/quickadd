@@ -34,9 +34,10 @@ export class PromptPreview {
 			if (update !== this.latestUpdate) return;
 			this.el.replaceChildren(...(content ? [content] : []));
 		} catch (error) {
+			// A script may cancel its older request, which is not a failure.
+			if (update !== this.latestUpdate) return;
 			this.warnFailure(error);
 			// The last preview no longer describes the text.
-			if (update !== this.latestUpdate) return;
 			this.el.replaceChildren();
 		}
 		this.onRendered();

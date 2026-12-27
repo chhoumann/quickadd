@@ -39,7 +39,7 @@ export interface InputPromptSuggestion {
 	 */
 	replace?: InputPromptRange | null;
 	/** Where the cursor lands inside `insertText`. Defaults to its end. */
-	cursorOffset?: number;
+	cursorOffset?: number | false | null;
 	/** Draws the row instead of `label` and `detail`, which show if this fails. */
 	render?: (el: HTMLElement) => void;
 }
