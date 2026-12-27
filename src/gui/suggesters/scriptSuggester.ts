@@ -4,8 +4,42 @@ import { readInputPromptContext } from "../inputPromptContext";
 import { TextInputSuggest } from "./suggest";
 import { createRenderFallbackWarner, normalizeDisplayItem, replaceInputRange } from "./utils";
 
-/** `askedFor` is the text and cursor the script suggested it for. */
-type ScriptSuggestion = InputPromptSuggestion & { askedFor: string };
+/** A script's suggestion with its defaults filled in. */
+type ScriptSuggestion = Required<InputPromptSuggestion> & {
+	/** The text and cursor the script suggested it for. */
+	askedFor: string;
+};
+
+/**
+ * Scripts are untyped, so numbers become text, and a position outside the text
+ * is an error here: picking it would duplicate or drop what the user typed.
+ */
+function readSuggestion(
+	suggestion: string | InputPromptSuggestion,
+	value: string,
+): Required<InputPromptSuggestion> {
+	const item = typeof suggestion === "string" ? { label: suggestion } : suggestion;
+	const insertText = normalizeDisplayItem(item.insertText ?? item.label);
+	const replace = item.replace ?? { start: 0, end: value.length };
+	const cursorOffset = item.cursorOffset ?? insertText.length;
+	if (!isPosition(replace.start, value.length) || !isPosition(replace.end, value.length) || replace.start > replace.end) {
+		throw new RangeError("replace needs a start and an end inside the field's text");
+	}
+	if (!isPosition(cursorOffset, insertText.length)) {
+		throw new RangeError("cursorOffset must be inside insertText");
+	}
+	return {
+		label: normalizeDisplayItem(item.label),
+		detail: normalizeDisplayItem(item.detail),
+		insertText,
+		replace,
+		cursorOffset,
+	};
+}
+
+function isPosition(position: number, length: number): boolean {
+	return Number.isInteger(position) && position >= 0 && position <= length;
+}
 
 /** The list a script's `suggest` fills in `inputPrompt` and `wideInputPrompt`. */
 export class ScriptSuggester extends TextInputSuggest<ScriptSuggestion> {
@@ -54,12 +88,10 @@ export class ScriptSuggester extends TextInputSuggest<ScriptSuggestion> {
 		const askedFor = this.inputState();
 		this.askedFor = askedFor;
 		try {
-			const suggestions = await this.suggestFor(readInputPromptContext(this.inputEl));
-			return suggestions?.map((suggestion) =>
-				typeof suggestion === "string"
-					? { label: suggestion, askedFor }
-					: { ...suggestion, label: normalizeDisplayItem(suggestion.label), askedFor },
-			) ?? null;
+			const context = readInputPromptContext(this.inputEl);
+			const suggestions = await this.suggestFor(context);
+			if (!suggestions) return null;
+			return suggestions.map((suggestion) => ({ ...readSuggestion(suggestion, context.value), askedFor }));
 		} catch (error) {
 			this.warnFailure(error);
 			return null;
@@ -72,12 +104,11 @@ export class ScriptSuggester extends TextInputSuggest<ScriptSuggestion> {
 		if (detail) el.createSpan({ cls: "qa-prompt-suggestion-detail", text: detail });
 	}
 
-	selectSuggestion({ label, insertText = label, replace, cursorOffset, askedFor }: ScriptSuggestion): void {
+	selectSuggestion({ insertText, replace, cursorOffset, askedFor }: ScriptSuggestion): void {
 		// A pick can land while newer suggestions load. `replace` is a range of the
 		// older text, so applying it now would cut into what was typed since.
 		if (askedFor !== this.inputState()) return;
-		const { start, end } = replace ?? { start: 0, end: this.inputEl.value.length };
-		replaceInputRange(this.inputEl, start, end, insertText, { fromCompletion: true, cursorOffset });
+		replaceInputRange(this.inputEl, replace.start, replace.end, insertText, { fromCompletion: true, cursorOffset });
 		this.close();
 	}
 

@@ -125,6 +125,32 @@ describe.each(prompts)("$name suggestions", ({ Prompt }) => {
 		expect([input.value, input.selectionStart, input.selectionEnd]).toEqual(["[]()", 1, 1]);
 	});
 
+	it.each([
+		{ insertText: null, typed: "15 min" },
+		{ insertText: 15, typed: "15" },
+	])("types text when a script passes insertText: $insertText", async ({ insertText, typed }) => {
+		const { input } = open(Prompt, { suggest: () => [{ label: "15 min", insertText: insertText as never }] });
+		await type(input, "1");
+		await press(input, "Enter");
+		expect([input.value, input.selectionStart]).toEqual([typed, typed.length]);
+		expect(rows()).toEqual([]);
+	});
+
+	it.each([
+		{ why: "no end", item: { replace: { start: 5 } } },
+		{ why: "an end before its start", item: { replace: { start: 6, end: 2 } } },
+		{ why: "a NaN start", item: { replace: { start: Number.NaN, end: 6 } } },
+		{ why: "an end past the text", item: { replace: { start: 0, end: 99 } } },
+		{ why: "a NaN cursorOffset", item: { cursorOffset: Number.NaN } },
+	])("reports $why once and leaves the text alone", async ({ item }) => {
+		const { input } = open(Prompt, { suggest: () => [{ label: "today", ...item } as never] });
+		await type(input, "rent ^");
+		await type(input, "rent ^t");
+		expect(rows()).toEqual([]);
+		expect(input.value).toBe("rent ^t");
+		expect(logged.logWarning).toHaveBeenCalledTimes(1);
+	});
+
 	it("tells the script where the selection is", async () => {
 		const suggest = vi.fn();
 		const { input } = open(Prompt, { suggest });
@@ -180,7 +206,11 @@ describe.each(prompts)("$name suggestions", ({ Prompt }) => {
 		const { input, outcome } = open(Prompt, { suggest: dates });
 		await type(input, "^to");
 		const depth = scopes.length;
+		const reachedPage = vi.fn();
+		document.body.addEventListener("keydown", reachedPage);
 		await press(input, "Escape");
+		document.body.removeEventListener("keydown", reachedPage);
+		expect(reachedPage).not.toHaveBeenCalled();
 		expect(rows()).toEqual([]);
 		expect(scopes).toHaveLength(depth - 1);
 		expect(outcome).not.toHaveBeenCalled();
@@ -198,6 +228,26 @@ describe.each(prompts)("$name suggestions", ({ Prompt }) => {
 		await type(input, "mine #vault");
 		expect(rows()).toEqual(["mine"]);
 		expect(document.querySelectorAll(".suggestion-container")).toHaveLength(1);
+	});
+
+	it("treats false like nothing: no error, and QuickAdd's own tags", async () => {
+		const { input } = open(Prompt, { suggest: ({ value }) => value.startsWith("mine") && ["mine"] });
+		await type(input, "#vault");
+		expect(rows()).toEqual(["#vault-tag"]);
+		expect(logged.logWarning).not.toHaveBeenCalled();
+	});
+
+	it("hands the field's list to the script's without telling screen readers it closed", async () => {
+		const { input } = open(Prompt, { suggest: ({ value }) => value.startsWith("mine") && ["mine"] });
+		await type(input, "#vault");
+		await type(input, "mine #vault");
+		const list = document.querySelector("[role=listbox]")!;
+		expect(input.getAttribute("aria-controls")).toBe(list.id);
+		expect(input.getAttribute("aria-expanded")).toBe("true");
+		expect(input.getAttribute("aria-activedescendant")).toBe(list.querySelector("[role=option]")!.id);
+		await press(input, "Escape");
+		expect(input.getAttribute("aria-expanded")).toBe("false");
+		expect(input.hasAttribute("aria-activedescendant")).toBe(false);
 	});
 
 	it("shows the answer for the latest text when answers arrive out of order", async () => {

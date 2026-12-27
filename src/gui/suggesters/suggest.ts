@@ -375,7 +375,7 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 		// False keeps the key from the page. There, Escape in a textarea focuses the
 		// open note; the prompt takes the focus back, which opens the list again.
 		this.scope.register([], "Escape", () => {
-			this.close();
+			this.dismissAll();
 			return false;
 		});
 		this.acceptOn("Enter");
@@ -423,6 +423,17 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 		// came up; the keyboard does not always resize or scroll anything.
 		this.globalKeyboardListener = this.reposition.bind(this);
 		this.globalBlurListener = this.close.bind(this);
+	}
+
+	/**
+	 * Closes the list for the text as it is now, also when a keystroke just
+	 * before is still waiting to refresh it, here or in the input's other lists.
+	 */
+	private dismissAll(): void {
+		for (const suggester of instanceMap.get(this.inputEl)?.values() ?? []) {
+			suggester.debouncedOnInputChanged.cancel();
+			suggester.close();
+		}
 	}
 
 	/** Makes `key` pick the highlighted suggestion while the list is open. */
@@ -557,8 +568,7 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 
 		this.app.keymap.popScope(this.scope);
 		this.isOpen = false;
-		this.inputEl.setAttribute("aria-expanded", "false");
-		this.setActiveDescendant(null);
+		if (this.ownsInput()) this.inputEl.setAttribute("aria-expanded", "false");
 
 		this.suggest.close();
 		this.suggest.setSuggestions([]);
@@ -602,7 +612,12 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 			this.inputEl.setAttribute("aria-activedescendant", optionId);
 			return;
 		}
-		this.inputEl.removeAttribute("aria-activedescendant");
+		if (this.ownsInput()) this.inputEl.removeAttribute("aria-activedescendant");
+	}
+
+	/** False once another list on the input has opened: its state is not this one's to clear. */
+	private ownsInput(): boolean {
+		return this.inputEl.getAttribute("aria-controls") === this.listboxId;
 	}
 
 	protected isPopupOpen(): boolean {

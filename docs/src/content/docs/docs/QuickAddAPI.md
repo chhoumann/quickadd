@@ -300,9 +300,11 @@ module.exports = async ({ quickAddApi, variables, obsidian: { moment } }) => {
 		const token = matchBefore(/\B([\^#+])([^\^#+]*)/);
 		if (!token) return;
 		const [, symbol, query] = token;
-		return sources[symbol]
-			.filter(({ label }) => label.toLowerCase().includes(query.toLowerCase()))
-			.map((item) => ({ ...item, insertText: `${symbol}${item.label} `, replace: token }));
+		const matches = sources[symbol]
+			.filter(({ label }) => label.toLowerCase().includes(query.toLowerCase()));
+		// Nothing to add here, so leave the text to QuickAdd's [[ and # suggestions.
+		if (!matches.length) return;
+		return matches.map((item) => ({ ...item, insertText: `${symbol}${item.label} `, replace: token }));
 	};
 
 	const preview = ({ value }) => {
@@ -333,14 +335,14 @@ Both functions receive:
 | `label` | The text in the list |
 | `detail` | (Optional) Muted text at the end of the row |
 | `insertText` | (Optional) The text that picking the row types. Defaults to `label` |
-| `replace` | (Optional) `{ start, end }`, the part of `value` it replaces. Defaults to the whole field |
+| `replace` | (Optional) `{ start, end }`, the part of `value` it replaces. Defaults to the whole field. A range outside `value` is reported as an error |
 | `cursorOffset` | (Optional) Where the cursor lands inside `insertText`. Defaults to its end |
 
 `preview` returns a string or a DOM node. Return nothing or an empty string to hide the preview.
 
 **Keyboard:** While the list is open, **↑** and **↓** move through it, **Enter** and **Tab** pick the highlighted row, and **Escape** closes the list but not the prompt. The keys work as usual again once it is closed.
 
-**QuickAdd's own suggestions:** The prompt keeps suggesting [tags after `#` and notes after `[[`](/docs/SuggesterSystem/) wherever `suggest` returns nothing. When it returns an array, even an empty one, only your suggestions are used for that text.
+**QuickAdd's own suggestions:** The prompt keeps suggesting [tags after `#` and notes after `[[`](/docs/SuggesterSystem/) wherever `suggest` returns nothing or `false`. When it returns an array, even an empty one, only your suggestions are used for that text.
 
 If one of the functions throws or rejects, QuickAdd shows the error once and the prompt keeps working. When a run's prompts are answered outside Obsidian, as with the [CLI](/docs/Advanced/CLI/), neither function is called.
 

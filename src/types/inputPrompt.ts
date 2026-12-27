@@ -29,7 +29,7 @@ export interface InputPromptSuggestion {
 	detail?: string;
 	/** What picking the suggestion types. Defaults to `label`. */
 	insertText?: string;
-	/** The text it replaces. Defaults to everything in the field. */
+	/** The text it replaces, inside `value`. Defaults to everything in the field. */
 	replace?: InputPromptRange;
 	/** Where the cursor lands inside `insertText`. Defaults to its end. */
 	cursorOffset?: number;
@@ -37,18 +37,18 @@ export interface InputPromptSuggestion {
 
 export type InputPromptSuggest = (
 	context: InputPromptContext,
-) => MaybePromise<readonly (string | InputPromptSuggestion)[] | null | undefined | void>;
+) => MaybePromise<readonly (string | InputPromptSuggestion)[] | false | null | undefined | void>;
 
 export type InputPromptPreview = (
 	context: InputPromptContext,
-) => MaybePromise<string | Node | null | undefined | void>;
+) => MaybePromise<string | Node | false | null | undefined | void>;
 
 export interface InputPromptOptions {
 	cursorAtEnd?: boolean;
 	/**
 	 * Suggests completions as the user types. An array, even an empty one, takes
 	 * the place of QuickAdd's own `[[` and `#` suggestions for the current text.
-	 * Return nothing to leave the text to them.
+	 * Return nothing, or `false`, to leave the text to them.
 	 */
 	suggest?: InputPromptSuggest;
 	/**
