@@ -188,6 +188,8 @@ jobs:
                   cache: pnpm
             - name: Install dependencies
               run: pnpm install --frozen-lockfile
+            - name: Check for unused code
+              run: pnpm run knip
             - name: Run build with lint
               run: pnpm run build-with-lint
 

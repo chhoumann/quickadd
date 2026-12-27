@@ -31,6 +31,7 @@ pnpm run dev    # rebuild main.js on every change
 pnpm run test   # unit tests
 pnpm run build  # type-check and bundle
 pnpm run lint   # Oxlint, Svelte template policies, and strict Svelte checks
+pnpm run knip   # unused files, exports, and dependencies
 ```
 
 For changes that affect the plugin at runtime, verify the behavior in Obsidian
