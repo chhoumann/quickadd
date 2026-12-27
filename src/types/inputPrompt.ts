@@ -1,5 +1,61 @@
+type MaybePromise<T> = T | Promise<T>;
+
+/** What is in the field, and where the cursor is. */
+export interface InputPromptContext {
+	readonly value: string;
+	/** The cursor, or the start of the selected text. */
+	readonly selectionStart: number;
+	/** Same as `selectionStart` when no text is selected. */
+	readonly selectionEnd: number;
+	/**
+	 * Matches `pattern` against the text that ends at the cursor, such as
+	 * `/\B#(\w*)/` for the tag being typed. Pass the match as a suggestion's
+	 * `replace` to swap that text for the suggestion.
+	 */
+	matchBefore(pattern: RegExp): InputPromptMatch | null;
+}
+
+/** A range of the field's text, as offsets into `value`. */
+interface InputPromptRange {
+	start: number;
+	end: number;
+}
+
+type InputPromptMatch = RegExpExecArray & InputPromptRange;
+
+export interface InputPromptSuggestion {
+	label: string;
+	/** Muted text beside the label, such as the date "tomorrow" stands for. */
+	detail?: string;
+	/** What picking the suggestion types. Defaults to `label`. */
+	insertText?: string;
+	/** The text it replaces. Defaults to everything in the field. */
+	replace?: InputPromptRange;
+	/** Where the cursor lands inside `insertText`. Defaults to its end. */
+	cursorOffset?: number;
+}
+
+export type InputPromptSuggest = (
+	context: InputPromptContext,
+) => MaybePromise<readonly (string | InputPromptSuggestion)[] | null | undefined | void>;
+
+export type InputPromptPreview = (
+	context: InputPromptContext,
+) => MaybePromise<string | Node | null | undefined | void>;
+
 export interface InputPromptOptions {
 	cursorAtEnd?: boolean;
+	/**
+	 * Suggests completions as the user types. An array, even an empty one, takes
+	 * the place of QuickAdd's own `[[` and `#` suggestions for the current text.
+	 * Return nothing to leave the text to them.
+	 */
+	suggest?: InputPromptSuggest;
+	/**
+	 * Shows text or an element between the field and the buttons, updated as the
+	 * text changes. Return nothing, or an empty string, to hide it.
+	 */
+	preview?: InputPromptPreview;
 	/**
 	 * The note the answer is written into. File suggestions link relative to
 	 * it, and a cancelled draft is kept for that note only.

@@ -25,13 +25,15 @@ const MIN_PROMPT_ROOM_BELOW_PX = 150;
  * `.qa-multi-actions`) when the bar is below the input.
  * QuickAdd prompts end in that bar (pinned to the bottom of the one-page
  * form), and the list is layered above the modal, so a list that reaches the
- * bar takes the click aimed at Submit.
+ * bar takes the click aimed at Submit. A script's preview (`.qa-prompt-preview`)
+ * ends the room too: it shows what the highlighted text will do.
  */
-function actionBarLimit(inputEl: HTMLElement, input: DOMRect): number {
-	const actions = inputEl.closest(".modal")?.querySelector(".qa-prompt-actions, .qa-multi-actions")?.getBoundingClientRect();
-	return actions && actions.height > 0 && actions.top >= input.bottom
-		? actions.top - LIST_GAP_PX
-		: Infinity;
+function promptLimitBelow(inputEl: HTMLElement, input: DOMRect): number {
+	const below = inputEl.closest(".modal")?.querySelectorAll(".qa-prompt-preview, .qa-prompt-actions, .qa-multi-actions") ?? [];
+	const tops = Array.from(below, (el) => el.getBoundingClientRect())
+		.filter((rect) => rect.height > 0 && rect.top >= input.bottom)
+		.map((rect) => rect.top - LIST_GAP_PX);
+	return Math.min(...tops, Infinity);
 }
 
 /**
@@ -42,7 +44,7 @@ function actionBarLimit(inputEl: HTMLElement, input: DOMRect): number {
  * shortened if needed. In a prompt it stays below, shortened, while
  * `MIN_PROMPT_ROOM_BELOW_PX` of room is left. The room below ends at the bottom
  * of the visible viewport, the on-screen keyboard on a phone, or
- * `actionBarLimit`. Horizontally it stays inside the viewport.
+ * `promptLimitBelow`. Horizontally it stays inside the viewport.
  */
 function placeList(inputEl: HTMLElement, listEl: HTMLElement): void {
 	const input = inputEl.getBoundingClientRect();
@@ -64,11 +66,11 @@ function placeList(inputEl: HTMLElement, listEl: HTMLElement): void {
 	// Obsidian lays its own UI out above `100vh - var(--keyboard-height)`.
 	const keyboardHeight =
 		parseFloat(getComputedStyle(doc.documentElement).getPropertyValue("--keyboard-height")) || 0;
-	const barLimit = actionBarLimit(inputEl, input);
+	const promptLimit = promptLimitBelow(inputEl, input);
 	const visibleBottom = Math.min(
 		viewport.offsetTop + viewport.height,
 		doc.documentElement.clientHeight - keyboardHeight,
-		barLimit,
+		promptLimit,
 	);
 	// The top of a phone's screen is the status bar. On a phone, a settings page
 	// scrolls under the settings header, which holds the back and close buttons.
@@ -84,7 +86,7 @@ function placeList(inputEl: HTMLElement, listEl: HTMLElement): void {
 	const roomAbove = input.top - LIST_GAP_PX - visibleTop;
 	const enoughBelow = Math.min(
 		origin.height,
-		barLimit < Infinity ? MIN_PROMPT_ROOM_BELOW_PX : Infinity,
+		promptLimit < Infinity ? MIN_PROMPT_ROOM_BELOW_PX : Infinity,
 	);
 	const placeAbove = roomBelow < enoughBelow && roomAbove > roomBelow;
 	const height = Math.min(origin.height, placeAbove ? roomAbove : roomBelow);
@@ -299,6 +301,11 @@ const instanceMap = new WeakMap<
 export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 	protected app: App;
 	protected inputEl: HTMLInputElement | HTMLTextAreaElement;
+	/**
+	 * A suggester on the same input that goes first. While it claims the text,
+	 * this one stays closed, so one input never shows two lists.
+	 */
+	public deferTo?: { claimsInput(): Promise<boolean> };
 
 	private scope: Scope;
 	private suggestEl: HTMLElement;
@@ -309,7 +316,7 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 	private destroyed = false;
 	private currentQuery = "";
 	// The input text the shown list was built for.
-	private listQuery: string | null = null;
+	protected listQuery: string | null = null;
 
 	private globalClickListener: (event: MouseEvent) => void;
 	private globalWheelListener: (event: WheelEvent) => void;
@@ -319,7 +326,7 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 	private globalBlurListener: () => void;
 	private inputBlurListener: () => void;
 
-	private debouncedOnInputChanged: Debouncer<[event?: Event], Promise<void>>;
+	protected debouncedOnInputChanged: Debouncer<[event?: Event], Promise<void>>;
 	private inputEventListener: (event: Event) => void;
 	private focusEventListener: () => void;
 
@@ -365,12 +372,13 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 			(optionId) => this.setActiveDescendant(optionId),
 		);
 
-		this.scope.register([], "Escape", this.close.bind(this));
-		this.scope.register([], "Enter", (event) => {
-			if (event.isComposing || !this.suggest.getIsOpen()) return;
-			void this.useSelectedItem(event);
+		// False keeps the key from the page. There, Escape in a textarea focuses the
+		// open note; the prompt takes the focus back, which opens the list again.
+		this.scope.register([], "Escape", () => {
+			this.close();
 			return false;
 		});
+		this.acceptOn("Enter");
 
 		this.debouncedOnInputChanged = debounce(this.onInputChanged.bind(this), 50);
 		
@@ -417,6 +425,15 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 		this.globalBlurListener = this.close.bind(this);
 	}
 
+	/** Makes `key` pick the highlighted suggestion while the list is open. */
+	protected acceptOn(key: "Enter" | "Tab"): void {
+		this.scope.register([], key, (event) => {
+			if (event.isComposing || !this.suggest.getIsOpen()) return;
+			void this.useSelectedItem(event);
+			return false;
+		});
+	}
+
 	private onGlobalClick(event: MouseEvent): void {
 		if (!this.isOpen) return;
 
@@ -449,6 +466,14 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 		const requestId = ++this.currentRequestId;
 		this.currentQuery = inputStr;
 		try {
+			if (this.deferTo) {
+				const claimed = await this.deferTo.claimsInput();
+				if (requestId !== this.currentRequestId) return;
+				if (claimed) {
+					this.close();
+					return;
+				}
+			}
 			const suggestions = await this.getSuggestions(inputStr);
 			if (requestId !== this.currentRequestId) return;
 			if (!suggestions?.length) {
@@ -472,8 +497,9 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 
 	/**
 	 * Enter picks from the list, but the list follows the text a debounce
-	 * later. A fast typist's Enter can land in between: build the list for the
-	 * text first, so Enter never picks a row the text no longer matches.
+	 * later, or later still when the suggestions load. A fast typist's Enter can
+	 * land in between: build the list for the text first, so Enter never picks a
+	 * row the text no longer matches.
 	 */
 	private async useSelectedItem(event: KeyboardEvent): Promise<void> {
 		if (this.inputEl.value !== this.listQuery) {
@@ -521,8 +547,8 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 	 * is re-decided each time because the list's height changes as the user
 	 * types.
 	 */
-	private reposition(): void {
-		placeList(this.inputEl, this.suggestEl);
+	reposition(): void {
+		if (this.isOpen) placeList(this.inputEl, this.suggestEl);
 	}
 
 	close(): void {

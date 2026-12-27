@@ -232,7 +232,7 @@ const { lead, attendees } = await quickAddApi.requestInputs([
 
 In a note body, a `{{VALUE}}` token writes an object answer with `String()`. In YAML frontmatter, objects with circular references such as `TFile` fail property serialization and write empty values. When a template uses the answer, pass strings as `options` and use `displayOptions` for the labels.
 
-### `inputPrompt(header: string, placeholder?: string, value?: string, options?: { cursorAtEnd?: boolean, imagePaste?: { sourcePath?: string } }): Promise<string>`
+### `inputPrompt(header: string, placeholder?: string, value?: string, options?: { cursorAtEnd?: boolean, suggest?: Function, preview?: Function, imagePaste?: { sourcePath?: string } }): Promise<string>`
 Opens a prompt that asks for text input.
 
 **Parameters:**
@@ -240,6 +240,8 @@ Opens a prompt that asks for text input.
 - `placeholder`: (Optional) Placeholder text in the input field
 - `value`: (Optional) Default value
 - `options.cursorAtEnd`: (Optional) When `true`, places the caret after the default value instead of selecting it
+- `options.suggest`: (Optional) Offers completions as the user types. See [Suggestions and a live preview](#input-prompt-suggestions).
+- `options.preview`: (Optional) Shows what the text will do, below the field. See [Suggestions and a live preview](#input-prompt-suggestions).
 - `options.imagePaste`: (Optional) Accept pasted or dropped images. QuickAdd saves each image as a vault attachment and inserts an embed link at the caret, except a vault image included in a file drop, which is embedded in place without copying. Clipboard text wins on paste. Image files win on drop because file managers also provide the filesystem path as text. Dropped images keep a sanitized original file name. Only enable this when the value flows into note content. File name and path prompts never accept images because an embed link would corrupt the path. `sourcePath` is the note path the link will live in when known. Omit it to get vault-root links that resolve from anywhere.
 
 **Returns:** Promise resolving to the entered string.
@@ -264,10 +266,88 @@ try {
 }
 ```
 
-### `wideInputPrompt(header: string, placeholder?: string, value?: string, options?: { cursorAtEnd?: boolean, imagePaste?: { sourcePath?: string } }): Promise<string>`
+#### Suggestions and a live preview {#input-prompt-suggestions}
+
+`suggest` and `preview` are functions you pass to `inputPrompt` or `wideInputPrompt`. QuickAdd calls them as the user types. Both can be async: only the answer for the latest text is shown.
+
+Return strings from `suggest` to complete the whole field:
+
+```javascript
+const books = ["Dune", "Dracula", "Emma"];
+const book = await quickAddApi.inputPrompt("Book", "", "", {
+	suggest: ({ value }) =>
+		books.filter((title) => title.toLowerCase().includes(value.toLowerCase())),
+});
+```
+
+To complete only the word being typed, find it with `matchBefore` and pass the match as `replace`. This script reads one-line tasks such as `pay rent ^tomorrow #bills +Finances`:
+
+```javascript
+module.exports = async ({ quickAddApi, variables, obsidian: { moment } }) => {
+	const day = (label, date) => ({ label, detail: date.format("ddd M/D") });
+	const sources = {
+		"^": [
+			day("today", moment()),
+			day("tomorrow", moment().add(1, "day")),
+			day("end of month", moment().endOf("month")),
+		],
+		"#": [{ label: "bills" }, { label: "errands" }],
+		"+": [{ label: "Finances" }, { label: "Home" }],
+	};
+
+	const suggest = ({ matchBefore }) => {
+		// \B: the symbol starts a word, so "a+b" is not a project.
+		const token = matchBefore(/\B([\^#+])([^\^#+]*)/);
+		if (!token) return;
+		const [, symbol, query] = token;
+		return sources[symbol]
+			.filter(({ label }) => label.toLowerCase().includes(query.toLowerCase()))
+			.map((item) => ({ ...item, insertText: `${symbol}${item.label} `, replace: token }));
+	};
+
+	const preview = ({ value }) => {
+		const [title, ...tokens] = value.split(/\B(?=[\^#+])/);
+		if (!title.trim()) return;
+		return createFragment((el) => {
+			el.createEl("strong", { text: title.trim() });
+			el.createDiv({ text: tokens.map((token) => token.trim()).join(" · ") });
+		});
+	};
+
+	variables.task = await quickAddApi.inputPrompt("Add task", "", "", { suggest, preview });
+};
+```
+
+Both functions receive:
+
+| Property | Value |
+| --- | --- |
+| `value` | The text in the field |
+| `selectionStart`, `selectionEnd` | The cursor. They differ only while text is selected |
+| `matchBefore(pattern)` | The match of a regular expression that ends at the cursor, or `null`. It is a normal match array that also has `start` and `end`, its place in `value` |
+
+`suggest` returns an array of strings or of objects with these fields:
+
+| Field | Value |
+| --- | --- |
+| `label` | The text in the list |
+| `detail` | (Optional) Muted text at the end of the row |
+| `insertText` | (Optional) The text that picking the row types. Defaults to `label` |
+| `replace` | (Optional) `{ start, end }`, the part of `value` it replaces. Defaults to the whole field |
+| `cursorOffset` | (Optional) Where the cursor lands inside `insertText`. Defaults to its end |
+
+`preview` returns a string or a DOM node. Return nothing or an empty string to hide the preview.
+
+**Keyboard:** While the list is open, **↑** and **↓** move through it, **Enter** and **Tab** pick the highlighted row, and **Escape** closes the list but not the prompt. The keys work as usual again once it is closed.
+
+**QuickAdd's own suggestions:** The prompt keeps suggesting [tags after `#` and notes after `[[`](/docs/SuggesterSystem/) wherever `suggest` returns nothing. When it returns an array, even an empty one, only your suggestions are used for that text.
+
+If one of the functions throws or rejects, QuickAdd shows the error once and the prompt keeps working. When a run's prompts are answered outside Obsidian, as with the [CLI](/docs/Advanced/CLI/), neither function is called.
+
+### `wideInputPrompt(header: string, placeholder?: string, value?: string, options?: { cursorAtEnd?: boolean, suggest?: Function, preview?: Function, imagePaste?: { sourcePath?: string } }): Promise<string>`
 Opens a wider prompt for longer text input (multi-line).
 
-**Parameters:** Same as `inputPrompt`, including `options.imagePaste`.
+**Parameters:** Same as `inputPrompt`, including every option.
 
 **Returns:** Promise resolving to the entered string. Cancelling rejects with `MacroAbortError` (same as `inputPrompt`).
 

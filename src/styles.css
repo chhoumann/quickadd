@@ -672,6 +672,34 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 	margin-bottom: 0.75rem;
 }
 
+/* What a script's `preview` returned, under the field it describes. */
+.quickAddModal .qa-prompt-preview {
+	margin-top: 0.75rem;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	line-height: var(--line-height-normal);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.quickAddModal .qa-prompt-preview:empty {
+	display: none;
+}
+
+/* Without the baseline gap under an inline textarea, the preview sits as close
+   to the wide prompt's field as to the single-line one. */
+.wideInputPromptInputEl:has(+ .qa-prompt-preview) {
+	display: block;
+}
+
+/* A preview makes the dialog taller. Raised by its usual 10vh as well, it would
+   run under the status bar and leave suggestions one row above the field. */
+@media screen and (max-width: 540px) {
+	.qaWideInputPrompt .modal:has(.qa-prompt-preview) {
+		bottom: 0;
+	}
+}
+
 .qaMathModal textarea {
 	height: 10rem;
 }
@@ -1725,6 +1753,16 @@ body:has(> .modal-container:not(.quickAddModal)) .quickAddModal .qa-peek-button 
 	max-width: none;
 }
 
+/* The list's accessible name is not a tooltip: Obsidian would show it over the
+   field while the pointer is on a row. */
+.qa-text-input-suggest > .suggestion {
+	--no-tooltip: true;
+}
+
+.qa-text-input-suggest .suggestion-item {
+	--no-tooltip: initial;
+}
+
 /* A path wraps after its slashes (see TextInputSuggest); a single name too long
    for the row still wraps instead of being cut off at the list's edge. */
 .qa-text-input-suggest {
@@ -2614,6 +2652,21 @@ textarea.is-valid {
 .suggestion-item.qa-format-suggestion.is-selected .qa-format-suggestion-token-fragment {
 	color: inherit;
 	opacity: 0.75;
+}
+
+/* A script's suggestion in a text prompt: the label, with its detail at the far
+   end. A detail that doesn't fit beside the label wraps underneath. */
+.suggestion-item.qa-prompt-suggestion {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	column-gap: var(--size-4-4);
+}
+
+.qa-prompt-suggestion-detail {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
 }
 
 /* User script settings modal - prevent textarea horizontal growth */

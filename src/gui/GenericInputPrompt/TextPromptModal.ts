@@ -3,6 +3,8 @@ import { ButtonComponent, Modal } from "obsidian";
 import type { TextComponent, TextAreaComponent } from "obsidian";
 import { FileSuggester } from "../suggesters/fileSuggester";
 import { TagSuggester } from "../suggesters/tagSuggester";
+import { ScriptSuggester } from "../suggesters/scriptSuggester";
+import { PromptPreview } from "./PromptPreview";
 import { InputPromptDraftHandler } from "../../utils/InputPromptDraftHandler";
 import type { InputPromptOptions } from "../../types/inputPrompt";
 import { positionInputPromptCursor } from "../inputPromptCursor";
@@ -33,6 +35,8 @@ export abstract class TextPromptModal<
 	private readonly description?: string;
 	private fileSuggester: FileSuggester;
 	private tagSuggester: TagSuggester;
+	private scriptSuggester?: ScriptSuggester;
+	private preview?: PromptPreview;
 	private imagePasteHandle?: ImagePasteHandle;
 	private readonly peek: InputPromptPeek;
 
@@ -70,6 +74,7 @@ export abstract class TextPromptModal<
 			getValue: () => this.input,
 			setValue: (value) => {
 				this.input = value;
+				this.preview?.update();
 			},
 			markDraftChanged: () => this.draftHandler.markChanged(),
 			persistDraft: () => this.persistDraft(),
@@ -116,6 +121,14 @@ export abstract class TextPromptModal<
 			this.placeholder,
 			this.input
 		);
+		if (this.options?.preview) {
+			this.preview = new PromptPreview(
+				mainContentContainer,
+				this.inputComponent.inputEl,
+				this.options.preview,
+				() => this.repositionSuggesters(),
+			);
+		}
 		this.createButtonBar(mainContentContainer);
 	}
 
@@ -282,6 +295,7 @@ export abstract class TextPromptModal<
 	protected onInputChanged(value: string) {
 		this.draftHandler.markChanged();
 		this.input = value;
+		this.preview?.update();
 	}
 
 	private syncInputFromEl() {
@@ -295,10 +309,24 @@ export abstract class TextPromptModal<
 	}
 
 	private attachSuggesters() {
-		this.fileSuggester = new FileSuggester(this.app, this.inputComponent.inputEl, {
+		const { inputEl } = this.inputComponent;
+		// First, so it has been asked about the text by the time the others look.
+		if (this.options?.suggest) {
+			this.scriptSuggester = new ScriptSuggester(this.app, inputEl, this.options.suggest);
+		}
+		this.fileSuggester = new FileSuggester(this.app, inputEl, {
 			sourcePath: this.options?.linkSourcePath,
 		});
-		this.tagSuggester = new TagSuggester(this.app, this.inputComponent.inputEl);
+		this.tagSuggester = new TagSuggester(this.app, inputEl);
+		this.fileSuggester.deferTo = this.scriptSuggester;
+		this.tagSuggester.deferTo = this.scriptSuggester;
+	}
+
+	/** The preview's height moves the input, and the list belongs next to it. */
+	private repositionSuggesters() {
+		this.scriptSuggester?.reposition();
+		this.fileSuggester?.reposition();
+		this.tagSuggester?.reposition();
 	}
 
 	private removeInputListener() {
@@ -332,8 +360,10 @@ export abstract class TextPromptModal<
 		// via close(), the popper plus the global document/window listeners - so
 		// nothing lingers past the modal (and nothing leaks if the dropdown was
 		// still open at teardown). Optional-chained for the constructor-throw path.
+		this.scriptSuggester?.destroy();
 		this.fileSuggester?.destroy();
 		this.tagSuggester?.destroy();
+		this.preview?.destroy();
 		super.onClose();
 	}
 }
