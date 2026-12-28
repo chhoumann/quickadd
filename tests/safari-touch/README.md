@@ -12,7 +12,8 @@ pnpm run test:safari-touch:compile
 
 For a live tap in local iOS Simulator Safari, run the gate on the Mac. It builds
 a temporary XCTest UI project, starts two isolated fixtures on loopback, and
-drives Safari through the simulator test runner. No Simulator.app window,
+drives Safari through the simulator test runner with an accessibility button
+tap. No Simulator.app window,
 focus change, sound, paid device or installed app is used.
 
 ```sh
@@ -25,10 +26,10 @@ fleet-browser-lock --slots 1 --lock-dir "$HOME/.cache/fleet-apple-build" -- \
 - **original PASS** requires no leak and exactly one trusted click. Both cases
   require one trusted touch on the button and zero page errors.
 
-The runner waits for a 402 × 714 portrait viewport, hit-tests the button
-center and adds 62 points for Safari's top inset. If the simulator layout
-changes, remeasure the viewport and inset before changing the calibration.
-On exit it removes the temporary project and derived data.
+The runner waits for a 402 × 714 portrait viewport and verifies the button
+center hit test reported by the page. If the simulator layout changes, update
+the expected viewport and verify the hit target before changing the check. On
+exit it removes the temporary project and derived data.
 
 This tests Safari event propagation. It does not exercise the Obsidian iOS
 WKWebView, a vault, drag reordering or a physical iPhone.

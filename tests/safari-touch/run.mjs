@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { json } from "node:stream/consumers";
 import { parseArgs } from "node:util";
+import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import svelte from "esbuild-svelte";
 import { svelteCompilerOptions } from "../../svelteCompilerOptions.mjs";
@@ -88,7 +89,7 @@ async function callback(server, path, timeoutMs = 60_000) {
 /** @param {Record<string, string>} bundles */
 export { bundle, callback, serve };
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
 	const args = process.argv.slice(2);
 	if (args[0] === "--") args.shift();
 	const { values } = parseArgs({ args, options: { "compile-only": { type: "boolean" } } });

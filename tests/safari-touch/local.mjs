@@ -10,32 +10,67 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const project = resolve(dirname(fileURLToPath(import.meta.url)), "local-project");
 const temporary = await mkdtemp("/tmp/quickadd-safari-touch-");
 const generated = join(temporary, "project");
-await cp(project, generated, { recursive: true });
-const cleanup = async () => rm(temporary, { recursive: true, force: true });
-process.once("exit", () => { void cleanup(); });
+let server;
+let test;
+let testExit;
+let cleaned = false;
 
-const bundles = { mutant: await bundle(true), original: await bundle(false) };
-assert.notEqual(bundles.mutant, bundles.original, "Mutation did not change the bundle");
-const css = await readFile(join(root, "styles.css"), "utf8");
-const server = serve(bundles, css);
-server.listen(0, "127.0.0.1");
-await once(server, "listening");
-const address = server.address();
-assert(address && typeof address === "object");
-const endpoint = `${address.address}:${address.port}`;
-const testSource = join(generated, "UITests/SafariTouchUITests.swift");
-const source = await readFile(testSource, "utf8");
-await writeFile(testSource, source.replaceAll("__ENDPOINT__", endpoint));
+const waitForTestExit = async () => {
+	if (!testExit) return;
+	if (test && test.exitCode === null && test.signalCode === null && !test.killed) test.kill("SIGTERM");
+	await Promise.race([
+		testExit.catch(() => undefined),
+		new Promise((resolve) => setTimeout(resolve, 5_000)),
+	]);
+	if (test && test.exitCode === null && test.signalCode === null) test.kill("SIGKILL");
+	await testExit.catch(() => undefined);
+};
 
-const xcodegen = spawn("xcodegen", ["generate"], { cwd: generated, stdio: "inherit" });
-if ((await once(xcodegen, "exit"))[0] !== 0) throw Error("xcodegen failed");
-const test = spawn("/Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild", [
-	"test", "-project", join(generated, "SafariTouchGate.xcodeproj"), "-scheme", "SafariTouchUITests",
-	"-destination", "platform=iOS Simulator,name=iPhone 18 Pro,OS=27.0",
-	"-derivedDataPath", join(temporary, "derived"),
-	"-only-testing:SafariTouchUITests/SafariTouchUITests/testSafariTouchFixtures",
-], { cwd: generated, env: { ...process.env, SAFARI_TOUCH_ENDPOINT: endpoint }, stdio: "inherit" });
+const cleanup = async () => {
+	if (cleaned) return;
+	cleaned = true;
+	await waitForTestExit();
+	if (server?.listening) {
+		server.closeAllConnections();
+		await new Promise((resolve) => server.close(resolve));
+	}
+	await rm(temporary, { recursive: true, force: true });
+};
+const onSignal = (signal) => {
+	const code = signal === "SIGINT" ? 130 : 143;
+	process.exitCode = code;
+	void cleanup().finally(() => process.exit(code));
+};
+process.once("SIGINT", onSignal);
+process.once("SIGTERM", onSignal);
+
 try {
+	await cp(project, generated, { recursive: true });
+	const bundles = { mutant: await bundle(true), original: await bundle(false) };
+	assert.notEqual(bundles.mutant, bundles.original, "Mutation did not change the bundle");
+	const css = await readFile(join(root, "styles.css"), "utf8");
+	server = serve(bundles, css);
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	const address = server.address();
+	assert(address && typeof address === "object");
+	const endpoint = `${address.address}:${address.port}`;
+	const testSource = join(generated, "UITests/SafariTouchUITests.swift");
+	const source = await readFile(testSource, "utf8");
+	await writeFile(testSource, source.replaceAll("__ENDPOINT__", endpoint));
+
+	const xcodegen = spawn("xcodegen", ["generate"], { cwd: generated, stdio: "inherit" });
+	if ((await once(xcodegen, "exit"))[0] !== 0) throw Error("xcodegen failed");
+	test = spawn("/Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild", [
+		"test", "-project", join(generated, "SafariTouchGate.xcodeproj"), "-scheme", "SafariTouchUITests",
+		"-destination", "platform=iOS Simulator,name=iPhone 18 Pro,OS=27.0",
+		"-derivedDataPath", join(temporary, "derived"),
+		"-only-testing:SafariTouchUITests/SafariTouchUITests/testSafariTouchFixtures",
+	], { cwd: generated, env: { ...process.env, SAFARI_TOUCH_ENDPOINT: endpoint }, stdio: "inherit" });
+	testExit = new Promise((resolve, reject) => {
+		test.once("error", reject);
+		test.once("exit", (code, signal) => resolve({ code, signal }));
+	});
 	for (const fixture of ["mutant", "original"]) {
 		const page = await callback(server, `/${fixture}/ready`);
 		const ua = /AppleWebKit\/([\d.]+).*Version\/([\d.]+).*Safari\/[\d.]+/.exec(page.userAgent);
@@ -59,11 +94,10 @@ try {
 			console.log("original PASS");
 		}
 	}
-	const [code] = await once(test, "exit");
-	if (code !== 0) process.exitCode = code;
+	const outcome = await testExit;
+	if (outcome.code !== 0 || outcome.signal) process.exitCode = outcome.code ?? 1;
 } finally {
-	if (!test.killed) test.kill("SIGTERM");
-	server.close();
-	server.closeAllConnections();
+	process.removeListener("SIGINT", onSignal);
+	process.removeListener("SIGTERM", onSignal);
 	await cleanup();
 }
