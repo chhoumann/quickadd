@@ -1,0 +1,33 @@
+name: SafariTouchGate
+options:
+  bundleIdPrefix: com.christian.quickadd
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  SafariTouchHost:
+    type: application
+    platform: iOS
+    sources: Host
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.christian.quickadd.safaritouch.host
+      GENERATE_INFOPLIST_FILE: YES
+      SWIFT_VERSION: 6.0
+  SafariTouchUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: UITests
+    dependencies:
+      - target: SafariTouchHost
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.christian.quickadd.safaritouch.uitests
+      GENERATE_INFOPLIST_FILE: YES
+      SWIFT_VERSION: 6.0
+schemes:
+  SafariTouchUITests:
+    build:
+      targets:
+        SafariTouchHost: all
+        SafariTouchUITests: test
+    test:
+      targets:
+        - name: SafariTouchUITests
