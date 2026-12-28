@@ -10,15 +10,15 @@ After `pnpm install --frozen-lockfile`, compile both fixtures offline.
 pnpm run test:safari-touch:compile
 ```
 
-For a live tap in local iOS Simulator Safari, run the gate on the Mac. It builds
-a temporary XCTest UI project, starts two isolated fixtures on loopback, and
-drives Safari through the simulator test runner with an accessibility button
-tap. No Simulator.app window,
-focus change, sound, paid device or installed app is used.
+For a live tap in iOS Simulator Safari, run the gate on macOS with Xcode at
+`/Applications/Xcode.app`, `xcodegen` on your `PATH`, and an iPhone 18 Pro
+simulator on iOS 27.0. It builds a temporary XCTest UI project, starts two
+isolated fixtures on loopback, and drives Safari through the simulator test
+runner with an accessibility button tap. No Simulator.app window, focus change,
+or sound is used.
 
 ```sh
-fleet-browser-lock --slots 1 --lock-dir "$HOME/.cache/fleet-apple-build" -- \
-  sh -c 'pnpm run build && pnpm run test:safari-touch'
+pnpm run build && pnpm run test:safari-touch
 ```
 
 - **mutant FAIL (expected)** means removing `{@attach stopDragInit}` in memory let
