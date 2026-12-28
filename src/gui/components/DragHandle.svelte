@@ -32,6 +32,11 @@
         size?: number;
     } = $props();
 
+    const classes = toggleClasses(() => ({
+        "qa-drag-handle-ready": dragDisabled,
+        "qa-drag-handle-active": !dragDisabled,
+    }));
+
     // Only advertise/handle arrow reorder when the list actually provides it (e.g. a
     // filtered choice view passes no move callbacks — the handle must not announce a
     // shortcut that does nothing nor swallow the arrow keys).
@@ -54,13 +59,13 @@
 
 <button
     type="button"
-    class="qa-icon-button qa-drag-handle"
+    class={["qa-icon-button qa-drag-handle", classes.initial]}
     aria-label={label}
     aria-keyshortcuts={reorderable ? "ArrowUp ArrowDown" : undefined}
     tabindex={dragDisabled ? 0 : -1}
     onpointerdown={onDragStart}
     onkeydown={onKeyDown}
-    {@attach toggleClasses({ "qa-drag-handle-ready": dragDisabled, "qa-drag-handle-active": !dragDisabled })}
+    {@attach classes.attach}
 >
     <ObsidianIcon iconId="grip-vertical" {size} />
 </button>

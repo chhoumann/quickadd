@@ -55,6 +55,12 @@
     const drag = createDragArming(() => forceDragDisabled);
     const dragDisabled = $derived(drag.disabled);
     let listEl: HTMLDivElement | undefined = $state();
+    // These change mid-drag, while the dnd zone keeps qa-folder-droptarget on the list.
+    const classes = toggleClasses(() => ({
+        "qa-nested": nested,
+        "qa-folder-empty": isEmptyFolder,
+        "qa-empty": renderable.length === 0,
+    }));
 
     // Recovers the dragged choice when a drop lands in the placeholder window,
     // which would otherwise persist the list without it. Mobile long-press drags
@@ -120,15 +126,13 @@
     }
 </script>
 
-<!-- `class` holds only what is fixed for the list's lifetime. The rest changes
-     mid-drag, while the dnd zone keeps qa-folder-droptarget here (toggleClasses). -->
 <div
         bind:this={listEl}
         {@attach fromAction(dndzone, () => baseDndOptions({items: renderable, dragDisabled, dropTargetClasses: nested ? ["qa-folder-droptarget"] : []}))}
         onconsider={handleConsider}
         onfinalize={handleSort}
-        class={["choiceList", { "qa-nested": nested }]}
-        {@attach toggleClasses({ "qa-folder-empty": isEmptyFolder, "qa-empty": renderable.length === 0 })}>
+        class={["choiceList", classes.initial]}
+        {@attach classes.attach}>
     {#each stripShadow(renderable) as choice (choice.id)}
         <!-- Row wrapper: the dndzone's direct child = the draggable item.
              Must stay margin/padding/border-less (the 2px inter-row margin lives on
@@ -173,7 +177,7 @@
 
 /* Root (non-nested) empty list keeps a little bottom breathing room. The only way to
    render it empty is a zero-match filter — a truly empty tree shows the hero state. */
-.choiceList:global(.qa-empty):not(.qa-nested) {
+.choiceList.qa-empty:not(.qa-nested) {
     padding-bottom: 0.5rem;
 }
 
@@ -212,7 +216,7 @@
 /* Empty folder: a generous, stable drop target, sized by the folder's persisted
    emptiness (qa-folder-empty) rather than the live `choices` length, so a
    previewed drag item does not collapse or expand the band under the cursor. */
-.choiceList.qa-nested:global(.qa-folder-empty) {
+.choiceList.qa-nested.qa-folder-empty {
     min-height: 3rem;
     display: flex;
     align-items: center;
@@ -221,7 +225,7 @@
 /* Hint shows only when the folder is persisted-empty AND nothing is previewed in it
    (qa-empty = live `choices` empty), so it cleanly swaps out for the previewed row
    without changing the band's size. */
-.choiceList.qa-nested:global(.qa-folder-empty.qa-empty)::after {
+.choiceList.qa-nested.qa-folder-empty.qa-empty::after {
     content: "Empty — add a choice or drag one here.";
     color: var(--text-faint);
     font-size: var(--font-ui-smaller, 12px);

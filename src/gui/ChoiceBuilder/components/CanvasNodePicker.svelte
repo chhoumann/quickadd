@@ -154,6 +154,7 @@ function typeLabel(type: CanvasNodeOption["type"]): string {
 		{:else}
 			{#each filteredOptions as option (option.id)}
 				{const isSelected = $derived(selectedNodeId === option.id)}
+				{const useClasses = toggleClasses(() => ({ "mod-cta": isSelected }))}
 				<div class={["qa-canvas-node-item", { "is-selected": isSelected }]}>
 					<div class="qa-canvas-node-item-header">
 						<span class="qa-canvas-node-type is-{option.type}">
@@ -167,7 +168,8 @@ function typeLabel(type: CanvasNodeOption["type"]): string {
 						{#if option.capturable}
 							<button
 								type="button"
-								{@attach toggleClasses({ "mod-cta": isSelected })}
+								class={useClasses.initial}
+								{@attach useClasses.attach}
 								onclick={() => applyNodeId(option.id)}
 							>
 								{isSelected ? "Selected" : "Use node"}

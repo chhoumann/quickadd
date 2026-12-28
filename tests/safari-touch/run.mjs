@@ -11,11 +11,11 @@ import { svelteCompilerOptions } from "../../svelteCompilerOptions.mjs";
 import { startSimulator } from "./limrun.mjs";
 
 /** @type {import("svelte/compiler").MarkupPreprocessor} */
-function removeAction({ content, filename }) {
+function removeAttachment({ content, filename }) {
 	if (!filename || resolve(filename) !== resolve("src/gui/components/IconButton.svelte")) return;
-	const action = "use:stopDragInit";
-	assert.equal(content.split(action).length, 2, `Expected exactly one ${action} in IconButton.svelte`);
-	return { code: content.replace(action, "") };
+	const attachment = "{@attach stopDragInit}";
+	assert.equal(content.split(attachment).length, 2, `Expected exactly one ${attachment} in IconButton.svelte`);
+	return { code: content.replace(attachment, "") };
 }
 
 /** @param {boolean} mutant */
@@ -30,7 +30,7 @@ async function bundle(mutant) {
 		conditions: ["module", "production"],
 		plugins: [svelte({
 			compilerOptions: svelteCompilerOptions,
-			preprocess: mutant ? { markup: removeAction } : undefined,
+			preprocess: mutant ? { markup: removeAttachment } : undefined,
 		})],
 	});
 	assert.equal(outputFiles.length, 1, "Expected a single browser bundle");

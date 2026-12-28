@@ -27,6 +27,7 @@ let {
 } = $props();
 
 const isOn = $derived(checked ?? false);
+const classes = toggleClasses(() => ({ "is-enabled": isOn, "is-disabled": disabled }));
 
 function flip() {
 	if (disabled) return;
@@ -43,14 +44,14 @@ function onKeydown(event: KeyboardEvent) {
 </script>
 
 <div
-	class="checkbox-container"
+	class={["checkbox-container", classes.initial]}
 	role="switch"
 	aria-checked={isOn}
 	aria-label={ariaLabel}
 	tabindex={disabled ? -1 : 0}
 	onclick={flip}
 	onkeydown={onKeydown}
-	{@attach toggleClasses({ "is-enabled": isOn, "is-disabled": disabled })}
+	{@attach classes.attach}
 >
 	<input type="checkbox" tabindex="-1" checked={isOn} aria-hidden="true" />
 </div>

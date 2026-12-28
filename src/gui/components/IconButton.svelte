@@ -31,18 +31,20 @@
         title?: string;
         disabled?: boolean;
     } = $props();
+
+    const classes = toggleClasses(() => ({ "is-pressed": ariaPressed === true }));
 </script>
 
 <button
     type="button"
-    class={`qa-icon-button ${extraClass}`}
+    class={["qa-icon-button", extraClass, classes.initial]}
     aria-label={label}
     aria-pressed={ariaPressed}
     aria-haspopup={ariaHasPopup}
     {title}
     {disabled}
     onclick={onclick}
-    {@attach toggleClasses({ "is-pressed": ariaPressed === true })}
+    {@attach classes.attach}
     {@attach stopDragInit}
 >
     <ObsidianIcon {iconId} {size} />
