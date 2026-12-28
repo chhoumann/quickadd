@@ -145,6 +145,22 @@ export async function clickAt(obsidian: ObsidianClient, x: number, y: number) {
 	]);
 }
 
+/** A real tap at viewport coordinates, for mobile emulation. */
+export async function tapAt(obsidian: ObsidianClient, x: number, y: number) {
+	await sendInput(obsidian, `tap (${Math.round(x)}, ${Math.round(y)})`, INPUT_TARGET, [
+		["Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }],
+		["Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }],
+	]);
+}
+
+/** One step of a real mouse drag. `pressed` is whether the left button is down after it. */
+export async function dragMouse(obsidian: ObsidianClient, type: "mouseMoved" | "mousePressed" | "mouseReleased", x: number, y: number, pressed: boolean) {
+	const button = pressed || type === "mouseReleased" ? "left" : "none";
+	await sendInput(obsidian, `${type} (${x}, ${y})`, INPUT_TARGET, [
+		["Input.dispatchMouseEvent", { type, x, y, button, buttons: pressed ? 1 : 0, clickCount: 1 }],
+	]);
+}
+
 export async function expectNoPrompt(obsidian: ObsidianClient) {
 	await expect.poll(() => obsidian.dev.evalJson<boolean>(
 		'Boolean(document.querySelector(".modal-container, .prompt"))',
@@ -161,18 +177,18 @@ export async function closeOpenPrompts(obsidian: ObsidianClient) {
 }
 
 /**
- * A real click in the middle of the visible element matching `selector`, once
- * it is still, no animation moves it, and it is what a click there hits: a
- * settings page slides in when it opens or is returned to, and a phone menu
- * slides up from below the screen. Under load an animation can stall between
- * two samples, so holding still alone does not mean it is done.
+ * The middle of the visible element matching `selector`, once it is still, no
+ * animation moves it, and it is what a click there hits: a settings page
+ * slides in when it opens or is returned to, and a phone menu slides up from
+ * below the screen. Under load an animation can stall between two samples, so
+ * holding still alone does not mean it is done.
  */
-export async function clickWhenStill(obsidian: ObsidianClient, selector: string) {
+export async function centerWhenStill(obsidian: ObsidianClient, selector: string): Promise<{ x: number; y: number }> {
 	// The last two samples go into the timeout, so a failure says whether the
 	// element was missing, hidden, animating, covered, or still moving.
 	let previous = "";
 	let last = "";
-	const point = await obsidian.waitFor(async () => {
+	return obsidian.waitFor(async () => {
 		const sample = await obsidian.dev.evalJson<{ x: number; y: number } | string>(`(() => {
 			${DESCRIBE_ELEMENT}
 			const all = [...document.querySelectorAll(${jsLiteral(selector)})];
@@ -201,7 +217,12 @@ export async function clickWhenStill(obsidian: ObsidianClient, selector: string)
 		error.message += ` Last samples: ${previous}, ${last}.`;
 		throw error;
 	});
-	await clickAt(obsidian, point.x, point.y);
+}
+
+/** A real click on the element matching `selector`, once it is still (centerWhenStill). */
+export async function clickWhenStill(obsidian: ObsidianClient, selector: string) {
+	const { x, y } = await centerWhenStill(obsidian, selector);
+	await clickAt(obsidian, x, y);
 }
 
 /**

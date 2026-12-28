@@ -3,10 +3,12 @@
     import type IMultiChoice from "../../types/choices/IMultiChoice";
     import ChoiceListItem from "./ChoiceListItem.svelte";
     import MultiChoiceListItem from "./MultiChoiceListItem.svelte";
+    import { fromAction } from "svelte/attachments";
     import { type DndEvent, dndzone, TRIGGERS } from "svelte-dnd-action";
     import { baseDndOptions, createDropRecovery, keyedItems, showDragPillOnStart, stripShadow } from "../shared/dndReorder";
     import { moveByKeyboard } from "../shared/keyboardReorder";
     import { createDragArming } from "../shared/dragArming.svelte";
+    import { toggleClasses } from "../shared/toggleClasses";
     import type { App } from "obsidian";
     import type { ChoiceListActions } from "./choiceListActions";
 
@@ -53,6 +55,12 @@
     const drag = createDragArming(() => forceDragDisabled);
     const dragDisabled = $derived(drag.disabled);
     let listEl: HTMLDivElement | undefined = $state();
+    // These change mid-drag, while the dnd zone keeps qa-folder-droptarget on the list.
+    const classes = toggleClasses(() => ({
+        "qa-nested": nested,
+        "qa-folder-empty": isEmptyFolder,
+        "qa-empty": renderable.length === 0,
+    }));
 
     // Recovers the dragged choice when a drop lands in the placeholder window,
     // which would otherwise persist the list without it. Mobile long-press drags
@@ -120,13 +128,11 @@
 
 <div
         bind:this={listEl}
-        use:dndzone={baseDndOptions({items: renderable, dragDisabled, dropTargetClasses: nested ? ["qa-folder-droptarget"] : []})}
+        {@attach fromAction(dndzone, () => baseDndOptions({items: renderable, dragDisabled, dropTargetClasses: nested ? ["qa-folder-droptarget"] : []}))}
         onconsider={handleConsider}
         onfinalize={handleSort}
-        class="choiceList"
-        class:qa-nested={nested}
-        class:qa-folder-empty={isEmptyFolder}
-        class:qa-empty={renderable.length === 0}>
+        class={["choiceList", classes.initial]}
+        {@attach classes.attach}>
     {#each stripShadow(renderable) as choice (choice.id)}
         <!-- Row wrapper: the dndzone's direct child = the draggable item.
              Must stay margin/padding/border-less (the 2px inter-row margin lives on

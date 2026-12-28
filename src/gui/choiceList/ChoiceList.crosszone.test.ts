@@ -60,6 +60,23 @@ describe("ChoiceList cross-zone de-dup (handleSort)", () => {
 	});
 });
 
+// svelte-dnd-action puts the class on every folder list for the whole drag, while
+// the previewed choice entering and leaving switches the list's own classes.
+it("keeps the drop-target marking while a dragged choice enters and leaves an empty folder", async () => {
+	const { container } = render(ChoiceList, {
+		props: { app: new App(), choices: [], actions: actionsSpy(), nested: true, isEmptyFolder: true },
+	});
+	const zone = container.querySelector(".choiceList")!;
+	const own = () => [...zone.classList].filter((name) => name.startsWith("qa-")).sort();
+	expect(own()).toEqual(["qa-empty", "qa-folder-empty", "qa-nested"]);
+	zone.classList.add("qa-folder-droptarget");
+
+	await fireDnd(zone, "consider", [normal("A")], TRIGGERS.DRAGGED_ENTERED, "A");
+	expect(own()).toEqual(["qa-folder-droptarget", "qa-folder-empty", "qa-nested"]);
+	await fireDnd(zone, "consider", [], TRIGGERS.DRAGGED_LEFT, "A");
+	expect(own()).toEqual(["qa-empty", "qa-folder-droptarget", "qa-folder-empty", "qa-nested"]);
+});
+
 // A placeholder-window drop can omit the dragged item before its real id returns.
 // These payloads cover origin recovery, moved placeholders, and destination recovery.
 describe("ChoiceList placeholder-window drop (#1692)", () => {

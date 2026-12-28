@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { createCaptureChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness } from "./e2eVault";
-import { setVaultConfig, waitForElement } from "./uiHelpers";
+import { dragMouse, setVaultConfig, waitForElement } from "./uiHelpers";
 
 const getContext = createQuickAddE2EHarness("drag-pill-bounds");
 
@@ -14,11 +14,6 @@ it.each(["ltr", "rtl"])("keeps the drag pill inside a narrow %s window with the 
 		data.choices = [createCaptureChoice(LONG_NAME), createCaptureChoice("Second")];
 	});
 	await plugin.reload({ waitUntilReady: true });
-	const mouse = async (type: string, x: number, y: number, buttons: number) => {
-		const params = { type, x, y, button: buttons ? "left" : "none", buttons, clickCount: 1 };
-		const reply = await obsidian.execText("dev:cdp", { method: "Input.dispatchMouseEvent", params: JSON.stringify(params) });
-		if (!reply.startsWith("{")) throw new Error(`dev:cdp failed: ${reply}`);
-	};
 	const originalSize = await obsidian.dev.evalJson<number[]>(`require("@electron/remote").getCurrentWindow().getSize()`);
 	const popout = await obsidian.dev.evalJson<boolean>("app.vault.getConfig('settingsPopoutWindow') ?? true");
 	const wasRtl = await obsidian.dev.evalJson<boolean>("document.body.classList.contains('mod-rtl')");
@@ -37,10 +32,10 @@ it.each(["ltr", "rtl"])("keeps the drag pill inside a narrow %s window with the 
 			return [Math.round(rect.x + rect.width / 2), Math.round(rect.y + rect.height / 2)];
 		})()`);
 
-		await mouse("mouseMoved", x, y, 0);
-		await mouse("mousePressed", x, y, 1);
+		await dragMouse(obsidian, "mouseMoved", x, y, false);
+		await dragMouse(obsidian, "mousePressed", x, y, true);
 		pressedAt = [x, y];
-		for (const dy of [4, 8, 12, 16, 20]) await mouse("mouseMoved", x, y + dy, 1);
+		for (const dy of [4, 8, 12, 16, 20]) await dragMouse(obsidian, "mouseMoved", x, y + dy, true);
 		await waitForElement(obsidian, "#dnd-action-dragged-el .qa-drag-pill");
 
 		const pill = await obsidian.dev.evalJson<{ left: number; right: number; gripX: number; viewport: number }>(`(() => {
@@ -53,7 +48,7 @@ it.each(["ltr", "rtl"])("keeps the drag pill inside a narrow %s window with the 
 		expect(Math.abs(pill.gripX - x), `${direction} drag grip must stay under the cursor`).toBeLessThan(4);
 	} finally {
 		// Drop it back where it was picked up.
-		if (pressedAt) await mouse("mouseReleased", pressedAt[0], pressedAt[1], 1);
+		if (pressedAt) await dragMouse(obsidian, "mouseReleased", pressedAt[0], pressedAt[1], false);
 		await obsidian.dev.evalJson(`(() => {
 			app.setting.close();
 			document.body.classList.toggle('mod-rtl', ${wasRtl});

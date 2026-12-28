@@ -503,7 +503,7 @@
 						{ label: "Will overwrite", rows: overwriteFileRows, overwrite: true },
 					] as group (group.label)}
 						{#if group.rows.length > 0}
-							<h4 class="qa-import-files-group" class:mod-warning={group.overwrite}>
+							<h4 class={["qa-import-files-group", { "mod-warning": group.overwrite }]}>
 								{group.label} ({group.rows.length})
 							</h4>
 							{#each group.rows as row (row.conflict.originalPath)}

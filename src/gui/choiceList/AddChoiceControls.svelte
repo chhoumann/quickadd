@@ -106,7 +106,7 @@
 
 <!-- Order: secondary "New folder" first, primary "New choice" last so the primary
      CTA sits in the terminal (rightmost) position. -->
-<div class="qaAddChoiceControls" class:compact class:fill={fill && !compact}>
+<div class={["qaAddChoiceControls", { compact, fill: fill && !compact }]}>
 	<button
 		type="button"
 		class="qaNewFolderBtn"
@@ -119,8 +119,7 @@
 	</button>
 	<button
 		type="button"
-		class="qaNewChoiceBtn"
-		class:mod-cta={!compact}
+		class={["qaNewChoiceBtn", { "mod-cta": !compact }]}
 		aria-haspopup="menu"
 		aria-expanded={menuOpen}
 		aria-label={newChoiceLabel}

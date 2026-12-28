@@ -180,11 +180,9 @@ export function attachTextareaIndent(
 }
 
 /**
- * Svelte action for a format textarea among other form controls: Tab indents
+ * Svelte attachment for a format textarea among other form controls: Tab indents
  * once the field is in use, and passes through while tabbing across the form.
  */
 export function indentOnTab(inputEl: HTMLTextAreaElement) {
-	return {
-		destroy: attachTextareaIndent(inputEl, { passThroughUntilUsed: true }),
-	};
+	return attachTextareaIndent(inputEl, { passThroughUntilUsed: true });
 }

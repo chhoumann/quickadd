@@ -2,7 +2,7 @@
 import type { App } from "obsidian";
 import { GenericTextSuggester } from "../../suggesters/genericTextSuggester";
 import type { TextInputSuggest } from "../../suggesters/suggest";
-import { suggester } from "./suggesterAction";
+import { suggester } from "./suggesterAttachment";
 import { indentOnTab } from "../../components/textareaIndent";
 
 type AnySuggest = Pick<TextInputSuggest<unknown>, "destroy">;
@@ -63,6 +63,10 @@ let invalid = $state(false);
 let touched = $state(false);
 let hintMessage = $state("");
 let hintVariant = $state<HintVariant>("neutral");
+const validity = $derived({
+	"is-invalid": invalid,
+	"is-valid": !invalid && hintVariant === "success" && hintMessage.length > 0,
+});
 let validateToken = 0;
 let disposed = false;
 const hintId = `qa-hint-${Math.random().toString(36).slice(2)}`;
@@ -147,9 +151,7 @@ function attach(el: HTMLInputElement | HTMLTextAreaElement): AnySuggest[] {
 <!-- Paths, tokens and format strings: a spellchecker only underlines them. -->
 {#if inputKind === "textarea"}
 	<textarea
-		class="qa-validated-input-full-width qa-validated-input-margin-8 qa-validated-input-textarea"
-		class:is-invalid={invalid}
-		class:is-valid={!invalid && hintVariant === "success" && hintMessage.length > 0}
+		class={["qa-validated-input-full-width qa-validated-input-margin-8 qa-validated-input-textarea", validity]}
 		{id}
 		{placeholder}
 		{disabled}
@@ -160,15 +162,13 @@ function attach(el: HTMLInputElement | HTMLTextAreaElement): AnySuggest[] {
 		{value}
 		oninput={handleInput}
 		onblur={() => (touched = true)}
-		use:suggester={attach}
-		use:indentOnTab
+		{@attach suggester(attach)}
+		{@attach indentOnTab}
 	></textarea>
 {:else}
 	<input
 		type="text"
-		class="qa-validated-input-full-width qa-validated-input-margin-8"
-		class:is-invalid={invalid}
-		class:is-valid={!invalid && hintVariant === "success" && hintMessage.length > 0}
+		class={["qa-validated-input-full-width qa-validated-input-margin-8", validity]}
 		{id}
 		{placeholder}
 		{disabled}
@@ -179,13 +179,17 @@ function attach(el: HTMLInputElement | HTMLTextAreaElement): AnySuggest[] {
 		{value}
 		oninput={handleInput}
 		onblur={() => (touched = true)}
-		use:suggester={attach}
+		{@attach suggester(attach)}
 	/>
 {/if}
 <div
-	class="qa-field-hint"
-	class:qa-field-hint--neutral={!invalid && hintVariant === "neutral"}
-	class:qa-field-hint--success={!invalid && hintVariant === "success"}
+	class={[
+		"qa-field-hint",
+		{
+			"qa-field-hint--neutral": !invalid && hintVariant === "neutral",
+			"qa-field-hint--success": !invalid && hintVariant === "success",
+		},
+	]}
 	id={hintId}
 	aria-live="polite"
 >{hintMessage}</div>

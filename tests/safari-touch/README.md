@@ -20,7 +20,7 @@ pnpm run build
 pnpm run test:safari-touch
 ```
 
-- **mutant FAIL (expected)** means removing `use:stopDragInit` in memory let
+- **mutant FAIL (expected)** means removing `{@attach stopDragInit}` in memory let
   exactly one `touchstart` reach the draggable row.
 - **original PASS** requires no leak and exactly one trusted click. Both cases
   require one trusted touch on the button and zero page errors.

@@ -41,7 +41,7 @@ import OnePageOverrideSetting from "./components/OnePageOverrideSetting.svelte";
 import DateOriginSetting from "./components/DateOriginSetting.svelte";
 import CommandPaletteSetting from "./components/CommandPaletteSetting.svelte";
 import ChoiceIconSetting from "./components/ChoiceIconSetting.svelte";
-import { suggester } from "./components/suggesterAction";
+import { suggester } from "./components/suggesterAttachment";
 import { VALUE_SYNTAX } from "../../constants";
 import { usesDefaultTemplateTitlePrompt } from "../../utils/templateNoteDiscoveryEligibility";
 import { likelyTargetFolderPath } from "../../utils/previewTargetFolder";
@@ -219,7 +219,7 @@ function onModeChange(value: string) {
 				aria-label="Folder path"
 				bind:value={folderInputValue}
 				onkeypress={onFolderInputKeypress}
-				use:suggester={attachFolderSuggester}
+				{@attach suggester(attachFolderSuggester)}
 			/>
 			<button type="button" class="mod-cta" onclick={addFolder}>Add</button>
 		</div>
