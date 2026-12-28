@@ -36,8 +36,7 @@
 		<!-- Focusable so keyboard users can scroll long scripts. -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<pre
-			class="qa-code-preview-code"
-			class:mod-wrap={wrap}
+			class={["qa-code-preview-code", { "mod-wrap": wrap }]}
 			tabindex="0"
 			role="region"
 			aria-labelledby={labelId}>{content.text}</pre>

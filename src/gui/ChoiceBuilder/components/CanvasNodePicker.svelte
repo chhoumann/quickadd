@@ -2,6 +2,7 @@
 import type { App } from "obsidian";
 import { Notice } from "obsidian";
 import { onMount } from "svelte";
+import { toggleClasses } from "../../shared/toggleClasses";
 import {
 	getActiveCanvasSelectionNodeIdForPath,
 	readCanvasNodeOptions,
@@ -152,8 +153,8 @@ function typeLabel(type: CanvasNodeOption["type"]): string {
 			<div class="qa-canvas-node-empty">No nodes match the current filter.</div>
 		{:else}
 			{#each filteredOptions as option (option.id)}
-				{@const isSelected = selectedNodeId === option.id}
-				<div class="qa-canvas-node-item" class:is-selected={isSelected}>
+				{const isSelected = $derived(selectedNodeId === option.id)}
+				<div class={["qa-canvas-node-item", { "is-selected": isSelected }]}>
 					<div class="qa-canvas-node-item-header">
 						<span class="qa-canvas-node-type is-{option.type}">
 							{typeLabel(option.type)}
@@ -166,7 +167,7 @@ function typeLabel(type: CanvasNodeOption["type"]): string {
 						{#if option.capturable}
 							<button
 								type="button"
-								class:mod-cta={isSelected}
+								{@attach toggleClasses({ "mod-cta": isSelected })}
 								onclick={() => applyNodeId(option.id)}
 							>
 								{isSelected ? "Selected" : "Use node"}

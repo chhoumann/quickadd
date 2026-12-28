@@ -1,4 +1,6 @@
 <script lang="ts">
+import { toggleClasses } from "../shared/toggleClasses";
+
 /**
  * Obsidian-faithful toggle: a `.checkbox-container` whose `.is-enabled` /
  * `.is-disabled` classes drive the theme's visual state (same markup
@@ -42,14 +44,13 @@ function onKeydown(event: KeyboardEvent) {
 
 <div
 	class="checkbox-container"
-	class:is-enabled={isOn}
-	class:is-disabled={disabled}
 	role="switch"
 	aria-checked={isOn}
 	aria-label={ariaLabel}
 	tabindex={disabled ? -1 : 0}
 	onclick={flip}
 	onkeydown={onKeydown}
+	{@attach toggleClasses({ "is-enabled": isOn, "is-disabled": disabled })}
 >
 	<input type="checkbox" tabindex="-1" checked={isOn} aria-hidden="true" />
 </div>

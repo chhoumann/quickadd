@@ -40,6 +40,20 @@ describe("DragHandle", () => {
 		expect(getByLabelText("Reorder Alpha").getAttribute("tabindex")).toBe("-1");
 	});
 
+	it("keeps a class Obsidian added while it is pressed when the drag arms", async () => {
+		const { getByLabelText, rerender } = render(DragHandle, {
+			props: { label: "Reorder Alpha", dragDisabled: true, onDragStart: () => {} },
+		});
+		const btn = getByLabelText("Reorder Alpha");
+		expect(btn.classList.contains("qa-drag-handle-ready")).toBe(true);
+		btn.classList.add("mobile-tap");
+
+		await rerender({ dragDisabled: false });
+		expect([...btn.classList].sort()).toEqual([
+			"mobile-tap", "qa-drag-handle", "qa-drag-handle-active", "qa-icon-button",
+		]);
+	});
+
 	it("arms the drag on pointerdown WITHOUT preventing default", () => {
 		// Regression: preventDefault() on pointerdown suppresses the compatibility
 		// mousedown event, and svelte-dnd-action starts its drag from mousedown — so

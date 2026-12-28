@@ -1,5 +1,6 @@
 <script lang="ts">
     import ObsidianIcon from "./ObsidianIcon.svelte";
+    import { toggleClasses } from "../shared/toggleClasses";
 
     // Shared drag-to-reorder handle. Keeps the existing POINTER drag AND adds
     // keyboard reorder: ArrowUp/ArrowDown move the row one step via onMoveUp/onMoveDown.
@@ -54,13 +55,12 @@
 <button
     type="button"
     class="qa-icon-button qa-drag-handle"
-    class:qa-drag-handle-ready={dragDisabled}
-    class:qa-drag-handle-active={!dragDisabled}
     aria-label={label}
     aria-keyshortcuts={reorderable ? "ArrowUp ArrowDown" : undefined}
     tabindex={dragDisabled ? 0 : -1}
     onpointerdown={onDragStart}
     onkeydown={onKeyDown}
+    {@attach toggleClasses({ "qa-drag-handle-ready": dragDisabled, "qa-drag-handle-active": !dragDisabled })}
 >
     <ObsidianIcon iconId="grip-vertical" {size} />
 </button>

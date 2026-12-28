@@ -48,16 +48,18 @@
 			</div>
 		{/if}
 		{#each conflicts as conflict, index (conflict.choiceId)}
-			{@const effectiveMode = effectiveChoiceMode(
-				choiceDecisions.get(conflict.choiceId) ?? "import",
-				conflict.exists,
+			{const effectiveMode = $derived(
+				effectiveChoiceMode(
+					choiceDecisions.get(conflict.choiceId) ?? "import",
+					conflict.exists,
+				),
 			)}
-			{@const pc = previewChoiceById.get(conflict.choiceId)}
-			{@const hasMacro = (pc?.commands?.length ?? 0) > 0}
-			{@const expanded = hasMacro && expandedMacros.has(conflict.choiceId)}
-			{@const inlineScripts = pc?.inlineScripts ?? []}
-			{@const codeOpen = inlineScripts.length > 0 && expandedCode.has(conflict.choiceId)}
-			{@const description = describeChoice(conflict)}
+			{const pc = $derived(previewChoiceById.get(conflict.choiceId))}
+			{const hasMacro = $derived((pc?.commands?.length ?? 0) > 0)}
+			{const expanded = $derived(hasMacro && expandedMacros.has(conflict.choiceId))}
+			{const inlineScripts = $derived(pc?.inlineScripts ?? [])}
+			{const codeOpen = $derived(inlineScripts.length > 0 && expandedCode.has(conflict.choiceId))}
+			{const description = $derived(describeChoice(conflict))}
 			<div class="setting-item">
 				<div class="setting-item-info">
 					<div class="setting-item-name qa-import-choice-name">
@@ -78,7 +80,7 @@
 							aria-expanded={expanded}
 							onclick={() => toggleMacro(conflict.choiceId)}
 						>
-							<span class="qa-import-choice-chevron" class:open={expanded}>
+							<span class={["qa-import-choice-chevron", { open: expanded }]}>
 								<ObsidianIcon iconId="chevron-right" size={14} />
 							</span>
 							<span>{expanded ? "Hide macro" : "Show macro"}</span>
@@ -93,7 +95,7 @@
 								aria-expanded={codeOpen}
 								onclick={() => toggleCode(conflict.choiceId)}
 							>
-								<span class="qa-import-choice-chevron" class:open={codeOpen}>
+								<span class={["qa-import-choice-chevron", { open: codeOpen }]}>
 									<ObsidianIcon iconId="chevron-right" size={14} />
 								</span>
 								<span>{codeOpen ? "Hide code" : "View code"}</span>

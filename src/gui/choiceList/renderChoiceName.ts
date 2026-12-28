@@ -1,4 +1,5 @@
 import { Component, MarkdownRenderer, type App } from "obsidian";
+import type { Attachment } from "svelte/attachments";
 import { createOwnedElement } from "../../utils/activeWindow";
 
 /**
@@ -41,25 +42,15 @@ export async function renderChoiceName(
 	await MarkdownRenderer.render(app, choiceName, element, "/", component);
 }
 
-interface ChoiceNameParams {
-	name: string;
-	app: App;
-}
-
 /**
- * Svelte action for a choice row's name: renders it, re-renders on rename, and
- * unloads the Markdown render's lifecycle component with the row so any child
+ * Svelte attachment for a choice row's name: renders it, renders afresh on
+ * rename, and unloads each Markdown render's lifecycle component so any child
  * components it registered are disposed.
  */
-export function choiceName(element: HTMLElement, params: ChoiceNameParams) {
-	const component = new Component();
-	void renderChoiceName(params.name, element, component, params.app);
-	return {
-		update(next: ChoiceNameParams) {
-			void renderChoiceName(next.name, element, component, next.app);
-		},
-		destroy() {
-			component.unload();
-		},
+export function choiceName(name: string, app: App): Attachment<HTMLElement> {
+	return (element) => {
+		const component = new Component();
+		void renderChoiceName(name, element, component, app);
+		return () => component.unload();
 	};
 }

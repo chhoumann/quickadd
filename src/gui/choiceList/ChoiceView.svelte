@@ -170,7 +170,7 @@
 				{actions}
 			/>
 		{:else}
-			{@const filtered = filterChoices(choices, filterQuery)}
+			{const filtered = $derived(filterChoices(choices, filterQuery))}
 			{#if filtered.length === 0}
 				<div class="choiceFilterEmpty">
 					No choices match your filter.

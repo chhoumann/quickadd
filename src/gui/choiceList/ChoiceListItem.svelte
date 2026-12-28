@@ -55,7 +55,7 @@
 	<span class="qaChoiceRowIcon" aria-hidden="true">
 		<ObsidianIcon iconId={resolveChoiceIcon(choice)} size={15} />
 	</span>
-	<span class="choiceListItemName" use:choiceName={{ name: choice.name, app }}></span>
+	<span class="choiceListItemName" {@attach choiceName(choice.name, app)}></span>
 
 	<RightButtons
 		onDragHandleDown={startDrag}

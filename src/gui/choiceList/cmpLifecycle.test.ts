@@ -40,6 +40,21 @@ describe("choice row markdown-Component lifecycle", () => {
 		spy.mockRestore();
 	});
 
+	it("renders the new name on rename and unloads the old render's Component", async () => {
+		const spy = vi.spyOn(Component.prototype, "unload");
+		const choice = { id: "a", name: "Alpha", type: "Template", command: false } as unknown as IChoice;
+		const { container, rerender } = render(ChoiceListItem, {
+			props: { choice, app: new App() as never, roots: [choice], dragDisabled: true, startDrag: noop, actions: actions() },
+		});
+		const name = container.querySelector(".choiceListItemName")!;
+		expect(name.textContent).toBe("Alpha");
+
+		await rerender({ choice: { ...choice, name: "Beta" } });
+		expect(name.textContent).toBe("Beta");
+		expect(spy).toHaveBeenCalledTimes(1);
+		spy.mockRestore();
+	});
+
 	it("MultiChoiceListItem unloads its render Component on destroy", () => {
 		const spy = vi.spyOn(Component.prototype, "unload");
 		const before = spy.mock.calls.length;

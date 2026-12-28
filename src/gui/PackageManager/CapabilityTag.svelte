@@ -15,10 +15,14 @@
 </script>
 
 <span
-	class="flair qa-capability-flair"
-	use:tooltip={description}
-	class:qa-flair-critical={severity === "critical"}
-	class:qa-flair-warning={severity === "warning"}>{label}</span
+	class={[
+		"flair qa-capability-flair",
+		{
+			"qa-flair-critical": severity === "critical",
+			"qa-flair-warning": severity === "warning",
+		},
+	]}
+	{@attach tooltip(description)}>{label}</span
 >
 
 <style>

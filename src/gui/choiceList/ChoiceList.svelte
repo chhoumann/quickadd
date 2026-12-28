@@ -3,10 +3,12 @@
     import type IMultiChoice from "../../types/choices/IMultiChoice";
     import ChoiceListItem from "./ChoiceListItem.svelte";
     import MultiChoiceListItem from "./MultiChoiceListItem.svelte";
+    import { fromAction } from "svelte/attachments";
     import { type DndEvent, dndzone, TRIGGERS } from "svelte-dnd-action";
     import { baseDndOptions, createDropRecovery, keyedItems, showDragPillOnStart, stripShadow } from "../shared/dndReorder";
     import { moveByKeyboard } from "../shared/keyboardReorder";
     import { createDragArming } from "../shared/dragArming.svelte";
+    import { toggleClasses } from "../shared/toggleClasses";
     import type { App } from "obsidian";
     import type { ChoiceListActions } from "./choiceListActions";
 
@@ -118,15 +120,15 @@
     }
 </script>
 
+<!-- `class` holds only what is fixed for the list's lifetime. The rest changes
+     mid-drag, while the dnd zone keeps qa-folder-droptarget here (toggleClasses). -->
 <div
         bind:this={listEl}
-        use:dndzone={baseDndOptions({items: renderable, dragDisabled, dropTargetClasses: nested ? ["qa-folder-droptarget"] : []})}
+        {@attach fromAction(dndzone, () => baseDndOptions({items: renderable, dragDisabled, dropTargetClasses: nested ? ["qa-folder-droptarget"] : []}))}
         onconsider={handleConsider}
         onfinalize={handleSort}
-        class="choiceList"
-        class:qa-nested={nested}
-        class:qa-folder-empty={isEmptyFolder}
-        class:qa-empty={renderable.length === 0}>
+        class={["choiceList", { "qa-nested": nested }]}
+        {@attach toggleClasses({ "qa-folder-empty": isEmptyFolder, "qa-empty": renderable.length === 0 })}>
     {#each stripShadow(renderable) as choice (choice.id)}
         <!-- Row wrapper: the dndzone's direct child = the draggable item.
              Must stay margin/padding/border-less (the 2px inter-row margin lives on
@@ -171,7 +173,7 @@
 
 /* Root (non-nested) empty list keeps a little bottom breathing room. The only way to
    render it empty is a zero-match filter — a truly empty tree shows the hero state. */
-.choiceList.qa-empty:not(.qa-nested) {
+.choiceList:global(.qa-empty):not(.qa-nested) {
     padding-bottom: 0.5rem;
 }
 
@@ -210,7 +212,7 @@
 /* Empty folder: a generous, stable drop target, sized by the folder's persisted
    emptiness (qa-folder-empty) rather than the live `choices` length, so a
    previewed drag item does not collapse or expand the band under the cursor. */
-.choiceList.qa-nested.qa-folder-empty {
+.choiceList.qa-nested:global(.qa-folder-empty) {
     min-height: 3rem;
     display: flex;
     align-items: center;
@@ -219,7 +221,7 @@
 /* Hint shows only when the folder is persisted-empty AND nothing is previewed in it
    (qa-empty = live `choices` empty), so it cleanly swaps out for the previewed row
    without changing the band's size. */
-.choiceList.qa-nested.qa-folder-empty.qa-empty::after {
+.choiceList.qa-nested:global(.qa-folder-empty.qa-empty)::after {
     content: "Empty — add a choice or drag one here.";
     color: var(--text-faint);
     font-size: var(--font-ui-smaller, 12px);

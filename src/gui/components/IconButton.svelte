@@ -1,6 +1,7 @@
 <script lang="ts">
     import ObsidianIcon from "./ObsidianIcon.svelte";
     import { stopDragInit } from "../shared/stopDragInit";
+    import { toggleClasses } from "../shared/toggleClasses";
 
     // Shared accessible icon button: a real <button>, so it is keyboard operable
     // (Enter + Space) and focusable. Visuals come from the global .qa-icon-button
@@ -35,14 +36,14 @@
 <button
     type="button"
     class={`qa-icon-button ${extraClass}`}
-    class:is-pressed={ariaPressed === true}
     aria-label={label}
     aria-pressed={ariaPressed}
     aria-haspopup={ariaHasPopup}
     {title}
     {disabled}
     onclick={onclick}
-    use:stopDragInit
+    {@attach toggleClasses({ "is-pressed": ariaPressed === true })}
+    {@attach stopDragInit}
 >
     <ObsidianIcon {iconId} {size} />
 </button>

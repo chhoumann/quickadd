@@ -46,6 +46,19 @@ describe("IconButton", () => {
 		expect(btn.classList.contains("is-pressed")).toBe(true);
 	});
 
+	// Obsidian keeps `mobile-tap` on a tapped button past the click that toggles it.
+	it("keeps a class Obsidian added when its pressed state changes", async () => {
+		const props = { iconId: "zap", label: "Command palette", extraClass: "extra", ariaPressed: false };
+		const { getByLabelText, rerender } = render(IconButton, { props });
+		const btn = getByLabelText("Command palette");
+		btn.classList.add("mobile-tap");
+
+		await rerender({ ariaPressed: true });
+		expect([...btn.classList].sort()).toEqual(["extra", "is-pressed", "mobile-tap", "qa-icon-button"]);
+		await rerender({ ariaPressed: false });
+		expect([...btn.classList].sort()).toEqual(["extra", "mobile-tap", "qa-icon-button"]);
+	});
+
 	it("omits aria-pressed/aria-haspopup when not provided", () => {
 		const { getByLabelText } = render(IconButton, {
 			props: { iconId: "copy", label: "Duplicate", onclick: () => {} },

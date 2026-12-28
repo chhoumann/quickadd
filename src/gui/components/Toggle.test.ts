@@ -16,6 +16,16 @@ describe("Toggle", () => {
 		expect(el.classList.contains("is-enabled")).toBe(true);
 	});
 
+	// Obsidian keeps `mobile-tap` on a tapped toggle past the click that flips it.
+	it("keeps a class Obsidian added when it flips", async () => {
+		const { container } = render(Toggle, { props: { checked: false } });
+		const el = container.querySelector(".checkbox-container") as HTMLElement;
+		el.classList.add("mobile-tap");
+		await fireEvent.click(el);
+		expect(el.classList.contains("is-enabled")).toBe(true);
+		expect(el.classList.contains("mobile-tap")).toBe(true);
+	});
+
 	it("does not flip when disabled", async () => {
 		const onchange = vi.fn();
 		const { container } = render(Toggle, {
