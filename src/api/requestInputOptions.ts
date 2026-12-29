@@ -1,4 +1,5 @@
 import { normalizeDisplayItem } from "../gui/suggesters/utils";
+import type { TextFieldOptions } from "../types/inputPrompt";
 import type { NumericInputConfig } from "../utils/valueSyntaxTypes";
 
 type RequestInputDisplayOptions<T = string> =
@@ -22,7 +23,8 @@ export interface RequestSliderConfig {
 	step?: number;
 }
 
-export interface RequestInputSpec<T = string> {
+/** The `TextFieldOptions` are for text and textarea fields. */
+export interface RequestInputSpec<T = string> extends TextFieldOptions {
 	id: string;
 	label?: string;
 	type:

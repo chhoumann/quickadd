@@ -11,6 +11,7 @@ import type { RunClocks } from "src/types/dateOrigin";
 import type { SettingsProvider } from "src/types/pluginContext";
 import type { ValueInputType } from "src/utils/valueSyntaxTypes";
 import { currentSelection } from "src/utils/currentFile";
+import { fieldLinks } from "src/utils/fieldSuggestions";
 import { normalizeVaultPath } from "src/utils/pathUtils";
 import { getTemplateFile } from "src/utils/templateFolderUtils";
 import { hasTemplatePathSyntax } from "src/utils/templatePathSyntax";
@@ -50,8 +51,8 @@ type AnswerWriter = ReturnType<typeof answerWriter>;
 export class RequirementCollector extends TokenPipeline {
 	readonly requirements: Map<string, FieldRequirement>;
 	private readonly marks: AnswerMarks;
-	/** The placeholders of each field that depends on answers, by its id. The first one asks. */
-	private readonly dependentUses: Map<string, InputToken[]>;
+	/** The later placeholders that share the answer of a field with `dependsOn`, by its id. */
+	private readonly reuses: Map<string, InputToken[]>;
 	/** Each included template's result, and the depth it was read at. Without it a dense include graph fans out exponentially. */
 	private readonly includes: Map<string, IncludeOutput>;
 	protected override readonly isOpen = hasMark;
@@ -72,7 +73,7 @@ export class RequirementCollector extends TokenPipeline {
 		super(app);
 		this.requirements = includer?.requirements ?? new Map();
 		this.marks = includer?.marks ?? new AnswerMarks();
-		this.dependentUses = includer?.dependentUses ?? new Map();
+		this.reuses = includer?.reuses ?? new Map();
 		this.includes = includer?.includes ?? new Map();
 		this.variables = executor?.variables ?? this.variables;
 		this.dayIsUnknown = options.clocks === "unknown";
@@ -161,7 +162,7 @@ export class RequirementCollector extends TokenPipeline {
 		// The run asks a prompt that depends on an answer after the form, when the answer is known.
 		if (!known) return this.list({ ...requirementFor(token, this.inputContext()), id, ...(dependsOnAnswer ? { runtimeOnly: true } : {}) });
 		if (dependsOnAnswer || known.runtimeOnly) return this.list(known);
-		this.dependentUses.get(id)?.push(token);
+		this.reuses.get(id)?.push(token);
 		return this.list(repeatRequirement(known, token, this.inputContext()));
 	}
 
@@ -184,38 +185,42 @@ export class RequirementCollector extends TokenPipeline {
 		const token = withAnswer(written, "…");
 		const known = this.requirements.get(id);
 		if (known) {
-			const uses = this.dependentUses.get(id);
-			if (uses?.every(({ raw }) => raw !== written.raw)) uses.push(written);
+			this.reuses.get(id)?.push(token);
 			return this.list(known.dependsOn ? repeatRequirement(known, token, context) : known);
 		}
 
-		const placeholders = [written];
-		this.dependentUses.set(id, placeholders);
+		const reuses: InputToken[] = [];
+		this.reuses.set(id, reuses);
 		return this.list({
 			...requirementFor(token, context),
 			id,
 			unnamed: hasMark(written.key) || undefined,
 			dependsOn: {
 				ids: this.marks.idsBehind(written.raw),
-				resolve: (answers) => this.resolve(placeholders, context, answers),
+				resolve: (answers) => this.resolve(written, reuses, context, answers),
 			},
 		});
 	}
 
-	private async resolve(placeholders: InputToken[], context: InputContext, answers: Map<string, unknown>): Promise<FieldRequirement | undefined> {
+	/** The first placeholder asks. The others only say whether its answer can be empty, custom or several. */
+	private async resolve(
+		written: InputToken,
+		reuses: readonly InputToken[],
+		context: InputContext,
+		answers: Map<string, unknown>,
+	): Promise<FieldRequirement | undefined> {
 		const write = answerWriter(this.app, this.plugin, answers);
 		// A {{VALUE:day}} is written in the format of the {{VDATE:day}} that asks for it, so that one is written first.
-		for (const id of this.marks.idsBehind(placeholders[0].raw)) {
+		for (const id of this.marks.idsBehind(written.raw)) {
 			const date = [this.requirements.get(id), this.known.get(id) as FieldRequirement].find((asked) => asked?.type === "date");
-			if (date && answers.has(id)) await write(`{{VDATE:${id},${date.dateFormat}}}`, true);
+			if (date && answers.has(id)) await write(`{{VDATE:${id},${date.reuseFormat ?? date.dateFormat}}}`, true);
 		}
-		let field: FieldRequirement | undefined;
-		for (const placeholder of placeholders) {
-			const token = await this.marks.read(placeholder, answers, write);
-			if (!token) return undefined;
-			field = field ? repeatRequirement(field, token, context) : requirementFor(token, context);
-		}
-		return field;
+		const token = await this.marks.read(written, answers, write);
+		if (!token) return undefined;
+		const field = reuses.reduce((merged, reuse) => repeatRequirement(merged, reuse, context), requirementFor(token, context));
+		return field.picksLink && token.kind === "field"
+			? { ...field, options: await fieldLinks(this.app, token.specifier, context.activeFile) }
+			: field;
 	}
 
 	/**

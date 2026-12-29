@@ -297,8 +297,6 @@ export const CURRENT_MODEL_SEEDS: Record<
 		{ name: "gpt-5.4", maxTokens: 1_050_000, maxOutputTokens: 128_000, supportsTemperature: true },
 		{ name: "gpt-5.4-mini", maxTokens: 400_000, maxOutputTokens: 128_000, supportsTemperature: true },
 		{ name: "gpt-5.4-nano", maxTokens: 400_000, maxOutputTokens: 128_000, supportsTemperature: true },
-		{ name: "o3", maxTokens: 200_000, maxOutputTokens: 100_000, supportsTemperature: false },
-		{ name: "o4-mini", maxTokens: 200_000, maxOutputTokens: 100_000, supportsTemperature: false },
 	],
 	google: [
 		{ name: "gemini-3.8-flash", maxTokens: 1_048_576, maxOutputTokens: 65_536, supportsTemperature: true },
@@ -321,14 +319,14 @@ export const CURRENT_MODEL_SEEDS: Record<
 		{ name: "claude-fable-5", maxTokens: 1_000_000, maxOutputTokens: 128_000, supportsTemperature: false },
 		{ name: "claude-sonnet-5", maxTokens: 1_000_000, maxOutputTokens: 128_000, supportsTemperature: false },
 		{ name: "claude-opus-4-8", maxTokens: 1_000_000, maxOutputTokens: 128_000, supportsTemperature: false },
-		{ name: "claude-opus-4-5", maxTokens: 200_000, maxOutputTokens: 64_000, supportsTemperature: true },
 		{ name: "claude-haiku-4-5", maxTokens: 200_000, maxOutputTokens: 64_000, supportsTemperature: true },
 	],
 };
 
 /**
- * Previously shipped seeds now retired upstream. The refresh migration removes
- * exactly these from providers on the official endpoints.
+ * Previously shipped seeds the refresh migration removes from providers on the
+ * official endpoints. Seeds dropped since then stay off this list, so saved
+ * choices are kept.
  */
 export const RETIRED_SEED_MODELS: Record<keyof typeof CURRENT_MODEL_SEEDS, string[]> = {
 	openai: ["gpt-4-32k", "gpt-4-1106-preview"],

@@ -570,6 +570,9 @@ describe("a placeholder that depends on an answer in the form", () => {
 		["a FILE's folder that reuses a date, in the date's format", {
 			choice: capture("{{VDATE:when,YYYY-MM}} {{FILE:People/{{VALUE:when}}}}"),
 		}, ["when", "FILE:folder=People/{{VALUE:when}}|mode=name"]],
+		["a FILE's folder that reuses a date to which a later VDATE adds a time", {
+			choice: capture("{{VDATE:when}} {{VDATE:when|time}} {{FILE:People/{{VALUE:when}}}}"),
+		}, ["when", "FILE:folder=People/{{VALUE:when}}|mode=name"]],
 		["a FILE's folder that reuses the date of an earlier step", {
 			choice: macro(capture("{{VDATE:when,YYYY-MM}}"), capture("{{FILE:People/{{VALUE:when}}}}")),
 		}, ["when", "FILE:folder=People/{{VALUE:when}}|mode=name"]],

@@ -1,5 +1,6 @@
 import { log } from "src/logger/logManager";
-import type { FieldRequirement } from "./fieldRequirements";
+import { isBlank } from "./answerMarks";
+import type { FieldDependency, FieldRequirement } from "./fieldRequirements";
 
 interface DependentFieldsHost {
 	/** The form's fields. Each comes after the ones it depends on. */
@@ -15,8 +16,8 @@ export class DependentFields {
 	/** Each dependent field as the answers make it. One that waits for an answer is not here. */
 	private readonly answered = new Map<string, FieldRequirement>();
 	private readonly repeats = new Set<string>();
-	/** What each field was last read with, and gave. Reading one goes through every file in the vault, too slow for each key typed elsewhere. */
-	private readonly lastReads = new Map<string, { inputs: string; resolved: FieldRequirement | undefined }>();
+	/** What each was last read with, and gave. Reading one goes through every file in the vault, too slow for each key typed elsewhere. */
+	private readonly lastReads = new Map<FieldDependency, { inputs: string; resolved: FieldRequirement | undefined }>();
 	private refreshes = 0;
 	private isShowing = false;
 	/** Set while the fields may still offer something for earlier answers. */
@@ -32,6 +33,18 @@ export class DependentFields {
 	/** Whether an earlier field asks for the same thing. The run asks once, so the form does too. */
 	isRepeat(id: string): boolean {
 		return this.repeats.has(id);
+	}
+
+	/** The first field that `field` needs an answer to. */
+	waitsFor(field: FieldRequirement): FieldRequirement | undefined {
+		const answers = this.host.answers();
+		const missing = field.dependsOn?.ids.find((id) => isBlank(answers.get(this.answerKeyOf(id))));
+		return this.host.fields().find(({ id }) => id === missing);
+	}
+
+	/** What the run stores the answer to the field `id` under. */
+	private answerKeyOf(id: string): string {
+		return this.answered.get(id)?.answerKey ?? id;
 	}
 
 	/** Reads every dependent field again. A newer refresh takes over from one that is under way. */
@@ -60,17 +73,17 @@ export class DependentFields {
 		}
 	}
 
-	private async read(field: FieldRequirement, dependency: NonNullable<FieldRequirement["dependsOn"]>): Promise<FieldRequirement | undefined> {
+	private async read(field: FieldRequirement, dependency: FieldDependency): Promise<FieldRequirement | undefined> {
 		const answers = this.host.answers();
-		const inputs = JSON.stringify(dependency.ids.map((id) => answers.get(this.answered.get(id)?.answerKey ?? id)));
-		const last = this.lastReads.get(field.id);
+		const inputs = JSON.stringify(dependency.ids.map((id) => answers.get(this.answerKeyOf(id))));
+		const last = this.lastReads.get(dependency);
 		if (last?.inputs === inputs) return last.resolved;
 		const resolved = await dependency.resolve(answers).catch((error: unknown) => {
 			// The run reads the same placeholder after the form, and stops on what is wrong with it.
 			log.logWarning(`Could not read the options of "${field.label}": ${error instanceof Error ? error.message : String(error)}`);
 			return undefined;
 		});
-		this.lastReads.set(field.id, { inputs, resolved });
+		this.lastReads.set(dependency, { inputs, resolved });
 		return resolved;
 	}
 

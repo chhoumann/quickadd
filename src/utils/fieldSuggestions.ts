@@ -1,6 +1,6 @@
 import type { App, TFile } from "obsidian";
 import { resolveActiveNoteFieldDefault } from "./activeNoteFieldDefault";
-import { type LinkOption, linkOptions, linkText } from "./fieldLinks";
+import { type LinkOption, linkOptions, linkText, pickedLink } from "./fieldLinks";
 import { FieldSuggestionParser } from "./FieldSuggestionParser";
 import { collectFieldValuesProcessedDetailed } from "./FieldValueCollector";
 import { FieldValueProcessor } from "./FieldValueProcessor";
@@ -51,4 +51,10 @@ export async function fieldSuggestions(app: App, specifier: string, activeFile: 
 /** The notes a `|link` FIELD offers. The active note's values are among them, also when a filter leaves that note out. */
 export function fieldLinkOptions(app: App, { values, defaultValue, preselected }: FieldSuggestions): LinkOption[] {
 	return linkOptions(app, [...values, ...preselected], defaultValue === undefined ? undefined : values[0]);
+}
+
+/** The links a `|link` FIELD's property already has, as a pick of each writes it. */
+export async function fieldLinks(app: App, specifier: string, activeFile: TFile | null): Promise<string[]> {
+	const options = fieldLinkOptions(app, await fieldSuggestions(app, specifier, activeFile));
+	return options.filter(({ existing }) => existing).map((option) => pickedLink(app, [option], option.key, ""));
 }

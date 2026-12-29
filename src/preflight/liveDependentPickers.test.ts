@@ -48,8 +48,7 @@ vi.mock("src/gui/suggesters/LinkPickerInputSuggest", async (load) => {
 	const actual = await load<typeof LinkPicker>();
 	return { ...actual, LinkPickerInputSuggest: recorded(actual.LinkPickerInputSuggest) };
 });
-vi.mock("src/gui/suggesters/fileSuggester", () => ({ FileSuggester: class { close() {} destroy() {} } }));
-vi.mock("src/gui/suggesters/tagSuggester", () => ({ TagSuggester: class { close() {} destroy() {} } }));
+vi.mock("src/gui/suggesters/vaultSuggestions", () => ({ vaultSuggestions: () => [] }));
 vi.mock("src/gui/imagePasteHandler", () => ({ attachImagePasteHandler: () => ({ isBusy: () => false, detach() {} }) }));
 vi.mock("src/gui/promptPeek/stylePeekButton", () => ({ applyCompactPromptChrome() {}, stylePeekButton() {} }));
 vi.mock("obsidian", async (load) => {
@@ -444,6 +443,33 @@ describe("placeholders that turn out to be the same one", () => {
 		expect(read("Inbox.md")).toBe("Dune Paul Paul");
 		expect(asked).toEqual([]);
 	});
+
+	it("still answer the fields that depend on the later one", async () => {
+		const series = (work: string) => `{{FIELD:series|folder:Writing/Fiction/{{VALUE:${work}}}}}`;
+		const { read } = await openForm(captureOf(`{{VALUE:work}} ${series("work")} ${series("Work")} {{FILE:${series("Work")}|label:lead|multi}}`), {
+			"Writing/Fiction/Dune/a.md": "---\nseries: Atreides\n---\n",
+			"Atreides/Leto.md": "",
+		});
+		type("work", "Dune");
+		await settled();
+		expect(labels()).toEqual(["work", "series", "lead"]);
+		expect(input("lead").placeholder).toBe("Fill in “series” first");
+		await pick("series", "Atr");
+		await pick("lead", "Leto");
+		submit();
+		await done;
+
+		expect(read("Inbox.md")).toBe("Dune Atreides Atreides Leto");
+		expect(asked).toEqual([]);
+	});
+
+	it("wait only for what the first one needs, because that one asks", async () => {
+		await openForm(captureOf("{{VALUE:a}} {{VALUE:b}} {{FIELD:work|folder:{{VALUE:a}}|name:pick}} {{FIELD:work|folder:{{VALUE:b}}|name:pick}}"));
+		type("a", "Writing");
+		await settled();
+
+		expect(input("work").disabled).toBe(false);
+	});
 });
 
 describe("a FIELD |link picker in the form", () => {
@@ -471,6 +497,30 @@ describe("a FIELD |link picker in the form", () => {
 		await done;
 
 		expect(read("Inbox.md")).toBe(link);
+	});
+
+	it("keeps a pick that the new answer offers too, and one the property never had", async () => {
+		const inFolder = (folder: string, work: string) => ({ [`${folder}/${work}.scene.md`]: `---\nwork: "[[${work}]]"\n---\n` });
+		await openForm(captureOf("{{VALUE:folder}} {{FIELD:work|folder:{{VALUE:folder}}|link|default:Dune}}"), {
+			...inFolder("A", "Emma"), ...inFolder("B", "Emma"), ...inFolder("B", "Dune"), ...inFolder("C", "Dune"),
+		});
+		const go = async (folder: string) => {
+			type("folder", folder);
+			await settled();
+		};
+		await go("A");
+		expect(chips("work")).toEqual(["Dune"]);
+		await pick("work", "Emma");
+		await go("B");
+		expect(chips("work")).toEqual(["Emma"]);
+		await go("C");
+		expect(chips("work")).toEqual(["Dune"]);
+		await go("A");
+		expect(chips("work")).toEqual(["Emma"]);
+
+		await pick("work", "Ubik");
+		await go("C");
+		expect(chips("work")).toEqual(["Ubik"]);
 	});
 
 	it("starts with its default", async () => {

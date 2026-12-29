@@ -54,7 +54,7 @@ interface FieldRendererHost {
 	publish(control: FieldControl): void;
 	answersChanged(): void;
 	decorateLabel(requirement: FieldRequirement): string | DocumentFragment;
-	attachFreeText(requirement: FieldRequirement, input: HTMLInputElement | HTMLTextAreaElement): void;
+	attachFreeText(requirement: FieldRequirement, input: HTMLInputElement | HTMLTextAreaElement, container: HTMLElement): void;
 }
 
 function labelId(req: FieldRequirement): string {
@@ -143,7 +143,7 @@ export class OnePageFieldRenderer {
 			: new TextComponent(setting.controlEl);
 		input.setPlaceholder(req.placeholder ?? "").setValue(starting).onChange(setValue);
 		if (req.type === "textarea") input.inputEl.addClass("qa-onepage-textarea");
-		this.host.attachFreeText(req, input.inputEl);
+		this.host.attachFreeText(req, input.inputEl, setting.controlEl);
 	}
 
 	/** A numeric input, so the form rejects non-numeric text like the run's NumberInputPrompt does. */
@@ -401,25 +401,32 @@ export class OnePageFieldRenderer {
 	private renderLinkPickerField(req: FieldRequirement, starting: string, control: FieldControl, setValue: SetValue): void {
 		const { input, showPicks } = this.pickerRow(req, "Search notes...", `Choose note for ${req.label}`);
 		let field = req;
+		let chosen: LinkPick | undefined;
 		const show = (pick: LinkPick | undefined) => {
 			setValue(pick?.link ?? "");
-			showPicks(pick ? [{ label: pick.label, title: pick.link, remove: () => show(undefined) }] : []);
+			showPicks(pick ? [{ label: pick.label, title: pick.link, remove: () => choose(undefined) }] : []);
+		};
+		const choose = (pick: LinkPick | undefined) => {
+			chosen = pick;
+			show(pick);
 		};
 		control.suggesters.push(new LinkPickerInputSuggest(
 			this.app,
 			input.inputEl,
 			async () => fieldLinkOptions(this.app, await fieldSuggestions(this.app, specifierOf(field), this.app.workspace.getActiveFile())),
-			show,
+			choose,
 		));
-		show(starting ? linkPick(this.app, starting) : undefined);
+		choose(starting ? linkPick(this.app, starting) : undefined);
 		if (!req.dependsOn) return;
 
 		control.offer = (offer) => {
 			const waits = "waitsFor" in offer;
-			input.setDisabled(waits).setPlaceholder(waits ? waitingHint(offer.waitsFor) : "Search notes...");
-			const start = waits ? undefined : offer.field.defaultValue;
-			show(start ? linkPick(this.app, start) : undefined);
-			if (!waits) field = offer.field;
+			input.setDisabled(waits).setPlaceholder(waits ? waitingHint(offer.waitsFor) : "Search notes...").setValue("");
+			if (waits) return show(undefined);
+			field = offer.field;
+			// A link of the property stays while the property has it, and is back when it has it again.
+			const isOffered = chosen && (!chosen.existing || field.options?.includes(chosen.link));
+			show(isOffered ? chosen : field.defaultValue ? linkPick(this.app, field.defaultValue) : undefined);
 		};
 	}
 

@@ -21,24 +21,29 @@ import {
 	isDateToken,
 } from "../../utils/dateTokenCodec";
 
+/** What the field's text stands for: the preview, the calendar and the answer all follow it. */
+interface DateReading {
+	iso?: string;
+	/** The formatted date, or why there is none. */
+	text: string;
+	isError?: boolean;
+}
+
 export default class VDateInputPrompt extends GenericInputPrompt {
 	protected supportsPeek(): boolean {
 		return false;
 	}
-	private previewEl: HTMLElement;
 	private dateFormat: string;
-	private updatePreviewDebounced: Debouncer<[], void>;
-	private currentInput: string;
-	private isOpen = true;
+	private refreshPreviewDebounced?: Debouncer<[], void>;
 	private defaultValue: string | undefined;
 	private withTime: boolean;
 	private dateFieldEl: HTMLElement;
 	private pickerHostEl: HTMLElement;
+	private previewBoxEl: HTMLElement;
 	private datePicker?: DatePickerController;
 	private unsubscribeCalendarToggle?: () => void;
-	private selectedIso?: string;
-	private lastPickerDisplayValue?: string;
-	private static readonly PREVIEW_PLACEHOLDER = "Preview will appear here";
+	/** The date last chosen in the calendar, which can be more exact than its text. */
+	private picked?: { iso: string; text: string };
 
 	public static Prompt(
 		app: App,
@@ -70,7 +75,10 @@ export default class VDateInputPrompt extends GenericInputPrompt {
 		options?: InputPromptOptions,
 		withTime?: boolean
 	) {
-		super(app, header, placeholder, defaultValue ?? "", undefined, options);
+		super(app, header, placeholder, defaultValue ?? "", undefined, {
+			...options,
+			preview: ({ value }) => this.showDate(value),
+		});
 
 		this.containerEl.addClass("qaDatePrompt");
 		this.withTime = withTime === true;
@@ -78,35 +86,36 @@ export default class VDateInputPrompt extends GenericInputPrompt {
 		// default so the rendered value carries the time the user picked.
 		this.dateFormat = dateFormat || defaultDateVariableFormat(this.withTime);
 		this.defaultValue = defaultValue;
-		// super() (via display() -> createInputField) already hydrated the input
-		// element + this.currentInput to the restored draft (or the defaultValue
-		// when there is no draft). Seed currentInput from the actual input value
-		// so the initial preview reflects a restored draft instead of being
-		// clobbered back to the defaultValue.
-		this.currentInput = this.inputComponent?.inputEl?.value ?? defaultValue ?? "";
 
 		// Mount the picker here (NOT in createInputField, which runs during the
 		// super() display() call before this.withTime is set), so the time
 		// control reflects the |time/|datetime flag.
-		this.mountDatePicker();
+		this.datePicker = createDatePicker({
+			container: this.pickerHostEl,
+			withTime: this.withTime,
+			onSelect: (iso) => {
+				if (iso) this.showPicked(iso);
+				else this.setField("");
+				this.onInputChanged(this.input);
+				// A choice needs no wait, and a later redraw could swallow the next click.
+				this.refreshPreviewDebounced?.cancel();
+				super.refreshPreview();
+			},
+		});
+		this.unsubscribeCalendarToggle = attachCalendarToggle(this.dateFieldEl, this.pickerHostEl);
+		this.addAliases();
 
 		// A run that failed keeps what this prompt submitted, `@date:<ISO>`. Show
 		// that date the way the picker would, without counting it as an edit. The
 		// prompt already opened, so place the cursor again for the new text. A kept
 		// value that isn't a date stays as it is, so the field shows what submits.
-		const keptIso = decodeDateToken(this.currentInput)?.trim();
+		const keptIso = decodeDateToken(this.input)?.trim();
 		if (keptIso && formatISODate(keptIso, this.dateFormat) !== null) {
-			this.applyPickerSelection(keptIso, false);
+			this.showPicked(keptIso);
 			positionInputPromptCursor(this.inputComponent.inputEl, options);
 		}
 
-		this.updatePreviewDebounced = debounce(
-			this.updatePreview.bind(this),
-			250,
-			true
-		);
-
-		this.updatePreview();
+		this.refreshPreviewDebounced = debounce(() => super.refreshPreview(), 250, true);
 	}
 
 	protected createInputField(
@@ -119,132 +128,65 @@ export default class VDateInputPrompt extends GenericInputPrompt {
 		// Create TextComponent directly to avoid duplicate onChange listeners
 		this.dateFieldEl = container.createDiv({ cls: "qa-date-field" });
 		const textComponent = new TextComponent(this.dateFieldEl);
-		
+
 		textComponent.inputEl.addClass("qa-vdate-input");
 		textComponent
 			.setPlaceholder(placeholder ?? "")
 			.setValue(value ?? "")
-			.onChange((newValue) => {
-				this.lastPickerDisplayValue = undefined;
-				this.onInputChanged(newValue);
-				this.currentInput = newValue;
-				this.updatePreviewDebounced();
-			})
+			.onChange((newValue) => this.onInputChanged(newValue))
 			.inputEl.addEventListener("keydown", this.submitEnterCallback);
-		
-		this.currentInput = value ?? "";
 
-		// Only reserve the host element here (runs during super(), before
-		// this.withTime is known); the picker itself is mounted from the
-		// constructor body via mountDatePicker().
-		this.pickerHostEl = container.createDiv({
-			cls: "qa-date-picker-container",
-		});
-
-		this.createPreviewElement(container);
-
+		// The picker is mounted from the constructor body, which knows withTime.
+		this.pickerHostEl = container.createDiv({ cls: "qa-date-picker-container" });
+		this.previewBoxEl = container.createDiv("vdate-preview-container");
+		this.previewBoxEl.createDiv({ text: "Preview:", cls: "vdate-preview-label" });
 		return textComponent;
 	}
 
-	private mountDatePicker() {
-		this.datePicker = createDatePicker({
-			container: this.pickerHostEl,
-			initialIso: this.selectedIso,
-			withTime: this.withTime,
-			onSelect: (iso) => {
-				if (iso) this.applyPickerSelection(iso);
-				else this.clearPickerSelection();
-			},
-		});
-		this.unsubscribeCalendarToggle = attachCalendarToggle(
-			this.dateFieldEl,
-			this.pickerHostEl,
-		);
+	protected previewHost(): HTMLElement {
+		return this.previewBoxEl;
 	}
 
-	private createPreviewElement(container: HTMLElement) {
-		const previewContainer = container.createDiv("vdate-preview-container");
-		
-		previewContainer.createDiv({
-			text: "Preview:",
-			cls: "vdate-preview-label"
-		});
-		
-		this.previewEl = previewContainer.createDiv({
-			cls: "vdate-preview-text"
-		});
-		this.previewEl.textContent = VDateInputPrompt.PREVIEW_PLACEHOLDER;
-
-		const aliasEntries = getOrderedDateAliases(
-			settingsStore.getState().dateAliases,
-		);
-		if (aliasEntries.length > 0) {
-			const aliasDetails = previewContainer.createEl("details", {
-				cls: "vdate-alias-details",
-			});
-
-			const aliasSummary = aliasDetails.createEl("summary", {
-				text: `Aliases (${aliasEntries.length})`,
-			});
-			aliasSummary.addClass("vdate-alias-summary");
-
-			const aliasList = aliasDetails.createDiv({
-				cls: "vdate-alias-list",
-			});
-			aliasList.textContent = formatDateAliasInline(
-				settingsStore.getState().dateAliases,
-			);
-		}
+	/** While the user types, wait: a half-typed date is not an error yet. */
+	protected refreshPreview(): void {
+		this.refreshPreviewDebounced?.();
 	}
 
-	private updatePreview() {
-		if (!this.isOpen) return;
+	private addAliases() {
+		const { dateAliases } = settingsStore.getState();
+		const count = getOrderedDateAliases(dateAliases).length;
+		if (count === 0) return;
+		const details = this.previewBoxEl.createEl("details", { cls: "vdate-alias-details" });
+		details.createEl("summary", { cls: "vdate-alias-summary", text: `Aliases (${count})` });
+		details.createDiv({ cls: "vdate-alias-list", text: formatDateAliasInline(dateAliases) });
+	}
 
-		const input = this.currentInput.trim();
-
-		// If no input and we have a default, show preview for default.
-		// Optional prompts skip this: a cleared box means "leave empty".
-		if (!input && this.defaultValue && !this.isOptionalPrompt) {
-			this.renderPreviewFromInput(this.defaultValue);
-			return;
-		}
-
+	private readField(value: string): DateReading {
+		const input = value.trim();
 		if (!input) {
-			this.selectedIso = undefined;
-			this.lastPickerDisplayValue = undefined;
-			this.syncPickerSelection();
-			// An optional blank is an intentional answer, so reassure the user it
-			// will be left empty (matching the one-page date field) rather than
-			// showing the neutral "Preview will appear here" placeholder.
-			this.setPreviewText(
-				this.isOptionalPrompt
-					? "Will be left empty"
-					: VDateInputPrompt.PREVIEW_PLACEHOLDER,
-				false,
-			);
-			return;
+			// Optional prompts take a cleared box at face value.
+			if (this.isOptionalPrompt) return { text: "Will be left empty" };
+			if (this.defaultValue) return this.parse(this.defaultValue);
+			return { text: "Preview will appear here" };
 		}
+		const iso = decodeDateToken(input)?.trim() ||
+			(input === this.picked?.text ? this.picked.iso : undefined);
+		return iso ? { iso, text: this.formatIsoForInput(iso) } : this.parse(input);
+	}
 
-		const iso = decodeDateToken(input)?.trim();
-		if (iso) {
-			this.selectedIso = iso;
-			this.lastPickerDisplayValue = undefined;
-			this.syncPickerSelection(iso);
-			this.renderPreviewFromIso(iso);
-			return;
-		}
+	private parse(text: string): DateReading {
+		const { isValid, isoString, formatted, error } = parseNaturalLanguageDate(text, this.dateFormat);
+		return isValid && isoString
+			? { iso: isoString, text: formatted ?? this.formatIsoForInput(isoString) }
+			: { text: error || "Unable to parse date", isError: true };
+	}
 
-		if (
-			this.selectedIso &&
-			this.lastPickerDisplayValue &&
-			input === this.lastPickerDisplayValue
-		) {
-			this.syncPickerSelection(this.selectedIso, false);
-			this.renderPreviewFromIso(this.selectedIso);
-			return;
-		}
-
-		this.renderPreviewFromInput(input);
+	private showDate(value: string): HTMLElement {
+		const { iso, text, isError } = this.readField(value);
+		// The calendar already shows a date picked in it; the user may have moved on
+		// to another month.
+		this.datePicker?.setSelectedIso(iso, { updateView: iso !== this.picked?.iso });
+		return createDiv({ cls: `vdate-preview-text${isError ? " is-error" : ""}`, text });
 	}
 
 	private formatIsoForInput(iso: string): string {
@@ -253,94 +195,24 @@ export default class VDateInputPrompt extends GenericInputPrompt {
 		return iso.length >= 10 ? iso.slice(0, 10) : iso;
 	}
 
-	private syncPickerSelection(iso?: string, updateView = true) {
-		this.datePicker?.setSelectedIso(iso, { updateView });
+	private showPicked(iso: string) {
+		this.setField(this.formatIsoForInput(iso));
+		this.picked = { iso, text: this.input };
+		this.datePicker?.setSelectedIso(iso);
 	}
 
-	private applyPickerSelection(iso: string, byUser = true) {
-		const displayValue = this.formatIsoForInput(iso);
-		this.selectedIso = iso;
-		this.lastPickerDisplayValue = displayValue;
-		if (this.inputComponent?.inputEl) {
-			this.inputComponent.inputEl.value = displayValue;
-		}
-		if (byUser) this.onInputChanged(displayValue);
-		else this.input = displayValue;
-		this.currentInput = displayValue;
-		this.syncPickerSelection(iso);
-		this.renderPreviewFromIso(iso);
-	}
-
-	private clearPickerSelection() {
-		if (this.inputComponent?.inputEl) {
-			this.inputComponent.inputEl.value = "";
-		}
-		this.onInputChanged("");
-		this.currentInput = "";
-		this.selectedIso = undefined;
-		this.lastPickerDisplayValue = undefined;
-		this.syncPickerSelection();
-		this.updatePreview();
-	}
-
-	private renderPreviewFromIso(iso: string) {
-		this.setPreviewText(this.formatIsoForInput(iso), false);
-	}
-
-	private renderPreviewFromInput(value: string) {
-		const parseResult = parseNaturalLanguageDate(value, this.dateFormat);
-
-		if (parseResult.isValid && parseResult.isoString) {
-			this.selectedIso = parseResult.isoString;
-			this.lastPickerDisplayValue = undefined;
-			this.syncPickerSelection(parseResult.isoString);
-			const formatted =
-				parseResult.formatted ?? this.formatIsoForInput(parseResult.isoString);
-			this.setPreviewText(formatted, false);
-		} else {
-			this.selectedIso = undefined;
-			this.lastPickerDisplayValue = undefined;
-			this.syncPickerSelection();
-			const errorMessage = parseResult.error || "Unable to parse date";
-			this.setPreviewText(errorMessage, true);
-		}
-	}
-
-	private setPreviewText(text: string, isError: boolean) {
-		this.previewEl.textContent = text;
-		this.previewEl.toggleClass("is-error", isError);
-	}
-
-	onOpen() {
-		super.onOpen();
+	private setField(text: string) {
+		this.inputComponent.inputEl.value = text;
+		this.input = text;
+		this.picked = undefined;
 	}
 
 	protected transformInputOnSubmit(input: string): string {
 		const trimmed = input.trim();
 		if (isDateToken(trimmed)) return trimmed;
-		if (
-			this.selectedIso &&
-			this.lastPickerDisplayValue &&
-			trimmed === this.lastPickerDisplayValue
-		) {
-			return encodeDateToken(this.selectedIso);
-		}
-		// Optional prompts take an empty box at face value instead of
-		// resurrecting the default the user just cleared.
-		if (!trimmed && this.defaultValue && !this.isOptionalPrompt) {
-			const parsed = parseNaturalLanguageDate(
-				this.defaultValue,
-				this.dateFormat,
-			);
-			if (parsed.isValid && parsed.isoString) {
-				return encodeDateToken(parsed.isoString);
-			}
-		}
+		const { iso } = this.readField(input);
+		if (iso) return encodeDateToken(iso);
 		if (trimmed) {
-			const parsed = parseNaturalLanguageDate(trimmed, this.dateFormat);
-			if (parsed.isValid && parsed.isoString) {
-				return encodeDateToken(parsed.isoString);
-			}
 			// The preview already shows this typed text is not a valid date; the
 			// raw value is handed back verbatim (so nothing is silently dropped),
 			// but surface a notice so the user/caller is not left without any
@@ -353,9 +225,7 @@ export default class VDateInputPrompt extends GenericInputPrompt {
 	}
 
 	onClose() {
-		this.isOpen = false;
-
-		this.updatePreviewDebounced.cancel();
+		this.refreshPreviewDebounced?.cancel();
 		this.unsubscribeCalendarToggle?.();
 
 		// If input is empty and we have a default, use the default.

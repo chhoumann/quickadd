@@ -216,7 +216,9 @@ function repeatDate(field: FieldRequirement, token: DateToken): FieldRequirement
 		optional,
 		defaultValue: field.defaultValue ?? token.defaultValue,
 		withTime: field.withTime || token.withTime,
-		dateFormat: gainsTime && token.usesDefaultFormat ? defaultDateVariableFormat(true) : field.dateFormat,
+		...(gainsTime && token.usesDefaultFormat
+			? { dateFormat: defaultDateVariableFormat(true), reuseFormat: field.reuseFormat ?? field.dateFormat }
+			: {}),
 	};
 }
 

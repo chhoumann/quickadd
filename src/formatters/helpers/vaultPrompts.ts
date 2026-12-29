@@ -55,7 +55,7 @@ export async function suggestForField(
 	}
 
 	if (output === "link") {
-		return await suggestFieldLinks({ app, executor, getSourcePath }, {
+		return await suggestFieldLinks({ app, executor }, {
 			options: fieldLinkOptions(app, suggestions),
 			placeholder,
 			preselected: suggestions.preselected,
@@ -159,7 +159,7 @@ export async function suggestForField(
  * vault. The answer is the link to write: `[[Name]]` for a name no note has.
  */
 async function suggestFieldLinks(
-	{ app, executor, getSourcePath }: VaultPromptContext,
+	{ app, executor }: Pick<VaultPromptContext, "app" | "executor">,
 	prompt: {
 		options: LinkOption[];
 		placeholder: string;
@@ -170,7 +170,8 @@ async function suggestFieldLinks(
 ): Promise<string | string[]> {
 	const { options } = prompt;
 	const routingContext = formatterRoutingContext(executor);
-	const link = (answer: string) => answer && pickedLink(app, options, answer, getSourcePath() ?? "");
+	// From the vault root. The formatter writes it as Obsidian links from each note it goes in.
+	const link = (answer: string) => answer && pickedLink(app, options, answer, "");
 	// A note ticked in the list and also typed by name is one link.
 	const links = (answers: string[]) => [...new Set(answers.map(link))];
 	const columns = (listed: readonly LinkOption[]) => ({

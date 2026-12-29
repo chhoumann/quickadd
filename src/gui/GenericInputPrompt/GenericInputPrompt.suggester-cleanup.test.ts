@@ -14,8 +14,7 @@ interface Suggester {
 }
 interface PromptInternals {
 	waitForClose: Promise<string>;
-	fileSuggester: Suggester;
-	tagSuggester: Suggester;
+	suggester: Suggester;
 	close: () => void;
 }
 
@@ -24,7 +23,7 @@ const prompts: Array<{ name: string; Ctor: unknown }> = [
 	{ name: "GenericWideInputPrompt", Ctor: GenericWideInputPrompt },
 ];
 
-describe.each(prompts)("$name releases its suggesters on close", ({ Ctor }) => {
+describe.each(prompts)("$name releases its suggester on close", ({ Ctor }) => {
 	let fakeApp: ReturnType<typeof makeFakeApp>;
 
 	beforeEach(() => {
@@ -39,7 +38,7 @@ describe.each(prompts)("$name releases its suggesters on close", ({ Ctor }) => {
 		for (const el of Array.from(document.body.children)) el.remove();
 	});
 
-	it("destroys both the file and tag suggesters in onClose", () => {
+	it("destroys the suggester in onClose", () => {
 		const Make = Ctor as new (...args: unknown[]) => PromptInternals;
 		const prompt = new Make(fakeApp, "Header", "", "");
 
@@ -47,16 +46,13 @@ describe.each(prompts)("$name releases its suggesters on close", ({ Ctor }) => {
 		// is handled (the test is about teardown, not the resolution contract).
 		prompt.waitForClose.catch(() => undefined);
 
-		const fileDestroy = vi.spyOn(prompt.fileSuggester, "destroy");
-		const tagDestroy = vi.spyOn(prompt.tagSuggester, "destroy");
+		const destroy = vi.spyOn(prompt.suggester, "destroy");
 
 		prompt.close(); // Modal stub close() -> onClose()
 
-		expect(fileDestroy).toHaveBeenCalledTimes(1);
-		expect(tagDestroy).toHaveBeenCalledTimes(1);
+		expect(destroy).toHaveBeenCalledTimes(1);
 		// destroy() ran to completion (not merely invoked): the base TextInputSuggest
 		// sets `destroyed` first thing, the flag that blocks any late re-open.
-		expect(prompt.fileSuggester.destroyed).toBe(true);
-		expect(prompt.tagSuggester.destroyed).toBe(true);
+		expect(prompt.suggester.destroyed).toBe(true);
 	});
 });

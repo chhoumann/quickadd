@@ -9,17 +9,13 @@ import { PromptPeekSession } from "../gui/promptPeek/PromptPeekSession";
 import type { FieldRequirement } from "./fieldRequirements";
 import { OnePageInputModal } from "./OnePageInputModal";
 
-vi.mock("src/gui/suggesters/fileSuggester", () => ({
-	FileSuggester: class {
+vi.mock("src/gui/suggesters/promptSuggester", () => ({
+	PromptSuggester: class {
 		destroy = vi.fn();
 	},
 }));
 
-vi.mock("src/gui/suggesters/tagSuggester", () => ({
-	TagSuggester: class {
-		destroy = vi.fn();
-	},
-}));
+vi.mock("src/gui/suggesters/vaultSuggestions", () => ({ vaultSuggestions: () => [] }));
 
 vi.mock("src/gui/suggesters/FieldValueInputSuggest", () => ({
 	FieldValueInputSuggest: class {},

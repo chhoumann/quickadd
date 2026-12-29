@@ -8,6 +8,8 @@ import { renderHighlightRanges } from "./utils";
 export interface LinkPick {
 	link: string;
 	label: string;
+	/** Whether the property has this link already. Any other note is the user's own choice. */
+	existing: boolean;
 }
 
 interface LinkRow {
@@ -79,7 +81,7 @@ export class LinkPickerInputSuggest extends TextInputSuggest<LinkRow> {
 
 	selectSuggestion({ item, option }: LinkRow): void {
 		// The note's own path is not known yet. The run writes the link again from there.
-		this.onPick({ link: pickedLink(this.app, option ? [option] : [], item, ""), label: option?.label ?? item });
+		this.onPick({ link: pickedLink(this.app, option ? [option] : [], item, ""), label: option?.label ?? item, existing: option?.existing ?? false });
 		this.inputEl.value = "";
 		this.close();
 	}

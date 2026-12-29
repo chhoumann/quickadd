@@ -1,5 +1,6 @@
 import type { SearchMatches } from "obsidian";
 import { hasAnswer } from "src/formatters/inputTokens";
+import type { TextFieldOptions } from "src/types/inputPrompt";
 import type { NumericInputConfig, SliderConfig } from "src/utils/valueSyntaxTypes";
 
 export type FieldType =
@@ -13,7 +14,8 @@ export type FieldType =
 	| "file-picker"
 	| "suggester";
 
-export interface FieldRequirement {
+/** The `TextFieldOptions` are for text and textarea fields. */
+export interface FieldRequirement extends TextFieldOptions {
 	id: string; // variable key or special input id
 	label: string; // user-facing label
 	type: FieldType;
@@ -27,6 +29,8 @@ export interface FieldRequirement {
 	displayOptions?: string[]; // visible labels for mapped VALUE lists
 	optionAliases?: string[][]; // file-picker: each option's note aliases, also matched
 	dateFormat?: string; // for VDATE
+	/** The format a {{VALUE}} writes the day in, when it is not `dateFormat`: the first VDATE's, before a later one added a time. */
+	reuseFormat?: string;
 	withTime?: boolean; // VDATE |time/|datetime: render a date AND time picker
 	multiEmit?: "text" | "linklist"; // |multi:linklist wraps picks as [[name]]
 	/** field-suggest: the `{{FIELD:...}}` specifier, when `id` is the run variable its `|name:` names. */
@@ -69,7 +73,7 @@ export interface FieldRequirement {
  * placeholder are. A field only depends on fields that are asked before it, so
  * reading a form's fields in order settles every chain, and there are no cycles.
  */
-interface FieldDependency {
+export interface FieldDependency {
 	/** The fields whose answers it needs, each after the ones it needs itself. */
 	ids: readonly string[];
 	/**

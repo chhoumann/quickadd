@@ -17,6 +17,7 @@ import {
 import { linkFrom } from "../utils/fieldLinks";
 import { linkedNoteName, toWikiLink } from "../utils/linkWrap";
 import { type ParsedValueToken, parseAnonymousValueOptions } from "../utils/valueSyntax";
+import { isPickedLink } from "./helpers/pickedLinks";
 import type { TokenReplacement } from "./helpers/tokenScan";
 import { formatUnknownValue } from "../utils/conditionalHelpers";
 import type { VariableToken } from "./inputTokens";
@@ -126,14 +127,22 @@ export abstract class ValueFormatter extends TokenPipeline {
 	 * `before` is a vault path: `[[Dune]]` in `Fiction/{{VALUE:work}}` or
 	 * `{{FILE:Fiction/{{VALUE:work}}}}` is `Dune`. A token's options and the
 	 * value of a `property:` capture target match values, so they keep the link.
-	 * In the note's own text, a link that was picked before the note was known, in
-	 * its folder or in the one-page form, is written as Obsidian links from there.
 	 */
 	protected pickTextAfter(before: string, text: string): string {
-		if (writesVaultPath(this.promptScope, before)) return linkedNoteName(text);
+		return writesVaultPath(this.promptScope, before) ? linkedNoteName(text) : text;
+	}
+
+	/**
+	 * `value`, the answer under `key`, with a picked link written as Obsidian links
+	 * from this note. Inside a placeholder it still is the answer to compare with.
+	 */
+	protected linkedFromHere(key: string, value: unknown, before: string): unknown {
+		const { app } = this;
 		const sourcePath = this.getLinkSourcePath();
 		const isInPlaceholder = before.lastIndexOf("{{") > before.lastIndexOf("}}");
-		return this.app && sourcePath && !isInPlaceholder ? linkFrom(this.app, text, sourcePath) : text;
+		if (!app || !sourcePath || isInPlaceholder || !isPickedLink(this.variables, key)) return value;
+		const write = (link: unknown) => typeof link === "string" ? linkFrom(app, link, sourcePath) : link;
+		return Array.isArray(value) ? value.map(write) : write(value);
 	}
 
 	protected abstract promptForValue(header?: string): Promise<string> | string;
@@ -369,7 +378,7 @@ export abstract class ValueFormatter extends TokenPipeline {
 		const text = before + match.input.slice(match.index);
 		const start = before.length;
 		const end = start + match[0].length;
-		const effectiveRawValue = this.applyValueTokenOptions(this.variables.get(answerKey), parsed);
+		const effectiveRawValue = this.applyValueTokenOptions(this.linkedFromHere(answerKey, this.variables.get(answerKey), before), parsed);
 		if (this.singleTokenValue && (!parsed.multiFormat || parsed.multiFormat === "auto")) {
 			this.retainSingleTokenValue(text, start, end,
 				this.propertyTokenValue(effectiveRawValue, parsed.inputTypeOverride));
@@ -395,7 +404,7 @@ export abstract class ValueFormatter extends TokenPipeline {
 
 		const value = this.pickTextAfter(
 			before,
-			this.applyValueTextOptions(this.getValueTokenText(answerKey), parsed),
+			this.applyValueTextOptions(this.linkedFromHere(answerKey, this.getValueTokenText(answerKey), before), parsed),
 		);
 		// |type:text quotes a sole-value front-matter position so Obsidian
 		// cannot retype it ("0042" -> 42, "true" -> boolean, "#todo" -> a comment).

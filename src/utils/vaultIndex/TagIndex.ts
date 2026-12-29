@@ -11,7 +11,7 @@ const FUSE_OPTIONS = {
 /**
  * Shared vault-wide tag index, one per plugin load like {@link FileIndex}. It
  * builds the sorted tag list and Fuse index once and registers its `resolved`
- * listener once, so per-prompt TagSuggesters never each pin their own index for
+ * listener once, so prompts never each pin their own index for
  * the rest of the session.
  */
 export class TagIndex {

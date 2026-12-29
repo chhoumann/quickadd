@@ -144,11 +144,11 @@ export function pickedLink(
 }
 
 /** The note `value` names, as a pick: the link to write before the note it goes in is known, and the note's name. */
-export function linkPick(app: App, value: string): { link: string; label: string } {
+export function linkPick(app: App, value: string): { link: string; label: string; existing: boolean } {
 	const [option] = linkOptions(app, [value], undefined, []);
 	return option
-		? { link: pickedLink(app, [option], option.key, ""), label: option.label }
-		: { link: asLink(value), label: linkText(value) };
+		? { link: pickedLink(app, [option], option.key, ""), label: option.label, existing: true }
+		: { link: asLink(value), label: linkText(value), existing: true };
 }
 
 /**

@@ -34,7 +34,7 @@ function reread(token: InputToken, raw: string): InputToken {
 type AnswerWriter = ReturnType<typeof answerWriter>;
 
 /** An answer that names no folder or property to read from. */
-const isBlank = (answer: unknown) =>
+export const isBlank = (answer: unknown) =>
 	answer == null || (typeof answer === "string" && !answer.trim()) || (Array.isArray(answer) && answer.length === 0);
 
 /** What the numbered marks of a choice's texts stand for. */

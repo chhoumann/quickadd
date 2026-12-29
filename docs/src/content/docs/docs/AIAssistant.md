@@ -217,6 +217,11 @@ them on its own, because saved commands may still use them.
 If you use GPT-4o, GPT-4.1, or their mini variants on OpenAI, switch your
 default model, saved commands, and scripts to `gpt-6-luna` before
 [OpenAI retires those models on January 14, 2027](https://developers.openai.com/api/docs/deprecations).
+OpenAI has already shut down `o4-mini` (October 23, 2026) and `o3`
+(December 11, 2026), so switch anything that still uses them too.
+
+If you use `claude-opus-4-5` on Anthropic, switch to `claude-opus-5-5` before
+[Anthropic retires it on January 22, 2027](https://platform.claude.com/docs/en/about-claude/model-deprecations).
 
 If model import fails, you can still add models manually. Use the provider's
 exact model id and the model's context-window token count.
