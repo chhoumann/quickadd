@@ -95,6 +95,16 @@ describe("ListInputPrompt", () => {
 		await expect(answer).resolves.toEqual(["NASA", "Nasa"]);
 	});
 
+	it("does not submit while the Enter that added a chip is held", async () => {
+		const answer = open();
+		enter("One");
+		press("Enter", { repeat: true });
+		expect(box()).not.toBeNull();
+		enter("Two");
+		press("Enter");
+		await expect(answer).resolves.toEqual(["One", "Two"]);
+	});
+
 	it("leaves an Enter that commits an IME composition alone", async () => {
 		const answer = open();
 		type("にほん");

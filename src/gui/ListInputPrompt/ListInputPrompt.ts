@@ -56,8 +56,8 @@ export default class ListInputPrompt extends TextPromptModal<TextComponent> {
 		super.onInputChanged(this.readInput());
 	}
 
-	/** An Enter that added a chip is spent. */
+	/** An Enter that added a chip is spent, also while it is held. */
 	protected shouldSubmit(evt: KeyboardEvent): boolean {
-		return !evt.isComposing && !evt.defaultPrevented && evt.key === "Enter";
+		return !evt.isComposing && !evt.defaultPrevented && !evt.repeat && evt.key === "Enter";
 	}
 }
