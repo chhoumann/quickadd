@@ -20,6 +20,7 @@ describe("linkedNoteName", () => {
 		["[Les Mis](Fiction/Les%20Mis%C3%A9rables.md)", "Les Misérables"],
 		["[Dune](<Fiction/My Note.md>)", "My Note"],
 		["[Dune](Books/Dune%20(novel).md)", "Dune (novel)"],
+		["[Dune \\[1965\\]](Dune.md)", "Dune"],
 		["[Dune](Dune.md#Plot)", "Dune"],
 		["[Dune](Dune.md#Part:%20one)", "Dune"],
 		["[Dune](<My Note.md#^block>)", "My Note"],

@@ -59,6 +59,7 @@ describe("linkText (|text)", () => {
 		["[](People/Ted%20Chiang.md)", "Ted Chiang"],
 		["[Dune](Books/Dune%20(novel).md)", "Dune"],
 		["[](<Books/Dune (novel).md>)", "Dune (novel)"],
+		["[Dune \\[1965\\]](Dune.md)", "Dune [1965]"],
 		["[Docs](https://example.com/guide)", "Docs"],
 		["![[cover.png]]", "cover.png"],
 		["  [[Ted Chiang]]  ", "Ted Chiang"],

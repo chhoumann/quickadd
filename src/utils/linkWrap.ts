@@ -1,7 +1,7 @@
 import { fileLinkNameFromPath } from "./fileSyntax";
 
 const WIKILINK = /^!?\[\[([^\]|]+)(?:\|([^\]]*))?\]\]$/;
-const MARKDOWN_LINK = /^!?\[([^\]]*)\]\((.+)\)$/;
+const MARKDOWN_LINK = /^!?\[((?:\\.|[^\\\]])*)\]\((.+)\)$/;
 const URL_SCHEME = /^[a-z][a-z\d+.-]*:/i;
 
 /**
@@ -31,7 +31,9 @@ export function parseLink(value: string): { path: string; isUrl: boolean; text?:
 	} catch {
 		// A stray `%` is not an encoding: the destination is the path as written.
 	}
-	return { path, isUrl: URL_SCHEME.test(path), text: markdown[1].trim() || undefined };
+	// Brackets in a Markdown link's text are written `\[` and `\]`.
+	const text = markdown[1].replace(/\\([\\[\]])/g, "$1").trim();
+	return { path, isUrl: URL_SCHEME.test(path), text: text || undefined };
 }
 
 /** The note a value names: a link's target without its heading or block, or the plain text. */
