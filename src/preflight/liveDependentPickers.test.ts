@@ -274,6 +274,40 @@ describe("a FILE picker whose folder holds another field's pick", () => {
 	});
 });
 
+describe("a list that is open while the answer it depends on changes", () => {
+	const inFolder = (folder: string, work: string) => ({ [`${folder}/${work}.scene.md`]: `---\nwork: "[[${work}]]"\n---\n` });
+	const listed = () => [...document.querySelectorAll(".suggestion-item")]
+		.map((item) => (item.querySelector(".qa-onepage-file-suggestion__label") ?? item).textContent);
+	/** Focuses the field and lets its list open, which waits for a moment without typing. */
+	async function openList(label: string) {
+		document.body.append(form.containerEl);
+		input(label).focus();
+		await expect.poll(() => listed().length).toBeGreaterThan(0);
+	}
+
+	it("lists the new folder's files", async () => {
+		await openForm(captureOf(`{{VALUE:work}} ${POV}`));
+		type("work", "Dune");
+		await settled();
+		await openList("pov");
+		expect(listed()).toEqual(["Paul", "Jessica"]);
+
+		type("work", "Emma");
+		await expect.poll(listed).toEqual(["Harriet"]);
+	});
+
+	it("lists the notes the property has now", async () => {
+		await openForm(captureOf("{{VALUE:folder}} {{FIELD:work|folder:{{VALUE:folder}}|link}}"), { ...inFolder("A", "Emma"), ...inFolder("B", "Dune") });
+		type("folder", "A");
+		await settled();
+		await openList("work");
+		expect(listed()).toEqual(["Emma"]);
+
+		type("folder", "B");
+		await expect.poll(listed).toEqual(["Dune"]);
+	});
+});
+
 describe("submitting while the options change", () => {
 	it("submits nothing that was picked for the earlier answer", async () => {
 		const { read } = await openForm(captureOf(`{{VALUE:work}}: ${POV}`));

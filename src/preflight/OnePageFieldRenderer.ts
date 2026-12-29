@@ -410,12 +410,13 @@ export class OnePageFieldRenderer {
 			chosen = pick;
 			show(pick);
 		};
-		control.suggesters.push(new LinkPickerInputSuggest(
+		const suggester = new LinkPickerInputSuggest(
 			this.app,
 			input.inputEl,
 			async () => fieldLinkOptions(this.app, await fieldSuggestions(this.app, specifierOf(field), this.app.workspace.getActiveFile())),
 			choose,
-		));
+		);
+		control.suggesters.push(suggester);
 		choose(starting ? linkPick(this.app, starting) : undefined);
 		if (!req.dependsOn) return;
 
@@ -424,6 +425,7 @@ export class OnePageFieldRenderer {
 			input.setDisabled(waits).setPlaceholder(waits ? waitingHint(offer.waitsFor) : "Search notes...").setValue("");
 			if (waits) return show(undefined);
 			field = offer.field;
+			suggester.reload();
 			// A link of the property stays while the property has it, and is back when it has it again.
 			const isOffered = chosen && (!chosen.existing || field.options?.includes(chosen.link));
 			show(isOffered ? chosen : field.defaultValue ? linkPick(this.app, field.defaultValue) : undefined);
@@ -691,8 +693,9 @@ export class OnePageFieldRenderer {
 			sync();
 		});
 
+		let suggester: FilePickerInputSuggest | undefined;
 		try {
-			const suggester = new FilePickerInputSuggest(
+			suggester = new FilePickerInputSuggest(
 				this.app,
 				input.inputEl,
 				() => [...options, ...customOptions.values()],
@@ -725,6 +728,7 @@ export class OnePageFieldRenderer {
 					input.inputEl.setAttribute("aria-label", nameOf(field));
 				}
 				sync();
+				suggester?.refresh();
 			};
 		}
 		sync();

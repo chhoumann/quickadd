@@ -47,9 +47,18 @@ export class LinkPickerInputSuggest extends TextInputSuggest<LinkRow> {
 		super.destroy();
 	}
 
+	/** Lists what `loadOptions` gives now, also when the list is open or still being read. */
+	reload(): void {
+		if (!this.options) return;
+		this.options = this.loadOptions();
+		this.refresh();
+	}
+
 	async getSuggestions(query: string): Promise<LinkRow[]> {
 		const name = query.trim();
-		const options = await (this.options ??= this.loadOptions());
+		const reading = (this.options ??= this.loadOptions());
+		const options = await reading;
+		if (this.options !== undefined && this.options !== reading) return this.getSuggestions(query);
 		const search = name ? prepareFuzzySearch(name) : () => ({ score: 0, matches: [] });
 		const rows = options.flatMap((option): LinkRow[] => {
 			const found = matchWithAliases(search, option.label, name ? option.aliases : []);
