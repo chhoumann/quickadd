@@ -87,14 +87,14 @@
 				{#if file.executable}
 					<span
 						class="flair qa-import-file-flair qa-flair-critical"
-						use:tooltip={"Runs as code when its choice runs. It can read, change, or delete files in your vault and access the network."}
+						{@attach tooltip("Runs as code when its choice runs. It can read, change, or delete files in your vault and access the network.")}
 						>Executable</span
 					>
 				{/if}
 				{#if file.orphan}
 					<span
 						class="flair qa-import-file-flair"
-						use:tooltip={"Bundled in this package but not referenced by any choice."}
+						{@attach tooltip("Bundled in this package but not referenced by any choice.")}
 						>Unused</span
 					>
 				{/if}
@@ -110,7 +110,7 @@
 						>The destination is a folder. Add a file name.</span
 					>
 				{:else}
-					<span class:mod-warning={destinationExists}
+					<span class={{ "mod-warning": destinationExists }}
 						>{destinationExists ? "Will overwrite" : "New file"}</span
 					>
 				{/if}
@@ -130,7 +130,7 @@
 				aria-controls={previewId}
 				onclick={toggle}
 			>
-				<span class="qa-import-file-chevron" class:open={expanded}>
+				<span class={["qa-import-file-chevron", { open: expanded }]}>
 					<ObsidianIcon iconId="chevron-right" size={14} />
 				</span>
 				<span>{expanded ? "Hide contents" : "View contents"}</span>
@@ -154,8 +154,7 @@
 			</select>
 		</div>
 		<div
-			class="qa-import-file-preview-wrap"
-			class:open={expanded}
+			class={["qa-import-file-preview-wrap", { open: expanded }]}
 			id={previewId}
 		>
 			<div class="qa-import-file-preview-inner">

@@ -2,7 +2,7 @@
   import type { App } from "obsidian";
   import { settingsStore } from "../../settingsStore";
   import { FormatSyntaxSuggester } from "../suggesters/formatSyntaxSuggester";
-  import { suggester } from "../ChoiceBuilder/components/suggesterAction";
+  import { suggester } from "../ChoiceBuilder/components/suggesterAttachment";
   import { indentOnTab } from "../components/textareaIndent";
   import type { ChoiceBuilderPlugin } from "../../types/pluginContext";
 
@@ -118,15 +118,15 @@
       <div class="qa-gv__row">
         <div class="qa-gv__cell qa-gv__name">
           <input type="text"
-                 use:suggester={formatSuggester}
+                 {@attach suggester(formatSuggester)}
                  bind:value={it.name}
                  oninput={() => { debouncedPersist(); }}
                  placeholder="Name" />
         </div>
         <div class="qa-gv__cell qa-gv__value">
           <textarea rows="2"
-                    use:suggester={formatSuggester}
-                    use:indentOnTab
+                    {@attach suggester(formatSuggester)}
+                    {@attach indentOnTab}
                     bind:value={it.value}
                     oninput={() => debouncedPersist()}
                     placeholder="Snippet value (supports QuickAdd tokens)"></textarea>

@@ -30,7 +30,7 @@
 </script>
 
 <section class="qa-import-ack">
-	<label class="qa-import-ack-label" class:is-disabled={!fullyReviewed}>
+	<label class={["qa-import-ack-label", { "is-disabled": !fullyReviewed }]}>
 		<input
 			id="qa-import-ack-checkbox"
 			type="checkbox"

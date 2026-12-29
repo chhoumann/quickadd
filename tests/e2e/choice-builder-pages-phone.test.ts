@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { createCaptureChoice, createMacroChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
-import { clickWhenStill, insertText, jsLiteral, POLL_OPTS, quickCommandBarOverflow, waitForElement } from "./uiHelpers";
+import { centerWhenStill, clickWhenStill, insertText, jsLiteral, POLL_OPTS, quickCommandBarOverflow, tapAt, waitForElement } from "./uiHelpers";
 
 // A choice's settings page on a phone: Obsidian's phone settings, where the
 // page fills the screen under a header with the page's title and a back button
@@ -225,6 +225,57 @@ it("lines up the toggles on the right edge of their card (#2146)", async () => {
 				return short > 0.5 ? [row.querySelector(".setting-item-name").textContent + ": " + Math.round(short) + "px"] : [];
 			});
 		})()`)).toEqual([]);
+	} finally {
+		await obsidian.dev.evalJson("app.setting.close(), true");
+	}
+});
+
+/**
+ * Taps the element and returns each value its class attribute takes. Obsidian
+ * marks a tapped element with `mobile-tap` until 300 ms after the touch began,
+ * so the mark is still there when the tap's click changes the element.
+ */
+async function classesDuringTap(selector: string): Promise<string[]> {
+	const { obsidian } = getContext();
+	const { x, y } = await centerWhenStill(obsidian, selector);
+	await obsidian.dev.evalJson(`(() => {
+		const el = window.__qaTapped = document.querySelector(${jsLiteral(selector)});
+		window.__qaTap = [];
+		new MutationObserver(() => window.__qaTap.push([...el.classList].filter((name) => !name.startsWith("quickadd-")).join(" ")))
+			.observe(el, { attributes: true, attributeFilter: ["class"] });
+		return true;
+	})()`);
+	await tapAt(obsidian, x, y);
+	await expect.poll(() => obsidian.dev.evalJson<boolean>(
+		'window.__qaTap.length > 1 && !window.__qaTapped.classList.contains("mobile-tap")',
+	), POLL_OPTS).toBe(true);
+	return obsidian.dev.evalJson<string[]>("window.__qaTap");
+}
+
+it("selects a canvas card with a tap and keeps Obsidian's press feedback on the button", async () => {
+	const { obsidian, sandbox } = getContext();
+	try {
+		const card = (id: string, y: number) => ({ id, type: "text", text: `Card ${id}`, x: 0, y, width: 200, height: 100 });
+		const choice = createCaptureChoice("Phone canvas");
+		choice.captureTo = await seedVaultFile(obsidian, sandbox, "Phone.canvas", JSON.stringify({ nodes: [card("one", 0), card("two", 200)], edges: [] }));
+		await openChoicePage(choice);
+
+		expect(await classesDuringTap(".qa-canvas-node-item:last-child .qa-canvas-node-item-actions button"))
+			.toEqual(["mobile-tap", "mobile-tap mod-cta", "mod-cta"]);
+		expect(await obsidian.dev.evalJson<string[]>(
+			'[...document.querySelectorAll(".qa-canvas-node-item.is-selected code")].map((el) => el.textContent)',
+		)).toEqual(["two"]);
+	} finally {
+		await obsidian.dev.evalJson("app.setting.close(), true");
+	}
+});
+
+it("turns a setting on with a tap and keeps Obsidian's press feedback on the toggle", async () => {
+	const { obsidian } = getContext();
+	try {
+		await openChoicePage(createCaptureChoice("Phone toggle"));
+		expect(await classesDuringTap('.qa-builder-page .checkbox-container[aria-checked="false"]'))
+			.toEqual(["checkbox-container mobile-tap", "checkbox-container mobile-tap is-enabled", "checkbox-container is-enabled"]);
 	} finally {
 		await obsidian.dev.evalJson("app.setting.close(), true");
 	}

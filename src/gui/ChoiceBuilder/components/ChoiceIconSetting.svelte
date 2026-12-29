@@ -5,7 +5,7 @@ import { defaultIconForChoiceType } from "../../../utils/choiceUtils";
 import ObsidianIcon from "../../components/ObsidianIcon.svelte";
 import SettingItem from "../../components/SettingItem.svelte";
 import { GenericTextSuggester } from "../../suggesters/genericTextSuggester";
-import { suggester } from "./suggesterAction";
+import { suggester } from "./suggesterAttachment";
 
 let {
 	icon = $bindable(),
@@ -51,7 +51,7 @@ function onInput(event: Event) {
 				placeholder={defaultIcon}
 				aria-label="Choice icon"
 				oninput={onInput}
-				use:suggester={attachIconSuggester}
+				{@attach suggester(attachIconSuggester)}
 			/>
 		</div>
 	{/snippet}

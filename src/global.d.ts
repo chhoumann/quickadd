@@ -1,4 +1,6 @@
 import "obsidian";
+import "svelte/elements";
+import type { DndZoneAttributes } from "svelte-dnd-action";
 
 declare module "obsidian" {
 	interface Modal {
@@ -9,6 +11,15 @@ declare module "obsidian" {
 		 * an input inside the modal.
 		 */
 		onEscapeKey(evt: KeyboardEvent): void;
+	}
+}
+
+// svelte-dnd-action types its two events through `use:dndzone`, which an
+// attachment (`fromAction(dndzone, ...)`) cannot do for its element.
+declare module "svelte/elements" {
+	interface DOMAttributes<T> {
+		onconsider?: DndZoneAttributes<any>["onconsider"];
+		onfinalize?: DndZoneAttributes<any>["onfinalize"];
 	}
 }
 

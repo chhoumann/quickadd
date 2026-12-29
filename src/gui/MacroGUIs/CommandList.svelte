@@ -1,5 +1,6 @@
 <script lang="ts">
 import { CommandType, type IAIAssistantCommand, type ICommand, type IConditionalCommand, type INestedChoiceCommand, type IOpenFileCommand, type IUserScript, type IWaitCommand } from "../../types/macros/commands";
+import { fromAction } from "svelte/attachments";
 import { type DndEvent, dndzone, SOURCES, TRIGGERS } from "svelte-dnd-action";
 import { baseDndOptions, createDropRecovery, keyedItems, replaceById, showDragPillOnStart, stripShadow } from "../shared/dndReorder";
 import { moveByKeyboard } from "../shared/keyboardReorder";
@@ -216,9 +217,8 @@ async function configureOpenFile(command: IOpenFileCommand) {
 
 <ol
 	bind:this={listEl}
-	class="quickAddCommandList"
-	class:is-empty={renderable.length === 0 && !dragging}
-	use:dndzone={baseDndOptions({
+	class={["quickAddCommandList", { "is-empty": renderable.length === 0 && !dragging }]}
+	{@attach fromAction(dndzone, () => baseDndOptions({
 		items: renderable,
 		dragDisabled,
 		type: zoneType,
@@ -226,7 +226,7 @@ async function configureOpenFile(command: IOpenFileCommand) {
 		// commands (getCommandDisplayName resolves the referenced choice's name / the
 		// "If …" summary), so the pill must resolve the label the same way the row does.
 		resolveLabel: getCommandDisplayName,
-	})}
+	}))}
 	onconsider={handleConsider}
 	onfinalize={handleSort}
 >

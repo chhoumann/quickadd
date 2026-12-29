@@ -72,6 +72,22 @@ describe("ValidatedInput", () => {
 		expect(onChange).toHaveBeenCalledWith("hello");
 	});
 
+	// The factories read props, and replacing a suggester closes its open list.
+	it("keeps its suggesters when the props they were made from change", async () => {
+		const destroy = vi.fn();
+		const make = vi.fn(() => ({ destroy }));
+		const { rerender, unmount } = render(ValidatedInput, { props: { value: "", makeSuggesters: [make] } });
+		await tick();
+		expect(make).toHaveBeenCalledTimes(1);
+
+		await rerender({ makeSuggesters: [make], suggestions: ["a"] });
+		expect(make).toHaveBeenCalledTimes(1);
+		expect(destroy).not.toHaveBeenCalled();
+
+		unmount();
+		expect(destroy).toHaveBeenCalledTimes(1);
+	});
+
 	it("renders a textarea when inputKind=textarea", () => {
 		const { container } = render(ValidatedInput, {
 			props: { value: "x", inputKind: "textarea" },

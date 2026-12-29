@@ -44,9 +44,8 @@ jobs:
              github.event.workflow_run.event == 'push' &&
              github.event.workflow_run.head_branch == 'master')
         permissions:
-            contents: write
-            pull-requests: write
-        uses: chhoumann/obsidian-plugin-workflows/.github/workflows/release-prepare.yml@5e721525775ffc0461c9628e0ad05c50315356af # v5.2.0
+            contents: read
+        uses: chhoumann/obsidian-plugin-workflows/.github/workflows/release-prepare.yml@39952f61cf127991b526f3773b817f28699836a9 # v6.0.1
         with:
             plugin-name: quickadd
             package-manager: pnpm

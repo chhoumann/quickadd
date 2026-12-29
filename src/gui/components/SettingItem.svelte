@@ -47,9 +47,7 @@ let {
      and the arrow keys. Never 0 or more, so not a stop for the browser's Tab. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
-	class="setting-item"
-	class:setting-item-heading={heading}
-	class:qa-field={body !== undefined}
+	class={["setting-item", { "setting-item-heading": heading, "qa-field": body !== undefined }]}
 	tabindex={heading ? undefined : -1}
 >
 	<div class="setting-item-info">

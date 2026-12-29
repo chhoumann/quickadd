@@ -116,17 +116,16 @@
             class="multiChoiceListItemName"
             aria-expanded={!choice.collapsed}
             aria-label={`Toggle ${choice.name}`}
-            use:stopDragInit
+            {@attach stopDragInit}
             onclick={toggleCollapsed}
         >
             <span
-                class="qaChoiceRowIcon multiChoiceCollapseIcon"
-                class:is-collapsed={choice.collapsed}
+                class={["qaChoiceRowIcon multiChoiceCollapseIcon", { "is-collapsed": choice.collapsed }]}
                 aria-hidden="true"
             >
                 <ObsidianIcon iconId="chevron-down" size={16} />
             </span>
-            <span class="choiceListItemName" use:choiceName={{ name: choice.name, app }}></span>
+            <span class="choiceListItemName" {@attach choiceName(choice.name, app)}></span>
             {#if choice.collapsed && children.length > 0}
                 <!-- What a closed folder hides is real information: a quiet
                      count keeps the list scannable without expanding. -->

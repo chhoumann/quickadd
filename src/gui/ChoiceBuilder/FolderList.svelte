@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from "svelte/attachments";
 	import { type DndEvent, dndzone, SOURCES } from "svelte-dnd-action";
 	import {
 		baseDndOptions,
@@ -78,12 +79,12 @@
 <ol
 	bind:this={listEl}
 	class="qa-folder-list"
-	use:dndzone={baseDndOptions({
+	{@attach fromAction(dndzone, () => baseDndOptions({
 		items,
 		dragDisabled,
 		type: zoneType,
 		resolveLabel: folderLabel,
-	})}
+	}))}
 	onconsider={handleConsider}
 	onfinalize={handleFinalize}
 >

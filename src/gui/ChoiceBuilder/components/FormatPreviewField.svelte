@@ -143,8 +143,7 @@ $effect(() => {
 {#if hasValue && !hidden}
 	<!-- Clamped: this row can hold a whole included template. The full text is in `title`. -->
 	<div
-		class="qa-preview-row"
-		class:qa-preview-row--one-line={formatterKind === "fileName"}
+		class={["qa-preview-row", { "qa-preview-row--one-line": formatterKind === "fileName" }]}
 		title={formatterKind === "fileName" ? preview : undefined}
 	>
 		<span class="qa-preview-label"
@@ -161,8 +160,7 @@ $effect(() => {
 		<div class="qa-preview-issues">
 			{#each diagnostics as diagnostic (diagnostic.severity + diagnostic.message)}
 				<div
-					class="qa-preview-issue"
-					class:qa-preview-issue--error={diagnostic.severity === "error"}
+					class={["qa-preview-issue", { "qa-preview-issue--error": diagnostic.severity === "error" }]}
 					title={diagnostic.message}
 				>
 					<!-- Severity in text, not colour alone (WCAG 1.4.1). -->
