@@ -86,26 +86,28 @@ Capture reads its target before its format. When prompts come
 [one at a time](/docs/ControllingPrompts/#prompt-order), a `{{VALUE:work}}` that
 comes before the picker is an ordinary text prompt.
 
-The example works for plain values (`Dune`) and for wikilinks (`[[Dune]]`). When
-the values are links, you can add [`|link`](/docs/FormatSyntax/#field-link) to the
-picker, which then lists notes by name and finds your other notes too:
+The example works for plain values (`Dune`) and for links (`[[Dune]]` or
+`[Dune](Dune.md)`). When the values are links, you can add
+[`|link`](/docs/FormatSyntax/#field-link) to the picker, which then lists notes
+by name and finds your other notes too:
 
 ```markdown title="Folder"
 Writing/Fiction/{{FIELD:work|name:work|link}}/Fragments
 ```
 
 - The template stays the same: `{{VALUE:work}}` writes the link you picked. VALUE has no `|link` option, so `{{VALUE:work|link}}` means a [default answer](/docs/FormatSyntax/#value-default) of "link".
-- Leave `|link` out when the values are plain text, because it would write `[[Dune]]` to the new note's `work`. Also leave it out when Obsidian's **Use [[Wikilinks]]** setting is off: it then writes a Markdown link, and a path keeps those as they are.
+- Leave `|link` out when the values are plain text, because it would write `[[Dune]]` to the new note's `work`.
 
-When the pick is a wikilink, like `[[Dune]]`, QuickAdd writes the linked note's
-name, `Dune`, wherever the text becomes part of a vault path: the file name,
-the folder, a Capture's target, a template path, or a Macro's **Open file**
-path. A placeholder in another placeholder's folder gets the name too, so the
-FILE picker above lists `Writing/Fiction/Dune/Characters`. Everywhere else, such
-as the `work` property, a placeholder's options, or a `property:work=` Capture
-target, the pick stays a link. A link with display text or a
-heading, like `[[Fiction/Dune|The saga]]`, names `Dune` as well. Text that is
-not a single wikilink is written as it is.
+When the pick is a link to a note, like `[[Dune]]` or `[Dune](Dune.md)`,
+QuickAdd writes the linked note's name, `Dune`, wherever the text becomes part
+of a vault path: the file name, the folder, a Capture's target, a template path,
+or a Macro's **Open file** path. A placeholder in another placeholder's folder
+gets the name too, so the FILE picker above lists
+`Writing/Fiction/Dune/Characters`. Everywhere else, such as the `work` property,
+a placeholder's options, or a `property:work=` Capture target, the pick stays a
+link. A link with display text or a heading, like `[[Fiction/Dune|The saga]]` or
+`[The saga](Fiction/Dune.md)`, names `Dune` as well. Text that is not a single
+link to a note, such as a link to a website, is written as it is.
 
 A placeholder that depends on a pick asks after it. In the
 [one-page input form](/docs/Advanced/onePageInputs/), the form asks for `work`,

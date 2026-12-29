@@ -6,43 +6,23 @@ import { setQuickAddInstance } from "../quickAddInstance";
 import type { FieldRequirement } from "./fieldRequirements";
 import { OnePageInputModal } from "./OnePageInputModal";
 
-const { fileSuggesters, tagSuggesters } = vi.hoisted(() => ({
-	fileSuggesters: [] as Array<{
+const { suggesters, vaultSuggestions } = vi.hoisted(() => ({
+	suggesters: [] as Array<{
 		inputEl: HTMLInputElement | HTMLTextAreaElement;
-		options: unknown;
+		sources: unknown;
 		destroy: ReturnType<typeof vi.fn>;
 	}>,
-	tagSuggesters: [] as Array<{
-		inputEl: HTMLInputElement | HTMLTextAreaElement;
-		options: unknown;
-		destroy: ReturnType<typeof vi.fn>;
-	}>,
+	vaultSuggestions: vi.fn(() => ["notes", "tags"]),
 }));
 
-vi.mock("src/gui/suggesters/fileSuggester", () => ({
-	FileSuggester: class {
+vi.mock("src/gui/suggesters/vaultSuggestions", () => ({ vaultSuggestions }));
+
+vi.mock("src/gui/suggesters/promptSuggester", () => ({
+	PromptSuggester: class {
 		destroy = vi.fn();
 
-		constructor(
-			_app: App,
-			inputEl: HTMLInputElement | HTMLTextAreaElement,
-			options?: unknown,
-		) {
-			fileSuggesters.push({ inputEl, options, destroy: this.destroy });
-		}
-	},
-}));
-
-vi.mock("src/gui/suggesters/tagSuggester", () => ({
-	TagSuggester: class {
-		destroy = vi.fn();
-
-		constructor(
-			_app: App,
-			inputEl: HTMLInputElement | HTMLTextAreaElement,
-			options?: unknown,
-		) {
-			tagSuggesters.push({ inputEl, options, destroy: this.destroy });
+		constructor(_app: App, inputEl: HTMLInputElement | HTMLTextAreaElement, sources: unknown) {
+			suggesters.push({ inputEl, sources, destroy: this.destroy });
 		}
 	},
 }));
@@ -107,8 +87,8 @@ describe("OnePageInputModal link suggesters", () => {
 
 	beforeEach(() => {
 		ensureToggleClass();
-		fileSuggesters.length = 0;
-		tagSuggesters.length = 0;
+		suggesters.length = 0;
+		vaultSuggestions.mockClear();
 		fakeApp = makeFakeApp();
 		setQuickAddInstance({
 			app: fakeApp,
@@ -120,7 +100,7 @@ describe("OnePageInputModal link suggesters", () => {
 		for (const el of Array.from(document.body.children)) el.remove();
 	});
 
-	it("attaches file and tag suggesters only to text and textarea fields", () => {
+	it("suggests notes and tags only in text and textarea fields", () => {
 		const requirements: FieldRequirement[] = [
 			{ id: "title", label: "Title", type: "text" },
 			{ id: "body", label: "Body", type: "textarea" },
@@ -163,22 +143,10 @@ describe("OnePageInputModal link suggesters", () => {
 		const textarea =
 			modal.contentEl.querySelector<HTMLTextAreaElement>("textarea");
 
-		expect(fileSuggesters.map(({ inputEl }) => inputEl)).toEqual([
-			text,
-			textarea,
-		]);
-		expect(tagSuggesters.map(({ inputEl }) => inputEl)).toEqual([
-			text,
-			textarea,
-		]);
-		expect(fileSuggesters.map(({ options }) => options)).toEqual([
-			undefined,
-			undefined,
-		]);
-		expect(tagSuggesters.map(({ options }) => options)).toEqual([
-			{ refreshIndex: true },
-			{ refreshIndex: false },
-		]);
+		expect(suggesters.map(({ inputEl }) => inputEl)).toEqual([text, textarea]);
+		// One set of sources for the form, so the vault is indexed once.
+		expect(suggesters.map(({ sources }) => sources)).toEqual([["notes", "tags"], ["notes", "tags"]]);
+		expect(vaultSuggestions).toHaveBeenCalledTimes(1);
 
 		modal.close();
 	});
@@ -242,7 +210,7 @@ describe("OnePageInputModal link suggesters", () => {
 		modal.close();
 	});
 
-	it("destroys every attached file and tag suggester on close", () => {
+	it("destroys every attached suggester on close", () => {
 		const modal = new OnePageInputModal(fakeApp as never, [
 			{ id: "title", label: "Title", type: "text" },
 			{ id: "body", label: "Body", type: "textarea" },
@@ -251,10 +219,7 @@ describe("OnePageInputModal link suggesters", () => {
 
 		modal.close();
 
-		expect(fileSuggesters.map(({ destroy }) => destroy)).toHaveLength(2);
-		expect(tagSuggesters.map(({ destroy }) => destroy)).toHaveLength(2);
-		for (const { destroy } of [...fileSuggesters, ...tagSuggesters]) {
-			expect(destroy).toHaveBeenCalledTimes(1);
-		}
+		expect(suggesters).toHaveLength(2);
+		for (const { destroy } of suggesters) expect(destroy).toHaveBeenCalledTimes(1);
 	});
 });

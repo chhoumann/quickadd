@@ -46,7 +46,7 @@ interface FieldRendererHost {
 	publish(control: FieldControl): void;
 	updatePreview(): void;
 	decorateLabel(requirement: FieldRequirement): string | DocumentFragment;
-	attachFreeText(requirement: FieldRequirement, input: HTMLInputElement | HTMLTextAreaElement): void;
+	attachFreeText(requirement: FieldRequirement, input: HTMLInputElement | HTMLTextAreaElement, container: HTMLElement): void;
 }
 
 function labelId(req: FieldRequirement): string {
@@ -134,7 +134,7 @@ export class OnePageFieldRenderer {
 			: new TextComponent(setting.controlEl);
 		input.setPlaceholder(req.placeholder ?? "").setValue(starting).onChange(setValue);
 		if (req.type === "textarea") input.inputEl.addClass("qa-onepage-textarea");
-		this.host.attachFreeText(req, input.inputEl);
+		this.host.attachFreeText(req, input.inputEl, setting.controlEl);
 	}
 
 	/** A numeric input, so the form rejects non-numeric text like the run's NumberInputPrompt does. */
@@ -481,7 +481,7 @@ export class OnePageFieldRenderer {
 				isSame: (a, b) => labelsMatch(a, b, caseSensitive),
 				onChange: (entries) => publish([...entries]),
 			});
-			this.host.attachFreeText(req, list.input.inputEl);
+			this.host.attachFreeText(req, list.input.inputEl, setting.controlEl);
 			control.commitDraft = () => {
 				list.addText();
 				publish([...list.chips]);

@@ -91,18 +91,20 @@ export function stripMdExtensionForDisplay(value: string): string {
 
 /**
  * Replace `[start, end)` of the field's text, put the caret after the
- * replacement, and dispatch `input` so listeners see the change.
+ * replacement, or `cursorOffset` into it, and dispatch `input` so listeners see
+ * the change.
  */
 export function replaceInputRange(
 	input: HTMLInputElement | HTMLTextAreaElement,
 	start: number,
 	end: number,
 	replacement: string,
-	options: { fromCompletion?: boolean } = {}
+	options: { fromCompletion?: boolean; cursorOffset?: number } = {}
 ): void {
 	const value = input.value;
 	input.value = value.slice(0, start) + replacement + value.slice(end);
-	input.setSelectionRange(start + replacement.length, start + replacement.length);
+	const cursor = start + (options.cursorOffset ?? replacement.length);
+	input.setSelectionRange(cursor, cursor);
 	
 	const event = new Event("input", { bubbles: true });
 	if (options.fromCompletion) {

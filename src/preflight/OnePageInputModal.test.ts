@@ -54,19 +54,14 @@ vi.mock("src/gui/imagePasteHandler", () => ({
 	attachImagePasteHandler: attachImagePasteHandlerMock,
 }));
 
-vi.mock("src/gui/suggesters/fileSuggester", () => ({
-	FileSuggester: class {
+vi.mock("src/gui/suggesters/promptSuggester", () => ({
+	PromptSuggester: class {
 		close = vi.fn();
 		destroy = vi.fn();
 	},
 }));
 
-vi.mock("src/gui/suggesters/tagSuggester", () => ({
-	TagSuggester: class {
-		close = vi.fn();
-		destroy = vi.fn();
-	},
-}));
+vi.mock("src/gui/suggesters/vaultSuggestions", () => ({ vaultSuggestions: () => [] }));
 
 vi.mock("src/gui/promptPeek/stylePeekButton", () => ({
 	applyCompactPromptChrome: vi.fn(),

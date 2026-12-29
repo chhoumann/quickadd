@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { createCaptureChoice, createMacroChoice } from "../../src/types/choices/createChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
-import { centerWhenStill, clickWhenStill, insertText, jsLiteral, POLL_OPTS, quickCommandBarOverflow, tapAt, waitForElement } from "./uiHelpers";
+import { centerWhenStill, clickWhenStill, emulatePhone, insertText, jsLiteral, POLL_OPTS, quickCommandBarOverflow, tapAt, waitForElement } from "./uiHelpers";
 
 // A choice's settings page on a phone: Obsidian's phone settings, where the
 // page fills the screen under a header with the page's title and a back button
@@ -10,47 +10,15 @@ import { centerWhenStill, clickWhenStill, insertText, jsLiteral, POLL_OPTS, quic
 const getContext = createQuickAddE2EHarness("choice-builder-pages-phone");
 
 const KEYBOARD = 345;
-let size: number[] = [];
-
-/**
- * Switch mobile emulation, which reloads the app, and wait for QuickAdd to be
- * back. Plugins enabled for this session only (run-e2e enables Templater that
- * way) are gone after a reload, so enable them again.
- */
-async function emulateMobile(on: boolean) {
-	const { obsidian } = getContext();
-	const enabled = await obsidian.dev.evalJson<string[]>("Object.keys(app.plugins.plugins)");
-	// Obsidian saves the enabled plugins a second after a plugin is turned on
-	// or off, as the harness does around every spec, and a reload drops that
-	// save. A reload inside that second would come back without QuickAdd.
-	await obsidian.dev.evalJsonAsync("app.plugins.saveConfig().then(() => true)");
-	await obsidian.execText("dev:mobile", on ? { on: true } : { off: true });
-	await obsidian.waitFor(() => obsidian.dev.evalJson<boolean>(
-		`document.body.classList.contains("is-mobile") === ${on} && Boolean(app.plugins.plugins.quickadd?.api)`,
-	).catch(() => false), { message: `mobile emulation ${on ? "on" : "off"}`, timeoutMs: 30_000, intervalMs: 500 });
-	await obsidian.dev.evalJsonAsync(`(async () => {
-		for (const id of ${jsLiteral(enabled)}) {
-			if (!app.plugins.plugins[id]) await app.plugins.enablePlugin(id);
-		}
-		return true;
-	})()`);
-}
+let restoreDesktop: () => Promise<void>;
 
 beforeAll(async () => {
-	const { obsidian } = getContext();
-	size = await obsidian.dev.evalJson<number[]>("electronWindow.getSize()");
-	// Mobile emulation reloads the app, so it is switched once for the file.
-	await emulateMobile(true);
-	await obsidian.dev.evalJson("electronWindow.setMinimumSize(200, 200), electronWindow.setSize(390, 844), true");
-	await obsidian.waitFor(() => obsidian.dev.evalJson<boolean>(
-		'innerWidth === 390 && document.body.classList.contains("is-phone")',
-	), { message: "a 390px phone window", timeoutMs: 10_000 });
+	restoreDesktop = await emulatePhone(getContext().obsidian);
 }, 60_000);
 
 afterAll(async () => {
-	const { obsidian } = getContext();
-	await obsidian.dev.evalJson(`app.setting.close(), electronWindow.setSize(${size[0]}, ${size[1]}), true`);
-	await emulateMobile(false);
+	await getContext().obsidian.dev.evalJson("app.setting.close(), true");
+	await restoreDesktop();
 }, 60_000);
 
 async function openMacroPage() {

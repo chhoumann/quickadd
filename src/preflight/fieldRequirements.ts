@@ -1,5 +1,6 @@
 import type { SearchMatches } from "obsidian";
 import { hasAnswer } from "src/formatters/inputTokens";
+import type { TextFieldOptions } from "src/types/inputPrompt";
 import type { NumericInputConfig, SliderConfig } from "src/utils/valueSyntaxTypes";
 
 export type FieldType =
@@ -13,7 +14,8 @@ export type FieldType =
 	| "file-picker"
 	| "suggester";
 
-export interface FieldRequirement {
+/** The `TextFieldOptions` are for text and textarea fields. */
+export interface FieldRequirement extends TextFieldOptions {
 	id: string; // variable key or special input id
 	label: string; // user-facing label
 	type: FieldType;

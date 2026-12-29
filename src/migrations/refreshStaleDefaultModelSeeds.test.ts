@@ -104,6 +104,40 @@ describe("refreshStaleDefaultModelSeeds migration", () => {
 		expect(settingsStore.getState().ai.defaultModel).toBe("gpt-4o-mini");
 	});
 
+	it.each([
+		{ endpoint: "https://api.openai.com/v1", saved: "o3", unsaved: "o4-mini" },
+		{ endpoint: "https://api.openai.com/v1", saved: "o4-mini", unsaved: "o3" },
+		{ endpoint: "https://api.anthropic.com", saved: "claude-opus-4-5", unsaved: undefined },
+	])("preserves a saved $saved entry, default and command pin", async ({ endpoint, saved, unsaved }) => {
+		// Differs from the metadata these ids were seeded with, so a refresh shows.
+		const entry = { name: saved, maxTokens: 4096 };
+		setProviders(
+			[{ ...legacyOpenAIProvider(), name: "Official", endpoint, models: [{ ...entry }] }],
+			saved,
+		);
+		seedAICommandChoice(saved, {});
+
+		await refreshStaleDefaultModelSeeds.migrate(mockPlugin);
+
+		const stored = storedProvider("Official")!;
+		expect(stored.models).toContainEqual(entry);
+		if (unsaved) expect(stored.models.map((m) => m.name)).not.toContain(unsaved);
+		expect(settingsStore.getState().ai.defaultModel).toBe(saved);
+		expect(storedAICommand().model).toBe(saved);
+	});
+
+	it("adds the current Anthropic seeds without Claude Opus 4.5", async () => {
+		setProviders([
+			{ ...legacyOpenAIProvider(), name: "Anthropic", endpoint: "https://api.anthropic.com", models: [] },
+		]);
+
+		await refreshStaleDefaultModelSeeds.migrate(mockPlugin);
+
+		const names = storedProvider("Anthropic")!.models.map((m) => m.name);
+		expect(names).toContain("claude-opus-5-5");
+		expect(names).not.toContain("claude-opus-4-5");
+	});
+
 	it("refreshes stale metadata on models that match a current seed", async () => {
 		const provider = legacyOpenAIProvider();
 		provider.models.push({ name: "gpt-5.4-mini", maxTokens: 4096 });
@@ -182,10 +216,10 @@ describe("refreshStaleDefaultModelSeeds migration", () => {
 
 	it("skips seeds whose name another provider already lists (bare-name lookup routes by first match)", async () => {
 		const custom: AIProvider = {
-			name: "Local o3",
+			name: "Local GPT-5.4",
 			endpoint: "http://localhost:11434/v1",
 			apiKey: "",
-			models: [{ name: "o3", maxTokens: 8192 }],
+			models: [{ name: "gpt-5.4", maxTokens: 8192 }],
 			autoSyncModels: false,
 			modelSource: "providerApi",
 		};
@@ -194,12 +228,12 @@ describe("refreshStaleDefaultModelSeeds migration", () => {
 		await refreshStaleDefaultModelSeeds.migrate(mockPlugin);
 
 		const openai = storedProvider("OpenAI")!;
-		expect(openai.models.some((m) => m.name === "o3")).toBe(false);
+		expect(openai.models.some((m) => m.name === "gpt-5.4")).toBe(false);
 		// Other seeds still arrive.
 		expect(openai.models.some((m) => m.name === "gpt-5.5")).toBe(true);
 		// The custom provider's entry is untouched.
-		expect(storedProvider("Local o3")!.models).toEqual([
-			{ name: "o3", maxTokens: 8192 },
+		expect(storedProvider("Local GPT-5.4")!.models).toEqual([
+			{ name: "gpt-5.4", maxTokens: 8192 },
 		]);
 	});
 

@@ -158,6 +158,28 @@ describe("TextInputSuggest", () => {
 		);
 	});
 
+	it("leaves the field's state to another list that has opened on it", async () => {
+		class OtherSuggest extends DeferredSuggest {}
+		const input = document.createElement("input");
+		document.body.appendChild(input);
+		const [first, second] = [new DeferredSuggest(createApp(), input), new OtherSuggest(createApp(), input)];
+		input.focus();
+		for (const suggest of [first, second]) {
+			const opened = suggest.onInputChanged();
+			suggest.resolvePending?.(["row"]);
+			await opened;
+		}
+
+		first.close();
+		const list = document.querySelector("[role=listbox]")!;
+		expect(input.getAttribute("aria-controls")).toBe(list.id);
+		expect(input.getAttribute("aria-expanded")).toBe("true");
+		expect(input.getAttribute("aria-activedescendant")).toBe(list.querySelector("[role=option]")!.id);
+		second.close();
+		expect(input.getAttribute("aria-expanded")).toBe("false");
+		expect(input.hasAttribute("aria-activedescendant")).toBe(false);
+	});
+
 	it("exposes the input as a combobox wired to the listbox and active option", async () => {
 		const input = document.createElement("input");
 		input.trigger = (eventName: string) => {
@@ -482,6 +504,92 @@ describe("TextInputSuggest placement in a prompt", () => {
 		geometry = { input: [300, 330], actionsTop, listHeight: 250 };
 		await openSuggest();
 		expect(side()).toBe(expected);
+	});
+
+	describe("in a one-page form", () => {
+		const parts = new Map<Element, DOMRect>();
+
+		/** Puts the input in a form row with a label and a preview, at the given places. */
+		function inFormRow(label: DOMRect, preview: DOMRect): void {
+			input.closest(".modal")!.classList.add("onePageInputModal");
+			const row = document.createElement("div");
+			row.className = "setting-item";
+			for (const [cls, rect] of [["setting-item-name", label], ["qa-prompt-preview", preview]] as const) {
+				const el = document.createElement("div");
+				el.className = cls;
+				parts.set(el, rect);
+				row.append(el);
+			}
+			input.before(row);
+			row.append(input);
+			input.focus();
+			const place = vi.mocked(HTMLElement.prototype.getBoundingClientRect).getMockImplementation()!;
+			vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(function (this: HTMLElement) {
+				return parts.get(this) ?? place.call(this);
+			});
+		}
+
+		it("opens below the field's preview", async () => {
+			geometry = { input: [100, 130], actionsTop: 600, listHeight: 47 };
+			inFormRow(box(80, 96), box(138, 158));
+			await openSuggest();
+			expect(list().style.top).toBe("162px");
+		});
+
+		it("opens below the input while the preview is empty", async () => {
+			geometry = { input: [100, 130], actionsTop: 600, listHeight: 47 };
+			inFormRow(box(80, 96), box(0, 0));
+			await openSuggest();
+			expect(list().style.top).toBe("134px");
+		});
+
+		it("opens above the field's label when that is above the input", async () => {
+			geometry = { input: [484, 514], actionsTop: 560, listHeight: 180 };
+			inFormRow(box(460, 476), box(522, 542));
+			await openSuggest();
+			expect(list().style.top).toBe(`${460 - 4 - 180}px`);
+		});
+
+		it("stays by the input beside a label it does not reach", async () => {
+			geometry = { input: [484, 514], actionsTop: 560, listHeight: 180, inputX: [400, 300] };
+			inFormRow(box(460, 540, 0, 300), box(522, 542, 400));
+			await openSuggest();
+			expect(list().style.top).toBe(`${484 - 4 - 180}px`);
+		});
+
+		it("clears a tall label that a list wider than the input reaches", async () => {
+			vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(390);
+			geometry = { input: [100, 130], actionsTop: 600, listHeight: 47, inputX: [167, 167] };
+			inFormRow(box(100, 151, 56, 95), box(0, 0));
+			await openSuggest();
+			expect(list().style.left).toBe("90px");
+			expect(list().style.top).toBe("155px");
+		});
+
+		it("covers another field's preview, like that field", async () => {
+			geometry = { input: [100, 130], actionsTop: 600, listHeight: 250 };
+			inFormRow(box(80, 96), box(0, 0));
+			const other = document.createElement("div");
+			other.className = "qa-prompt-preview";
+			parts.set(other, box(200, 220));
+			input.closest(".modal")!.append(other);
+			await openSuggest();
+			expect(list().style.top).toBe("134px");
+			expect(list().style.maxHeight).toBe("");
+		});
+	});
+
+	it("ends the room at a text prompt's preview", async () => {
+		const preview = document.createElement("div");
+		preview.className = "qa-prompt-preview";
+		actions.before(preview);
+		geometry = { input: [484, 514], actionsTop: 760, listHeight: 47 };
+		const place = vi.mocked(HTMLElement.prototype.getBoundingClientRect).getMockImplementation()!;
+		vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(function (this: HTMLElement) {
+			return this === preview ? box(522, 542) : place.call(this);
+		});
+		await openSuggest();
+		expect(side()).toBe("above");
 	});
 
 	it("ignores inputs outside a prompt with an action bar", async () => {
