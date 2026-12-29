@@ -5,6 +5,7 @@ import {
 	CURRENT_MODEL_SEEDS,
 	DefaultProviders,
 	activeModelRef,
+	cloneModelSeeds,
 	sortModelsForDisplay,
 	ensureProviderIds,
 	getChatWire,
@@ -186,6 +187,17 @@ describe("shipped model seeds", () => {
 		for (const name of ["gpt-4o", "gpt-4o-mini", "gpt-4.1", "gpt-4.1-mini"]) {
 			expect(names).not.toContain(name);
 		}
+	});
+
+	it("exclude the retired o3 and o4-mini and the retiring Claude Opus 4.5 on a fresh install", () => {
+		const openai = DefaultProviders.find((p) => p.id === "openai")!;
+		const openaiNames = openai.models.map((model) => model.name);
+		expect(openaiNames).not.toContain("o3");
+		expect(openaiNames).not.toContain("o4-mini");
+
+		// Anthropic is no built-in provider: its preset starts from this list.
+		const anthropicNames = cloneModelSeeds("anthropic").map((model) => model.name);
+		expect(anthropicNames).not.toContain("claude-opus-4-5");
 	});
 
 	it("no longer seed gemini-3-pro-preview, which Google shut down", () => {
