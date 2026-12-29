@@ -1,48 +1,9 @@
 import type { App, TFile } from "obsidian";
 import { buildFileDisplayInfos, fileLinkNameFromPath } from "./fileSyntax";
-import { toWikiLink } from "./linkWrap";
+import { linkPath, parseLink, toWikiLink } from "./linkWrap";
 
 /** How `{{FIELD:...}}` writes its answer: `|link` as a link, `|text` as a link's text. */
 export type FieldOutput = "link" | "text";
-
-const WIKILINK = /^!?\[\[([^\]|]+)(?:\|([^\]]*))?\]\]$/;
-const MARKDOWN_LINK = /^!?\[([^\]]*)\]\((.+)\)$/;
-
-/**
- * Whether the text between a Markdown link's `(` and the value's last `)` is one
- * destination. A path may hold parentheses when they balance. A `)` that closes
- * early means text follows the link: `[A](a.md) (archived)`, `[A](a.md) and [B](b.md)`.
- */
-function isOneDestination(destination: string): boolean {
-	let depth = 0;
-	for (const char of destination) {
-		if (char === "(") depth++;
-		else if (char === ")" && --depth < 0) return false;
-	}
-	return depth === 0;
-}
-
-/** A value that is one whole link: where it points, and the text it shows when it has its own. */
-function parseLink(value: string): { path: string; text?: string } | null {
-	const wiki = WIKILINK.exec(value.trim());
-	if (wiki) return { path: wiki[1].trim(), text: wiki[2]?.trim() || undefined };
-
-	const markdown = MARKDOWN_LINK.exec(value.trim());
-	if (!markdown || !isOneDestination(markdown[2])) return null;
-	let path = markdown[2].trim().replace(/^<(.*)>$/, "$1");
-	try {
-		path = decodeURI(path);
-	} catch {
-		// A stray `%` is not an encoding: the destination is the path as written.
-	}
-	return { path, text: markdown[1].trim() || undefined };
-}
-
-/** The note a value names: a link's target without its heading or block, or the plain text. */
-function linkPath(value: string): string {
-	const link = parseLink(value);
-	return (link ? link.path.split("#")[0] : value).trim();
-}
 
 /** `|text`: a link becomes the text it shows, its alias or else its note's name. Other values are unchanged. */
 export function linkText(value: string): string {
