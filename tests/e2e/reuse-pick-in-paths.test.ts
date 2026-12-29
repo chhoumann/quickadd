@@ -123,20 +123,21 @@ describe("reuse a named pick in paths (#2301)", () => {
 	});
 
 	it.each([
-		{ how: "picked with |link", option: "|link", row: (_link: string) => "Dune Messiah" },
-		{ how: "the property already holds", option: "", row: (link: string) => link },
-	])("files the note under the work of a Markdown link $how, with Use [[Wikilinks]] off", async ({ option, row }) => {
+		{ how: "picked with |link", folder: "Picked", name: "Dune Messiah", option: "|link" },
+		{ how: "picked with |link for a note with brackets in its name", folder: "Brackets", name: "Messiah [1969]", option: "|link" },
+		{ how: "the property already holds", folder: "Held", name: "Dune Messiah", option: "" },
+	])("files the note under the work of a Markdown link $how, with Use [[Wikilinks]] off", async ({ folder, name, option }) => {
 		const { obsidian, sandbox } = getContext();
-		const works = `Markdown${option ? " link" : ""}/Writing/Fiction`;
-		const markdownLink = (name: string, path: string) =>
-			`[${name}](${sandbox.path(`${works}/${path}`).replaceAll(" ", "%20")})`;
-		const messiah = markdownLink("Dune Messiah", "Dune Messiah/Dune Messiah.md");
-		await seedVaultFile(obsidian, sandbox, `${works}/Dune Messiah/Dune Messiah.md`);
-		await seedVaultFile(obsidian, sandbox, `${works}/Dune Messiah/Characters/Chani.md`);
+		const works = `${folder}/Writing/Fiction`;
+		const markdownLink = (text: string, path: string) =>
+			`[${text}](${sandbox.path(`${works}/${path}`).replaceAll(" ", "%20")})`;
+		const messiah = markdownLink(name, `${name}/${name}.md`);
+		await seedVaultFile(obsidian, sandbox, `${works}/${name}/${name}.md`);
+		await seedVaultFile(obsidian, sandbox, `${works}/${name}/Characters/Chani.md`);
 		await seedVaultFile(obsidian, sandbox, `${works}/Emma/Characters/Harriet.md`);
-		await seedVaultFile(obsidian, sandbox, `${works}/Dune Messiah/Fragments/Old.md`, `---\nwork: "${messiah}"\n---\n`);
+		await seedVaultFile(obsidian, sandbox, `${works}/${name}/Fragments/Old.md`, `---\nwork: "${messiah}"\n---\n`);
 		const choice = await fragmentChoice(
-			`markdown${option ? " link" : ""} fragment`,
+			`${folder} markdown fragment`,
 			sandbox.path(`${works}/{{FIELD:work|folder:${sandbox.path(works)}|name:work${option}}}/Fragments`),
 			`---\nwork: "{{VALUE:work}}"\ncharacters: {{FILE:${sandbox.path(`${works}/{{VALUE:work}}/Characters`)}|multi|link}}\n---\n`,
 		);
@@ -148,7 +149,7 @@ describe("reuse a named pick in paths (#2301)", () => {
 		try {
 			await obsidian.exec("command", { id: `quickadd:choice:${choice.id}` });
 
-			await pick(".prompt input", "Messiah", row(messiah));
+			await pick(".prompt input", "Messiah", option ? name : messiah);
 			await answer("scene", "Arrival");
 			const checklist = ".modal-container .qa-searchable-multi-select__option";
 			await expect.poll(() => obsidian.dev.evalJson<string[]>(
@@ -158,8 +159,8 @@ describe("reuse a named pick in paths (#2301)", () => {
 			await clickWhenStill(obsidian, ".modal-container .qa-multi-actions button.mod-cta");
 
 			await expectNote(
-				`${works}/Dune Messiah/Fragments/Arrival.md`,
-				`---\nwork: "${messiah}"\ncharacters:\n  - "${markdownLink("Chani", "Dune Messiah/Characters/Chani.md")}"\n---\n`,
+				`${works}/${name}/Fragments/Arrival.md`,
+				`---\nwork: "${messiah}"\ncharacters:\n  - "${markdownLink("Chani", `${name}/Characters/Chani.md`)}"\n---\n`,
 			);
 			await expectNoPrompt(obsidian);
 		} finally {

@@ -60,6 +60,8 @@ describe("linkText (|text)", () => {
 		["[Dune](Books/Dune%20(novel).md)", "Dune"],
 		["[](<Books/Dune (novel).md>)", "Dune (novel)"],
 		["[Dune \\[1965\\]](Dune.md)", "Dune [1965]"],
+		["[Dune [1965]](Dune%20[1965].md)", "Dune [1965]"],
+		['[](Dune.md "The saga")', "Dune"],
 		["[Docs](https://example.com/guide)", "Docs"],
 		["![[cover.png]]", "cover.png"],
 		["  [[Ted Chiang]]  ", "Ted Chiang"],
@@ -89,7 +91,7 @@ describe("asLink (|link)", () => {
 		expect(asLink("  Ted Chiang ")).toBe("[[Ted Chiang]]");
 	});
 
-	it.each(["[[Ted Chiang]]", "[[People/Ted Chiang|Chiang]]", "[TC](People/Ted%20Chiang.md)", "[Dune](Books/Dune%20(novel).md)"])(
+	it.each(["[[Ted Chiang]]", "[[People/Ted Chiang|Chiang]]", "[TC](People/Ted%20Chiang.md)", "[Dune](Books/Dune%20(novel).md)", "[Dune [1965]](Dune%20[1965].md)"])(
 		"keeps %s, which is a link already",
 		(link) => {
 			expect(asLink(link)).toBe(link);

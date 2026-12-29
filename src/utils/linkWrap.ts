@@ -1,7 +1,9 @@
 import { fileLinkNameFromPath } from "./fileSyntax";
 
 const WIKILINK = /^!?\[\[([^\]|]+)(?:\|([^\]]*))?\]\]$/;
-const MARKDOWN_LINK = /^!?\[((?:\\.|[^\\\]])*)\]\((.+)\)$/;
+/** Brackets in the text are escaped or, as Obsidian writes them, in pairs: `[Dune [1965]](Dune%20[1965].md)`. A pair with `(` after it is a link of its own. */
+const MARKDOWN_LINK = /^!?\[((?:\\.|[^\\[\]]|\[(?:\\.|[^\\[\]])*\](?!\())*)\]\((.+)\)$/;
+const LINK_TITLE = /\s"[^"]*"$/;
 const URL_SCHEME = /^[a-z][a-z\d+.-]*:/i;
 
 /**
@@ -25,13 +27,12 @@ export function parseLink(value: string): { path: string; isUrl: boolean; text?:
 
 	const markdown = MARKDOWN_LINK.exec(value.trim());
 	if (!markdown || !isOneDestination(markdown[2])) return null;
-	let path = markdown[2].trim().replace(/^<(.*)>$/, "$1");
+	let path = markdown[2].trim().replace(LINK_TITLE, "").trim().replace(/^<(.*)>$/, "$1");
 	try {
 		path = decodeURI(path);
 	} catch {
 		// A stray `%` is not an encoding: the destination is the path as written.
 	}
-	// Brackets in a Markdown link's text are written `\[` and `\]`.
 	const text = markdown[1].replace(/\\([\\[\]])/g, "$1").trim();
 	return { path, isUrl: URL_SCHEME.test(path), text: text || undefined };
 }
