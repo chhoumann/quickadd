@@ -14,7 +14,7 @@
 		"provision:e2e-vault": "obsidian-e2e provision",
 		"start:e2e-obsidian": "obsidian-e2e start",
 		"stop:e2e-obsidian": "node tests/e2e/stop.mjs",
-		"test": "vitest run --config vitest.config.mts --passWithNoTests",
+		"test": "vitest run --config vitest.config.mts",
 		"test:coverage": "vitest run --config vitest.config.mts --coverage",
 		"test:e2e": "vitest run --config vitest.e2e.config.mts",
 		"test:e2e:orb": ".agents/run-e2e",
