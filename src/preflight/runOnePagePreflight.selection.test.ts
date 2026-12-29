@@ -30,6 +30,7 @@ vi.mock("./OnePageInputModal", () => ({
 		waitForClose = Promise.resolve(modalResult);
 		fileSelections = modalFileSelections;
 		multiSelections = modalMultiSelections;
+		picksOf = (id: string) => modalFileSelections.get(id) ?? modalMultiSelections.get(id);
 		discoverySelections = modalDiscoverySelections;
 		activeRequirements: unknown;
 		constructor(...args: unknown[]) {

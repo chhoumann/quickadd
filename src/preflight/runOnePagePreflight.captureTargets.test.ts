@@ -19,6 +19,7 @@ vi.mock("./OnePageInputModal", () => ({
 		waitForClose = Promise.resolve({});
 		fileSelections = new Map();
 		multiSelections = new Map();
+		picksOf = () => undefined;
 		discoverySelections = new Map();
 		constructor(...args: unknown[]) {
 			modalOpenMock(...args);

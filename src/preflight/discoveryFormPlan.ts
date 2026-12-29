@@ -164,6 +164,8 @@ class DiscoveryPlanner {
 		const forExistingNote = discovery ? await this.existingNoteInputs(asker, discovery, inputs) : null;
 		const selection = this.selectionAnsweringValue(choice);
 		for (const input of inputs) {
+			// Every step has a {{VALUE}} of its own here, so the run asks what depends on one.
+			if (input.dependsOn?.ids.includes("value")) continue;
 			const field: FieldRequirement = { ...input, ...(group ? { group } : {}) };
 			if (input.id === "value") {
 				// The note picker answers the title of the note it creates.
@@ -230,13 +232,17 @@ export function storeDiscoveryFormAnswers(
 	plan: DiscoveryFormPlan,
 	answers: ReadonlyMap<string, unknown>,
 	selections: ReadonlyMap<string, TemplateNoteSelection>,
+	/** The plan's fields, as the answers left them. */
+	fields: readonly FieldRequirement[] = plan.requirements,
 ): void {
+	const answerKeys = new Map(fields.map(({ id, answerKey }) => [id, answerKey]));
 	for (const step of plan.steps) {
 		const discovery = step.noteId ? selections.get(step.noteId) ?? null : null;
 		const values = new Map<string, unknown>();
 		for (const [fieldId, { variable, condition }] of step.bindings) {
-			if ((!condition || acceptsDiscoverySelection(condition, selections)) && answers.has(fieldId)) {
-				values.set(variable, answers.get(fieldId));
+			const answerKey = answerKeys.get(fieldId);
+			if ((!condition || acceptsDiscoverySelection(condition, selections)) && answers.has(answerKey ?? fieldId)) {
+				values.set(answerKey ?? variable, answers.get(answerKey ?? fieldId));
 			}
 		}
 		setPreparedChoiceInputs(executor, step.occurrenceId, { choiceId: step.choiceId, values, discovery });

@@ -1,5 +1,5 @@
 import type { App } from "obsidian";
-import { namesVaultPath, type PromptRunContext } from "./promptScope";
+import { type PromptRunContext, writesVaultPath } from "./promptScope";
 import { TemplatePropertyCollector } from "../utils/TemplatePropertyCollector";
 import { transformCase } from "../utils/caseTransform";
 import { getYamlPlaceholder } from "../utils/yamlValues";
@@ -14,8 +14,8 @@ import {
 	writesPicksAsItems,
 	type MultiValueFormat,
 } from "../utils/multiValueFormat";
+import { linkFrom } from "../utils/fieldLinks";
 import { linkedNoteName, toWikiLink } from "../utils/linkWrap";
-import { isPropertyTarget } from "../utils/propertyTarget";
 import { type ParsedValueToken, parseAnonymousValueOptions } from "../utils/valueSyntax";
 import type { TokenReplacement } from "./helpers/tokenScan";
 import { formatUnknownValue } from "../utils/conditionalHelpers";
@@ -126,13 +126,14 @@ export abstract class ValueFormatter extends TokenPipeline {
 	 * `before` is a vault path: `[[Dune]]` in `Fiction/{{VALUE:work}}` or
 	 * `{{FILE:Fiction/{{VALUE:work}}}}` is `Dune`. A token's options and the
 	 * value of a `property:` capture target match values, so they keep the link.
+	 * In the note's own text, a link that was picked before the note was known, in
+	 * its folder or in the one-page form, is written as Obsidian links from there.
 	 */
 	protected pickTextAfter(before: string, text: string): string {
-		const open = before.lastIndexOf("{{");
-		const isPath = open > before.lastIndexOf("}}")
-			? /^\{\{[A-Za-z]+:[^|]*$/.test(before.slice(open))
-			: namesVaultPath(this.promptScope) && !(isPropertyTarget(before) && !before.includes("|"));
-		return isPath ? linkedNoteName(text) : text;
+		if (writesVaultPath(this.promptScope, before)) return linkedNoteName(text);
+		const sourcePath = this.getLinkSourcePath();
+		const isInPlaceholder = before.lastIndexOf("{{") > before.lastIndexOf("}}");
+		return this.app && sourcePath && !isInPlaceholder ? linkFrom(this.app, text, sourcePath) : text;
 	}
 
 	protected abstract promptForValue(header?: string): Promise<string> | string;

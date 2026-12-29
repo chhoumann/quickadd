@@ -86,24 +86,24 @@ export async function previewFileName(
 }
 
 /**
- * What the run writes in a path for each placeholder it already has the answer
- * to, without asking for anything or running code. `answers` is read once, when
- * the first placeholder is written.
+ * What the run writes for each placeholder it already has the answer to, without
+ * asking for anything or running code. In a path, a link is its note's name.
+ * `answers` is read once, when the first placeholder is written.
  */
-export function pathAnswerWriter(
+export function answerWriter(
 	app: App,
 	plugin: FormatterPluginContext,
 	answers: ReadonlyMap<string, unknown>,
-): (placeholder: string) => Promise<string> {
+): (placeholder: string, inPath: boolean) => Promise<string> {
 	let formatter: AnswerFormatter | undefined;
-	return (placeholder) => {
+	return (placeholder, inPath) => {
 		if (!formatter) {
 			formatter = new AnswerFormatter(app, plugin);
 			// The preview shows an example for an answer that is not text, so turn one into its text first.
 			formatter.seedAnswers(Object.fromEntries([...answers].map(([key, answer]) =>
 				[key, Array.isArray(answer) ? answer : formatUnknownValue(answer)])));
 		}
-		return formatter.formatFileName(placeholder, "filePath");
+		return formatter.formatFileName(placeholder, inPath ? "filePath" : "generic");
 	};
 }
 

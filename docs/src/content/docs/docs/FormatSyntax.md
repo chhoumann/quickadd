@@ -1002,8 +1002,8 @@ categories:
 
 Filters and defaults work as usual. Filters decide which notes the existing
 values are read from, and you can link to any note in the vault. In the
-[one-page input form](/docs/Advanced/onePageInputs/), a `|link` FIELD opens its
-picker after the form, as a `|multi` FIELD does.
+[one-page input form](/docs/Advanced/onePageInputs/#field-ux), a `|link` FIELD is
+a picker in the form, and a `|multi|link` FIELD opens its picker after it.
 
 #### Write a link as plain text: `|text` {#field-text}
 
@@ -1265,9 +1265,9 @@ Output modes:
 | `{{FILE:People\|path}}` | The vault path: `People/Tom.md` |
 | `{{FILE:People\|multi}}` | Several picks |
 
-`|link` follows your link settings (wikilink vs Markdown, shortest path). In a
-capture it resolves relative to the capture target; in a template it resolves
-like `{{LINKCURRENT}}`. Don't wrap it in `[[ ]]` yourself, or you'd get
+`|link` follows your link settings (wikilink vs Markdown, shortest path). A
+relative link starts from the note it is written in: the capture target, or the
+note a template creates. Don't wrap it in `[[ ]]` yourself, or you'd get
 `[[[[Tom]]]]`.
 
 Example: link a research topic in a frontmatter list (quote it so the YAML

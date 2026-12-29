@@ -33,7 +33,7 @@ export class FilePickerInputSuggest extends TextInputSuggest<FilePickerOption> {
 		private readonly isSelected: (value: string) => boolean,
 		private readonly onSelect: (option: FilePickerOption) => void,
 		private readonly multiSelect: boolean,
-		private readonly allowCustomInput: boolean,
+		private readonly allowsCustomInput: () => boolean,
 		/**
 		 * Set when a custom value names a new note (one-page Capture to): which
 		 * names a note already has, so they aren't offered. The custom row then
@@ -62,7 +62,7 @@ export class FilePickerInputSuggest extends TextInputSuggest<FilePickerOption> {
 			ranked.flatMap(({ item, alias }) => (alias !== undefined ? [[item, alias] as const] : [])),
 		);
 		const matches = ranked.map(({ item }) => item);
-		if (!trimmed || !this.allowCustomInput) return matches;
+		if (!trimmed || !this.allowsCustomInput()) return matches;
 
 		// Typing a file's name, label, path or alias picks that file, not a
 		// custom value with the same name.

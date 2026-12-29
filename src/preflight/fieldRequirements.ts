@@ -31,6 +31,12 @@ export interface FieldRequirement {
 	multiEmit?: "text" | "linklist"; // |multi:linklist wraps picks as [[name]]
 	/** field-suggest: the `{{FIELD:...}}` specifier, when `id` is the run variable its `|name:` names. */
 	fieldSpecifier?: string;
+	/** field-suggest: a `|link` FIELD, whose picker offers notes and answers with a link. */
+	picksLink?: boolean;
+	/** Set when other fields' answers decide what this one offers, such as a FILE whose folder holds a `{{VALUE:work}}`. */
+	dependsOn?: FieldDependency;
+	/** The variable the run reads the answer from, when it is not `id`. */
+	answerKey?: string;
 	source?: "collected" | "script"; // provenance for UX badges
 	/** Any path usage disables image paste for every occurrence of this field. */
 	pathContext?: boolean;
@@ -56,6 +62,26 @@ export interface FieldRequirement {
 	};
 	renderOption?: (value: string, el: HTMLElement, matches: SearchMatches) => void;
 	group?: FieldGroup;
+}
+
+/**
+ * A field listed under an id that stays the same whatever the answers in its
+ * placeholder are. A field only depends on fields that are asked before it, so
+ * reading a form's fields in order settles every chain, and there are no cycles.
+ */
+interface FieldDependency {
+	/** The fields whose answers it needs, each after the ones it needs itself. */
+	ids: readonly string[];
+	/**
+	 * The field as the run asks for it, under the run's own id, once `answers` has
+	 * all of those. Until then, undefined. `answers` is keyed as the run stores them.
+	 */
+	resolve(answers: Map<string, unknown>): Promise<FieldRequirement | undefined>;
+}
+
+/** Whether the answers `field` depends on are asked for too, by the fields that `isShown`. */
+export function canResolve(field: FieldRequirement, isShown: (id: string) => boolean): boolean {
+	return field.dependsOn?.ids.every(isShown) ?? true;
 }
 
 export interface FieldGroup {

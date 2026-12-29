@@ -39,7 +39,7 @@ function createSuggest(
 		(value) => selected.has(value),
 		onSelect,
 		multiSelect,
-		allowCustomInput,
+		() => allowCustomInput,
 	);
 	return { input, onSelect, suggest };
 }
@@ -89,7 +89,7 @@ describe("FilePickerInputSuggest", () => {
 			dom: { appContainerEl: document.body },
 			keymap: { pushScope: vi.fn(), popScope: vi.fn() },
 		} as unknown as App;
-		const suggest = new FilePickerInputSuggest(app, input, () => options, () => false, vi.fn(), false, true, () => false);
+		const suggest = new FilePickerInputSuggest(app, input, () => options, () => false, vi.fn(), false, () => true, () => false);
 		const [created] = suggest.getSuggestions("Niobe");
 		expect(created).toMatchObject({ value: "Niobe", label: "Create new note: Niobe", isCustom: true });
 		const row = document.createElement("div");
@@ -117,7 +117,7 @@ describe("FilePickerInputSuggest", () => {
 			dom: { appContainerEl: document.body },
 			keymap: { pushScope: vi.fn(), popScope: vi.fn() },
 		} as unknown as App;
-		const suggest = new FilePickerInputSuggest(app, input, () => [titled], () => false, vi.fn(), false, true);
+		const suggest = new FilePickerInputSuggest(app, input, () => [titled], () => false, vi.fn(), false, () => true);
 		for (const typed of ["thomas anderson", "The Matrix (Thomas Anderson)", "people/thomas anderson.md", "NEO"]) {
 			expect(suggest.getSuggestions(typed).some((option) => option.isCustom)).toBe(false);
 		}

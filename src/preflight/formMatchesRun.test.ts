@@ -185,8 +185,19 @@ const newNoteFrom = (template: string): Partial<ICaptureChoice> => ({
 });
 
 const FILE_IN = (folder: string) => `FILE:folder=${folder}|mode=name`;
-/** A prompt that names an answer given in the run, which the form leaves out. */
-const dependsOnAnswer = (key: string) => key.includes("/2025");
+/** What the form lists before any answer is in: a picker that waits for one is listed by its placeholder. */
+const listed = async (scenario: Scenario) => (await formFor(scenario)).map((field) => field.id);
+
+/** The run's names for the form's fields, once the form has the run's answers. */
+async function answeredForm(scenario: Scenario): Promise<string[]> {
+	asked = [];
+	const { executor } = vaultFor(scenario);
+	await executor.execute(structuredClone(scenario.choice));
+	// The run keeps the answer to a plain {{VALUE}} to itself. The form gives it one.
+	if (asked.some(({ key }) => key === "value")) executor.variables.set("value", "typed value");
+	return Promise.all((await formFor(scenario)).map(async ({ id, dependsOn }) =>
+		(await dependsOn?.resolve(executor.variables))?.id ?? id));
+}
 
 beforeEach(() => {
 	vi.stubGlobal("moment", moment);
@@ -285,7 +296,7 @@ describe("the form lists exactly what the run asks", () => {
 		["a date around whose answer a later picker is read, not around one given up front in another letter case", {
 			choice: capture("{{VDATE:Team,YYYY}} {{FILE:People/{{VALUE:Team}}}}"),
 			variables: { team: "2026" },
-		}, ["Team"]],
+		}, ["Team", "FILE:folder=People/{{VALUE:Team}}|mode=name"]],
 
 		["a math expression that was given up front as an empty text", {
 			choice: capture("{{MVALUE}}"),
@@ -343,8 +354,8 @@ describe("the form lists exactly what the run asks", () => {
 	];
 
 	it.each(cases)("%s", async (_name, scenario, expected) => {
-		expect((await formFor(scenario)).map((field) => field.id)).toEqual(expected);
-		expect((await askedByRun(scenario)).map((ask) => ask.key).filter((key) => !dependsOnAnswer(key)).sort()).toEqual([...expected].sort());
+		expect(await listed(scenario)).toEqual(expected);
+		expect((await askedByRun(scenario)).map((ask) => ask.key).sort()).toEqual((await answeredForm(scenario)).sort());
 	});
 });
 
@@ -543,12 +554,62 @@ describe("a named list that only the run can know", () => {
 });
 
 describe("a placeholder that depends on an answer in the form", () => {
-	it("is left out when the answer is part of its name, and the run asks it", async () => {
-		const scenario = { choice: capture("{{FILE:People/{{VALUE:team}}}} {{FIELD:{{VALUE:team}} role}}") };
+	it.each<[string, Scenario, string[]]>([
+		["a FILE's folder and a FIELD's property", {
+			choice: capture("{{FILE:People/{{VALUE:team}}}} {{FIELD:{{VALUE:team}} role}}"),
+		}, ["team", "FILE:folder=People/{{VALUE:team}}|mode=name", "FIELD:{{VALUE:team}} role"]],
+		["a FILE's folder, a text's {{VALUE}}", {
+			choice: capture("{{VALUE}} {{FILE:People/{{VALUE}}}}"),
+		}, ["value", "FILE:folder=People/{{VALUE}}|mode=name"]],
+		["a FILE's label", {
+			choice: capture("{{FILE:People|label:Lead of {{VALUE:team}}}}"),
+		}, ["team", "FILE:folder=People|mode=name|label=Lead of {{VALUE:team}}"]],
+		["the filter of a FIELD that has a name", {
+			choice: capture("{{FIELD:role|folder:{{VALUE:team}}|name:role}}"),
+		}, ["team", "role"]],
+		["a FILE's folder that reuses a date, in the date's format", {
+			choice: capture("{{VDATE:when,YYYY-MM}} {{FILE:People/{{VALUE:when}}}}"),
+		}, ["when", "FILE:folder=People/{{VALUE:when}}|mode=name"]],
+		["a FILE's folder that reuses the date of an earlier step", {
+			choice: macro(capture("{{VDATE:when,YYYY-MM}}"), capture("{{FILE:People/{{VALUE:when}}}}")),
+		}, ["when", "FILE:folder=People/{{VALUE:when}}|mode=name"]],
+		["a FILE's folder that holds a FIELD, which depends on an answer itself", {
+			choice: capture("{{FILE:Work/{{FIELD:role|folder:{{VALUE:team}}|name:role}}}}"),
+		}, ["team", "role", "FILE:folder=Work/{{FIELD:role|folder:{{VALUE:team}}|name:role}}|mode=name"]],
+		["a FILE's folder that is written before the field it needs", {
+			choice: template(),
+			notes: { "Body.md": "{{FILE:Fiction/{{VALUE:work}}|label:pov}} {{FIELD:work|name:work|link}}" },
+		}, ["work", "FILE:folder=Fiction/{{VALUE:work}}|mode=name|label=pov"]],
+	])("is listed after it when it is part of %s, and is what the run then asks", async (_name, scenario, expected) => {
+		expect(await listed(scenario)).toEqual(expected);
+		expect((await askedByRun(scenario)).map((ask) => ask.key).sort()).toEqual((await answeredForm(scenario)).sort());
+	});
 
-		expect((await formFor(scenario)).map((field) => field.id)).toEqual(["team"]);
-		expect((await askedByRun(scenario)).map((ask) => ask.key))
-			.toEqual(["team", "FIELD:typed team role", FILE_IN("People/typed team")]);
+	it("only depends on fields before it, also when two placeholders name each other", async () => {
+		const scenario = { choice: capture("{{FIELD:a|folder:{{VALUE:b}}|name:a}} {{FIELD:b|folder:{{VALUE:a}}|name:b}}") };
+		const form = await formFor(scenario);
+
+		expect(form.map(({ id, dependsOn }) => [id, dependsOn?.ids])).toEqual([["a", undefined], ["b", undefined]]);
+		expect((await askedByRun(scenario)).map((ask) => ask.key)).toEqual(["b", "a"]);
+	});
+
+	it("is one field for placeholders that share its pick", async () => {
+		const scenario = { choice: capture("{{FILE:People/{{VALUE:team}}|name:lead|optional}} {{FILE:People/{{VALUE:team}}|name:lead|link}}") };
+		const [, lead] = await formFor(scenario);
+
+		expect(await listed(scenario)).toEqual(["team", "FILE:name=lead|folder=People/{{VALUE:team}}"]);
+		expect(lead.optional).toBe(false);
+		expect(await lead.dependsOn?.resolve(new Map([["team", "2026"]]))).toMatchObject({ options: ["@file:People/2026/Bo.md"], optional: false });
+	});
+
+	it("has no options until every answer it needs is in", async () => {
+		const [, lead] = await formFor({ choice: capture("{{FILE:People/{{VALUE:team}}}}") });
+
+		// `quickadd:check` lists it, without a flag that could answer it.
+		expect(lead.unnamed).toBe(true);
+		for (const team of [undefined, null, "", "  ", []]) {
+			expect(await lead.dependsOn?.resolve(new Map([["team", team]]))).toBeUndefined();
+		}
 	});
 
 	it("does not change the field that already asks for its name", async () => {
@@ -779,10 +840,13 @@ describe("a name an earlier prompt already asks for", () => {
 		expect((await askedByRun(scenario)).map((ask) => ask.key)).toEqual(["due", "Due"]);
 	});
 
-	it("stays text when a later text of the choice reads it with a picker the form cannot show", async () => {
-		const scenario = { choice: template({ fileName: "{{VALUE:who}}" }), notes: { "Body.md": "{{FIELD:tags|link|name:who}}" } };
+	it.each([
+		["stays text when a later text of the choice reads it with a picker the form cannot show", "multi", "text"],
+		["becomes the |link picker that a later text of the choice has for it", "link", "field-suggest"],
+	])("%s", async (_name, flag, type) => {
+		const scenario = { choice: template({ fileName: "{{VALUE:who}}" }), notes: { "Body.md": `{{FIELD:tags|${flag}|name:who}}` } };
 
-		expect(await shownBy(scenario)).toEqual([["who", "text", undefined]]);
+		expect(await shownBy(scenario)).toEqual([["who", type, undefined]]);
 		expect((await askedByRun(scenario)).map((ask) => ask.key)).toEqual(["who"]);
 	});
 

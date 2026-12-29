@@ -3,7 +3,7 @@ import { createCaptureChoice, createMacroChoice, createTemplateChoice } from "..
 import type IChoice from "../../src/types/choices/IChoice";
 import { createNestedChoiceCommand, createUserScript } from "../../src/types/macros/createCommand";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
-import { expectNoPrompt, jsLiteral, POLL_OPTS, pressKey, waitForElement } from "./uiHelpers";
+import { expectNoPrompt, jsLiteral, POLL_OPTS, pressKey, typeInto, waitForElement } from "./uiHelpers";
 
 // The one-page form asks for what the run asks for, in the order the texts
 // read, and the run then asks for nothing more.
@@ -323,7 +323,7 @@ describe("the one-page form and the run", () => {
 		});
 	});
 
-	it("leaves a picker that depends on an answer to the run, which asks it with the answer in it", async () => {
+	it("lists the files for the answer a picker depends on, and the run asks for nothing more", async () => {
 		const { obsidian, sandbox } = getContext();
 		for (const name of ["Dune/Paul.md", "Dune/Chani.md", "Emma/Emma.md"]) {
 			await seedVaultFile(obsidian, sandbox, `Cast/${name}`, "");
@@ -334,12 +334,15 @@ describe("the one-page form and the run", () => {
 		choice.format = { enabled: true, format: `- {{VALUE:work}}: {{FILE:${sandbox.path("Cast")}/{{VALUE:work}}}}\n` };
 		await run(choice);
 
-		expect((await shownFields()).map(([label]) => label)).toEqual(["work"]);
-		await fillIn({ work: "Dune" });
-		await waitForElement(obsidian, ".prompt .suggestion-item");
-		expect(await offeredNotes()).toEqual(["Chani", "Paul"]);
-		await obsidian.exec("dev:cdp", { method: "Input.insertText", params: JSON.stringify({ text: "Paul" }) });
+		const labels = async () => (await shownFields()).map(([label]) => label);
+		expect(await labels()).toEqual(["work", `File from ${sandbox.path("Cast")}/…`]);
+		await typeInto(obsidian, `${FIELD} input`, "Dune");
+		const files = `File from ${sandbox.path("Cast")}/Dune`;
+		await expect.poll(labels, POLL_OPTS).toEqual(["work", files]);
+		await typeInto(obsidian, `${FIELD} [aria-label="Choose file for ${files}"]`, "Paul");
+		await waitForElement(obsidian, ".suggestion-container .suggestion-item");
 		await pressKey(obsidian, "Enter");
+		await pressKey(obsidian, "Enter", true);
 		await expectNote("scenes.md", "- Dune: Paul\n");
 	});
 });

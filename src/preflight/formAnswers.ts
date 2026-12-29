@@ -5,11 +5,25 @@ import { toWikiLink } from "src/utils/linkWrap";
 import type { FieldRequirement } from "./fieldRequirements";
 import { optionValuesByLabel } from "./suggesterValueMapping";
 
+/** Writes a form's answers to `variables` as the run stores them. */
+export function storeFormAnswers(
+	variables: Map<string, unknown>,
+	fields: readonly FieldRequirement[],
+	answers: Record<string, FormAnswer>,
+	picksOf: (id: string) => string[] | undefined = () => undefined,
+): void {
+	const fieldsById = new Map(fields.map((field) => [field.id, field]));
+	for (const [id, answer] of Object.entries(answers)) {
+		const field = fieldsById.get(id);
+		variables.set(field?.answerKey ?? id, field ? storedAnswer(field, answer, picksOf(id)) : answer);
+	}
+}
+
 /**
  * A form answer as the run stores it. `picks` are the values chosen in the
  * form's own picker; a remote client sends an array or the joined labels instead.
  */
-export function storedAnswer(field: FieldRequirement, answer: FormAnswer, picks?: string[]): unknown {
+function storedAnswer(field: FieldRequirement, answer: FormAnswer, picks?: string[]): unknown {
 	if (field.id.startsWith(FILE_VARIABLE_PREFIX)) return storedFilePicks(field, answer, picks);
 	if (field.suggesterConfig?.multiSelect) return storedOptionPicks(field, answer, picks);
 	return answer;

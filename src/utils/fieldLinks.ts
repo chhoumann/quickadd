@@ -1,42 +1,9 @@
 import type { App, TFile } from "obsidian";
 import { buildFileDisplayInfos, fileLinkNameFromPath } from "./fileSyntax";
-import { toWikiLink } from "./linkWrap";
+import { parseLink, toWikiLink } from "./linkWrap";
 
 /** How `{{FIELD:...}}` writes its answer: `|link` as a link, `|text` as a link's text. */
 export type FieldOutput = "link" | "text";
-
-const WIKILINK = /^!?\[\[([^\]|]+)(?:\|([^\]]*))?\]\]$/;
-const MARKDOWN_LINK = /^!?\[([^\]]*)\]\((.+)\)$/;
-
-/**
- * Whether the text between a Markdown link's `(` and the value's last `)` is one
- * destination. A path may hold parentheses when they balance. A `)` that closes
- * early means text follows the link: `[A](a.md) (archived)`, `[A](a.md) and [B](b.md)`.
- */
-function isOneDestination(destination: string): boolean {
-	let depth = 0;
-	for (const char of destination) {
-		if (char === "(") depth++;
-		else if (char === ")" && --depth < 0) return false;
-	}
-	return depth === 0;
-}
-
-/** A value that is one whole link: where it points, and the text it shows when it has its own. */
-function parseLink(value: string): { path: string; text?: string } | null {
-	const wiki = WIKILINK.exec(value.trim());
-	if (wiki) return { path: wiki[1].trim(), text: wiki[2]?.trim() || undefined };
-
-	const markdown = MARKDOWN_LINK.exec(value.trim());
-	if (!markdown || !isOneDestination(markdown[2])) return null;
-	let path = markdown[2].trim().replace(/^<(.*)>$/, "$1");
-	try {
-		path = decodeURI(path);
-	} catch {
-		// A stray `%` is not an encoding: the destination is the path as written.
-	}
-	return { path, text: markdown[1].trim() || undefined };
-}
 
 /** The note a value names: a link's target without its heading or block, or the plain text. */
 function linkPath(value: string): string {
@@ -90,7 +57,12 @@ function linkTarget(app: App, value: string): { key: string; path: string; file:
  * `[Alias](path/Note.md)` and a plain `Note`), then every other note in the
  * vault. The values are listed by note name, after `lead`, the prompt's default.
  */
-export function linkOptions(app: App, values: readonly string[], lead?: string): LinkOption[] {
+export function linkOptions(
+	app: App,
+	values: readonly string[],
+	lead?: string,
+	notesInVault: readonly TFile[] = app.vault.getMarkdownFiles(),
+): LinkOption[] {
 	const existing = new Map<string, { label: string; target: TFile | string }>();
 	for (const value of values) {
 		const found = linkTarget(app, value);
@@ -103,7 +75,7 @@ export function linkOptions(app: App, values: readonly string[], lead?: string):
 
 	const files = [
 		...[...existing.values()].flatMap(({ target }) => (typeof target === "string" ? [] : [target])),
-		...app.vault.getMarkdownFiles().filter((file) => !existing.has(file.path)),
+		...notesInVault.filter((file) => !existing.has(file.path)),
 	];
 	const infos = buildFileDisplayInfos(files, (file) => app.metadataCache.getFileCache(file));
 	const notes = new Map(
@@ -169,6 +141,26 @@ export function pickedLink(
 	return typeof target === "string"
 		? target
 		: app.fileManager.generateMarkdownLink(target, sourcePath);
+}
+
+/** The note `value` names, as a pick: the link to write before the note it goes in is known, and the note's name. */
+export function linkPick(app: App, value: string): { link: string; label: string } {
+	const [option] = linkOptions(app, [value], undefined, []);
+	return option
+		? { link: pickedLink(app, [option], option.key, ""), label: option.label }
+		: { link: asLink(value), label: linkText(value) };
+}
+
+/**
+ * A picked link as Obsidian writes it in the note at `sourcePath`, where the
+ * vault's links can be relative. A pick made before that note was known links
+ * from the vault root. Any other text stays as it is written.
+ */
+export function linkFrom(app: App, text: string, sourcePath: string): string {
+	const file = parseLink(text) && linkTarget(app, text)?.file;
+	return file && text === app.fileManager.generateMarkdownLink(file, "")
+		? app.fileManager.generateMarkdownLink(file, sourcePath)
+		: text;
 }
 
 /**

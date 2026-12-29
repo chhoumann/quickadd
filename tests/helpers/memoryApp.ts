@@ -67,6 +67,10 @@ export function createMemoryApp(notes: Record<string, string> = {}) {
 				tags: [...read(file.path).matchAll(/(?<=^|\s)#[\w/-]+/g)].map(([tag]) => ({ tag })),
 			}),
 			isUserIgnored: () => false,
+			getFirstLinkpathDest: (linkpath: string) => {
+				const wanted = linkpath.replace(/\.md$/, "");
+				return files().find((file) => file.path.replace(/\.md$/, "") === wanted || file.basename === wanted) ?? null;
+			},
 		},
 		fileManager: {
 			processFrontMatter: vi.fn(async (file: TFile, change: (frontmatter: Record<string, unknown>) => void) => {

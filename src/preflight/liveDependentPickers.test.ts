@@ -1,0 +1,550 @@
+// @vitest-environment jsdom
+import moment from "moment";
+import type { App, TFile } from "obsidian";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryApp } from "../../tests/helpers/memoryApp";
+import { ensureObsidianDomPolyfills, modalButton } from "../../tests/helpers/preflight/modal";
+import { ChoiceExecutor } from "src/choiceExecutor";
+import { CompleteFormatter } from "src/formatters/completeFormatter";
+import type { TextInputSuggest } from "src/gui/suggesters/suggest";
+import type * as FieldValues from "src/gui/suggesters/FieldValueInputSuggest";
+import type * as FilePicker from "src/gui/suggesters/FilePickerInputSuggest";
+import type * as LinkPicker from "src/gui/suggesters/LinkPickerInputSuggest";
+import { DEFAULT_SETTINGS } from "src/settings";
+import { settingsStore } from "src/settingsStore";
+import { createCaptureChoice, createMacroChoice, createTemplateChoice } from "src/types/choices/createChoice";
+import type IChoice from "src/types/choices/IChoice";
+import { createNestedChoiceCommand } from "src/types/macros/createCommand";
+import type { FieldRequirement } from "./fieldRequirements";
+import { OnePageInputModal } from "./OnePageInputModal";
+
+/**
+ * The real executor, form, pickers and engines against a vault in memory, so a
+ * case answers the form and then reads the note the run wrote.
+ */
+
+type Suggester = TextInputSuggest<unknown>;
+const { suggesters, notices } = vi.hoisted(() => ({
+	suggesters: new Map<HTMLInputElement, unknown>(),
+	notices: [] as string[],
+}));
+const recorded = vi.hoisted(() => <T extends new (...args: never[]) => object>(Base: T): T =>
+	class extends (Base as unknown as new (...args: unknown[]) => object) {
+		constructor(...args: unknown[]) {
+			super(...args);
+			suggesters.set(args[1] as HTMLInputElement, this);
+		}
+	} as unknown as T);
+
+vi.mock("src/gui/suggesters/FieldValueInputSuggest", async (load) => {
+	const actual = await load<typeof FieldValues>();
+	return { ...actual, FieldValueInputSuggest: recorded(actual.FieldValueInputSuggest) };
+});
+vi.mock("src/gui/suggesters/FilePickerInputSuggest", async (load) => {
+	const actual = await load<typeof FilePicker>();
+	return { ...actual, FilePickerInputSuggest: recorded(actual.FilePickerInputSuggest) };
+});
+vi.mock("src/gui/suggesters/LinkPickerInputSuggest", async (load) => {
+	const actual = await load<typeof LinkPicker>();
+	return { ...actual, LinkPickerInputSuggest: recorded(actual.LinkPickerInputSuggest) };
+});
+vi.mock("src/gui/suggesters/fileSuggester", () => ({ FileSuggester: class { close() {} destroy() {} } }));
+vi.mock("src/gui/suggesters/tagSuggester", () => ({ TagSuggester: class { close() {} destroy() {} } }));
+vi.mock("src/gui/imagePasteHandler", () => ({ attachImagePasteHandler: () => ({ isBusy: () => false, detach() {} }) }));
+vi.mock("src/gui/promptPeek/stylePeekButton", () => ({ applyCompactPromptChrome() {}, stylePeekButton() {} }));
+vi.mock("obsidian", async (load) => {
+	const { modalObsidianStub } = await import("../../tests/helpers/preflight/modal");
+	return { ...(await load<object>()), ...(await modalObsidianStub(notices)) };
+});
+
+const VAULT = {
+	"Works/Dune.md": "---\naliases: [Arrakis]\n---\n",
+	"Works/Emma.md": "",
+	"Works/Ubik.md": "",
+	"Writing/Old.md": '---\nwork: "[[Dune]]"\n---\n',
+	"Writing/Older.md": '---\nwork: "[[Works/Emma|Miss Emma]]"\n---\n',
+	"Writing/Fiction/Dune/Characters/Paul.md": "",
+	"Writing/Fiction/Dune/Characters/Jessica.md": "",
+	"Writing/Fiction/Emma/Characters/Harriet.md": "",
+};
+const POV = "{{FILE:Writing/Fiction/{{VALUE:work}}/Characters|label:pov|multi|link}}";
+
+let form: OnePageInputModal;
+let done: Promise<void> | undefined;
+let asked: string[];
+const opened = (modal: OnePageInputModal) => { form = modal; };
+
+/** Runs `choice` until its form is open. What the run prompts for besides the form goes to `asked`. */
+async function openForm(choice: IChoice, notes: Record<string, string> = {}, adjust: (memory: ReturnType<typeof createMemoryApp>) => void = () => {}) {
+	const memory = createMemoryApp({ ...VAULT, ...notes });
+	Object.assign(memory.spies, {
+		dom: { appContainerEl: document.body },
+		keymap: { pushScope() {}, popScope() {} },
+	});
+	adjust(memory);
+	const settings = { ...DEFAULT_SETTINGS, choices: [choice], onePageInputEnabled: true };
+	settingsStore.setState(settings);
+	const executor = new ChoiceExecutor(memory.app, { app: memory.app, settings, findChoiceById: () => null } as never);
+	done = executor.execute(choice);
+	done.catch(() => {});
+	await settled();
+	return { ...memory, executor };
+}
+
+const templateWith = (body: string, folder?: string) => {
+	const choice = createTemplateChoice("Scene");
+	return {
+		choice: {
+			...choice,
+			templatePath: "Body.md",
+			fileNameFormat: { enabled: true, format: "Scene" },
+			folder: { ...choice.folder, enabled: Boolean(folder), folders: folder ? [folder] : [] },
+		},
+		notes: { "Body.md": body },
+	};
+};
+const captureOf = (format: string, captureTo = "Inbox.md") => ({
+	...createCaptureChoice("Log"),
+	captureTo,
+	prepend: true,
+	format: { enabled: true, format },
+	createFileIfItDoesntExist: { enabled: true, createWithTemplate: false, template: "" },
+});
+
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+const rows = () => [...form.contentEl.querySelectorAll<HTMLElement>(".setting-item")].filter((row) => !row.hidden);
+const labels = () => rows().map((row) => row.querySelector(".setting-item-name")?.textContent);
+const row = (label: string) => {
+	const found = rows().find((candidate) => candidate.querySelector(".setting-item-name")?.textContent === label);
+	if (!found) throw new Error(`No field "${label}" among ${labels().join(", ")}`);
+	return found;
+};
+const input = (label: string) => row(label).querySelector("input") as HTMLInputElement;
+const chips = (label: string) => [...row(label).querySelectorAll("[class$=chip-label]")].map((chip) => chip.textContent);
+const picker = (label: string) => suggesters.get(input(label)) as Suggester;
+const optionName = (option: unknown) => typeof option === "string" ? option
+	: (option as { label?: string }).label ?? (option as { option?: { label: string } }).option?.label ?? `new ${(option as { item: string }).item}`;
+const offered = async (label: string, typed = "") => (await picker(label).getSuggestions(typed)).map(optionName);
+const type = (label: string, text: string) => {
+	input(label).value = text;
+	input(label).dispatchEvent(new Event("input"));
+};
+/** Picks the first suggestion for `typed` without waiting for the fields that depend on it. */
+async function pickNow(label: string, typed: string) {
+	const [first] = await picker(label).getSuggestions(typed);
+	picker(label).selectSuggestion(first, new MouseEvent("click"));
+}
+async function pick(label: string, typed: string) {
+	await pickNow(label, typed);
+	await settled();
+}
+const submit = () => modalButton(form).click();
+
+beforeEach(() => {
+	ensureObsidianDomPolyfills();
+	vi.stubGlobal("moment", moment);
+	suggesters.clear();
+	notices.length = 0;
+	asked = [];
+	const open = OnePageInputModal.prototype.open;
+	vi.spyOn(OnePageInputModal.prototype, "open").mockImplementation(function (this: OnePageInputModal) {
+		opened(this);
+		open.call(this);
+	});
+	const prompts = {
+		promptForVariable: async (name: string) => { asked.push(name); return `run ${name}`; },
+		suggestForField: async (specifier: string) => { asked.push(`FIELD:${specifier}`); return "run pick"; },
+		suggestForFile: async ({ folderPath }: { folderPath: string }) => { asked.push(`FILE:${folderPath}`); return ""; },
+	};
+	for (const [name, prompt] of Object.entries(prompts)) {
+		vi.spyOn(CompleteFormatter.prototype as unknown as Record<string, () => unknown>, name).mockImplementation(prompt as () => unknown);
+	}
+});
+afterEach(() => {
+	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
+	document.body.replaceChildren();
+});
+
+describe("a FILE picker whose folder holds another field's pick", () => {
+	const scene = templateWith(
+		`---\nwork: "{{FIELD:work|name:work|link}}"\ndescription: "{{VALUE:Description}}"\npov: ${POV}\n---\n`,
+		"Writing/Fiction/{{VALUE:work}}/Scenes",
+	);
+
+	it("is answered in the one form, with the files of the work that is picked now", async () => {
+		const { read } = await openForm(scene.choice, scene.notes);
+		expect(labels()).toEqual(["work", "Description", "pov"]);
+		const field = input("pov");
+		expect([field.disabled, field.placeholder]).toEqual([true, "Fill in “work” first"]);
+
+		// Before anything is typed, the works the property already has.
+		expect(await offered("work")).toEqual(["Dune", "Emma"]);
+		await pick("work", "Dune");
+		expect([field.disabled, field.placeholder]).toEqual([false, "Search and add files..."]);
+		expect(await offered("pov")).toEqual(["Paul", "Jessica"]);
+		await pick("pov", "Paul");
+		expect(chips("pov")).toEqual(["Paul"]);
+
+		await pick("work", "Emma");
+		expect(chips("work")).toEqual(["Emma"]);
+		expect(chips("pov")).toEqual([]);
+		expect(await offered("pov")).toEqual(["Harriet"]);
+		// The same field, so the user keeps their place in it.
+		expect(input("pov")).toBe(field);
+
+		await pick("pov", "Harriet");
+		type("Description", "The ball");
+		submit();
+		await done;
+
+		expect(read("Writing/Fiction/Emma/Scenes/Scene.md")).toBe('---\nwork: "[[Emma]]"\ndescription: The ball\npov:\n  - "[[Harriet]]"\n---\n');
+		expect(asked).toEqual([]);
+	});
+
+	it("has a work's picks back when that work is picked again", async () => {
+		await openForm(scene.choice, scene.notes);
+		await pick("work", "Dune");
+		await pick("pov", "Paul");
+		await pick("work", "Emma");
+		await pick("pov", "Harriet");
+
+		await pick("work", "Dune");
+
+		expect(chips("pov")).toEqual(["Paul"]);
+	});
+
+	it("waits again when the work is removed, and submits nothing for it", async () => {
+		await openForm(scene.choice, scene.notes);
+		await pick("work", "Dune");
+		await pick("pov", "Paul");
+
+		row("work").querySelector("button")?.click();
+		await settled();
+
+		expect([input("pov").disabled, chips("pov")]).toEqual([true, []]);
+		submit();
+		await settled();
+		expect(notices).toEqual(['QuickAdd: Choose a note for "work".']);
+	});
+
+	it.each([
+		["a link with other text", "[[Fiction/Dune|The saga]]"],
+		["plain text", "Dune"],
+		["a Markdown link", "[The saga](Works/Dune.md)"],
+	])("reads %s as the note's name", async (_name, work) => {
+		await openForm(captureOf(`{{VALUE:work}} ${POV}`));
+		type("work", work);
+		await settled();
+
+		expect(await offered("pov")).toEqual(["Paul", "Jessica"]);
+	});
+
+	it("is left to the run when the answer it needs is left empty", async () => {
+		await openForm(captureOf(`{{VALUE:work}} ${POV}`));
+		submit();
+		await done;
+
+		expect(asked).toEqual(["FILE:Writing/Fiction//Characters"]);
+	});
+
+	it("keeps the picks that the new folder has too", async () => {
+		await openForm(captureOf("{{VALUE:folder}} {{FILE:{{VALUE:folder}}|label:pov|multi}}"));
+		type("folder", "Writing/Fiction/Dune/Characters");
+		await settled();
+		await pick("pov", "Paul");
+
+		type("folder", "Writing/Fiction");
+		await settled();
+
+		expect(chips("pov")).toEqual(["Paul"]);
+	});
+
+	it("drops a typed name with the folder it was typed for", async () => {
+		await openForm(captureOf("{{VALUE:work}} {{FILE:Writing/Fiction/{{VALUE:work}}/Characters|label:pov|custom|multi}}"));
+		type("work", "Dune");
+		await settled();
+		await pick("pov", "Chani");
+		expect(chips("pov")).toEqual(["Chani"]);
+
+		type("work", "Emma");
+		await settled();
+
+		expect(chips("pov")).toEqual([]);
+		expect(await offered("pov")).toEqual(["Harriet"]);
+	});
+});
+
+describe("submitting while the options change", () => {
+	it("submits nothing that was picked for the earlier answer", async () => {
+		const { read } = await openForm(captureOf(`{{VALUE:work}}: ${POV}`));
+		type("work", "Dune");
+		await settled();
+		await pick("pov", "Paul");
+
+		type("work", "Emma");
+		submit();
+		await done;
+
+		expect(read("Inbox.md")).toBe("Emma: ");
+		expect(asked).toEqual([]);
+	});
+
+	it("holds back for a required pick that the change takes away", async () => {
+		await openForm(captureOf("{{VALUE:work}}: {{FILE:Writing/Fiction/{{VALUE:work}}/Characters|label:pov}}"));
+		type("work", "Dune");
+		await settled();
+		await pick("pov", "Paul");
+
+		type("work", "Emma");
+		submit();
+		await settled();
+
+		expect(notices).toEqual(['QuickAdd: Choose a file for "pov".']);
+	});
+
+	const filesOf = (work: string): FieldRequirement => ({
+		id: `FILE:${work}`, label: "pov", type: "file-picker", options: [`@file:${work}.md`], displayOptions: [work], suggesterConfig: { multiSelect: true },
+	});
+	const bareApp = () => ({ dom: { appContainerEl: document.body }, workspace: {}, vault: {}, metadataCache: {} }) as unknown as App;
+
+	it("ignores options that arrive after those of a newer answer", async () => {
+		const pending = new Map<unknown, (field: FieldRequirement) => void>();
+		const modal = new OnePageInputModal(bareApp(), [
+			{ id: "work", label: "work", type: "text" },
+			{ ...filesOf("?"), id: "pov", dependsOn: {
+				ids: ["work"],
+				resolve: (answers) => new Promise((resolve) => pending.set(answers.get("work"), resolve)),
+			} },
+		]);
+		type("work", "Dune");
+		type("work", "Emma");
+		submit();
+
+		pending.get("Emma")?.(filesOf("Emma"));
+		await settled();
+		pending.get("Dune")?.(filesOf("Dune"));
+		await expect(modal.waitForClose).resolves.toEqual({ work: "Emma", pov: "" });
+		expect(modal.activeRequirements.map(({ answerKey, options }) => [answerKey, options])).toEqual([
+			[undefined, undefined], ["FILE:Emma", ["@file:Emma.md"]],
+		]);
+	});
+
+	it("reads the options again only when an answer they depend on changes", async () => {
+		const resolve = vi.fn(async (answers: Map<string, unknown>) => filesOf(String(answers.get("work"))));
+		new OnePageInputModal(bareApp(), [
+			{ id: "work", label: "work", type: "text" },
+			{ id: "note", label: "note", type: "text" },
+			{ ...filesOf("?"), id: "pov", dependsOn: { ids: ["work"], resolve } },
+		]);
+		type("work", "Emma");
+		await settled();
+		resolve.mockClear();
+
+		type("note", "Unrelated");
+		await settled();
+		expect(resolve).not.toHaveBeenCalled();
+
+		type("work", "Dune");
+		await settled();
+		expect(resolve).toHaveBeenCalledOnce();
+	});
+
+	it("waits for options that are still on their way", async () => {
+		let arrive: (field: FieldRequirement) => void = () => {};
+		const modal = new OnePageInputModal(bareApp(), [
+			{ id: "work", label: "work", type: "text" },
+			{ ...filesOf("?"), id: "pov", dependsOn: { ids: ["work"], resolve: () => new Promise((resolve) => { arrive = resolve; }) } },
+		]);
+		const closed = vi.fn();
+		void modal.waitForClose.then(closed);
+		submit();
+		await settled();
+		expect(closed).not.toHaveBeenCalled();
+
+		arrive(filesOf("Emma"));
+		await settled();
+		expect(closed).toHaveBeenCalledOnce();
+	});
+
+	it("does not loop when two fields are given that depend on each other", async () => {
+		const resolve = vi.fn(async (answers: Map<string, unknown>) => filesOf(`${answers.get("a")}${answers.get("b")}`));
+		const modal = new OnePageInputModal(bareApp(), ["a", "b"].map((id) => (
+			{ ...filesOf("?"), id, label: id, dependsOn: { ids: [id === "a" ? "b" : "a"], resolve } })));
+		await settled();
+
+		expect(resolve.mock.calls.length).toBeLessThanOrEqual(4);
+		submit();
+		await expect(modal.waitForClose).resolves.toBeDefined();
+	});
+});
+
+describe("fields that depend on fields that depend on answers", () => {
+	const SERIES = {
+		"Writing/Fiction/Dune/a.md": "---\nseries: Atreides\n---\n",
+		"Writing/Fiction/Emma/b.md": "---\nseries: Highbury\n---\n",
+		"Atreides/Leto.md": "",
+		"Highbury/Knightley.md": "",
+	};
+	const chain = () => captureOf("{{VALUE:work}} {{FILE:{{FIELD:series|folder:Writing/Fiction/{{VALUE:work}}|name:series}}|label:lead|multi}}");
+
+	it("settles from the first one to the last", async () => {
+		const { read } = await openForm(chain(), SERIES);
+		expect(labels()).toEqual(["work", "series", "lead"]);
+		expect([input("series").placeholder, input("lead").placeholder]).toEqual(["Fill in “work” first", "Fill in “work” first"]);
+
+		type("work", "Dune");
+		await settled();
+		expect(input("lead").placeholder).toBe("Fill in “series” first");
+		expect(await offered("series")).toEqual(["Atreides"]);
+		await pick("series", "Atr");
+		await pick("lead", "Leto");
+
+		// A value of the other work's series goes, and its files with it.
+		type("work", "Emma");
+		await settled();
+		expect([input("series").value, input("lead").disabled]).toEqual(["", true]);
+		expect(await offered("series")).toEqual(["Highbury"]);
+		await pick("series", "High");
+		await pick("lead", "Kni");
+		submit();
+		await done;
+
+		expect(read("Inbox.md")).toBe("Emma Knightley");
+		expect(asked).toEqual([]);
+	});
+
+	it("keeps a value the user typed", async () => {
+		await openForm(chain(), SERIES);
+		type("work", "Dune");
+		await settled();
+		type("series", "Highbury");
+		await settled();
+		expect(await offered("lead")).toEqual(["Knightley"]);
+
+		type("work", "Emma");
+		await settled();
+
+		expect(input("series").value).toBe("Highbury");
+	});
+});
+
+describe("placeholders that turn out to be the same one", () => {
+	it("are one field, because the run asks once", async () => {
+		const { read } = await openForm(captureOf(
+			"{{VALUE:work}} {{FILE:Writing/Fiction/{{VALUE:work}}/Characters|label:pov|multi}} {{FILE:Writing/Fiction/{{VALUE:Work}}/Characters|label:pov|multi}}",
+		));
+		type("work", "Dune");
+		await settled();
+		expect(labels()).toEqual(["work", "pov"]);
+		await pick("pov", "Paul");
+		submit();
+		await done;
+
+		expect(read("Inbox.md")).toBe("Dune Paul Paul");
+		expect(asked).toEqual([]);
+	});
+});
+
+describe("a FIELD |link picker in the form", () => {
+	const one = captureOf("{{FIELD:work|link}}");
+
+	it("offers what its own prompt does", async () => {
+		await openForm(one);
+
+		expect(await offered("work")).toEqual(["Dune", "Emma"]);
+		// Another note is found by name, a note by its alias, and any other name is a new link.
+		expect((await offered("work", "Ubik"))[0]).toBe("Ubik");
+		expect(await offered("work", "Arrakis")).toEqual(["Dune"]);
+		expect(await offered("work", "Neuromancer")).toEqual(["new Neuromancer"]);
+	});
+
+	it.each([
+		["an existing link", "Emma", "Emma", "[[Emma]]"],
+		["an alias", "Arrakis", "Dune", "[[Dune]]"],
+		["a name no note has", "Neuromancer", "Neuromancer", "[[Neuromancer]]"],
+	])("writes a link for %s", async (_name, typed, chip, link) => {
+		const { read } = await openForm(one);
+		await pick("work", typed);
+		expect(chips("work")).toEqual([chip]);
+		submit();
+		await done;
+
+		expect(read("Inbox.md")).toBe(link);
+	});
+
+	it("starts with its default", async () => {
+		const { read } = await openForm(captureOf("{{FIELD:work|link|default:Emma}}"));
+		expect(chips("work")).toEqual(["Emma"]);
+		submit();
+		await done;
+
+		expect(read("Inbox.md")).toBe("[[Emma]]");
+	});
+
+	/** A vault with "Use [[Wikilinks]]" off and "New link format" set to a relative path. */
+	const relativeLinks = ({ spies }: ReturnType<typeof createMemoryApp>) => {
+		spies.fileManager.generateMarkdownLink = (file: TFile, sourcePath = "") => {
+			const up = "../".repeat(sourcePath.split("/").length - 1);
+			return `[${file.basename}](${up}${file.path})`;
+		};
+	};
+
+	it("links from the note a Capture writes to", async () => {
+		const { read } = await openForm(captureOf("{{FIELD:work|link}}", "Logs/2026/{{VALUE:month}}.md"), {}, relativeLinks);
+		type("month", "May");
+		await pick("work", "Dune");
+		submit();
+		await done;
+
+		expect(read("Logs/2026/May.md")).toBe("[Dune](../../Works/Dune.md)");
+	});
+
+	it.each([
+		["the note", "{{FIELD:work|name:work|link}}", "{{VALUE:work}}"],
+		["the folder", "{{VALUE:work}}", "{{FIELD:work|name:work|link}}"],
+	])("links from the note a Template creates in the picked work's folder, with the picker in %s", async (_name, body, folder) => {
+		const scene = templateWith(`${body} ${POV}`, `Writing/Fiction/${folder}/Scenes`);
+		const { read } = await openForm(scene.choice, scene.notes, relativeLinks);
+		await pick("work", "Dune");
+		expect(await offered("pov")).toEqual(["Paul", "Jessica"]);
+		await pick("pov", "Paul");
+		submit();
+		await done;
+
+		expect(read("Writing/Fiction/Dune/Scenes/Scene.md")).toBe(
+			"[Dune](../../../../Works/Dune.md) [Paul](../../../../Writing/Fiction/Dune/Characters/Paul.md)",
+		);
+	});
+});
+
+describe("fields the form cannot settle", () => {
+	it("leaves a FILE to the run when what it needs is asked after the form", async () => {
+		await openForm(captureOf("{{VALUE:note}} {{FIELD:work|multi|name:work}} {{FILE:Writing/{{VALUE:work}}|label:pov}}"));
+
+		expect(labels()).toEqual(["note"]);
+	});
+
+	it("opens no form for a FILE that depends on a field it does not have", async () => {
+		await openForm(captureOf("{{FIELD:work|multi|name:work}} {{FILE:Writing/{{VALUE:work}}|label:pov}}"));
+		await done;
+
+		expect(asked).toEqual(["FIELD:work|multi|name:work", "FILE:Writing/run pick"]);
+	});
+
+	it("sends a remote client only the fields it can show, and prompts for the rest", async () => {
+		const macro = createMacroChoice("Remote");
+		macro.macro.commands = [createNestedChoiceCommand(captureOf(`{{VALUE:note}} {{FIELD:work|name:work|link}} ${POV}`))];
+		const memory = createMemoryApp(VAULT);
+		const settings = { ...DEFAULT_SETTINGS, choices: [macro] };
+		settingsStore.setState(settings);
+		const executor = new ChoiceExecutor(memory.app, { app: memory.app, settings, findChoiceById: () => null } as never);
+		const requestInputs = vi.fn(async (_fields: FieldRequirement[]) => ({ note: "Hi" }));
+		executor.promptProvider = { requestInputs } as never;
+
+		await executor.execute(macro);
+
+		expect(requestInputs.mock.calls.map(([fields]) => fields.map(({ id }) => id))).toEqual([["note"]]);
+		expect(asked).toEqual(["FIELD:work|name:work|link", "FILE:Writing/Fiction/run pick/Characters"]);
+	});
+});

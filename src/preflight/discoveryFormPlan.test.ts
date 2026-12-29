@@ -157,6 +157,23 @@ describe("discovery form planning", () => {
 		]);
 	});
 
+	it("has a picker that depends on a shared answer, and leaves one that depends on a step's own {{VALUE}} to the run", async () => {
+		capture.format.format = "{{VALUE:shared}} {{FIELD:role|folder:{{VALUE:shared}}}} {{VALUE}} {{FIELD:role|folder:{{VALUE}}}}";
+		templateContent = "";
+		const plan = await buildDiscoveryFormPlan(app, plugin, executor, macro(nested(template, "note"), nested(capture, "log")));
+		if (!plan) throw new Error("Expected discovery form");
+		const role = "FIELD:role|folder:{{VALUE:shared}}";
+		expect(plan.requirements.map((field) => field.id)).toEqual(["__qa.note.note", "shared", role, "__qa.value.log"]);
+
+		// The form files the answer under the name that the run looks it up by.
+		const answered = plan.requirements.map((field) => field.id === role ? { ...field, answerKey: "FIELD:role|folder:Ada" } : field);
+		storeDiscoveryFormAnswers(executor, plan, new Map([["shared", "Ada"], ["FIELD:role|folder:Ada", "Lead"]]),
+			new Map([["__qa.note.note", { kind: "create", title: "New" }]]), answered);
+		await withPreparedChoiceInputs(executor, "log", async () => {
+			expect([...executor.variables]).toEqual([["shared", "Ada"], ["FIELD:role|folder:Ada", "Lead"]]);
+		});
+	});
+
 	it("retains source-path answers when applying a dynamically selected template", async () => {
 		template.existingNoteAction = "overwrite";
 		template.templatePath = "Templates/{{VALUE:source}}.md";

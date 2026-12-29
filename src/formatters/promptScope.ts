@@ -1,4 +1,5 @@
 import { NAME_VALUE_REGEX } from "../constants";
+import { isPropertyTarget } from "../utils/propertyTarget";
 import { everyToken } from "./helpers/tokenScan";
 
 /**
@@ -185,8 +186,12 @@ const VAULT_PATH_SCOPES: ReadonlySet<PromptScopeKind> = new Set([
 	"filePath",
 ]);
 
-export function namesVaultPath(scope: PromptScopeKind): boolean {
-	return VAULT_PATH_SCOPES.has(scope);
+/** Whether the text after `before` becomes part of a vault path, in the text itself or in a placeholder left open there. */
+export function writesVaultPath(scope: PromptScopeKind, before: string): boolean {
+	const open = before.lastIndexOf("{{");
+	return open > before.lastIndexOf("}}")
+		? /^\{\{[A-Za-z]+:[^|]*$/.test(before.slice(open))
+		: VAULT_PATH_SCOPES.has(scope) && !(isPropertyTarget(before) && !before.includes("|"));
 }
 
 /**
