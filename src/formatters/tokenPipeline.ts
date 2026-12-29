@@ -16,7 +16,7 @@ import { findInlineScriptSpans } from "../utils/inlineScriptSpans";
 import { parseMacroToken } from "../utils/macroSyntax";
 import { getPeriodicNoteSettings, PERIODIC_NOTE_REGEX, type Period, periodicNoteLink, periodicNotePath } from "../utils/periodicNotes";
 import { unescapePipesInTokens } from "../utils/pipeEscapes";
-import { type IsOpen, parseAnonymousValueOptions } from "../utils/valueSyntax";
+import { isFreeTextList, type IsOpen, parseAnonymousValueOptions } from "../utils/valueSyntax";
 import type { NumericInputConfig, SliderConfig, ValueInputType } from "../utils/valueSyntaxTypes";
 import { SILENT_WARN, type WarnSink } from "../utils/warnSink";
 import { findDateVariableFormat, replaceDateInString, replaceTimeInString } from "./helpers/dateTokens";
@@ -348,11 +348,11 @@ export abstract class TokenPipeline {
 	}
 
 	/**
-	 * The `{{VALUE:a,b|name:x}}` pick lists that come after a bare `{{VALUE:x}}`.
-	 * They ask first, so the reuse does not ask for text.
+	 * The `{{VALUE:a,b|name:x}}` pick lists and `{{VALUE:x|multi}}` typed lists that
+	 * come after a bare `{{VALUE:x}}`. They ask first, so the reuse does not ask for text.
 	 */
 	private definitionsReusedEarlier(input: string): VariableToken[] {
-		if (!/\|\s*name\s*:/i.test(input)) return [];
+		if (!/\|\s*(?:name\s*:|multi)/i.test(input)) return [];
 
 		let tokens: VariableToken[];
 		try {
@@ -367,7 +367,8 @@ export abstract class TokenPipeline {
 		for (const token of tokens) {
 			const key = token.key.toLowerCase();
 			const isList = token.parsed.hasOptions || this.isOpen(token.parsed.variableName);
-			if (!isList || !token.parsed.aliasName) reused.add(key);
+			const defines = isFreeTextList(token.parsed) || (isList && token.parsed.aliasName);
+			if (!defines) reused.add(key);
 			else if (reused.has(key) && !definitions.has(key)) definitions.set(key, token);
 		}
 		return [...definitions.values()];

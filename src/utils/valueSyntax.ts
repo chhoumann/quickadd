@@ -1,7 +1,7 @@
 import { uniqueKeyIgnoringCase } from "./uniqueKeyIgnoringCase";
 import { parseOptions, extractBareValueFlags } from "./valueOptions";
 import { resolveNumericInput } from "./valueNumeric";
-import { splitQuotedCommaList, unwrapQuotedValue } from "./valueQuotedList";
+import { quotedListItems, unwrapQuotedValue } from "./valueQuotedList";
 export { normalizeNumericValue, normalizeSliderValue } from "./valueNumeric";
 export { unwrapQuotedValue } from "./valueQuotedList";
 import { splitPipeParts, stripLeadingPipe } from "./pipeSyntax";
@@ -50,13 +50,18 @@ export type ParsedValueToken = {
 	optional: boolean;
 	/** Trims leading/trailing whitespace from this token's rendered value. */
 	trim: boolean;
-	/** |multi: pick several options into a YAML list (option-list tokens only). */
+	/** |multi: collect a list, picked from the options or typed when there are none. */
 	multiSelect: boolean;
-	/** |multi:linklist wraps each pick as [[name]]; defaults to plain text. */
+	/** |multi:linklist wraps each entry as [[name]]; defaults to plain text. */
 	multiEmit: MultiEmit;
 	/** Explicit output shape for a multi-select; auto preserves legacy behavior. */
 	multiFormat: MultiValueFormat;
 };
+
+/** `{{VALUE:<name>|multi}}`: a list the user types, with nothing to pick from. */
+export function isFreeTextList({ multiSelect, hasOptions }: Pick<ParsedValueToken, "multiSelect" | "hasOptions">): boolean {
+	return multiSelect && !hasOptions;
+}
 
 export function buildValueVariableKey(
 	variableName: string,
@@ -120,7 +125,8 @@ function resolveInputType(
 		tokenDisplay,
 		hasOptions,
 		allowCustomInput,
-	}: { tokenDisplay: string; hasOptions: boolean; allowCustomInput: boolean },
+		multiSelect = false,
+	}: { tokenDisplay: string; hasOptions: boolean; allowCustomInput: boolean; multiSelect?: boolean },
 	warn: WarnSink,
 ): ValueInputType | undefined {
 	if (!rawType) return undefined;
@@ -133,9 +139,9 @@ function resolveInputType(
 		);
 		return undefined;
 	}
-	if (hasOptions || allowCustomInput) {
+	if (hasOptions || allowCustomInput || multiSelect) {
 		warn(
-			`QuickAdd: Ignoring type:${normalized} for option-list VALUE token "${tokenDisplay}".`,
+			`QuickAdd: Ignoring type:${normalized} for ${isFreeTextList({ multiSelect, hasOptions }) ? "|multi" : "option-list"} VALUE token "${tokenDisplay}".`,
 		);
 		return undefined;
 	}
@@ -177,9 +183,7 @@ export function parseValueToken(
 	const variablePart = (parts.shift() ?? "").trim();
 	if (!variablePart) return null;
 
-	const suggestedValues = splitQuotedCommaList(variablePart)
-		.map((value) => value.trim())
-		.filter(Boolean);
+	const suggestedValues = quotedListItems(variablePart);
 	const hasOptions = suggestedValues.length > 1;
 
 	const {
@@ -190,7 +194,7 @@ export function parseValueToken(
 	const tokenDisplay = `{{VALUE:${raw}}}`;
 	const options = parseOptions(optionParts, hasOptions, true, tokenDisplay, warn);
 	let { label, caseStyle, defaultValue, allowCustomInput } = options;
-	let multiSelect = options.multiSelect ?? false;
+	const multiSelect = options.multiSelect ?? false;
 	const multiEmit: MultiEmit = options.multiEmit ?? "text";
 	let multiFormat: MultiValueFormat = options.multiFormat ?? "auto";
 	const optional = options.optionalExplicit ?? bareOptional;
@@ -215,6 +219,7 @@ export function parseValueToken(
 			tokenDisplay,
 			hasOptions,
 			allowCustomInput,
+			multiSelect,
 		},
 		warn,
 	);
@@ -226,9 +231,7 @@ export function parseValueToken(
 	);
 	const displayValues = options.displayValuesRaw === undefined
 		? undefined
-		: splitQuotedCommaList(options.displayValuesRaw)
-			.map((value) => value.trim())
-			.filter(Boolean);
+		: quotedListItems(options.displayValuesRaw);
 	if (displayValues && !opts?.isOpen?.(`${variablePart}${options.displayValuesRaw}`)) {
 		requireMatchingLabels(displayValues, suggestedValues, tokenDisplay);
 	}
@@ -262,14 +265,8 @@ export function parseValueToken(
 	// their mistake instead of debugging an untransformed value.
 	caseStyle = resolveCaseStyle(caseStyle, tokenDisplay, warn);
 
-	// |multi needs an option list and is incompatible with |case (a list is not
-	// case-transformed, and routing an array through transformCase would throw).
-	if (multiSelect && !hasOptions) {
-		warn(
-			`QuickAdd: |multi needs an option list (2+ comma-separated values) in "${tokenDisplay}"; ignoring.`,
-		);
-		multiSelect = false;
-	}
+	// |multi is incompatible with |case (a list is not case-transformed, and
+	// routing an array through transformCase would throw).
 	if (multiSelect && caseStyle) {
 		warn(
 			`QuickAdd: |case is ignored with |multi in "${tokenDisplay}" — a list is not case-transformed.`,

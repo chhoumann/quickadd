@@ -4,6 +4,7 @@ import type { InputPromptOptions } from "../../types/inputPrompt";
 import type { PromptContext } from "../tokenPipeline";
 import { buildPromptContextLine, scopeShowsDestination, type PromptScopeKind, type PromptRunContext } from "../promptScope";
 import InputPrompt from "../../gui/InputPrompt";
+import ListInputPrompt from "../../gui/ListInputPrompt/ListInputPrompt";
 import InputSuggester from "../../gui/InputSuggester/inputSuggester";
 import GenericSuggester from "../../gui/GenericSuggester/genericSuggester";
 import MultiSuggester from "../../gui/MultiSuggester/multiSuggester";
@@ -18,6 +19,44 @@ export interface PromptRuntime {
 	scope: PromptScopeKind;
 	runContext: PromptRunContext | undefined;
 	buildInputPromptOptions: (context?: PromptContext, line?: string, full?: string) => InputPromptOptions;
+}
+
+/** Which choice is asking and where the answer lands, short and in full. */
+function contextLines(runtime: PromptRuntime, title: string): { line?: string; full?: string } {
+	const showDestination = scopeShowsDestination(runtime.scope);
+	return {
+		line: buildPromptContextLine(runtime.runContext, title, { showDestination }),
+		full: buildPromptContextLine(runtime.runContext, title, { elide: false, showDestination }),
+	};
+}
+
+/** Asks for the entries of a `{{VALUE:<name>|multi}}`. */
+export async function promptForVariableList(
+	runtime: PromptRuntime,
+	name: string,
+	defaultEntries: string[],
+	context?: PromptContext,
+): Promise<string[]> {
+	const title = context?.label ?? name;
+	return await routePrompt(formatterRoutingContext(runtime.executor), {
+		// To a remote client it is a multi-select without options.
+		remote: (provider) =>
+			provider.suggesterMulti([], [], {
+				placeholder: title,
+				allowCustomInput: true,
+				preselected: defaultEntries,
+			}),
+		headless: formatterPromptHeadless(`{{VALUE:${name}}}`),
+		app: async () => {
+			const { line, full } = contextLines(runtime, title);
+			return await ListInputPrompt.Prompt(
+				runtime.app,
+				title,
+				defaultEntries,
+				runtime.buildInputPromptOptions(context, line, full),
+			);
+		},
+	});
 }
 
 export async function promptForVariable(
@@ -65,17 +104,7 @@ export async function promptForVariable(
 			// stays the variable's key either way. The context line adds which choice
 			// is asking and where the answer lands.
 			const variableTitle = context?.label ?? header ?? "Enter value";
-			const showDestination = scopeShowsDestination(runtime.scope);
-			const namedContextLine = buildPromptContextLine(
-				runtime.runContext,
-				variableTitle,
-				{ showDestination },
-			);
-			const namedContextLineFull = buildPromptContextLine(
-				runtime.runContext,
-				variableTitle,
-				{ elide: false, showDestination },
-			);
+			const { line: namedContextLine, full: namedContextLineFull } = contextLines(runtime, variableTitle);
 
 			if (context?.type === "VDATE") {
 				return await VDateInputPrompt.Prompt(

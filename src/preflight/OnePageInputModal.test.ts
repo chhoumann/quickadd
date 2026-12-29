@@ -738,9 +738,9 @@ describe("OnePageInputModal", () => {
 			suggesterConfig: { multiSelect: true, ...extra.suggesterConfig },
 		});
 		const chips = (modal: OnePageInputModal) =>
-			Array.from(modal.contentEl.querySelectorAll(".qa-onepage-multi-suggester__chip-label"), (el) => el.textContent);
+			Array.from(modal.contentEl.querySelectorAll(".qa-chip-input__chip-label"), (el) => el.textContent);
 		const search = (modal: OnePageInputModal) =>
-			modal.contentEl.querySelector<HTMLInputElement>(".qa-onepage-multi-suggester__input")!;
+			modal.contentEl.querySelector<HTMLInputElement>(".qa-chip-input__input")!;
 		const pick = (label: string) => {
 			const config = suggesterConfigs[0];
 			const option = config.getOptions().find((candidate) => candidate.label === label);
@@ -773,6 +773,42 @@ describe("OnePageInputModal", () => {
 			expect(chips(modal)).toEqual(["Another, custom string", "Another string"]);
 			expect(modal.multiSelections.get(id)).toEqual(["Another, custom string", "Another string"]);
 			expect(search(modal).value).toBe("");
+		});
+
+		it("takes typed entries without a suggestion list when it has no options", async () => {
+			const modal = new OnePageInputModal(suggestApp, [tags({
+				options: [], defaultValues: ["JD"], suggesterConfig: { allowCustomInput: true, caseSensitive: true },
+			})], new Map());
+			expect(suggesterConfigs).toEqual([]);
+			expect(search(modal).placeholder).toBe("Type a value and press Enter");
+
+			type(modal, "Doe, Jane", "Enter");
+			type(modal, "jd", "Enter");
+			expect(chips(modal)).toEqual(["JD", "Doe, Jane", "jd"]);
+			modal.contentEl.querySelector<HTMLButtonElement>('[aria-label="Remove JD"]')?.click();
+			type(modal, "", "Backspace");
+			expect(chips(modal)).toEqual(["Doe, Jane"]);
+
+			type(modal, "Draft, entry");
+			modalButton(modal).click();
+			await expect(modal.waitForClose).resolves.toEqual({ [id]: "Doe, Jane, Draft, entry" });
+			expect(modal.multiSelections.get(id)).toEqual(["Doe, Jane", "Draft, entry"]);
+		});
+
+		it("starts a list without options with each default once, according to caseSensitive", () => {
+			const start = (caseSensitive: boolean) => chips(new OnePageInputModal(suggestApp, [tags({
+				options: [], defaultValues: ["JD", "jd", "JD"], suggesterConfig: { caseSensitive },
+			})], new Map()));
+			expect(start(false)).toEqual(["JD"]);
+			expect(start(true)).toEqual(["JD", "jd"]);
+		});
+
+		it("submits no entries when the chip a typed list started with is removed", async () => {
+			const modal = new OnePageInputModal(suggestApp, [tags({ options: [], defaultValues: ["JD"] })], new Map());
+			type(modal, "", "Backspace");
+			modalButton(modal).click();
+			await expect(modal.waitForClose).resolves.toEqual({ [id]: "" });
+			expect(modal.multiSelections.get(id)).toEqual([]);
 		});
 
 		it("leaves Enter to the open list", async () => {
@@ -864,7 +900,7 @@ describe("OnePageInputModal", () => {
 			document.body.append(modal.containerEl);
 			try {
 				expect(chips(modal)).toEqual(["A string, with stuff after a comma", "Someone, new"]);
-				modal.contentEl.querySelector<HTMLButtonElement>(".qa-onepage-multi-suggester__remove")?.focus();
+				modal.contentEl.querySelector<HTMLButtonElement>(".qa-chip-input__remove")?.focus();
 				modal.open();
 				expect(document.activeElement).toBe(search(modal));
 			} finally {

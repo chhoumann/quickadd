@@ -47,7 +47,7 @@ In a Capture, a plain `{{VALUE}}` takes your [editor selection](/docs/Choices/Ca
 No flag reorders individual prompts. If the sequence bothers you, switch on the [one-page input form](#one-form-instead-of-many-prompts): it lists every input in one form, in the order of the steps above (after the day, when **Which day** asks for one) with each text's fields in the order they appear, and you fill them in whatever order you like.
 
 :::note
-A pick list defined with [`|name:`](/docs/FormatSyntax/#value-name) and its reuses can appear in any order within one piece of text. When a reuse comes before the definition, QuickAdd resolves the definition early so you are still asked only once.
+A pick list defined with [`|name:`](/docs/FormatSyntax/#value-name), or a [typed list](/docs/FormatSyntax/#value-text-list), and its reuses can appear in any order within one piece of text. When a reuse comes before the definition, QuickAdd resolves the definition early so you are still asked only once.
 :::
 
 ## Change how a prompt looks {#shape-an-individual-prompt}
@@ -63,6 +63,7 @@ Each control is a flag you add to the placeholder. The most common ones:
 | A pick list | [comma-separated options](/docs/FormatSyntax/#named-value) | `{{VALUE:low,medium,high}}` |
 | A pick list that also accepts custom text | [`\|custom`](/docs/FormatSyntax/#value-custom) | `{{VALUE:home,work\|custom}}` |
 | Several selections at once | [`\|multi`](/docs/FormatSyntax/#value-multi) | `{{VALUE:a,b,c\|multi}}` |
+| Several values you type | [`\|multi` on a name](/docs/FormatSyntax/#value-text-list) | `{{VALUE:aliases\|multi}}` |
 
 The full reference for every flag lives in [Format syntax](/docs/FormatSyntax/).
 
@@ -92,6 +93,7 @@ Skipping is an answer; pressing **Esc** still cancels the whole choice. If the s
 | --- | --- | --- |
 | Single-line input (also number, slider, and date prompts) | `Enter` | |
 | Multi-line input | `Ctrl/Cmd+Enter` (`Enter` inserts a newline) | `Tab` indents; `Shift+Tab` moves focus out |
+| Typed list (`{{VALUE:aliases\|multi}}`) | `Enter` in the empty box, or `Ctrl/Cmd+Enter` | `Enter` adds the typed value; `Backspace` in the empty box removes the last |
 | Pick list / suggester | `Enter` picks the highlighted option | |
 | Math prompt ([`{{MVALUE}}`](/docs/FormatSyntax/#mvalue)) | `Ctrl/Cmd+Enter` | `Tab` jumps to the cursor marker |
 | One-page input form | `Ctrl/Cmd+Enter` | `Tab` moves between fields |

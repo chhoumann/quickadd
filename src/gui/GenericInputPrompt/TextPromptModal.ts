@@ -4,6 +4,7 @@ import type { TextComponent, TextAreaComponent } from "obsidian";
 import { FileSuggester } from "../suggesters/fileSuggester";
 import { TagSuggester } from "../suggesters/tagSuggester";
 import { InputPromptDraftHandler } from "../../utils/InputPromptDraftHandler";
+import type { InputPromptDraftKind } from "../../utils/InputPromptDraftStore";
 import type { InputPromptOptions } from "../../types/inputPrompt";
 import { positionInputPromptCursor } from "../inputPromptCursor";
 import { renderPromptContextLine } from "../promptContextLine";
@@ -68,9 +69,7 @@ export abstract class TextPromptModal<
 			scope: this.scope,
 			getField: () => this.inputComponent?.inputEl,
 			getValue: () => this.input,
-			setValue: (value) => {
-				this.input = value;
-			},
+			setValue: () => this.syncInputFromEl(),
 			markDraftChanged: () => this.draftHandler.markChanged(),
 			persistDraft: () => this.persistDraft(),
 			close: () => this.close(),
@@ -84,7 +83,7 @@ export abstract class TextPromptModal<
 	private display() {
 		this.containerEl.addClass(
 			"quickAddModal",
-			this.getPromptKind() === "single" ? "qaInputPrompt" : "qaWideInputPrompt",
+			this.getPromptKind() === "multi" ? "qaWideInputPrompt" : "qaInputPrompt",
 		);
 		applyCompactPromptChrome(this.containerEl);
 		this.contentEl.empty();
@@ -132,7 +131,7 @@ export abstract class TextPromptModal<
 		return this.options?.allowPeek === true;
 	}
 
-	protected abstract getPromptKind(): "single" | "multi";
+	protected abstract getPromptKind(): InputPromptDraftKind;
 
 	protected abstract createInputField(
 		container: HTMLElement,
@@ -248,8 +247,7 @@ export abstract class TextPromptModal<
 			void this.imagePasteHandle.whenIdle().then(() => this.submit());
 			return;
 		}
-		const rawInput = this.inputComponent?.inputEl?.value ?? this.input;
-		this.input = this.transformInputOnSubmit(rawInput);
+		this.input = this.transformInputOnSubmit(this.readInput());
 		this.didSubmit = true;
 
 		this.close();
@@ -284,10 +282,13 @@ export abstract class TextPromptModal<
 		this.input = value;
 	}
 
+	/** The prompt's answer as it stands on screen. */
+	protected readInput(): string {
+		return this.inputComponent?.inputEl?.value ?? this.input;
+	}
+
 	private syncInputFromEl() {
-		if (this.inputComponent?.inputEl) {
-			this.input = this.inputComponent.inputEl.value;
-		}
+		this.input = this.readInput();
 	}
 
 	private persistDraft() {

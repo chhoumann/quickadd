@@ -119,6 +119,7 @@ describe("format token autocomplete rows", () => {
 		// Every |modifier the docs cover should be reachable as a complete,
 		// valid token, so nobody has to hand-type one inside a closed token.
 		expect(examples).toContain("{{VALUE:title|case:kebab}}");
+		expect(examples).toContain("{{VALUE:aliases|multi}}");
 		expect(await suggestInserts("{{tem", VAULT)).toContain(
 			"{{TEMPLATE:Templates/Meeting.md}}",
 		);

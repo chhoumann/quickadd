@@ -125,6 +125,8 @@ vi.mock("../gui/GenericSuggester/genericSuggester", () => ({
 	default: { Suggest: mocks.genericSuggesterSuggest },
 }));
 
+vi.mock("src/gui/ListInputPrompt/ListInputPrompt", () => ({ default: {} }));
+
 vi.mock("src/gui/MultiSuggester/multiSuggester", () => ({
 	default: { Suggest: mocks.multiSuggesterSuggest },
 }));
