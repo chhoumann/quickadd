@@ -29,11 +29,17 @@ export class DependentFields {
 		return field.dependsOn ? this.answered.get(field.id) : field;
 	}
 
-	/** Whether an earlier field asks for the same thing. The run asks once, so the form does too. */
+	/**
+	 * Whether another field asks for the same thing now. The run asks once, so the
+	 * form does too: with the field that always asks for it, which may have its
+	 * answer already, or else with the first one.
+	 */
 	isRepeat(field: FieldRequirement): boolean {
 		const key = this.runKey(field);
+		if (!field.dependsOn || key === undefined) return false;
 		const fields = this.host.fields();
-		return key !== undefined && fields.slice(0, fields.indexOf(field)).some((earlier) => this.runKey(earlier) === key);
+		return fields.some((other, index) =>
+			other !== field && (!other.dependsOn || index < fields.indexOf(field)) && this.runKey(other) === key);
 	}
 
 	/** What the run knows `field` by, or undefined while that waits for an answer. */

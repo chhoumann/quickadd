@@ -401,11 +401,14 @@ export class OnePageFieldRenderer {
 		const placeholder = "Search notes...";
 		const { input, showPicks } = this.pickerRow(req, placeholder, `Choose note for ${req.label}`);
 		let field = req;
+		// Once the user removes what is picked, the default does not take its place.
+		let startsWithDefault = true;
 		const picks = new Picks<Pick>(false);
 		const show = (pick: Pick | undefined) => {
 			setValue(pick?.value ?? "");
 			showPicks(pick ? [{ label: pick.label, title: pick.value, remove: () => {
 				picks.remove(pick);
+				startsWithDefault = false;
 				show(undefined);
 			} }] : []);
 		};
@@ -428,7 +431,7 @@ export class OnePageFieldRenderer {
 				field = offered;
 				suggester.reload();
 			}
-			show(picks.current[0] ?? (offered?.defaultValue ? linkPick(this.app, offered.defaultValue) : undefined));
+			show(picks.current[0] ?? (startsWithDefault && offered?.defaultValue ? linkPick(this.app, offered.defaultValue) : undefined));
 		});
 	}
 

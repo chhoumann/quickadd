@@ -11,6 +11,7 @@ import type * as FieldValues from "src/gui/suggesters/FieldValueInputSuggest";
 import type * as FilePicker from "src/gui/suggesters/FilePickerInputSuggest";
 import type * as LinkPicker from "src/gui/suggesters/LinkPickerInputSuggest";
 import { DEFAULT_SETTINGS } from "src/settings";
+import { suggestForField } from "src/formatters/helpers/vaultPrompts";
 import { settingsStore } from "src/settingsStore";
 import { FieldSuggestionCache } from "src/utils/FieldSuggestionCache";
 import { createCaptureChoice, createMacroChoice, createTemplateChoice } from "src/types/choices/createChoice";
@@ -591,6 +592,23 @@ describe("placeholders that turn out to be the same one", () => {
 		expect(asked).toEqual([]);
 	});
 
+	it("keep what was picked in the field that always asks", async () => {
+		const pov = (work: string) => `{{FILE:Writing/Fiction/${work}/Characters|label:pov|multi}}`;
+		const { read } = await openForm(captureOf(`{{VALUE:work}} ${pov("{{VALUE:work}}")} ${pov("Dune")}`));
+		// The first one still waits for the work.
+		const dune = suggesters.get(row("work").parentElement?.querySelectorAll<HTMLInputElement>(".qa-onepage-file-picker__input")[1] as HTMLInputElement) as Suggester;
+		dune.selectSuggestion((await dune.getSuggestions("Paul"))[0], new MouseEvent("click"));
+
+		type("work", "Dune");
+		await settled();
+		expect(chips("pov")).toEqual(["Paul"]);
+		submit();
+		await done;
+
+		expect(read("Inbox.md")).toBe("Dune Paul Paul");
+		expect(asked).toEqual([]);
+	});
+
 	it("still answer the fields that depend on the later one", async () => {
 		const series = (work: string) => `{{FIELD:series|folder:Writing/Fiction/{{VALUE:${work}}}}}`;
 		const { read } = await openForm(captureOf(`{{VALUE:work}} ${series("work")} ${series("Work")} {{FILE:${series("Work")}|label:lead|multi}}`), {
@@ -668,6 +686,22 @@ describe("a FIELD |link picker in the form", () => {
 		await pick("work", "Ubik");
 		await go("C");
 		expect(chips("work")).toEqual(["Ubik"]);
+
+		// The user does not want the default either.
+		row("work").querySelector("button")?.click();
+		await go("B");
+		expect(chips("work")).toEqual([]);
+	});
+
+	it("writes a default with a heading as its own prompt does when that row is taken", async () => {
+		const { read } = await openForm(captureOf("{{FIELD:work|link|default:[[Dune#Plot]]}}"));
+		submit();
+		await done;
+
+		const { app } = createMemoryApp(VAULT);
+		const executor = { promptProvider: { suggester: async (_labels: string[], keys: string[]) => keys[0] } } as never;
+		const prompted = await suggestForField({ app, executor, getSourcePath: () => null }, "work|link|default:[[Dune#Plot]]");
+		expect(read("Inbox.md")).toBe(prompted);
 	});
 
 	it("starts with its default", async () => {
