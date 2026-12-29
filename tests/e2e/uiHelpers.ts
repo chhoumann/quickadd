@@ -103,6 +103,43 @@ export async function setFocusEmulation(obsidian: ObsidianClient, enabled: boole
 	if (!reply.startsWith("{")) throw new Error(`dev:cdp Emulation.setFocusEmulationEnabled failed: ${reply}`);
 }
 
+/**
+ * Switch mobile emulation, which reloads the app, and wait for QuickAdd to be
+ * back. Plugins enabled for this session only (run-e2e enables Templater that
+ * way) are gone after a reload, so enable them again.
+ */
+async function emulateMobile(obsidian: ObsidianClient, on: boolean) {
+	const enabled = await obsidian.dev.evalJson<string[]>("Object.keys(app.plugins.plugins)");
+	// Obsidian saves the enabled plugins a second after a plugin is turned on
+	// or off, as the harness does around every spec, and a reload drops that
+	// save. A reload inside that second would come back without QuickAdd.
+	await obsidian.dev.evalJsonAsync("app.plugins.saveConfig().then(() => true)");
+	await obsidian.execText("dev:mobile", on ? { on: true } : { off: true });
+	await obsidian.waitFor(() => obsidian.dev.evalJson<boolean>(
+		`document.body.classList.contains("is-mobile") === ${on} && Boolean(app.plugins.plugins.quickadd?.api)`,
+	).catch(() => false), { message: `mobile emulation ${on ? "on" : "off"}`, timeoutMs: 30_000, intervalMs: 500 });
+	await obsidian.dev.evalJsonAsync(`(async () => {
+		for (const id of ${jsLiteral(enabled)}) {
+			if (!app.plugins.plugins[id]) await app.plugins.enablePlugin(id);
+		}
+		return true;
+	})()`);
+}
+
+/** Turns the app into a 390px wide phone. It reloads, so switch once per file or group. Returns the way back. */
+export async function emulatePhone(obsidian: ObsidianClient): Promise<() => Promise<void>> {
+	const [width, height] = await obsidian.dev.evalJson<number[]>("electronWindow.getSize()");
+	await emulateMobile(obsidian, true);
+	await obsidian.dev.evalJson("electronWindow.setMinimumSize(200, 200), electronWindow.setSize(390, 844), true");
+	await obsidian.waitFor(() => obsidian.dev.evalJson<boolean>(
+		'innerWidth === 390 && document.body.classList.contains("is-phone")',
+	), { message: "a 390px phone window", timeoutMs: 10_000 });
+	return async () => {
+		await obsidian.dev.evalJson(`electronWindow.setSize(${width}, ${height}), true`);
+		await emulateMobile(obsidian, false);
+	};
+}
+
 /** Inserts text at the focused element, the way an IME commits it. */
 export async function insertText(obsidian: ObsidianClient, text: string) {
 	await sendInput(obsidian, `insertText ${JSON.stringify(text)}`, INPUT_TARGET, [["Input.insertText", { text }]]);

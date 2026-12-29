@@ -733,6 +733,25 @@ describe("collectChoiceRequirements - macro script metadata", () => {
 		});
 	});
 
+	it("forwards a script text field's suggestions and preview, and leaves out what is not one", async () => {
+		const suggest = () => ["Rent"];
+		const preview = () => "Creates a task";
+		getUserScriptMock.mockResolvedValue({
+			quickadd: {
+				inputs: [
+					{ id: "line", type: "text", suggest, preview, builtinSuggestions: false },
+					{ id: "notes", type: "textarea", suggest: ["Rent"], preview: "Creates a task", builtinSuggestions: "no" },
+				],
+			},
+		});
+
+		const requirements = await collect(createMacroChoice(scriptCommand), choiceExecutor);
+
+		expectCollectedFields(requirements,
+			{ id: "line", suggest, preview, builtinSuggestions: false },
+			{ id: "notes", suggest: undefined, preview: undefined, builtinSuggestions: undefined });
+	});
+
 	it("asks for a script's input whose name was answered up front in another letter case, as its requestInputs does", async () => {
 		getUserScriptMock.mockResolvedValue({ quickadd: { inputs: [{ id: "Due", type: "text" }, { id: "who", type: "text" }] } });
 

@@ -221,6 +221,7 @@ Supported input fields:
 - `dateFormat` (string for date)
 - `description` (string)
 - `optional` (boolean: field may be left empty; shows an "(optional)" badge)
+- `suggest` and `preview` (functions, for text and textarea) and `builtinSuggestions` (boolean, for text and textarea; `false` turns off QuickAdd's own `[[` and `#` suggestions). See [Suggestions and a live preview](/docs/QuickAddAPI/#input-prompt-suggestions).
 - `suggesterConfig` (object for suggester: `{ allowCustomInput?: boolean, caseSensitive?: boolean, multiSelect?: boolean, returnArray?: boolean, separator?: string, renderItem?: (value, el) => void }`). See [requestInputs](/docs/QuickAddAPI/#requestinputs) for what each one does.
 
 Field type details:

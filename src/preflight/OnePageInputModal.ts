@@ -15,8 +15,10 @@ import {
 	stylePeekButton,
 } from "src/gui/promptPeek/stylePeekButton";
 import { PEEK_SHORTCUT_KEY } from "src/gui/promptShortcuts";
-import { FileSuggester } from "src/gui/suggesters/fileSuggester";
-import { TagSuggester } from "src/gui/suggesters/tagSuggester";
+import { PromptPreview } from "src/gui/GenericInputPrompt/PromptPreview";
+import { attachPromptSuggester } from "src/gui/suggesters/attachPromptSuggester";
+import { vaultSuggestions } from "src/gui/suggesters/vaultSuggestions";
+import type { InputPromptSuggest } from "src/types/inputPrompt";
 import type { FieldGroup, FieldRequirement } from "./fieldRequirements";
 import type { ImagePasteHandle } from "src/gui/imagePasteHandler";
 import { attachImagePasteHandler } from "src/gui/imagePasteHandler";
@@ -32,10 +34,8 @@ import { DEFAULT_ONE_PAGE_FORM_TITLE, type OnePageFormHeader } from "./formHeade
 type OnePageFreeTextField = {
 	id: string;
 	el: HTMLInputElement | HTMLTextAreaElement;
-	fileSuggester: FileSuggester;
-	tagSuggester: TagSuggester;
+	preview?: PromptPreview;
 };
-
 
 type RequirementRun = {
 	group: FieldGroup | undefined;
@@ -109,6 +109,7 @@ export class OnePageInputModal extends Modal {
 	private readonly imagePasteHandles = new Map<FieldRequirement, ImagePasteHandle>();
 	private readonly imagePasteInputs = new Map<FieldRequirement, HTMLInputElement | HTMLTextAreaElement>();
 	private readonly freeTextFields: OnePageFreeTextField[] = [];
+	private freeTextSuggestions?: InputPromptSuggest[];
 	private lastFocusedFreeText: OnePageFreeTextField | undefined;
 	private readonly peek: InputPromptPeek;
 
@@ -150,6 +151,7 @@ export class OnePageInputModal extends Modal {
 				const target = this.insertTarget();
 				if (!target) return;
 				this.result.set(target.id, value);
+				target.preview?.update();
 				this.updatePreviewDebounced();
 			},
 			persistDraft: () => {},
@@ -461,9 +463,9 @@ export class OnePageInputModal extends Modal {
 			publish: (control) => this.publishControl(control),
 			updatePreview: () => this.updatePreviewDebounced(),
 			decorateLabel: (requirement) => this.decorateLabel(requirement),
-			attachFreeText: (requirement, input) => {
+			attachFreeText: (requirement, input, container) => {
 				this.enableImagePaste(requirement, input);
-				this.attachFreeTextBehaviors(requirement, input);
+				this.attachFreeTextBehaviors(requirement, input, container);
 			},
 		}).render(req);
 	}
@@ -471,19 +473,21 @@ export class OnePageInputModal extends Modal {
 	private attachFreeTextBehaviors(
 		req: FieldRequirement,
 		el: HTMLInputElement | HTMLTextAreaElement,
+		container: HTMLElement,
 	): void {
-		const id = req.id;
-
-		const field: OnePageFreeTextField = {
-			id,
-			el,
-			fileSuggester: new FileSuggester(this.app, el),
-			tagSuggester: new TagSuggester(this.app, el, {
-				refreshIndex: this.freeTextFields.length === 0,
-			}),
-		};
+		const control = this.controlFor(req);
+		const field: OnePageFreeTextField = { id: req.id, el };
 		this.freeTextFields.push(field);
-		this.controlFor(req).suggesters.push(field.fileSuggester, field.tagSuggester);
+		const suggester = attachPromptSuggester(this.app, el, req, () =>
+			(this.freeTextSuggestions ??= vaultSuggestions(this.app)), this.scope);
+		if (suggester) control.suggesters.push(suggester);
+		if (req.preview) {
+			// Its height moves the list, which belongs next to the field and its preview.
+			const preview = new PromptPreview(container, el, req.preview, () => suggester?.reposition());
+			field.preview = preview;
+			el.addEventListener("input", () => preview.update());
+			control.dispose.push(() => preview.destroy());
+		}
 		el.addEventListener("focus", () => {
 			this.lastFocusedFreeText = field;
 		});

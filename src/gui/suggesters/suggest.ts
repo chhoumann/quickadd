@@ -25,24 +25,43 @@ const MIN_PROMPT_ROOM_BELOW_PX = 150;
  * `.qa-multi-actions`) when the bar is below the input.
  * QuickAdd prompts end in that bar (pinned to the bottom of the one-page
  * form), and the list is layered above the modal, so a list that reaches the
- * bar takes the click aimed at Submit.
+ * bar takes the click aimed at Submit. A script's preview (`.qa-prompt-preview`)
+ * ends the room too: it shows what the highlighted text will do. In a form, the
+ * previews below belong to other fields, and the list covers them like the fields.
  */
-function actionBarLimit(inputEl: HTMLElement, input: DOMRect): number {
-	const actions = inputEl.closest(".modal")?.querySelector(".qa-prompt-actions, .qa-multi-actions")?.getBoundingClientRect();
-	return actions && actions.height > 0 && actions.top >= input.bottom
-		? actions.top - LIST_GAP_PX
-		: Infinity;
+function promptLimitBelow(inputEl: HTMLElement, fieldBottom: number): number {
+	const actions = ".qa-prompt-actions, .qa-multi-actions";
+	const ends = inputEl.closest(".onePageInputModal") ? actions : `.qa-prompt-preview, ${actions}`;
+	const tops = Array.from(inputEl.closest(".modal")?.querySelectorAll(ends) ?? [], (el) => el.getBoundingClientRect())
+		.filter((rect) => rect.height > 0 && rect.top >= fieldBottom)
+		.map((rect) => rect.top - LIST_GAP_PX);
+	return Math.min(...tops, Infinity);
 }
 
 /**
- * Place the list against its input, exactly as wide as the input (also past
- * the 500px cap Obsidian puts on `.suggestion-container`; the text prompt's
- * input is wider), but at least `MIN_LIST_WIDTH_PX` or the viewport's width.
- * It opens below the input, and on the roomier side when it doesn't fit there,
- * shortened if needed. In a prompt it stays below, shortened, while
- * `MIN_PROMPT_ROOM_BELOW_PX` of room is left. The room below ends at the bottom
- * of the visible viewport, the on-screen keyboard on a phone, or
- * `actionBarLimit`. Horizontally it stays inside the viewport.
+ * The top and bottom edge that a list from `left` to `right` opens against. In a
+ * one-page form they take in the field's own label and preview where the list
+ * would reach them, so it never covers what it fills in or what that will do.
+ */
+function fieldEdges(inputEl: HTMLElement, input: DOMRect, left: number, right: number): { top: number; bottom: number } {
+	const row = inputEl.closest(".onePageInputModal .setting-item");
+	const parts = Array.from(row?.querySelectorAll(".setting-item-name, .qa-prompt-preview") ?? [], (el) => el.getBoundingClientRect())
+		.filter((rect) => rect.height > 0 && rect.left < right && rect.right > left);
+	return {
+		top: Math.min(input.top, ...parts.map((rect) => rect.top)),
+		bottom: Math.max(input.bottom, ...parts.map((rect) => rect.bottom)),
+	};
+}
+
+/**
+ * Place the list against its field (`fieldEdges`), exactly as wide as the
+ * input (also past the 500px cap Obsidian puts on `.suggestion-container`; the
+ * text prompt's input is wider), but at least `MIN_LIST_WIDTH_PX` or the
+ * viewport's width. It opens below the field, and on the roomier side when it
+ * doesn't fit there, shortened if needed. In a prompt it stays below,
+ * shortened, while `MIN_PROMPT_ROOM_BELOW_PX` of room is left. The room below
+ * ends at the bottom of the visible viewport, the on-screen keyboard on a
+ * phone, or `promptLimitBelow`. Horizontally it stays inside the viewport.
  */
 function placeList(inputEl: HTMLElement, listEl: HTMLElement): void {
 	const input = inputEl.getBoundingClientRect();
@@ -54,6 +73,11 @@ function placeList(inputEl: HTMLElement, listEl: HTMLElement): void {
 		height: doc.documentElement.clientHeight,
 	};
 	const width = Math.max(input.width, Math.min(MIN_LIST_WIDTH_PX, viewport.width));
+	const left = Math.max(
+		viewport.offsetLeft,
+		Math.min(input.left, viewport.offsetLeft + viewport.width - width),
+	);
+	const field = fieldEdges(inputEl, input, left, left + width);
 	// Measured at 0,0, the list's rect is its containing block's origin, so the
 	// viewport positions below hold whatever element it is positioned against.
 	listEl.setCssStyles({ maxHeight: "", width: `${width}px`, left: "", top: "" });
@@ -64,11 +88,11 @@ function placeList(inputEl: HTMLElement, listEl: HTMLElement): void {
 	// Obsidian lays its own UI out above `100vh - var(--keyboard-height)`.
 	const keyboardHeight =
 		parseFloat(getComputedStyle(doc.documentElement).getPropertyValue("--keyboard-height")) || 0;
-	const barLimit = actionBarLimit(inputEl, input);
+	const promptLimit = promptLimitBelow(inputEl, field.bottom);
 	const visibleBottom = Math.min(
 		viewport.offsetTop + viewport.height,
 		doc.documentElement.clientHeight - keyboardHeight,
-		barLimit,
+		promptLimit,
 	);
 	// The top of a phone's screen is the status bar. On a phone, a settings page
 	// scrolls under the settings header, which holds the back and close buttons.
@@ -80,19 +104,15 @@ function placeList(inputEl: HTMLElement, listEl: HTMLElement): void {
 		settingsHeader?.getBoundingClientRect().bottom ?? 0,
 	);
 
-	const roomBelow = visibleBottom - input.bottom - LIST_GAP_PX;
-	const roomAbove = input.top - LIST_GAP_PX - visibleTop;
+	const roomBelow = visibleBottom - field.bottom - LIST_GAP_PX;
+	const roomAbove = field.top - LIST_GAP_PX - visibleTop;
 	const enoughBelow = Math.min(
 		origin.height,
-		barLimit < Infinity ? MIN_PROMPT_ROOM_BELOW_PX : Infinity,
+		promptLimit < Infinity ? MIN_PROMPT_ROOM_BELOW_PX : Infinity,
 	);
 	const placeAbove = roomBelow < enoughBelow && roomAbove > roomBelow;
 	const height = Math.min(origin.height, placeAbove ? roomAbove : roomBelow);
-	const top = placeAbove ? input.top - LIST_GAP_PX - height : input.bottom + LIST_GAP_PX;
-	const left = Math.max(
-		viewport.offsetLeft,
-		Math.min(input.left, viewport.offsetLeft + viewport.width - width),
-	);
+	const top = placeAbove ? field.top - LIST_GAP_PX - height : field.bottom + LIST_GAP_PX;
 	listEl.setCssStyles({
 		maxHeight: height < origin.height ? `${height}px` : "",
 		left: `${left - origin.left}px`,
@@ -319,7 +339,7 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 	private globalBlurListener: () => void;
 	private inputBlurListener: () => void;
 
-	private debouncedOnInputChanged: Debouncer<[event?: Event], Promise<void>>;
+	protected debouncedOnInputChanged: Debouncer<[event?: Event], Promise<void>>;
 	private inputEventListener: (event: Event) => void;
 	private focusEventListener: () => void;
 
@@ -365,12 +385,15 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 			(optionId) => this.setActiveDescendant(optionId),
 		);
 
-		this.scope.register([], "Escape", this.close.bind(this));
-		this.scope.register([], "Enter", (event) => {
-			if (event.isComposing || !this.suggest.getIsOpen()) return;
-			void this.useSelectedItem(event);
+		// False keeps the key from the page. There, Escape in a textarea focuses the
+		// open note; the prompt takes the focus back, which opens the list again.
+		this.scope.register([], "Escape", () => {
+			// A keystroke just before may still be waiting to refresh the list.
+			this.debouncedOnInputChanged.cancel();
+			this.close();
 			return false;
 		});
+		this.acceptOn("Enter");
 
 		this.debouncedOnInputChanged = debounce(this.onInputChanged.bind(this), 50);
 		
@@ -415,6 +438,15 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 		// came up; the keyboard does not always resize or scroll anything.
 		this.globalKeyboardListener = this.reposition.bind(this);
 		this.globalBlurListener = this.close.bind(this);
+	}
+
+	/** Makes `key` pick the highlighted suggestion while the list is open. */
+	protected acceptOn(key: "Enter" | "Tab"): void {
+		this.scope.register([], key, (event) => {
+			if (event.isComposing || !this.suggest.getIsOpen()) return;
+			void this.useSelectedItem(event);
+			return false;
+		});
 	}
 
 	private onGlobalClick(event: MouseEvent): void {
@@ -472,8 +504,9 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 
 	/**
 	 * Enter picks from the list, but the list follows the text a debounce
-	 * later. A fast typist's Enter can land in between: build the list for the
-	 * text first, so Enter never picks a row the text no longer matches.
+	 * later, or later still when the suggestions load. A fast typist's Enter can
+	 * land in between: build the list for the text first, so Enter never picks a
+	 * row the text no longer matches.
 	 */
 	private async useSelectedItem(event: KeyboardEvent): Promise<void> {
 		if (this.inputEl.value !== this.listQuery) {
@@ -521,8 +554,8 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 	 * is re-decided each time because the list's height changes as the user
 	 * types.
 	 */
-	private reposition(): void {
-		placeList(this.inputEl, this.suggestEl);
+	reposition(): void {
+		if (this.isOpen) placeList(this.inputEl, this.suggestEl);
 	}
 
 	close(): void {
@@ -531,8 +564,7 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 
 		this.app.keymap.popScope(this.scope);
 		this.isOpen = false;
-		this.inputEl.setAttribute("aria-expanded", "false");
-		this.setActiveDescendant(null);
+		if (this.ownsInput()) this.inputEl.setAttribute("aria-expanded", "false");
 
 		this.suggest.close();
 		this.suggest.setSuggestions([]);
@@ -576,7 +608,12 @@ export abstract class TextInputSuggest<T> implements ISuggestOwner<T> {
 			this.inputEl.setAttribute("aria-activedescendant", optionId);
 			return;
 		}
-		this.inputEl.removeAttribute("aria-activedescendant");
+		if (this.ownsInput()) this.inputEl.removeAttribute("aria-activedescendant");
+	}
+
+	/** False once another list on the input has opened: its state is not this one's to clear. */
+	private ownsInput(): boolean {
+		return this.inputEl.getAttribute("aria-controls") === this.listboxId;
 	}
 
 	protected isPopupOpen(): boolean {

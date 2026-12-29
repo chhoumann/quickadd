@@ -13,17 +13,13 @@ vi.mock("obsidian", async () => {
 	return modalObsidianStub(noticeMessages);
 });
 
-vi.mock("src/gui/suggesters/fileSuggester", () => ({
-	FileSuggester: class {
+vi.mock("src/gui/suggesters/promptSuggester", () => ({
+	PromptSuggester: class {
 		destroy = vi.fn();
 	},
 }));
 
-vi.mock("src/gui/suggesters/tagSuggester", () => ({
-	TagSuggester: class {
-		destroy = vi.fn();
-	},
-}));
+vi.mock("src/gui/suggesters/vaultSuggestions", () => ({ vaultSuggestions: () => [] }));
 
 vi.mock("src/gui/promptPeek/stylePeekButton", () => ({
 	applyCompactPromptChrome: vi.fn(),

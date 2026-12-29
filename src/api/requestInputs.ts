@@ -96,6 +96,9 @@ function toRequirement(spec: RequestInputSpec<unknown>, codec: EncodedRequestInp
 		dateFormat: spec.dateFormat,
 		description: spec.description,
 		optional: spec.optional,
+		suggest: spec.suggest,
+		builtinSuggestions: spec.builtinSuggestions,
+		preview: spec.preview,
 		suggesterConfig: config && {
 			allowCustomInput: config.allowCustomInput,
 			caseSensitive: config.caseSensitive,

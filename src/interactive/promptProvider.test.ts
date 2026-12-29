@@ -158,7 +158,11 @@ describe("RemotePromptProvider form marshaling", () => {
 		} as unknown as ServerLike;
 		const provider = new RemotePromptProvider("s", server);
 
-		await provider.requestInputs([{ id: "mood", label: "Mood", type: "text" }], options);
+		await provider.requestInputs([{
+			id: "mood", label: "Mood", type: "text",
+			// Functions can't cross the wire, and the client has no QuickAdd suggestions to turn off.
+			suggest: () => ["good"], preview: () => "Feeling good", builtinSuggestions: false,
+		}], options);
 
 		expect(sentSpec).toStrictEqual({
 			...expected,

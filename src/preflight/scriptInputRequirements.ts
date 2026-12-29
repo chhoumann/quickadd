@@ -1,5 +1,6 @@
 import type { FieldType, FieldRequirement } from "./fieldRequirements";
 import type { NumericInputConfig, ParsedOptions, SliderConfig } from "src/utils/valueSyntaxTypes";
+import type { InputPromptPreview, InputPromptSuggest } from "src/types/inputPrompt";
 import { resolveNumericInput } from "src/utils/valueNumeric";
 import { SILENT_WARN } from "src/utils/warnSink";
 import { hasNonStringOptions } from "src/api/requestInputOptions";
@@ -91,6 +92,9 @@ function toFieldRequirement(input: unknown): FieldRequirement | null {
 		dateFormat: text(value.dateFormat),
 		description: text(value.description),
 		optional: flag(value.optional),
+		suggest: typeof value.suggest === "function" ? (value.suggest as InputPromptSuggest) : undefined,
+		builtinSuggestions: flag(value.builtinSuggestions),
+		preview: typeof value.preview === "function" ? (value.preview as InputPromptPreview) : undefined,
 		source: "script",
 	};
 }

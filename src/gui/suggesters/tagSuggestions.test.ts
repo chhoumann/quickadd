@@ -3,7 +3,9 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { App } from "obsidian";
 import type QuickAdd from "../../main";
 import { setQuickAddInstance } from "../../quickAddInstance";
-import { TagSuggester } from "./tagSuggester";
+import type { InputPromptSuggest, InputPromptSuggestion } from "../../types/inputPrompt";
+import { readInputPromptContext } from "../inputPromptContext";
+import { tagSuggestions } from "./tagSuggestions";
 import { TagIndex } from "../../utils/vaultIndex/TagIndex";
 
 type ResolvedCb = () => void;
@@ -26,7 +28,16 @@ function makeApp(
 	} as unknown as App;
 }
 
-describe("TagSuggester shares one tag index across prompts (no per-prompt listener leak)", () => {
+/** The tags a source offers at the end of `value`. */
+function ask(source: InputPromptSuggest, value: string): string[] {
+	const input = document.createElement("input");
+	input.value = value;
+	input.setSelectionRange(value.length, value.length);
+	const rows = (source(readInputPromptContext(input)) ?? []) as InputPromptSuggestion[];
+	return rows.map(({ label }) => label);
+}
+
+describe("tagSuggestions shares one tag index across prompts (no per-prompt listener leak)", () => {
 	let app: App;
 	let resolvedCbs: ResolvedCb[];
 	let registerEvent: ReturnType<typeof vi.fn>;
@@ -39,11 +50,7 @@ describe("TagSuggester shares one tag index across prompts (no per-prompt listen
 		setQuickAddInstance({ registerEvent } as unknown as QuickAdd);
 	});
 
-	// Each prompt builds a brand-new input element (its own per-input instanceMap),
-	// exactly like GenericInputPrompt does, so the constructor dedup never
-	// collapses suggesters across prompts.
-	const openPrompt = () =>
-		new TagSuggester(app, document.createElement("input"));
+	const openPrompt = () => tagSuggestions(app);
 
 	it("registers exactly one metadataCache 'resolved' listener for many prompts", () => {
 		for (let i = 0; i < 5; i++) openPrompt();
@@ -84,16 +91,11 @@ describe("TagSuggester shares one tag index across prompts (no per-prompt listen
 
 		// Opening a new prompt refreshes the shared index, so it sees the new tag
 		// immediately - matching the old per-prompt freshness without the leak.
-		const suggester = openPrompt();
-		const input = (suggester as unknown as { inputEl: HTMLInputElement }).inputEl;
-		input.value = "#fre";
-		input.setSelectionRange(4, 4);
-
-		expect(suggester.getSuggestions("#fre")).toContain("#fresh");
+		expect(ask(openPrompt(), "#fre")).toContain("#fresh");
 	});
 });
 
-describe("TagSuggester getSuggestions (behavior-preserving over the shared index)", () => {
+describe("tagSuggestions", () => {
 	beforeEach(() => {
 		TagIndex.destroyInstance();
 		setQuickAddInstance({
@@ -101,21 +103,12 @@ describe("TagSuggester getSuggestions (behavior-preserving over the shared index
 		} as unknown as QuickAdd);
 	});
 
-	const suggesterFor = (tags: Record<string, number>): TagSuggester => {
-		const app = makeApp(tags, []);
-		return new TagSuggester(app, document.createElement("input"));
-	};
+	const offer = (tags: Record<string, number>, value: string) => ask(tagSuggestions(makeApp(tags, [])), value);
 
 	it("surfaces matching #-prefixed tags and excludes non-matches", () => {
-		// Real Obsidian tags carry the leading '#'; getSuggestions strips it from
-		// the query, so matching runs through the Fuse path (verified live too).
-		const suggester = suggesterFor({ "#alpha": 1, "#alpine": 1, "#beta": 1 });
-		const input = (suggester as unknown as { inputEl: HTMLInputElement })
-			.inputEl;
-		input.value = "#alp";
-		input.setSelectionRange(4, 4);
-
-		const out = suggester.getSuggestions("#alp");
+		// Real Obsidian tags carry the leading '#'; the query has it
+		// stripped, so matching runs through the Fuse path (verified live too).
+		const out = offer({ "#alpha": 1, "#alpine": 1, "#beta": 1 }, "#alp");
 
 		expect(out).toContain("#alpha");
 		expect(out).toContain("#alpine");
@@ -124,65 +117,28 @@ describe("TagSuggester getSuggestions (behavior-preserving over the shared index
 
 	it("offers every tag with the typed prefix", () => {
 		const tags = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`#project/${i}`, 1]));
-		const suggester = suggesterFor(tags);
-		const input = (suggester as unknown as { inputEl: HTMLInputElement }).inputEl;
-		input.value = "#proj";
-		input.setSelectionRange(5, 5);
-
-		expect(new Set(suggester.getSuggestions("#proj"))).toEqual(new Set(Object.keys(tags)));
+		expect(new Set(offer(tags, "#proj"))).toEqual(new Set(Object.keys(tags)));
 	});
 
 	it("returns nothing when the cursor is inside a wikilink", () => {
-		const suggester = suggesterFor({ "#tag": 1 });
-		const input = (suggester as unknown as { inputEl: HTMLInputElement })
-			.inputEl;
 		const value = "[[Note#tag";
-		input.value = value;
-		input.setSelectionRange(value.length, value.length);
-
-		expect(suggester.getSuggestions(value)).toEqual([]);
+		expect(offer({ "#tag": 1 }, value)).toEqual([]);
 	});
 
 	it("still rejects a heading hash inside an unclosed wiki-link after a closed one", () => {
-		const suggester = suggesterFor({ "#tag": 1 });
-		const input = (suggester as unknown as { inputEl: HTMLInputElement })
-			.inputEl;
 		const value = "See [[Done]] then [[Open#ta";
-		input.value = value;
-		input.setSelectionRange(value.length, value.length);
-
-		expect(suggester.getSuggestions(value)).toEqual([]);
+		expect(offer({ "#tag": 1 }, value)).toEqual([]);
 	});
 
 	it("still suggests tags after a completed wiki-link", () => {
-		const suggester = suggesterFor({
+		const value = "See [[Target Note]] then #pro";
+		const out = offer({
 			"#priority/high": 1,
 			"#project": 1,
 			"#other": 1,
-		});
-		const input = (suggester as unknown as { inputEl: HTMLInputElement })
-			.inputEl;
-		const value = "See [[Target Note]] then #pro";
-		input.value = value;
-		input.setSelectionRange(value.length, value.length);
-
-		const out = suggester.getSuggestions(value);
+		}, value);
 		expect(out).toContain("#priority/high");
 		expect(out).toContain("#project");
 		expect(out).not.toContain("#other");
-	});
-
-	it("does not rebuild the tag index when refreshIndex is false", () => {
-		const app = makeApp({ "#a": 1 }, []);
-		new TagSuggester(app, document.createElement("input"));
-		const getTags = (
-			app.metadataCache as unknown as { getTags: ReturnType<typeof vi.fn> }
-		).getTags;
-		getTags.mockClear();
-
-		new TagSuggester(app, document.createElement("input"), {
-			refreshIndex: false,
-		});
-		expect(getTags).not.toHaveBeenCalled();
 	});
 });
