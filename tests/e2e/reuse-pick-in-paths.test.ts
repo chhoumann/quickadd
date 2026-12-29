@@ -3,10 +3,10 @@ import type ITemplateChoice from "../../src/types/choices/ITemplateChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createTemplateChoice } from "../../src/types/choices/createChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
-import { POLL_OPTS, closeOpenPrompts, expectNoPrompt, insertText, pressKey, typeInto, waitForElement } from "./uiHelpers";
+import { POLL_OPTS, clickWhenStill, closeOpenPrompts, expectNoPrompt, insertText, pressKey, setVaultConfig, typeInto, waitForElement } from "./uiHelpers";
 
 // #2301: a pick named with |name: is reused in the folder and inside a later
-// placeholder. A link pick (`[[Dune]]`) is written there as the note's name.
+// placeholder. A link pick (`[[Dune]]`, `[Dune](Dune.md)`) is written there as the note's name.
 const getContext = createQuickAddE2EHarness("reuse-pick-in-paths");
 
 type QuickAddData = {
@@ -120,5 +120,52 @@ describe("reuse a named pick in paths (#2301)", () => {
 		await pick(".prompt input", "Har", "Harriet");
 		await expectNote("Fiction/Emma/Fragments/Ball.md", '---\nfiction-work: "[[Emma]]"\ncharacter: "[[Harriet]]"\n---\n');
 		await expectNoPrompt(obsidian);
+	});
+
+	it.each([
+		{ how: "picked with |link", option: "|link", row: (_link: string) => "Dune Messiah" },
+		{ how: "the property already holds", option: "", row: (link: string) => link },
+	])("files the note under the work of a Markdown link $how, with Use [[Wikilinks]] off", async ({ option, row }) => {
+		const { obsidian, sandbox } = getContext();
+		const works = `Markdown${option ? " link" : ""}/Writing/Fiction`;
+		const markdownLink = (name: string, path: string) =>
+			`[${name}](${sandbox.path(`${works}/${path}`).replaceAll(" ", "%20")})`;
+		const messiah = markdownLink("Dune Messiah", "Dune Messiah/Dune Messiah.md");
+		await seedVaultFile(obsidian, sandbox, `${works}/Dune Messiah/Dune Messiah.md`);
+		await seedVaultFile(obsidian, sandbox, `${works}/Dune Messiah/Characters/Chani.md`);
+		await seedVaultFile(obsidian, sandbox, `${works}/Emma/Characters/Harriet.md`);
+		await seedVaultFile(obsidian, sandbox, `${works}/Dune Messiah/Fragments/Old.md`, `---\nwork: "${messiah}"\n---\n`);
+		const choice = await fragmentChoice(
+			`markdown${option ? " link" : ""} fragment`,
+			sandbox.path(`${works}/{{FIELD:work|folder:${sandbox.path(works)}|name:work${option}}}/Fragments`),
+			`---\nwork: "{{VALUE:work}}"\ncharacters: {{FILE:${sandbox.path(`${works}/{{VALUE:work}}/Characters`)}|multi|link}}\n---\n`,
+		);
+		await install(choice, false);
+		const [useMarkdownLinks, newLinkFormat] = await obsidian.dev.evalJson<[boolean, string]>(
+			'[app.vault.getConfig("useMarkdownLinks"), app.vault.getConfig("newLinkFormat")]',
+		);
+		await obsidian.dev.evalJson(`${setVaultConfig("useMarkdownLinks", true)}, ${setVaultConfig("newLinkFormat", "absolute")}, true`);
+		try {
+			await obsidian.exec("command", { id: `quickadd:choice:${choice.id}` });
+
+			await pick(".prompt input", "Messiah", row(messiah));
+			await answer("scene", "Arrival");
+			const checklist = ".modal-container .qa-searchable-multi-select__option";
+			await expect.poll(() => obsidian.dev.evalJson<string[]>(
+				`Array.from(document.querySelectorAll("${checklist}-label"), (label) => label.textContent)`,
+			), POLL_OPTS).toEqual(["Chani"]);
+			await clickWhenStill(obsidian, `${checklist} input`);
+			await clickWhenStill(obsidian, ".modal-container .qa-multi-actions button.mod-cta");
+
+			await expectNote(
+				`${works}/Dune Messiah/Fragments/Arrival.md`,
+				`---\nwork: "${messiah}"\ncharacters:\n  - "${markdownLink("Chani", "Dune Messiah/Characters/Chani.md")}"\n---\n`,
+			);
+			await expectNoPrompt(obsidian);
+		} finally {
+			await obsidian.dev.evalJson(
+				`${setVaultConfig("useMarkdownLinks", useMarkdownLinks === true)}, ${setVaultConfig("newLinkFormat", newLinkFormat)}, true`,
+			);
+		}
 	});
 });
