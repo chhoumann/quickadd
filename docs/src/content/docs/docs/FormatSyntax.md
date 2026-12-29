@@ -595,10 +595,10 @@ You pick the category once; the file name and the tag both use it.
 
 - Reuse is always `{{VALUE:category}}`. A bare `{{category}}` is **not** QuickAdd syntax and is left untouched (it would collide with Templater and Dataview).
 - `|name` combines with the other options: `{{VALUE:🔽,🔼,⏫|name:priority|text:Low,Normal,High|label:Pick a priority}}`.
-- Within one field, definition and reuses can appear in any order. Across fields in the default one-prompt-at-a-time flow, define the named picker in the field that is resolved first (the file name comes before the body); a reuse that runs earlier than its definition falls back to a text prompt. The [one-page input form](/docs/Advanced/onePageInputs/) removes this caveat.
+- Within one field, definition and reuses can appear in any order. Across fields in the default one-prompt-at-a-time flow, define the named picker in the field that is resolved first (a Template's folder, then its file name, then its body); a reuse that runs earlier than its definition falls back to a text prompt. The [one-page input form](/docs/Advanced/onePageInputs/) removes this caveat.
 - `value` and `title` are reserved and can't be used as names.
 - Names match case-insensitively: `{{VALUE:Category}}` reuses a pick named `category`.
-- The reuse works inside a file name, a folder, and another placeholder, such as `{{FILE:Writing/{{VALUE:category}}/Notes}}`. A pick that is a link is written as the note's name in a file name, a folder, or another placeholder's folder. See [Reuse a pick in a path](/docs/VariablesDataFlow/#reuse-in-paths).
+- The reuse works inside a file name, a folder, and another placeholder, such as `{{FILE:Writing/{{VALUE:category}}/Notes}}`. A pick that is a wikilink is written as the note's name in a file name, a folder, or another placeholder's folder. See [Reuse a pick in a path](/docs/VariablesDataFlow/#reuse-in-paths).
 - **First definition wins.** If the same `|name` appears twice with different options in one run, the first definition's pick is reused and the second is never shown (a warning is logged to the developer console). Use distinct names for separate prompts.
 
 ### Fine-tune any prompt
@@ -1082,7 +1082,7 @@ You pick the project once, from the values your vault already has, and
 - When the variable is already set, the FIELD writes it and does not ask. The value can come from a script (`params.variables.project = "..."`), the CLI or a URI (`value-project=...`), the API, or an earlier `{{VALUE:project}}` or `{{VDATE:project}}` answer.
 - When it is not set, the FIELD asks, and later placeholders and steps read the pick as `{{VALUE:project}}`.
 - The name does not have to be the property's: `{{FIELD:project|name:client}}` shares `client`. Names match case-insensitively, as they do for `{{VALUE}}`.
-- A pick that is a link, like `[[Dune]]` from a property of links, is written as the note's name (`Dune`) in a file name, a folder, or another placeholder's folder, and as the link everywhere else. See [Reuse a pick in a path](/docs/VariablesDataFlow/#reuse-in-paths).
+- A pick that is a wikilink, like `[[Dune]]` from a property of links, is written as the note's name (`Dune`) in a file name, a folder, or another placeholder's folder, and as the link everywhere else. See [Reuse a pick in a path](/docs/VariablesDataFlow/#reuse-in-paths).
 - `title` and `value` cannot be used as names: they hold the new note's file name and the unnamed `{{VALUE}}`.
 
 #### Default to the active note's value: `|default-from:active` {#field-default-from-active}

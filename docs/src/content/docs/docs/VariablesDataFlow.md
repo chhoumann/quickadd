@@ -70,17 +70,34 @@ Pick the work once from the `work` values your notes already have, then file
 the note under it and offer only that work's characters:
 
 ```markdown title="Folder"
-Writing/Fiction/{{VALUE:work}}/Fragments
+Writing/Fiction/{{FIELD:work|name:work}}/Fragments
 ```
 
 ```markdown title="Template"
 ---
-work: "{{FIELD:work|name:work}}"
+work: "{{VALUE:work}}"
 characters: {{FILE:Writing/Fiction/{{VALUE:work}}/Characters|multi|link}}
 ---
 ```
 
-When the pick is a link, like `[[Dune]]`, QuickAdd writes the linked note's
+Put the picker where QuickAdd asks first, and `{{VALUE:work}}` everywhere after
+it. A Template choice reads its folder, then its file name, then the template; a
+Capture reads its target before its format. When prompts come
+[one at a time](/docs/ControllingPrompts/#prompt-order), a `{{VALUE:work}}` that
+comes before the picker is an ordinary text prompt.
+
+The example works for plain values (`Dune`) and for wikilinks (`[[Dune]]`). When
+the values are links, you can add [`|link`](/docs/FormatSyntax/#field-link) to the
+picker, which then lists notes by name and finds your other notes too:
+
+```markdown title="Folder"
+Writing/Fiction/{{FIELD:work|name:work|link}}/Fragments
+```
+
+- The template stays the same: `{{VALUE:work}}` writes the link you picked. VALUE has no `|link` option, so `{{VALUE:work|link}}` means a [default answer](/docs/FormatSyntax/#value-default) of "link".
+- Leave `|link` out when the values are plain text, because it would write `[[Dune]]` to the new note's `work`. Also leave it out when Obsidian's **Use [[Wikilinks]]** setting is off: it then writes a Markdown link, and a path keeps those as they are.
+
+When the pick is a wikilink, like `[[Dune]]`, QuickAdd writes the linked note's
 name, `Dune`, wherever the text becomes part of a vault path: the file name,
 the folder, a Capture's target, a template path, or a Macro's **Open file**
 path. A placeholder in another placeholder's folder gets the name too, so the
@@ -88,14 +105,12 @@ FILE picker above lists `Writing/Fiction/Dune/Characters`. Everywhere else, such
 as the `work` property, a placeholder's options, or a `property:work=` Capture
 target, the pick stays a link. A link with display text or a
 heading, like `[[Fiction/Dune|The saga]]`, names `Dune` as well. Text that is
-not a single link is written as it is.
+not a single wikilink is written as it is.
 
 A placeholder that depends on a pick asks after it. In the
 [one-page input form](/docs/Advanced/onePageInputs/), the form asks for `work`,
-and QuickAdd opens the dependent FILE picker after you submit. In the
-one-prompt-at-a-time flow, the folder is resolved before the template, so put
-the definition, `{{FIELD:work|name:work}}`, in the folder and reuse
-`{{VALUE:work}}` in the template.
+and QuickAdd opens the dependent FILE picker after you submit. A `|link` picker
+also opens after the form.
 
 To reuse a [FILE](/docs/FormatSyntax/#file) pick, repeat the same
 `{{FILE:...|name:<id>}}` placeholder. Each copy writes the one pick in its own
