@@ -29,7 +29,8 @@ prompts, and in text and textarea fields on the
 [one-page input form](/docs/ControllingPrompts/#one-form-instead-of-many-prompts).
 Field and pick-list widgets keep their own inline suggestions. The
 [math prompt](/docs/FormatSyntax/#mvalue) (`{{MVALUE}}`) suggests LaTeX
-commands instead.
+commands instead. A script can turn the triggers off for its own prompts with
+[`builtinSuggestions: false`](/docs/QuickAddAPI/#input-prompt-suggestions).
 :::
 
 ### Search your tags: `#` {#tag-search}

@@ -77,6 +77,7 @@ Opens a one-page modal to collect multiple inputs in one go. Values already pres
 - `displayOptions` (`string[]` or `(value, index, options) => string`): the text shown for each option, like the `displayItems` of `suggester()`. An option without a display text shows the option itself.
 - `numericConfig` (`{ min?: number; max?: number; step?: number }`), `sliderConfig` (`{ min: number; max: number; step?: number }`), and `dateFormat` (string).
 - `optional` (boolean): the field may be left empty.
+- `suggest`, `builtinSuggestions` and `preview` (for `text` and `textarea`): completions as the user types and a live preview under the field, as in `inputPrompt`. See [Suggestions and a live preview](#input-prompt-suggestions).
 - `suggesterConfig` (object, for `suggester`):
   - `allowCustomInput` (boolean): accept text that is not one of `options`. Defaults to `true`.
   - `caseSensitive` (boolean): match options in the same case only.
@@ -232,7 +233,7 @@ const { lead, attendees } = await quickAddApi.requestInputs([
 
 In a note body, a `{{VALUE}}` token writes an object answer with `String()`. In YAML frontmatter, objects with circular references such as `TFile` fail property serialization and write empty values. When a template uses the answer, pass strings as `options` and use `displayOptions` for the labels.
 
-### `inputPrompt(header: string, placeholder?: string, value?: string, options?: { cursorAtEnd?: boolean, suggest?: Function, preview?: Function, imagePaste?: { sourcePath?: string } }): Promise<string>`
+### `inputPrompt(header: string, placeholder?: string, value?: string, options?: { cursorAtEnd?: boolean, suggest?: Function, builtinSuggestions?: boolean, preview?: Function, imagePaste?: { sourcePath?: string } }): Promise<string>`
 Opens a prompt that asks for text input.
 
 **Parameters:**
@@ -241,6 +242,7 @@ Opens a prompt that asks for text input.
 - `value`: (Optional) Default value
 - `options.cursorAtEnd`: (Optional) When `true`, places the caret after the default value instead of selecting it
 - `options.suggest`: (Optional) Offers completions as the user types. See [Suggestions and a live preview](#input-prompt-suggestions).
+- `options.builtinSuggestions`: (Optional) Set to `false` to turn off QuickAdd's own `[[` and `#` suggestions in this prompt. Defaults to `true`.
 - `options.preview`: (Optional) Shows what the text will do, below the field. See [Suggestions and a live preview](#input-prompt-suggestions).
 - `options.imagePaste`: (Optional) Accept pasted or dropped images. QuickAdd saves each image as a vault attachment and inserts an embed link at the caret, except a vault image included in a file drop, which is embedded in place without copying. Clipboard text wins on paste. Image files win on drop because file managers also provide the filesystem path as text. Dropped images keep a sanitized original file name. Only enable this when the value flows into note content. File name and path prompts never accept images because an embed link would corrupt the path. `sourcePath` is the note path the link will live in when known. Omit it to get vault-root links that resolve from anywhere.
 
@@ -268,7 +270,7 @@ try {
 
 #### Suggestions and a live preview {#input-prompt-suggestions}
 
-`suggest` and `preview` are functions you pass to `inputPrompt` or `wideInputPrompt`. QuickAdd calls `suggest` as the user types, and `preview` when the prompt opens and whenever the text changes. Both can be async: only the answer for the latest text is shown.
+`suggest` and `preview` are functions you pass to `inputPrompt` or `wideInputPrompt`, or set on a `text` or `textarea` field of [`requestInputs`](#requestinputs). QuickAdd calls `suggest` as the user types, and `preview` when the prompt or form opens and whenever the text changes. Both can be async: only the answer for the latest text is shown.
 
 Return strings from `suggest` to complete the whole field:
 
@@ -318,7 +320,30 @@ module.exports = async ({ quickAddApi, variables, obsidian: { moment } }) => {
 };
 ```
 
-Both functions receive:
+In a form, each field takes its own functions:
+
+```javascript
+const people = ["Ann", "Bob"];
+
+const { line, start } = await quickAddApi.requestInputs([
+	{
+		id: "line",
+		label: "Meeting",
+		type: "text",
+		suggest: ({ matchBefore }) => {
+			const person = matchBefore(/\B@(\w*)/);
+			return person && people
+				.filter((name) => name.toLowerCase().startsWith(person[1].toLowerCase()))
+				.map((name) => ({ label: name, insertText: `@${name} `, replace: person }));
+		},
+		preview: ({ value }) => value && `Creates: ${value}`,
+		builtinSuggestions: false,
+	},
+	{ id: "start", label: "Start", type: "text" },
+]);
+```
+
+Both functions receive the text of their own field, not of the form's other fields:
 
 | Property | Value |
 | --- | --- |
@@ -339,13 +364,13 @@ Both functions receive:
 
 `preview` returns a string or a DOM node. Return nothing or an empty string to hide the preview.
 
-**Keyboard:** While the list is open, **↑** and **↓** move through it, **Enter** and **Tab** pick the highlighted row, and **Escape** closes the list but not the prompt. The keys work as usual again once it is closed.
+**Keyboard:** While the list is open, **↑** and **↓** move through it, **Enter** and **Tab** pick the highlighted row, and **Escape** closes the list but not the prompt. **Ctrl/Cmd+Enter** submits, also while the list is open. The keys work as usual again once it is closed.
 
-**QuickAdd's own suggestions:** [Notes after `[[` and tags after `#`](/docs/SuggesterSystem/) show whenever `suggest` has nothing to offer: it returns nothing, `false` or an empty array.
+**QuickAdd's own suggestions:** [Notes after `[[` and tags after `#`](/docs/SuggesterSystem/) show whenever `suggest` has nothing to offer: it returns nothing, `false` or an empty array. If those characters mean something else in your text, set `builtinSuggestions: false`. Then only `suggest` fills the list, and without a `suggest` the field has no list.
 
 If one of the functions throws or rejects, or a suggestion has no label or a `replace` outside the text, QuickAdd shows the error once and the prompt keeps working. When a run's prompts are answered outside Obsidian, as with the [CLI](/docs/Advanced/CLI/), neither function is called.
 
-### `wideInputPrompt(header: string, placeholder?: string, value?: string, options?: { cursorAtEnd?: boolean, suggest?: Function, preview?: Function, imagePaste?: { sourcePath?: string } }): Promise<string>`
+### `wideInputPrompt(header: string, placeholder?: string, value?: string, options?: { cursorAtEnd?: boolean, suggest?: Function, builtinSuggestions?: boolean, preview?: Function, imagePaste?: { sourcePath?: string } }): Promise<string>`
 Opens a wider prompt for longer text input (multi-line).
 
 **Parameters:** Same as `inputPrompt`, including every option.

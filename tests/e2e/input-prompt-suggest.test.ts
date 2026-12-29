@@ -122,6 +122,46 @@ it("keeps [[ and # working beside a script that filters its own list", async () 
 	expect(await answer()).toBe("pending");
 });
 
+it.each(["inputPrompt", "wideInputPrompt"] as const)("%s: builtinSuggestions: false keeps QuickAdd's lists off, whatever suggest does", async (method) => {
+	const { obsidian, sandbox } = getContext();
+	await seedVaultFile(obsidian, sandbox, "Household budget.md", "#household");
+	const open = async (options: string) => {
+		await page(`(() => {
+			window.__qaAnswer = "pending";
+			void app.plugins.plugins.quickadd.api.${method}("Meeting", "", "", ${options})
+				.then((answer) => { window.__qaAnswer = answer; }, () => { window.__qaAnswer = "cancelled"; });
+			return true;
+		})()`);
+		await waitForElement(obsidian, FIELD);
+	};
+	const role = () => page<string | null>(`document.querySelector(${jsLiteral(FIELD)}).getAttribute("role")`);
+
+	await open("{ suggest: () => [] }");
+	await insertText(obsidian, "pans #househ");
+	await expect.poll(rows, POLL_OPTS).toEqual(["#household"]);
+	expect(await role()).toBe("combobox");
+	// The list is open: it keeps Enter for the pick, and leaves Mod+Enter to the prompt.
+	await pressKey(obsidian, "Enter", true);
+	await expect.poll(answer, POLL_OPTS).toBe("pans #househ");
+
+	for (const { suggest, expectedRole } of [
+		{ suggest: "", expectedRole: null },
+		{ suggest: "suggest: () => [],", expectedRole: "combobox" },
+		{ suggest: 'suggest: () => { throw new Error("broken script"); },', expectedRole: "combobox" },
+	]) {
+		await open(`{ ${suggest} builtinSuggestions: false }`);
+		for (const text of ["pans #househ", " [[Household bud"]) {
+			await insertText(obsidian, text);
+			// Longer than the list's debounce.
+			await obsidian.sleep(300);
+			expect(await rows(), `${suggest} after ${text}`).toEqual([]);
+		}
+		expect(await role(), suggest).toBe(expectedRole);
+		await pressKey(obsidian, "Enter", true);
+		await expect.poll(answer, POLL_OPTS).toBe("pans #househ [[Household bud");
+	}
+});
+
 it("leaves [[ to QuickAdd's note suggestions, in one list", async () => {
 	const { obsidian, sandbox } = getContext();
 	await seedVaultFile(obsidian, sandbox, "Household budget.md", "# Budget");

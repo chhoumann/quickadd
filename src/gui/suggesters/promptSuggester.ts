@@ -1,4 +1,4 @@
-import type { App } from "obsidian";
+import type { App, Scope } from "obsidian";
 import type { InputPromptRange, InputPromptSuggest, InputPromptSuggestion } from "../../types/inputPrompt";
 import { readInputPromptContext } from "../inputPromptContext";
 import { TextInputSuggest } from "./suggest";
@@ -36,8 +36,10 @@ export class PromptSuggester extends TextInputSuggest<Offer> {
 		app: App,
 		inputEl: HTMLInputElement | HTMLTextAreaElement,
 		private readonly sources: readonly InputPromptSuggest[],
+		/** Gets the keys the open list has no use for, such as a form's Mod+Enter. */
+		parentScope?: Scope,
 	) {
-		super(app, inputEl);
+		super(app, inputEl, parentScope);
 		this.acceptOn("Tab");
 		this.cursorDocument = inputEl.ownerDocument;
 		this.cursorDocument.addEventListener("selectionchange", this.cursorListener);

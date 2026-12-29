@@ -235,6 +235,42 @@ describe.each(prompts)("$name suggestions", ({ Prompt }) => {
 		expect(logged.logWarning).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		{ how: "gives nothing", suggest: () => undefined, warnings: 0 },
+		{ how: "gives an empty array", suggest: () => [], warnings: 0 },
+		{ how: "throws", suggest: () => { throw new Error("broken script"); }, warnings: 1 },
+		{ how: "rejects", suggest: () => Promise.reject(new Error("broken script")), warnings: 1 },
+		{ how: "returns a string", suggest: () => "Rent" as never, warnings: 1 },
+	])("keeps QuickAdd's tags off with builtinSuggestions: false when suggest $how", async ({ suggest, warnings }) => {
+		const { input, outcome } = open(Prompt, { suggest, builtinSuggestions: false });
+		await type(input, "#vault");
+		expect(rows()).toEqual([]);
+		expect(logged.logWarning).toHaveBeenCalledTimes(warnings);
+		await press(input, "Enter", { ctrlKey: true });
+		expect(outcome).toHaveBeenCalledWith({ answer: "#vault" });
+	});
+
+	it("still shows the script's own suggestions with builtinSuggestions: false", async () => {
+		const { input } = open(Prompt, { suggest: dates, builtinSuggestions: false });
+		await type(input, "^tod");
+		await press(input, "Enter");
+		expect(input.value).toBe("^today ");
+	});
+
+	it("is a plain text field when nothing suggests", async () => {
+		const { input } = open(Prompt, { builtinSuggestions: false });
+		await type(input, "#vault");
+		expect(rows()).toEqual([]);
+		expect(input.getAttribute("role")).toBeNull();
+		expect(input.getAttribute("aria-haspopup")).toBeNull();
+	});
+
+	it.each([undefined, null, 0, "false"])("takes only false for off, not %j", async (builtinSuggestions) => {
+		const { input } = open(Prompt, { builtinSuggestions: builtinSuggestions as never });
+		await type(input, "#vault");
+		expect(rows()).toEqual(["#vault-tag"]);
+	});
+
 	it("shows the script's suggestions instead of QuickAdd's, in the one list", async () => {
 		const { input } = open(Prompt, { suggest: ({ value }) => value.startsWith("mine") && ["my row"] });
 		await type(input, "#vault");

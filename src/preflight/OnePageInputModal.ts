@@ -15,7 +15,8 @@ import {
 	stylePeekButton,
 } from "src/gui/promptPeek/stylePeekButton";
 import { PEEK_SHORTCUT_KEY } from "src/gui/promptShortcuts";
-import { PromptSuggester } from "src/gui/suggesters/promptSuggester";
+import { PromptPreview } from "src/gui/GenericInputPrompt/PromptPreview";
+import { attachPromptSuggester } from "src/gui/suggesters/attachPromptSuggester";
 import { vaultSuggestions } from "src/gui/suggesters/vaultSuggestions";
 import type { InputPromptSuggest } from "src/types/inputPrompt";
 import type { FieldGroup, FieldRequirement } from "./fieldRequirements";
@@ -33,6 +34,7 @@ import { DEFAULT_ONE_PAGE_FORM_TITLE, type OnePageFormHeader } from "./formHeade
 type OnePageFreeTextField = {
 	id: string;
 	el: HTMLInputElement | HTMLTextAreaElement;
+	preview?: PromptPreview;
 };
 
 type RequirementRun = {
@@ -149,6 +151,7 @@ export class OnePageInputModal extends Modal {
 				const target = this.insertTarget();
 				if (!target) return;
 				this.result.set(target.id, value);
+				target.preview?.update();
 				this.updatePreviewDebounced();
 			},
 			persistDraft: () => {},
@@ -460,9 +463,9 @@ export class OnePageInputModal extends Modal {
 			publish: (control) => this.publishControl(control),
 			updatePreview: () => this.updatePreviewDebounced(),
 			decorateLabel: (requirement) => this.decorateLabel(requirement),
-			attachFreeText: (requirement, input) => {
+			attachFreeText: (requirement, input, container) => {
 				this.enableImagePaste(requirement, input);
-				this.attachFreeTextBehaviors(requirement, input);
+				this.attachFreeTextBehaviors(requirement, input, container);
 			},
 		}).render(req);
 	}
@@ -470,13 +473,21 @@ export class OnePageInputModal extends Modal {
 	private attachFreeTextBehaviors(
 		req: FieldRequirement,
 		el: HTMLInputElement | HTMLTextAreaElement,
+		container: HTMLElement,
 	): void {
-		const id = req.id;
-
-		const field: OnePageFreeTextField = { id, el };
+		const control = this.controlFor(req);
+		const field: OnePageFreeTextField = { id: req.id, el };
 		this.freeTextFields.push(field);
-		this.freeTextSuggestions ??= vaultSuggestions(this.app);
-		this.controlFor(req).suggesters.push(new PromptSuggester(this.app, el, this.freeTextSuggestions));
+		const suggester = attachPromptSuggester(this.app, el, req, () =>
+			(this.freeTextSuggestions ??= vaultSuggestions(this.app)), this.scope);
+		if (suggester) control.suggesters.push(suggester);
+		if (req.preview) {
+			// Its height moves the list, which belongs next to the field and its preview.
+			const preview = new PromptPreview(container, el, req.preview, () => suggester?.reposition());
+			field.preview = preview;
+			el.addEventListener("input", () => preview.update());
+			control.dispose.push(() => preview.destroy());
+		}
 		el.addEventListener("focus", () => {
 			this.lastFocusedFreeText = field;
 		});

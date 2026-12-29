@@ -693,6 +693,17 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 	display: none;
 }
 
+/* In the one-page form it lines up with its field, in the control column. */
+.quickAddModal.onePageInputModal .setting-item-control:has(> .qa-prompt-preview) {
+	flex-direction: column;
+	align-items: stretch;
+}
+
+.quickAddModal.onePageInputModal .setting-item-control > .qa-prompt-preview {
+	margin-top: 0;
+	text-align: start;
+}
+
 /* Without the baseline gap under an inline textarea, the preview sits as close
    to the wide prompt's field as to the single-line one. */
 .wideInputPromptInputEl:has(+ .qa-prompt-preview) {

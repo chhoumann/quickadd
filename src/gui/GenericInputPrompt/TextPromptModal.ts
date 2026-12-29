@@ -1,7 +1,8 @@
 import type { App } from "obsidian";
 import { ButtonComponent, Modal } from "obsidian";
 import type { TextComponent, TextAreaComponent } from "obsidian";
-import { PromptSuggester } from "../suggesters/promptSuggester";
+import { attachPromptSuggester } from "../suggesters/attachPromptSuggester";
+import type { PromptSuggester } from "../suggesters/promptSuggester";
 import { vaultSuggestions } from "../suggesters/vaultSuggestions";
 import { PromptPreview } from "./PromptPreview";
 import { InputPromptDraftHandler } from "../../utils/InputPromptDraftHandler";
@@ -80,11 +81,8 @@ export abstract class TextPromptModal<
 
 		this.display();
 		this.open();
-		const { suggest, linkSourcePath } = this.options ?? {};
-		this.suggester = new PromptSuggester(this.app, this.inputComponent.inputEl, [
-			...(suggest ? [suggest] : []),
-			...vaultSuggestions(this.app, linkSourcePath),
-		]);
+		this.suggester = attachPromptSuggester(this.app, this.inputComponent.inputEl, this.options ?? {}, () =>
+			vaultSuggestions(this.app, this.options?.linkSourcePath));
 	}
 
 	private display() {

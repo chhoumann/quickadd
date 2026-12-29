@@ -804,6 +804,8 @@ export class ConfirmationModal extends Modal {
 }
 
 export const Scope = class {
+  constructor(readonly parent?: { trigger(key: string, event?: any): unknown }) {}
+
   callbacks = new Map<string, (event: any) => unknown>();
 
   register(_hotkeys: any, key: any, callback?: any) {
@@ -815,7 +817,9 @@ export const Scope = class {
   }
 
   trigger(key: string, event: any = { isComposing: false }): unknown {
-    return this.callbacks.get(key)?.(event);
+    // Obsidian asks the parent scope for the keys this one does not handle.
+    const callback = this.callbacks.get(key);
+    return callback ? callback(event) : this.parent?.trigger(key, event);
   }
 };
 

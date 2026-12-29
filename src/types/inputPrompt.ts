@@ -74,18 +74,28 @@ export type InputPromptPreview = (
 	context: InputPromptContext,
 ) => MaybePromise<string | Node | false | null | undefined | void>;
 
-export interface InputPromptOptions {
-	cursorAtEnd?: boolean;
+/** What a script adds to a free-text field: a text prompt's, or one in a `requestInputs` form. */
+export interface TextFieldOptions {
 	/**
 	 * Suggests completions as the user types. While it has none to offer,
-	 * QuickAdd's own `[[` and `#` suggestions show as usual.
+	 * QuickAdd's own `[[` and `#` suggestions show, unless `builtinSuggestions`
+	 * is false.
 	 */
 	suggest?: InputPromptSuggest;
 	/**
-	 * Shows text or an element between the field and the buttons, from when the
-	 * prompt opens. Return nothing, or an empty string, to hide it.
+	 * QuickAdd's own suggestions, notes after `[[` and tags after `#`. On unless
+	 * this is `false`, for text where those characters mean something else.
+	 */
+	builtinSuggestions?: boolean;
+	/**
+	 * Shows text or an element under the field, from when the prompt or form
+	 * opens. Return nothing, or an empty string, to hide it.
 	 */
 	preview?: InputPromptPreview;
+}
+
+export interface InputPromptOptions extends TextFieldOptions {
+	cursorAtEnd?: boolean;
 	/**
 	 * The note the answer is written into. File suggestions link relative to
 	 * it, and a cancelled draft is kept for that note only.
