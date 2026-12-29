@@ -3,7 +3,7 @@ import { FIELD_VARIABLE_PREFIX } from "src/constants";
 import { attachCalendarToggle, createDatePicker } from "src/gui/date-picker/datePicker";
 import { FieldValueInputSuggest } from "src/gui/suggesters/FieldValueInputSuggest";
 import { FilePickerInputSuggest, type FilePickerOption } from "src/gui/suggesters/FilePickerInputSuggest";
-import { LinkPickerInputSuggest, type LinkPick } from "src/gui/suggesters/LinkPickerInputSuggest";
+import { LinkPickerInputSuggest } from "src/gui/suggesters/LinkPickerInputSuggest";
 import {
 	customSuggesterOption,
 	labelsMatch,
@@ -20,6 +20,7 @@ import { fieldLinkOptions, fieldSuggestions } from "src/utils/fieldSuggestions";
 import { decodeFileValue } from "src/utils/fileSyntax";
 import { basenameWithoutMdOrCanvas } from "src/utils/pathUtils";
 import type { FieldRequirement } from "./fieldRequirements";
+import { type Pick, Picks } from "./Picks";
 import { resolveDropdownInitialValue } from "./suggesterValueMapping";
 import { decodeDateToken, encodeDateToken } from "../utils/dateTokenCodec";
 import { namesExistingNote } from "src/engine/helpers/captureTargetResolution";
@@ -43,8 +44,8 @@ export interface FieldControl {
 	offers?: string;
 }
 
-/** The field as the answers make it, or the label of the first field that has to be answered. */
-type FieldOffer = { field: FieldRequirement } | { waitsFor: string };
+/** The field as the answers make it, or the label of the first field that has to be answered, if there is one. */
+type FieldOffer = { field: FieldRequirement } | { waitsFor: string | undefined };
 
 type SetValue = (value: string) => void;
 
@@ -383,52 +384,67 @@ export class OnePageFieldRenderer {
 		control.suggesters.push({ close: () => suggester?.close(), destroy: () => suggester?.destroy() });
 		if (!req.dependsOn) return;
 
-		// A suggestion belongs to the answers it was offered for. Typed text is the user's own.
-		let picked = false;
+		const picks = new Picks<Pick>(false);
+		// Clearing the text is an answer of the user's own too.
 		input.inputEl.addEventListener("input", (event) => {
-			picked = Boolean((event as CompletionInputEvent).fromCompletion);
+			const { value } = input.inputEl;
+			picks.choose({ value, label: value, isCustom: !(event as CompletionInputEvent).fromCompletion });
 		});
-		control.offer = (offer) => {
-			const waits = "waitsFor" in offer;
-			input.setDisabled(waits).setPlaceholder(waits ? waitingHint(offer.waitsFor) : (req.placeholder ?? ""));
-			if (picked) input.setValue("");
-			picked = false;
-			if (!waits) suggestFrom(offer.field);
+		this.followAnswers(control, input, req.placeholder ?? "", picks, (field) => {
+			if (field) suggestFrom(field);
+			input.setValue(picks.current[0]?.value ?? field?.defaultValue ?? "");
 			setValue(input.inputEl.value);
-		};
+		});
 	}
 
 	private renderLinkPickerField(req: FieldRequirement, starting: string, control: FieldControl, setValue: SetValue): void {
-		const { input, showPicks } = this.pickerRow(req, "Search notes...", `Choose note for ${req.label}`);
+		const placeholder = "Search notes...";
+		const { input, showPicks } = this.pickerRow(req, placeholder, `Choose note for ${req.label}`);
 		let field = req;
-		let chosen: LinkPick | undefined;
-		const show = (pick: LinkPick | undefined) => {
-			setValue(pick?.link ?? "");
-			showPicks(pick ? [{ label: pick.label, title: pick.link, remove: () => choose(undefined) }] : []);
-		};
-		const choose = (pick: LinkPick | undefined) => {
-			chosen = pick;
-			show(pick);
+		const picks = new Picks<Pick>(false);
+		const show = (pick: Pick | undefined) => {
+			setValue(pick?.value ?? "");
+			showPicks(pick ? [{ label: pick.label, title: pick.value, remove: () => {
+				picks.remove(pick);
+				show(undefined);
+			} }] : []);
 		};
 		const suggester = new LinkPickerInputSuggest(
 			this.app,
 			input.inputEl,
 			async () => fieldLinkOptions(this.app, await fieldSuggestions(this.app, specifierOf(field), this.app.workspace.getActiveFile())),
-			choose,
+			(pick) => {
+				picks.choose(pick);
+				show(pick);
+			},
 		);
 		control.suggesters.push(suggester);
-		choose(starting ? linkPick(this.app, starting) : undefined);
+		show(starting ? linkPick(this.app, starting) : undefined);
 		if (!req.dependsOn) return;
 
+		this.followAnswers(control, input, placeholder, picks, (offered) => {
+			input.setValue("");
+			if (offered) {
+				field = offered;
+				suggester.reload();
+			}
+			show(picks.current[0] ?? (offered?.defaultValue ? linkPick(this.app, offered.defaultValue) : undefined));
+		});
+	}
+
+	/** Has a field that depends on other answers offer what they make it. `show` gets that field, or nothing while it waits. */
+	private followAnswers(
+		control: FieldControl,
+		input: TextComponent,
+		placeholder: string,
+		picks: Picks<Pick>,
+		show: (field: FieldRequirement | undefined) => void,
+	): void {
 		control.offer = (offer) => {
-			const waits = "waitsFor" in offer;
-			input.setDisabled(waits).setPlaceholder(waits ? waitingHint(offer.waitsFor) : "Search notes...").setValue("");
-			if (waits) return show(undefined);
-			field = offer.field;
-			suggester.reload();
-			// A link of the property stays while the property has it, and is back when it has it again.
-			const isOffered = chosen && (!chosen.existing || field.options?.includes(chosen.link));
-			show(isOffered ? chosen : field.defaultValue ? linkPick(this.app, field.defaultValue) : undefined);
+			const field = "field" in offer ? offer.field : undefined;
+			input.setDisabled(!field).setPlaceholder("field" in offer ? placeholder : waitingHint(offer.waitsFor));
+			picks.offer(field?.options ?? [], field !== undefined && takesCustomPick(field));
+			show(field);
 		};
 	}
 
@@ -630,14 +646,12 @@ export class OnePageFieldRenderer {
 
 		let field = req;
 		let options = filePickerOptions(field);
-		const allowsCustomInput = () => field.suggesterConfig?.allowCustomInput ?? false;
-		// A pick stays with the files it was offered among, so it is back when they are.
-		const selected = new Set<string>();
 		const customOptions = new Map<string, FilePickerOption>();
-		const addCustomOption = (value: string): FilePickerOption => {
-			const existing = customOptions.get(value);
-			if (existing) return existing;
-			const option = {
+		const allOptions = () => [...options, ...(takesCustomPick(field) ? customOptions.values() : [])];
+		const picks = new Picks<FilePickerOption>(multiSelect);
+		picks.offer(field.options ?? [], takesCustomPick(field));
+		const customOption = (value: string): FilePickerOption => {
+			const option = customOptions.get(value) ?? {
 				value,
 				label: value,
 				path: field.newNoteName ? "New note" : "Custom value",
@@ -650,47 +664,35 @@ export class OnePageFieldRenderer {
 		// Only a provided value starts picked. The first file is not picked for
 		// the user: an untouched Submit would capture into a note they never
 		// chose, so a required picker blocks Submit until it has a pick.
-		if (starting && options.some((option) => option.value === starting)) {
-			selected.add(starting);
-		} else if (starting && allowsCustomInput()) {
+		const startingOption = options.find((option) => option.value === starting);
+		if (startingOption) {
+			picks.choose(startingOption);
+		} else if (starting && takesCustomPick(field)) {
 			const decoded = decodeFileValue(starting);
-			const customValue =
-				decoded.kind === "custom" ? decoded.text : starting;
-			addCustomOption(customValue);
-			selected.add(customValue);
+			picks.choose(customOption(decoded.kind === "custom" ? decoded.text : starting));
 		}
 
-		const picks = () => [...options, ...customOptions.values()].filter((option) => selected.has(option.value));
+		const pickedOptions = () => {
+			const values = new Set(picks.current.map(({ value }) => value));
+			return allOptions().filter(({ value }) => values.has(value));
+		};
 		const sync = () => {
-			const picked = picks();
+			const picked = pickedOptions();
 			control.fileSelections = picked.map((option) => option.value);
 			setValue(multiSelect ? control.fileSelections.join(", ") : (control.fileSelections[0] ?? ""));
-			showPicks(picked.map((option) => ({
-				label: option.label,
-				title: option.path,
-				remove: () => {
-					selected.delete(option.value);
-					sync();
-				},
-			})));
+			showPicks(picked.map((option) => ({ label: option.label, title: option.path, remove: () => remove(option) })));
 		};
-
-		const selectOption = (option: FilePickerOption) => {
-			const selectedOption = option.isCustom
-				? addCustomOption(option.value)
-				: option;
-			if (!multiSelect) selected.clear();
-			selected.add(selectedOption.value);
+		const remove = (option: FilePickerOption) => {
+			picks.remove(option);
 			sync();
 		};
 
 		input.inputEl.addEventListener("keydown", (event) => {
 			if (event.key !== "Backspace" || input.inputEl.value !== "") return;
-			const last = picks().at(-1);
+			const last = pickedOptions().at(-1);
 			if (!last) return;
 			event.preventDefault();
-			selected.delete(last.value);
-			sync();
+			remove(last);
 		});
 
 		let suggester: FilePickerInputSuggest | undefined;
@@ -698,11 +700,14 @@ export class OnePageFieldRenderer {
 			suggester = new FilePickerInputSuggest(
 				this.app,
 				input.inputEl,
-				() => [...options, ...customOptions.values()],
-				(value) => selected.has(value),
-				selectOption,
+				allOptions,
+				(value) => picks.current.some((pick) => pick.value === value),
+				(option) => {
+					picks.choose(option.isCustom ? customOption(option.value) : option);
+					sync();
+				},
 				multiSelect,
-				allowsCustomInput,
+				() => takesCustomPick(field),
 				req.newNoteName
 					? this.noteNameExists(req.newNoteName, options.map((option) => option.path))
 					: undefined,
@@ -714,28 +719,26 @@ export class OnePageFieldRenderer {
 		}
 
 		if (req.dependsOn) {
-			control.offer = (offer) => {
-				const waits = "waitsFor" in offer;
-				input.setDisabled(waits).setPlaceholder(waits ? waitingHint(offer.waitsFor) : placeholder).setValue("");
-				// Typed names are not files, so nothing tells whether the new folder has them.
-				for (const name of customOptions.keys()) selected.delete(name);
-				customOptions.clear();
-				if (waits) {
-					options = [];
-				} else {
-					field = offer.field;
-					options = filePickerOptions(field);
+			this.followAnswers(control, input, placeholder, picks, (offered) => {
+				input.setValue("");
+				options = offered ? filePickerOptions(offered) : [];
+				if (offered) {
+					field = offered;
 					input.inputEl.setAttribute("aria-label", nameOf(field));
 				}
 				sync();
 				suggester?.refresh();
-			};
+			});
 		}
 		sync();
 	}
 }
 
-const waitingHint = (label: string) => `Fill in “${label}” first`;
+/** Without a field to wait for, an answer leaves nothing to pick from, such as one with braces in it. */
+const waitingHint = (label: string | undefined) => label ? `Fill in “${label}” first` : "No options";
+
+/** Every FIELD takes a value of the user's own. A FILE does when it says so. */
+const takesCustomPick = ({ type, suggesterConfig }: FieldRequirement) => type !== "file-picker" || (suggesterConfig?.allowCustomInput ?? false);
 
 /** The `{{FIELD:...}}` specifier. A field that shares no name has it in its id. */
 function specifierOf({ id, fieldSpecifier }: FieldRequirement): string {

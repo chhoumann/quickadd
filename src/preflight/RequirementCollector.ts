@@ -11,7 +11,7 @@ import type { RunClocks } from "src/types/dateOrigin";
 import type { SettingsProvider } from "src/types/pluginContext";
 import type { ValueInputType } from "src/utils/valueSyntaxTypes";
 import { currentSelection } from "src/utils/currentFile";
-import { fieldLinks } from "src/utils/fieldSuggestions";
+import { fieldOptions } from "src/utils/fieldSuggestions";
 import { normalizeVaultPath } from "src/utils/pathUtils";
 import { getTemplateFile } from "src/utils/templateFolderUtils";
 import { hasTemplatePathSyntax } from "src/utils/templatePathSyntax";
@@ -218,9 +218,7 @@ export class RequirementCollector extends TokenPipeline {
 		const token = await this.marks.read(written, answers, write);
 		if (!token) return undefined;
 		const field = reuses.reduce((merged, reuse) => repeatRequirement(merged, reuse, context), requirementFor(token, context));
-		return field.picksLink && token.kind === "field"
-			? { ...field, options: await fieldLinks(this.app, token.specifier, context.activeFile) }
-			: field;
+		return token.kind === "field" ? { ...field, options: await fieldOptions(this.app, token.specifier, context.activeFile) } : field;
 	}
 
 	/**

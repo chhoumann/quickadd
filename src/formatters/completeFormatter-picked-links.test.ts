@@ -1,5 +1,6 @@
+import moment from "moment";
 import type { TFile } from "obsidian";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createChoiceExecutor } from "../../tests/helpers/createChoiceExecutor";
 import { createMemoryApp } from "../../tests/helpers/memoryApp";
 import { CompleteFormatter } from "./completeFormatter";
@@ -17,8 +18,9 @@ function relativePath(from: string, to: string): string {
 
 /** A vault with relative Markdown links, where two notes are named Dune. */
 function run() {
-	const { app } = createMemoryApp({ "Dune.md": "", "Works/Dune.md": "", "Works/Emma.md": "", "Old.md": '---\nwork: "[[Works/Dune]]"\n---\n' });
-	app.fileManager.generateMarkdownLink = (file: TFile, from: string) => `[${file.basename}](${relativePath(from, file.path)})`;
+	const memory = createMemoryApp({ "Dune.md": "", "Works/Dune.md": "", "Works/Emma.md": "", "Old.md": '---\nwork: "[[Works/Dune]]"\n---\n' });
+	const { app } = memory;
+	app.fileManager.generateMarkdownLink = (target: TFile, from: string) => `[${target.basename}](${relativePath(from, target.path)})`;
 	const executor = createChoiceExecutor();
 	executor.promptProvider = {
 		suggester: async () => "Works/Dune.md",
@@ -29,7 +31,7 @@ function run() {
 		formatter.setPromptRunContext({ destination: path, destinationKind: "file" });
 		return formatter.formatFileContent(text);
 	};
-	return { executor, write };
+	return { ...memory, executor, write };
 }
 
 it("links the picked note, not one of its name in the vault root, from every note it is written in", async () => {
@@ -51,4 +53,16 @@ it("leaves a link that was typed as it is", async () => {
 	executor.variables.set("note", "[Dune](Dune.md)");
 
 	expect(await write("Works/Log.md", "{{VALUE:note}}")).toBe("[Dune](Dune.md)");
+});
+
+it("links the current note, its section and today's note from the note they are written in", async () => {
+	vi.stubGlobal("moment", moment);
+	const { spies, file, write } = run();
+	spies.workspace.getActiveFile.mockReturnValue(file("Works/Dune.md"));
+	spies.plugins.plugins["periodic-notes"] = { settings: { daily: { enabled: true, folder: "Works", format: "[Emma]" } } };
+	const text = "{{LINKCURRENT}} {{LINKSECTION}} {{DAILY|link}}";
+
+	expect(await write("Works/Log.md", text)).toBe("[Dune](Dune.md) [Dune](Dune.md) [Emma](Emma.md)");
+	expect(await write("Logs/2026/May.md", text)).toBe("[Dune](../../Works/Dune.md) [Dune](../../Works/Dune.md) [Emma](../../Works/Emma.md)");
+	vi.unstubAllGlobals();
 });

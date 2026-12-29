@@ -53,8 +53,11 @@ export function fieldLinkOptions(app: App, { values, defaultValue, preselected }
 	return linkOptions(app, [...values, ...preselected], defaultValue === undefined ? undefined : values[0]);
 }
 
-/** The links a `|link` FIELD's property already has, as a pick of each writes it. */
-export async function fieldLinks(app: App, specifier: string, activeFile: TFile | null): Promise<string[]> {
-	const options = fieldLinkOptions(app, await fieldSuggestions(app, specifier, activeFile));
-	return options.filter(({ existing }) => existing).map((option) => pickedLink(app, [option], option.key, ""));
+/** The property's values as the form stores a pick of each: for a `|link` FIELD, the link it writes. */
+export async function fieldOptions(app: App, specifier: string, activeFile: TFile | null): Promise<string[]> {
+	const suggestions = await fieldSuggestions(app, specifier, activeFile);
+	if (FieldSuggestionParser.parse(specifier).output !== "link") return suggestions.values;
+	return fieldLinkOptions(app, suggestions)
+		.filter(({ existing }) => existing)
+		.map((option) => pickedLink(app, [option], option.key, ""));
 }

@@ -267,7 +267,7 @@ export class CompleteFormatter extends Formatter {
 		const file = currentFile(this.app, this.choiceExecutor);
 		if (!file) return null;
 
-		return this.app.fileManager.generateMarkdownLink(file, "");
+		return this.app.fileManager.generateMarkdownLink(file, this.getLinkSourcePath() ?? "");
 	}
 
 	protected missingCurrentNoteMessage(inApp: string): string {

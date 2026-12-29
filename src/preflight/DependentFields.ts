@@ -3,7 +3,7 @@ import { isBlank } from "./answerMarks";
 import type { FieldDependency, FieldRequirement } from "./fieldRequirements";
 
 interface DependentFieldsHost {
-	/** The form's fields. Each comes after the ones it depends on. */
+	/** The fields the form asks. Each comes after the ones it depends on. */
 	fields(): readonly FieldRequirement[];
 	/** The answers so far, as the run will have them. */
 	answers(): Map<string, unknown>;
@@ -15,7 +15,6 @@ interface DependentFieldsHost {
 export class DependentFields {
 	/** Each dependent field as the answers make it. One that waits for an answer is not here. */
 	private readonly answered = new Map<string, FieldRequirement>();
-	private readonly repeats = new Set<string>();
 	/** What each was last read with, and gave. Reading one goes through every file in the vault, too slow for each key typed elsewhere. */
 	private readonly lastReads = new Map<FieldDependency, { inputs: string; resolved: FieldRequirement | undefined }>();
 	private refreshes = 0;
@@ -31,8 +30,16 @@ export class DependentFields {
 	}
 
 	/** Whether an earlier field asks for the same thing. The run asks once, so the form does too. */
-	isRepeat(id: string): boolean {
-		return this.repeats.has(id);
+	isRepeat(field: FieldRequirement): boolean {
+		const key = this.runKey(field);
+		const fields = this.host.fields();
+		return key !== undefined && fields.slice(0, fields.indexOf(field)).some((earlier) => this.runKey(earlier) === key);
+	}
+
+	/** What the run knows `field` by, or undefined while that waits for an answer. */
+	private runKey(field: FieldRequirement): string | undefined {
+		const current = this.current(field);
+		return current?.answerKey ?? current?.id;
 	}
 
 	/** The first field that `field` needs an answer to. */
@@ -88,7 +95,6 @@ export class DependentFields {
 	}
 
 	private keep(field: FieldRequirement, resolved: FieldRequirement | undefined): void {
-		this.repeats.delete(field.id);
 		if (!resolved) {
 			this.answered.delete(field.id);
 			return;
@@ -96,8 +102,5 @@ export class DependentFields {
 		// What the answers do not decide stays as the form has it.
 		const { id, optional, group, pathContext } = field;
 		this.answered.set(id, { ...resolved, id, optional, group, pathContext, answerKey: resolved.id });
-		const fields = this.host.fields();
-		const earlier = fields.slice(0, fields.indexOf(field)).map((other) => this.current(other));
-		if (earlier.some((other) => (other?.answerKey ?? other?.id) === resolved.id)) this.repeats.add(id);
 	}
 }

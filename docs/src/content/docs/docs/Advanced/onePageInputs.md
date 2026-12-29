@@ -139,7 +139,8 @@ pov: {{FILE:Writing/Fiction/{{VALUE:work}}/Characters|label:pov|multi|link}}
 ```
 
 - The `pov` field waits until `work` has an answer. Then it lists that work's files.
-- When you change `work`, `pov` lists the new work's files, and picks that are not among them are removed. They come back if you pick the first work again.
+- When you change `work`, `pov` lists the new work's files. A pick stays if it is still listed. If not, it is left out, and it returns if you go back to a work that has it. This holds for every picker, with or without `|multi`.
+- A value you typed yourself stays, as long as the picker accepts typed values.
 - A field that depends on others comes after them in the form.
 - If you submit while a field still waits, QuickAdd asks for it after the form.
 - Text, date and pick-list placeholders that hold another answer, such as `{{VALUE:title|default:{{VALUE:work}}}}`, are still asked after the form.

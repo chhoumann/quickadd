@@ -95,7 +95,7 @@ export class OnePageInputModal extends Modal {
 	private readonly fieldAnchors = new Map<string, Comment>();
 	private readonly fieldControls = new Map<FieldRequirement, FieldControl>();
 	private readonly dependents = new DependentFields({
-		fields: () => this.requirements,
+		fields: () => this.requirements.filter(({ id }) => this.isAsked(id)),
 		answers: () => {
 			const answers = new Map(this.runVariables);
 			storeFormAnswers(answers, this.activeRequirements, this.collectAnswers(), this.picksOf);
@@ -359,19 +359,26 @@ export class OnePageInputModal extends Modal {
 		// A FIELD that has a name keeps it for every answer, so what it reads from tells its offers apart.
 		const offers = field ? `${field.answerKey} ${field.fieldSpecifier ?? ""}` : "";
 		if (!field || control.offers !== offers) {
-			control.offer?.(field ? { field } : { waitsFor: this.dependents.waitsFor(req)?.label ?? "" });
+			control.offer?.(field ? { field } : { waitsFor: this.dependents.waitsFor(req)?.label });
 			control.offers = offers;
 		}
 		for (const element of control.elements) {
-			element.hidden = !this.isFieldVisible(req.id);
 			element.querySelector(".setting-item-name")?.replaceChildren(this.decorateLabel(field ?? req));
+		}
+		// It can now ask for the same as another field, or no longer.
+		this.hideFields();
+	}
+
+	private hideFields(): void {
+		for (const [id, elements] of this.fieldElements) {
+			for (const element of elements) element.hidden = !this.isFieldVisible(id);
 		}
 	}
 
 	private isFieldVisible(id: string): boolean {
 		const field = this.requirements.find((req) => req.id === id);
 		// What a repeat asks for is answered too, by the earlier field.
-		return field !== undefined && !this.dependents.isRepeat(id) && this.isAsked(id) && canResolve(field, (needed) => this.isAsked(needed));
+		return field !== undefined && this.isAsked(id) && !this.dependents.isRepeat(field) && canResolve(field, (needed) => this.isAsked(needed));
 	}
 
 	/** Whether the form asks for `id` with the notes picked so far, as far as that is up to the field itself. */
@@ -384,9 +391,7 @@ export class OnePageInputModal extends Modal {
 
 	private updateFieldVisibility(updatePreview = true): void {
 		this.updateFieldMetadata();
-		for (const [id, elements] of this.fieldElements) {
-			for (const element of elements) element.hidden = !this.isFieldVisible(id);
-		}
+		this.hideFields();
 		for (const control of this.fieldControls.values()) {
 			if (this.requirements.includes(control.requirement) && this.isFieldVisible(control.requirement.id)) continue;
 			for (const suggester of control.suggesters) suggester.close();

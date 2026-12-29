@@ -5,13 +5,6 @@ import { matchWithAliases } from "./rankMatches";
 import { TextInputSuggest } from "./suggest";
 import { renderHighlightRanges } from "./utils";
 
-export interface LinkPick {
-	link: string;
-	label: string;
-	/** Whether the property has this link already. Any other note is the user's own choice. */
-	existing: boolean;
-}
-
 interface LinkRow {
 	/** The option's key, or the typed name of a note that does not exist. */
 	item: string;
@@ -36,7 +29,8 @@ export class LinkPickerInputSuggest extends TextInputSuggest<LinkRow> {
 		app: App,
 		inputEl: HTMLInputElement,
 		private readonly loadOptions: () => Promise<LinkOption[]>,
-		private readonly onPick: (pick: LinkPick) => void,
+		/** `value` is the link. It is the user's own when the property does not have it yet. */
+		private readonly onPick: (pick: { value: string; label: string; isCustom: boolean }) => void,
 	) {
 		super(app, inputEl);
 		inputEl.addEventListener("blur", this.dropOptions);
@@ -90,7 +84,8 @@ export class LinkPickerInputSuggest extends TextInputSuggest<LinkRow> {
 
 	selectSuggestion({ item, option }: LinkRow): void {
 		// The note's own path is not known yet. The run writes the link again from there.
-		this.onPick({ link: pickedLink(this.app, option ? [option] : [], item, ""), label: option?.label ?? item, existing: option?.existing ?? false });
+		const value = pickedLink(this.app, option ? [option] : [], item, "");
+		this.onPick({ value, label: option?.label ?? item, isCustom: !option?.existing });
 		this.inputEl.value = "";
 		this.close();
 	}

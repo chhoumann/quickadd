@@ -12,6 +12,7 @@ import type * as FilePicker from "src/gui/suggesters/FilePickerInputSuggest";
 import type * as LinkPicker from "src/gui/suggesters/LinkPickerInputSuggest";
 import { DEFAULT_SETTINGS } from "src/settings";
 import { settingsStore } from "src/settingsStore";
+import { FieldSuggestionCache } from "src/utils/FieldSuggestionCache";
 import { createCaptureChoice, createMacroChoice, createTemplateChoice } from "src/types/choices/createChoice";
 import type IChoice from "src/types/choices/IChoice";
 import { createNestedChoiceCommand } from "src/types/macros/createCommand";
@@ -143,6 +144,7 @@ beforeEach(() => {
 	ensureObsidianDomPolyfills();
 	vi.stubGlobal("moment", moment);
 	suggesters.clear();
+	FieldSuggestionCache.getInstance().clear();
 	notices.length = 0;
 	asked = [];
 	const open = OnePageInputModal.prototype.open;
@@ -259,19 +261,106 @@ describe("a FILE picker whose folder holds another field's pick", () => {
 		expect(chips("pov")).toEqual(["Paul"]);
 	});
 
-	it("drops a typed name with the folder it was typed for", async () => {
-		await openForm(captureOf("{{VALUE:work}} {{FILE:Writing/Fiction/{{VALUE:work}}/Characters|label:pov|custom|multi}}"));
-		type("work", "Dune");
-		await settled();
-		await pick("pov", "Chani");
-		expect(chips("pov")).toEqual(["Chani"]);
-
-		type("work", "Emma");
+	it("says so when an answer leaves no folder to read, which the run asks nothing for either", async () => {
+		await openForm(captureOf(`{{VALUE:work}} ${POV}`));
+		type("work", "{{VALUE:x}}");
 		await settled();
 
-		expect(chips("pov")).toEqual([]);
-		expect(await offered("pov")).toEqual(["Harriet"]);
+		expect([input("pov").disabled, input("pov").placeholder]).toEqual([true, "No options"]);
+		submit();
+		await done;
+		expect(asked).toEqual([]);
 	});
+});
+
+// One rule for every kind of picker: a pick shows while it is offered, and the user's own value while those are taken.
+describe.each([
+	["a FIELD", "{{FIELD:work|folder:{{VALUE:folder}}}}", "[[Shared]]", "[[OnlyB]]"],
+	["a FIELD |link", "{{FIELD:work|folder:{{VALUE:folder}}|link}}", "Shared", "OnlyB"],
+	["a FILE", "{{FILE:{{VALUE:folder}}|label:work|type:any|custom}}", "Shared", "OnlyB"],
+	["a FILE |multi", "{{FILE:{{VALUE:folder}}|label:work|type:any|custom|multi}}", "Shared", "OnlyB"],
+])("a pick in %s, when the answer it depends on changes", (kind, placeholder, shared, onlyB) => {
+	const isFile = kind.startsWith("a FILE");
+	// A FILE offers the same file for a folder and one inside it. A FIELD offers the same value for two folders.
+	const [A, B] = isFile ? ["Both/A", "Both"] : ["A", "B"];
+	const scene = (work: string) => `---\nwork: "[[${work}]]"\n---\n`;
+	const NOTES: Record<string, string> = isFile
+		? { "Both/A/Shared.md": "", "Both/OnlyB.md": "", "Elsewhere/OnlyC.md": "" }
+		: { "A/1.md": scene("Shared"), "A/2.md": scene("OnlyA"), "B/1.md": scene("Shared"), "B/2.md": scene("OnlyB"), "Elsewhere/3.md": scene("OnlyC") };
+	const picked = () => kind === "a FIELD" ? [input("work").value].filter(Boolean) : chips("work");
+	const go = async (folder: string) => {
+		type("folder", folder);
+		await settled();
+	};
+	const own = async (text: string) => {
+		if (kind !== "a FIELD") return pick("work", text);
+		type("work", text);
+		await settled();
+	};
+	const open = () => openForm(captureOf(`{{VALUE:folder}} ${placeholder}`), NOTES);
+
+	it("stays when the new answer offers it too, and is submitted", async () => {
+		const { read } = await open();
+		await go(A);
+		await pick("work", "Shared");
+		await go(B);
+
+		expect(picked()).toEqual([shared]);
+		submit();
+		await done;
+		expect(read("Inbox.md")).toContain("Shared");
+		expect(asked).toEqual([]);
+	});
+
+	it("goes when it is not offered, and is back when it is, also after another pick", async () => {
+		await open();
+		await go(B);
+		await pick("work", "OnlyB");
+		await go("Elsewhere");
+		expect(picked()).toEqual([]);
+		await pick("work", "OnlyC");
+		await go("");
+		expect(picked()).toEqual([]);
+
+		await go(B);
+		expect(picked()).toEqual([onlyB]);
+	});
+
+	it("does not come back once it is replaced or removed", async () => {
+		await open();
+		await go(B);
+		await pick("work", "OnlyB");
+		if (kind === "a FIELD") type("work", "");
+		else row("work").querySelector("button")?.click();
+		await go("Elsewhere");
+		await go(B);
+
+		expect(picked()).toEqual([]);
+	});
+
+	it("stays when it is the user's own", async () => {
+		await open();
+		await go(A);
+		await own("Mine");
+		await go(B);
+
+		expect(picked()).toEqual(["Mine"]);
+	});
+});
+
+it("keeps a typed file name only for a folder that takes one", async () => {
+	await openForm(captureOf("{{VALUE:work}} {{FILE:Writing/Fiction/{{VALUE:work}}/Characters|label:pov|multi}}"));
+	type("work", "Neuromancer");
+	await settled();
+	// A folder without files takes a name instead.
+	await pick("pov", "Case");
+	type("work", "Emma");
+	await settled();
+	expect(chips("pov")).toEqual([]);
+
+	type("work", "Neuromancer");
+	await settled();
+	expect(chips("pov")).toEqual(["Case"]);
 });
 
 describe("a list that is open while the answer it depends on changes", () => {
@@ -471,6 +560,30 @@ describe("placeholders that turn out to be the same one", () => {
 		await settled();
 		expect(labels()).toEqual(["work", "pov"]);
 		await pick("pov", "Paul");
+		submit();
+		await done;
+
+		expect(read("Inbox.md")).toBe("Dune Paul Paul");
+		expect(asked).toEqual([]);
+	});
+
+	it.each([
+		["the folder comes from an answer first", "{{VALUE:work}}", "Dune"],
+		["the folder is written out first", "Dune", "{{VALUE:work}}"],
+	])("are one field when %s", async (_name, first, second) => {
+		const pov = (work: string) => `{{FILE:Writing/Fiction/${work}/Characters|label:pov|multi}}`;
+		const { read } = await openForm(captureOf(`{{VALUE:work}} ${pov(first)} ${pov(second)}`));
+		expect(labels()).toEqual(["work", "pov", "pov"]);
+		type("work", "Dune");
+		await settled();
+		expect(labels()).toEqual(["work", "pov"]);
+		await pick("pov", "Paul");
+
+		type("work", "Emma");
+		await settled();
+		expect(labels()).toEqual(["work", "pov", "pov"]);
+		type("work", "Dune");
+		await settled();
 		submit();
 		await done;
 
