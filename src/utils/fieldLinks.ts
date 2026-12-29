@@ -1,15 +1,9 @@
 import type { App, TFile } from "obsidian";
 import { buildFileDisplayInfos, fileLinkNameFromPath } from "./fileSyntax";
-import { parseLink, toWikiLink } from "./linkWrap";
+import { linkPath, parseLink, toWikiLink } from "./linkWrap";
 
 /** How `{{FIELD:...}}` writes its answer: `|link` as a link, `|text` as a link's text. */
 export type FieldOutput = "link" | "text";
-
-/** The note a value names: a link's target without its heading or block, or the plain text. */
-function linkPath(value: string): string {
-	const link = parseLink(value);
-	return (link ? link.path.split("#")[0] : value).trim();
-}
 
 /** `|text`: a link becomes the text it shows, its alias or else its note's name. Other values are unchanged. */
 export function linkText(value: string): string {

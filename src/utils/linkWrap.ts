@@ -1,12 +1,10 @@
-/** Wrap a value as an Obsidian wikilink for |multi:linklist, idempotently. */
-export function toWikiLink(value: string): string {
-	const trimmed = value.trim();
-	if (!trimmed) return trimmed;
-	return /^\[\[.*\]\]$/.test(trimmed) ? trimmed : `[[${trimmed}]]`;
-}
+import { fileLinkNameFromPath } from "./fileSyntax";
 
 const WIKILINK = /^!?\[\[([^\]|]+)(?:\|([^\]]*))?\]\]$/;
-const MARKDOWN_LINK = /^!?\[([^\]]*)\]\((.+)\)$/;
+/** Brackets in the text are escaped or, as Obsidian writes them, in pairs: `[Dune [1965]](Dune%20[1965].md)`. A pair with `(` after it is a link of its own. */
+const MARKDOWN_LINK = /^!?\[((?:\\.|[^\\[\]]|\[(?:\\.|[^\\[\]])*\](?!\())*)\]\((.+)\)$/;
+const LINK_TITLE = /\s"[^"]*"$/;
+const URL_SCHEME = /^[a-z][a-z\d+.-]*:/i;
 
 /**
  * Whether the text between a Markdown link's `(` and the value's last `)` is one
@@ -22,33 +20,44 @@ function isOneDestination(destination: string): boolean {
 	return depth === 0;
 }
 
-/** A value that is one whole link: where it points, and the text it shows when it has its own. */
-export function parseLink(value: string): { path: string; text?: string } | null {
+/** A value that is one whole link: where it points, whether that is a URL, and the text it shows when it has its own. */
+export function parseLink(value: string): { path: string; isUrl: boolean; text?: string } | null {
 	const wiki = WIKILINK.exec(value.trim());
-	if (wiki) return { path: wiki[1].trim(), text: wiki[2]?.trim() || undefined };
+	if (wiki) return { path: wiki[1].trim(), isUrl: false, text: wiki[2]?.trim() || undefined };
 
 	const markdown = MARKDOWN_LINK.exec(value.trim());
 	if (!markdown || !isOneDestination(markdown[2])) return null;
-	let path = markdown[2].trim().replace(/^<(.*)>$/, "$1");
+	let path = markdown[2].trim().replace(LINK_TITLE, "").trim().replace(/^<(.*)>$/, "$1");
 	try {
 		path = decodeURI(path);
 	} catch {
 		// A stray `%` is not an encoding: the destination is the path as written.
 	}
-	return { path, text: markdown[1].trim() || undefined };
+	const text = markdown[1].replace(/\\([\\[\]])/g, "$1").trim();
+	return { path, isUrl: URL_SCHEME.test(path), text: text || undefined };
 }
 
-/** Where a Markdown link to a web page or another app starts, which no note path does. */
-const MARKDOWN_LINK_TO_URL = /^\[[^\]]*\]\(<?[a-z][a-z\d+.-]*:/i;
+/** The note a value names: a link's target without its heading or block, or the plain text. */
+export function linkPath(value: string): string {
+	const link = parseLink(value);
+	return (link ? link.path.split("#")[0] : value).trim();
+}
+
+/** Wrap a value as an Obsidian wikilink for |multi:linklist, idempotently. */
+export function toWikiLink(value: string): string {
+	const trimmed = value.trim();
+	if (!trimmed) return trimmed;
+	return /^\[\[.*\]\]$/.test(trimmed) ? trimmed : `[[${trimmed}]]`;
+}
 
 /**
  * The name of the note a value links to, when the whole value is one link:
  * `[[Dune]]`, `[[Fiction/Dune|The saga]]`, `[[Dune#Plot]]` and
- * `[The saga](Fiction/Dune.md)` all name `Dune`. Any other value is returned as it is.
+ * `[The saga](Fiction/Dune.md)` all name `Dune`. Any other value, a link to a
+ * URL included, is returned as it is.
  */
 export function linkedNoteName(value: string): string {
-	const link = value.trim();
-	if (link.startsWith("!") || MARKDOWN_LINK_TO_URL.test(link)) return value;
-	const path = parseLink(link)?.path ?? "";
-	return (path.split(/[#^]/)[0].trim().split("/").pop() ?? "").replace(/\.md$/i, "") || value;
+	const link = parseLink(value);
+	if (!link || link.isUrl) return value;
+	return fileLinkNameFromPath(linkPath(value)) || value;
 }
