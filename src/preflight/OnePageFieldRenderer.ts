@@ -5,6 +5,7 @@ import { TextListInput } from "src/gui/ChipInput/TextListInput";
 import { attachCalendarToggle, createDatePicker } from "src/gui/date-picker/datePicker";
 import { FieldValueInputSuggest } from "src/gui/suggesters/FieldValueInputSuggest";
 import { FilePickerInputSuggest, type FilePickerOption } from "src/gui/suggesters/FilePickerInputSuggest";
+import { LinkPickerInputSuggest } from "src/gui/suggesters/LinkPickerInputSuggest";
 import {
 	customSuggesterOption,
 	labelsMatch,
@@ -16,9 +17,12 @@ import { formatISODate, parseNaturalLanguageDate } from "src/utils/dateParser";
 import { formatDateAliasInline, getOrderedDateAliases } from "src/utils/dateAliases";
 import { settingsStore } from "src/settingsStore";
 import { normalizeNumericValue, normalizeSliderValue } from "src/utils/valueSyntax";
+import { linkPick } from "src/utils/fieldLinks";
+import { fieldLinkOptions, fieldSuggestions } from "src/utils/fieldSuggestions";
 import { decodeFileValue } from "src/utils/fileSyntax";
 import { basenameWithoutMdOrCanvas } from "src/utils/pathUtils";
 import type { FieldRequirement } from "./fieldRequirements";
+import { type Pick, Picks } from "./Picks";
 import { resolveDropdownInitialValue } from "./suggesterValueMapping";
 import { decodeDateToken, encodeDateToken } from "../utils/dateTokenCodec";
 import { namesExistingNote } from "src/engine/helpers/captureTargetResolution";
@@ -36,7 +40,14 @@ export interface FieldControl {
 	dispose: Array<() => void>;
 	commitDraft?: () => void;
 	validate?: () => string | null;
+	/** Shows what a field offers for the answers it depends on, in place. Only a field with `dependsOn` has it. */
+	offer?: (offer: FieldOffer) => void;
+	/** What tells the offer it shows from another one, or "" while it waits. */
+	offers?: string;
 }
+
+/** The field as the answers make it, or the label of the first field that has to be answered, if there is one. */
+type FieldOffer = { field: FieldRequirement } | { waitsFor: string | undefined };
 
 type SetValue = (value: string) => void;
 
@@ -44,7 +55,7 @@ interface FieldRendererHost {
 	controlFor(requirement: FieldRequirement): FieldControl;
 	initialValue(id: string): string | undefined;
 	publish(control: FieldControl): void;
-	updatePreview(): void;
+	answersChanged(): void;
 	decorateLabel(requirement: FieldRequirement): string | DocumentFragment;
 	attachFreeText(requirement: FieldRequirement, input: HTMLInputElement | HTMLTextAreaElement, container: HTMLElement): void;
 }
@@ -89,7 +100,7 @@ export class OnePageFieldRenderer {
 		const setValue: SetValue = (value) => {
 			control.value = value;
 			this.host.publish(control);
-			this.host.updatePreview();
+			this.host.answersChanged();
 		};
 		const provided = this.host.initialValue(req.id) ?? req.defaultValue;
 		const starting = provided ?? "";
@@ -109,14 +120,15 @@ export class OnePageFieldRenderer {
 				this.renderDateField(req, starting, control, setValue);
 				break;
 			case "field-suggest":
-				this.renderPropertyValueField(req, starting, control, setValue);
+				if (req.picksLink) this.renderLinkPickerField(req, starting, control, setValue);
+				else this.renderPropertyValueField(req, starting, control, setValue);
 				break;
 			case "suggester":
 				if (req.suggesterConfig?.multiSelect) this.renderMultiSuggesterField(req, control, setValue);
 				else this.renderSuggesterField(req, provided, control, setValue);
 				break;
 			case "file-picker":
-				this.renderFilePickerField(req, starting, setValue);
+				this.renderFilePickerField(req, starting, control, setValue);
 				break;
 			default:
 				this.renderTextField(req, starting, setValue);
@@ -361,18 +373,98 @@ export class OnePageFieldRenderer {
 			.setPlaceholder(req.placeholder ?? "")
 			.setValue(starting)
 			.onChange((v) => setValue(v));
-		// Attach inline suggester powered by vault data & filters encoded in
-		// req.id. Collected FIELD requirements are keyed "FIELD:<specifier>";
-		// strip the prefix so the suggester parses the bare field specifier.
-		const fieldSpecifier = req.fieldSpecifier ??
-			(req.id.startsWith(FIELD_VARIABLE_PREFIX)
-				? req.id.slice(FIELD_VARIABLE_PREFIX.length)
-				: req.id);
-		try {
-			control.suggesters.push(new FieldValueInputSuggest(this.app, input.inputEl, fieldSpecifier));
-		} catch {
-			// Non-fatal; leave as plain input if suggester fails
-		}
+		let suggester: FieldValueInputSuggest | undefined;
+		const suggestFrom = (field: FieldRequirement) => {
+			suggester?.destroy();
+			try {
+				suggester = new FieldValueInputSuggest(this.app, input.inputEl, specifierOf(field));
+			} catch {
+				// Non-fatal; leave as plain input if suggester fails
+			}
+		};
+		suggestFrom(req);
+		control.suggesters.push({ close: () => suggester?.close(), destroy: () => suggester?.destroy() });
+		if (!req.dependsOn) return;
+
+		const picks = new Picks<Pick>(false);
+		// Clearing the text is an answer of the user's own too.
+		input.inputEl.addEventListener("input", (event) => {
+			const { value } = input.inputEl;
+			picks.choose({ value, label: value, isCustom: !(event as CompletionInputEvent).fromCompletion });
+		});
+		this.followAnswers(control, input, req.placeholder ?? "", picks, (field) => {
+			if (field) suggestFrom(field);
+			input.setValue(picks.current[0]?.value ?? field?.defaultValue ?? "");
+			setValue(input.inputEl.value);
+		});
+	}
+
+	private renderLinkPickerField(req: FieldRequirement, starting: string, control: FieldControl, setValue: SetValue): void {
+		const placeholder = "Search notes...";
+		const { input, showPicks } = this.pickerRow(req, placeholder, `Choose note for ${req.label}`);
+		let field = req;
+		// Once the user removes what is picked, the default does not take its place.
+		let startsWithDefault = true;
+		const picks = new Picks<Pick>(false);
+		const show = (pick: Pick | undefined) => {
+			setValue(pick?.value ?? "");
+			showPicks(pick ? [{ label: pick.label, title: pick.value, remove: () => {
+				picks.remove(pick);
+				startsWithDefault = false;
+				show(undefined);
+			} }] : []);
+		};
+		const suggester = new LinkPickerInputSuggest(
+			this.app,
+			input.inputEl,
+			async () => fieldLinkOptions(this.app, await fieldSuggestions(this.app, specifierOf(field), this.app.workspace.getActiveFile())),
+			(pick) => {
+				picks.choose(pick);
+				show(pick);
+			},
+		);
+		control.suggesters.push(suggester);
+		show(starting ? linkPick(this.app, starting) : undefined);
+		if (!req.dependsOn) return;
+
+		this.followAnswers(control, input, placeholder, picks, (offered) => {
+			input.setValue("");
+			if (offered) {
+				field = offered;
+				suggester.reload();
+			}
+			show(picks.current[0] ?? (startsWithDefault && offered?.defaultValue ? linkPick(this.app, offered.defaultValue) : undefined));
+		});
+	}
+
+	/** Has a field that depends on other answers offer what they make it. `show` gets that field, or nothing while it waits. */
+	private followAnswers(
+		control: FieldControl,
+		input: TextComponent,
+		placeholder: string,
+		picks: Picks<Pick>,
+		show: (field: FieldRequirement | undefined) => void,
+	): void {
+		control.offer = (offer) => {
+			const field = "field" in offer ? offer.field : undefined;
+			input.setDisabled(!field).setPlaceholder("field" in offer ? placeholder : waitingHint(offer.waitsFor));
+			picks.offer(field?.options ?? [], field !== undefined && takesCustomPick(field));
+			show(field);
+		};
+	}
+
+	/** A picker's search box, with its picks shown as chips above it. */
+	private pickerRow(req: FieldRequirement, placeholder: string, name: string) {
+		const setting = this.setting(req);
+		setting.settingEl.addClass("qa-onepage-file-picker-setting");
+		const container = setting.controlEl.createDiv({ cls: "qa-onepage-file-picker" });
+		const selectionEl = container.createDiv({ cls: "qa-onepage-file-picker__selection" });
+		selectionEl.setAttribute("aria-live", "polite");
+		const input = new TextComponent(container).setPlaceholder(placeholder);
+		input.inputEl.addClass("qa-onepage-file-picker__input");
+		input.inputEl.setAttribute("aria-label", name);
+		const showPicks = (picks: PickChip[]) => renderChips(selectionEl, picks, () => input.inputEl.focus());
+		return { input, showPicks };
 	}
 
 	/**
@@ -484,7 +576,9 @@ export class OnePageFieldRenderer {
 			this.host.attachFreeText(req, list.input.inputEl, setting.controlEl);
 			control.commitDraft = () => {
 				list.addText();
-				publish([...list.chips]);
+				// Its entries are the answer, not the text of the box that Peek stores. They did not
+				// change here, and Submit would wait without end for fields that follow a change.
+				this.host.publish(control);
 			};
 			publish([...list.chips]);
 			return;
@@ -529,39 +623,23 @@ export class OnePageFieldRenderer {
 		publish(picks.chips.map((option) => option.value));
 	}
 
-	private renderFilePickerField(
-		req: FieldRequirement,
-		starting: string,
-		setValue: SetValue,
-	): void {
-		const setting = this.setting(req);
-		setting.settingEl.addClass("qa-onepage-file-picker-setting");
-
-		const values = req.options ?? [];
-		const displayValues = req.displayOptions ?? values;
-		const options: FilePickerOption[] = values.map((value, index) => {
-			const decoded = decodeFileValue(value);
-			return {
-				value,
-				label: displayValues[index] ?? value,
-				path: decoded.kind === "file" ? decoded.path : value,
-				aliases: req.optionAliases?.[index],
-			};
-		});
-		const optionByValue = new Map(options.map((option) => [option.value, option]));
+	private renderFilePickerField(req: FieldRequirement, starting: string, control: FieldControl, setValue: SetValue): void {
 		const multiSelect = req.suggesterConfig?.multiSelect ?? false;
-		const allowCustomInput =
-			req.suggesterConfig?.allowCustomInput ?? false;
-		const selected = new Set<string>();
-		const customOptions = new Map<string, FilePickerOption>();
+		const placeholder = req.placeholder ?? (multiSelect ? "Search and add files..." : "Search files...");
+		const nameOf = (field: FieldRequirement) => `${multiSelect ? "Add files" : "Choose file"} for ${field.label}`;
+		const { input, showPicks } = this.pickerRow(req, placeholder, nameOf(req));
 
-		const addCustomOption = (value: string): FilePickerOption => {
-			const existing = customOptions.get(value);
-			if (existing) return existing;
-			const option = {
+		let field = req;
+		let options = filePickerOptions(field);
+		const customOptions = new Map<string, FilePickerOption>();
+		const allOptions = () => [...options, ...(takesCustomPick(field) ? customOptions.values() : [])];
+		const picks = new Picks<FilePickerOption>(multiSelect);
+		picks.offer(field.options ?? [], takesCustomPick(field));
+		const customOption = (value: string): FilePickerOption => {
+			const option = customOptions.get(value) ?? {
 				value,
 				label: value,
-				path: req.newNoteName ? "New note" : "Custom value",
+				path: field.newNoteName ? "New note" : "Custom value",
 				isCustom: true,
 			};
 			customOptions.set(value, option);
@@ -571,119 +649,121 @@ export class OnePageFieldRenderer {
 		// Only a provided value starts picked. The first file is not picked for
 		// the user: an untouched Submit would capture into a note they never
 		// chose, so a required picker blocks Submit until it has a pick.
-		if (starting && optionByValue.has(starting)) {
-			selected.add(starting);
-		} else if (starting && allowCustomInput) {
+		const startingOption = options.find((option) => option.value === starting);
+		if (startingOption) {
+			picks.choose(startingOption);
+		} else if (starting && takesCustomPick(field)) {
 			const decoded = decodeFileValue(starting);
-			const customValue =
-				decoded.kind === "custom" ? decoded.text : starting;
-			addCustomOption(customValue);
-			selected.add(customValue);
+			picks.choose(customOption(decoded.kind === "custom" ? decoded.text : starting));
 		}
 
-		const container = setting.controlEl.createDiv({
-			cls: "qa-onepage-file-picker",
-		});
-		const selectionEl = container.createDiv({
-			cls: "qa-onepage-file-picker__selection",
-		});
-		selectionEl.setAttribute("aria-live", "polite");
-		const input = new TextComponent(container);
-		input.inputEl.addClass("qa-onepage-file-picker__input");
-		input.setPlaceholder(
-			req.placeholder ??
-				(multiSelect ? "Search and add files..." : "Search files..."),
-		);
-		input.inputEl.setAttribute(
-			"aria-label",
-			multiSelect ? `Add files for ${req.label}` : `Choose file for ${req.label}`,
-		);
-
-		const orderedSelections = (): FilePickerOption[] => {
-			const ordered = options.filter((option) => selected.has(option.value));
-			for (const option of customOptions.values()) {
-				if (selected.has(option.value)) ordered.push(option);
-			}
-			return ordered;
+		const pickedOptions = () => {
+			const values = new Set(picks.current.map(({ value }) => value));
+			return allOptions().filter(({ value }) => values.has(value));
 		};
-
 		const sync = () => {
-			const picked = orderedSelections();
-			const pickedValues = picked.map((option) => option.value);
-			this.host.controlFor(req).fileSelections = pickedValues;
-			setValue(multiSelect ? pickedValues.join(", ") : (pickedValues[0] ?? ""),
-			);
-
-			selectionEl.empty();
-			selectionEl.hidden = picked.length === 0;
-			for (const option of picked) {
-				const chip = selectionEl.createDiv({
-					cls: "qa-onepage-file-picker__chip",
-				});
-				chip.setAttribute("title", option.path);
-				chip.createSpan({
-					cls: "qa-onepage-file-picker__chip-label",
-					text: option.label,
-				});
-				const remove = chip.createEl("button", {
-					cls: "qa-onepage-file-picker__remove",
-					text: "×",
-				});
-				remove.type = "button";
-				remove.setAttribute("aria-label", `Remove ${option.label}`);
-				remove.addEventListener("click", () => {
-					selected.delete(option.value);
-					sync();
-					input.inputEl.focus();
-				});
-			}
+			const picked = pickedOptions();
+			control.fileSelections = picked.map((option) => option.value);
+			setValue(multiSelect ? control.fileSelections.join(", ") : (control.fileSelections[0] ?? ""));
+			showPicks(picked.map((option) => ({ label: option.label, title: option.path, remove: () => remove(option) })));
 		};
-
-		const selectOption = (option: FilePickerOption) => {
-			const selectedOption = option.isCustom
-				? addCustomOption(option.value)
-				: option;
-			if (!multiSelect) selected.clear();
-			selected.add(selectedOption.value);
+		const remove = (option: FilePickerOption) => {
+			picks.remove(option);
 			sync();
 		};
 
 		input.inputEl.addEventListener("keydown", (event) => {
-			if (
-				event.key === "Backspace" &&
-				input.inputEl.value === "" &&
-				selected.size > 0
-			) {
-				const last = orderedSelections().at(-1);
-				if (!last) return;
-				event.preventDefault();
-				selected.delete(last.value);
-				sync();
-			}
+			if (event.key !== "Backspace" || input.inputEl.value !== "") return;
+			const last = pickedOptions().at(-1);
+			if (!last) return;
+			event.preventDefault();
+			remove(last);
 		});
 
+		let suggester: FilePickerInputSuggest | undefined;
 		try {
-			const suggester = new FilePickerInputSuggest(
+			suggester = new FilePickerInputSuggest(
 				this.app,
 				input.inputEl,
-				() => [...options, ...customOptions.values()],
-				(value) => selected.has(value),
-				selectOption,
+				allOptions,
+				(value) => picks.current.some((pick) => pick.value === value),
+				(option) => {
+					picks.choose(option.isCustom ? customOption(option.value) : option);
+					sync();
+				},
 				multiSelect,
-				allowCustomInput,
+				() => takesCustomPick(field),
 				req.newNoteName
 					? this.noteNameExists(req.newNoteName, options.map((option) => option.path))
 					: undefined,
 			);
-			this.host.controlFor(req).suggesters.push(suggester);
+			control.suggesters.push(suggester);
 		} catch {
 			// A failed suggester should not break the rest of the one-page form.
 			input.setDisabled(true);
 		}
 
+		if (req.dependsOn) {
+			this.followAnswers(control, input, placeholder, picks, (offered) => {
+				input.setValue("");
+				options = offered ? filePickerOptions(offered) : [];
+				if (offered) {
+					field = offered;
+					input.inputEl.setAttribute("aria-label", nameOf(field));
+				}
+				sync();
+				suggester?.refresh();
+			});
+		}
 		sync();
 	}
+}
 
+/** Without a field to wait for, an answer leaves nothing to pick from, such as one with braces in it. */
+const waitingHint = (label: string | undefined) => label ? `Fill in “${label}” first` : "No options";
+
+/** Every FIELD takes a value of the user's own. A FILE does when it says so. */
+const takesCustomPick = ({ type, suggesterConfig }: FieldRequirement) => type !== "file-picker" || (suggesterConfig?.allowCustomInput ?? false);
+
+/** The `{{FIELD:...}}` specifier. A field that shares no name has it in its id. */
+function specifierOf({ id, fieldSpecifier }: FieldRequirement): string {
+	return fieldSpecifier ?? (id.startsWith(FIELD_VARIABLE_PREFIX) ? id.slice(FIELD_VARIABLE_PREFIX.length) : id);
+}
+
+interface PickChip {
+	label: string;
+	title?: string;
+	remove: () => void;
+}
+
+/** Shows a picker's picks, each with a button that removes it. */
+function renderChips(selectionEl: HTMLElement, picks: PickChip[], afterRemove: () => void): void {
+	const cls = "qa-onepage-file-picker";
+	selectionEl.empty();
+	for (const pick of picks) {
+		const chip = selectionEl.createDiv({ cls: `${cls}__chip` });
+		if (pick.title) chip.setAttribute("title", pick.title);
+		chip.createSpan({ cls: `${cls}__chip-label`, text: pick.label });
+		const remove = chip.createEl("button", { cls: `${cls}__remove`, text: "×" });
+		remove.type = "button";
+		remove.setAttribute("aria-label", `Remove ${pick.label}`);
+		remove.addEventListener("click", () => {
+			pick.remove();
+			afterRemove();
+		});
+	}
+}
+
+function filePickerOptions({ options = [], displayOptions = options, optionAliases }: FieldRequirement): FilePickerOption[] {
+	return options.map((value, index) => {
+		const decoded = decodeFileValue(value);
+		return {
+			value,
+			label: displayOptions[index] ?? value,
+			path: decoded.kind === "file" ? decoded.path : value,
+			aliases: optionAliases?.[index],
+		};
+	});
 }
 
 /** A typed pick is the same one as any pick it reads the same as. */

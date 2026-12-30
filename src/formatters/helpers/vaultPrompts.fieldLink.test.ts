@@ -91,13 +91,13 @@ describe("{{FIELD:...|link}} prompt", () => {
 		await expect(ask("author|link", "").answer).resolves.toBe("");
 	});
 
-	it("resolves the link from the note being written", async () => {
+	it("answers with a link from the vault root, which the formatter writes from each note", async () => {
 		const app = vault();
 		const executor = { promptProvider: { suggester: async () => "People/Ted.md" } } as unknown as IChoiceExecutor;
 
 		await expect(
 			suggestForField({ app, executor, getSourcePath: () => "Books/New.md" }, "author|link"),
-		).resolves.toBe("[[Ted]] from Books/New.md");
+		).resolves.toBe("[[Ted]]");
 	});
 
 	it("lists the default first and names it without brackets", async () => {

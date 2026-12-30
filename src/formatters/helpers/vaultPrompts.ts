@@ -5,10 +5,9 @@ import InputSuggester from "../../gui/InputSuggester/inputSuggester";
 import MultiSuggester from "../../gui/MultiSuggester/multiSuggester";
 import GenericSuggester from "../../gui/GenericSuggester/genericSuggester";
 import { FieldSuggestionParser } from "../../utils/FieldSuggestionParser";
-import { collectFieldValuesProcessedDetailed } from "../../utils/FieldValueCollector";
+import { fieldLinkOptions, fieldSuggestions } from "../../utils/fieldSuggestions";
 import { FieldValueProcessor } from "../../utils/FieldValueProcessor";
-import { resolveActiveNoteFieldDefault } from "../../utils/activeNoteFieldDefault";
-import { asLink, findLinkOption, isLinkOptionName, linkOptions, linkText, pickedLink, rankLinkMatches, type LinkOption } from "../../utils/fieldLinks";
+import { asLink, findLinkOption, isLinkOptionName, linkText, pickedLink, rankLinkMatches, type LinkOption } from "../../utils/fieldLinks";
 import { renderHighlightRanges } from "../../gui/suggesters/utils";
 import { buildFileDisplayInfos, FILE_CUSTOM_PREFIX, FILE_PICK_PREFIX, itemWithAlias, type ParsedFileToken } from "../../utils/fileSyntax";
 import { log } from "../../logger/logManager";
@@ -33,54 +32,13 @@ export async function suggestForField(
 		await headless();
 	}
 
-	// Parse the field input to extract field name and filters. Do NOT warn
-	// here: the field replacer in formatter.ts already parses the same token
-	// with its warn sink before calling this, so warning again would emit a
-	// duplicate notice per malformed FIELD token.
-	const { fieldName, filters, multiSelect, label, output } =
-		FieldSuggestionParser.parse(fieldInput);
-	// `|text` lists and writes each link as the text it shows.
-	const asText = output === "text" ? linkText : undefined;
+	// Parsing does not warn here: the field replacer in formatter.ts already
+	// parses the same token with its warn sink before calling this.
+	const { fieldName, filters, multiSelect, label, output } = FieldSuggestionParser.parse(fieldInput);
+	const suggestions = await fieldSuggestions(app, fieldInput, executor?.triggerContext?.activeFile ?? null);
+	const { values, activeDefault, defaultValue } = suggestions;
 
-	// Resolve the active-note default before collection but apply it after, so
-	// it never enters the collection cache key. `null` means no usable active
-	// value (no Markdown active file, or a missing, empty or object property).
-	const activeValue =
-		filters.defaultFrom === "active"
-			? resolveActiveNoteFieldDefault(
-					app,
-					executor?.triggerContext?.activeFile ?? null,
-					fieldName,
-				)
-			: null;
-	const activeDefault = !asText || activeValue === null
-		? activeValue
-		: Array.isArray(activeValue) ? activeValue.map(asText) : asText(activeValue);
-
-	const { values: collectedValues, hasDefaultValue: literalHasDefault } =
-		await collectFieldValuesProcessedDetailed(app, fieldName, filters, asText);
-
-	let values = collectedValues;
-	let hasDefaultValue = literalHasDefault;
-	// The default shown in the placeholder hint: the active-note value wins
-	// over a literal |default: when both are present.
-	let effectiveDefault = filters.defaultValue;
-
-	if (!multiSelect && typeof activeDefault === "string") {
-		// Promote the active note's scalar value to the top so an empty-query
-		// Enter accepts it, matching the existing default-always semantics.
-		values = FieldValueProcessor.promoteValueToFront(
-			values,
-			activeDefault,
-			filters.caseSensitive,
-		);
-		effectiveDefault = activeDefault;
-		hasDefaultValue = true;
-	} else if (
-		!multiSelect &&
-		Array.isArray(activeDefault) &&
-		activeDefault.length > 0
-	) {
+	if (!multiSelect && Array.isArray(activeDefault) && activeDefault.length > 0) {
 		// A list-valued property has no single default; lists apply to |multi
 		// only. Log (console-only) so a user expecting a default isn't mystified.
 		log.logMessage(
@@ -91,18 +49,16 @@ export async function suggestForField(
 	const title = label ?? `Enter value for ${fieldName}`;
 	let placeholder =
 		multiSelect && !label ? `Select values for ${fieldName}` : title;
-	if (hasDefaultValue && effectiveDefault) {
+	if (defaultValue) {
 		// A default that is a link is named by its text, as the list names it.
-		placeholder = `${placeholder} (default: ${output ? linkText(effectiveDefault) : effectiveDefault})`;
+		placeholder = `${placeholder} (default: ${output ? linkText(defaultValue) : defaultValue})`;
 	}
 
 	if (output === "link") {
-		return await suggestFieldLinks({ app, executor, getSourcePath }, {
-			values,
-			lead: hasDefaultValue ? values[0] : undefined,
+		return await suggestFieldLinks({ app, executor }, {
+			options: fieldLinkOptions(app, suggestions),
 			placeholder,
-			// Pre-check the active note's value(s), as the plain picker below does.
-			preselected: multiSelect && activeDefault !== null ? [activeDefault].flat() : [],
+			preselected: suggestions.preselected,
 			multiSelect: multiSelect ?? false,
 			headless,
 		});
@@ -203,20 +159,19 @@ export async function suggestForField(
  * vault. The answer is the link to write: `[[Name]]` for a name no note has.
  */
 async function suggestFieldLinks(
-	{ app, executor, getSourcePath }: VaultPromptContext,
+	{ app, executor }: Pick<VaultPromptContext, "app" | "executor">,
 	prompt: {
-		values: string[];
-		lead?: string;
+		options: LinkOption[];
 		placeholder: string;
 		preselected: string[];
 		multiSelect: boolean;
 		headless: () => Promise<never>;
 	},
 ): Promise<string | string[]> {
-	// The active note's values are options even when a filter leaves the note out.
-	const options = linkOptions(app, [...prompt.values, ...prompt.preselected], prompt.lead);
+	const { options } = prompt;
 	const routingContext = formatterRoutingContext(executor);
-	const link = (answer: string) => answer && pickedLink(app, options, answer, getSourcePath() ?? "");
+	// From the vault root. The formatter writes it as Obsidian links from each note it goes in.
+	const link = (answer: string) => answer && pickedLink(app, options, answer, "");
 	// A note ticked in the list and also typed by name is one link.
 	const links = (answers: string[]) => [...new Set(answers.map(link))];
 	const columns = (listed: readonly LinkOption[]) => ({

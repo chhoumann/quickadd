@@ -241,7 +241,7 @@ describe("#2301 reuse a named pick", () => {
 });
 
 describe("#2301 one-page form with a placeholder that depends on a pick", () => {
-	it("asks for the pick in the form and leaves the dependent FILE to the run", async () => {
+	it("asks for the pick and for the FILE that depends on it, and the run asks for neither again", async () => {
 		const collector = new RequirementCollector(app, plugin);
 		// The order a Template run collects in: the folder, the file name, the body.
 		await collector.collect("Writing/Fiction/{{VALUE:work}}/Fragments", "folder");
@@ -254,20 +254,23 @@ describe("#2301 one-page form with a placeholder that depends on a pick", () => 
 		expect(fields).toEqual([
 			{ id: "work", type: "field-suggest" },
 			{ id: "title", type: "text" },
+			{ id: "FILE:folder=Writing/Fiction/{{VALUE:work}}/Characters|mode=link|multi", type: "file-picker" },
 		]);
 
-		// The form's answers seed the run; the FILE then asks with the pick's folder.
 		const executor = createChoiceExecutor();
 		executor.variables.set("work", "[[Dune]]");
 		executor.variables.set("title", "Scene");
+		const characters = await [...collector.requirements.values()][2].dependsOn?.resolve(executor.variables);
+		expect(characters?.options).toEqual([`${FILE_PICK_PREFIX}Writing/Fiction/Dune/Characters/Paul.md`]);
+		executor.variables.set(characters?.id ?? "", characters?.options);
 		const run = new PickingFormatter(executor);
 		expect(await run.formatFolderPath("Writing/Fiction/{{VALUE:work}}/Fragments")).toBe(
 			"Writing/Fiction/Dune/Fragments",
 		);
 		await run.formatFileContent(
-			'work: "{{FIELD:work|name:work}}"\ncharacters: {{FILE:Writing/Fiction/{{VALUE:work}}/Characters|link}}\n',
+			'work: "{{FIELD:work|name:work}}"\ncharacters: {{FILE:Writing/Fiction/{{VALUE:work}}/Characters|multi|link}}\n',
 		);
-		expect(run.asked).toEqual(["FILE:Writing/Fiction/Dune/Characters"]);
+		expect(run.asked).toEqual([]);
 	});
 
 	it("upgrades the folder's field when the FIELD's name differs only in case, keeping its default", async () => {

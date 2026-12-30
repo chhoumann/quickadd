@@ -51,7 +51,12 @@ function linkTarget(app: App, value: string): { key: string; path: string; file:
  * `[Alias](path/Note.md)` and a plain `Note`), then every other note in the
  * vault. The values are listed by note name, after `lead`, the prompt's default.
  */
-export function linkOptions(app: App, values: readonly string[], lead?: string): LinkOption[] {
+export function linkOptions(
+	app: App,
+	values: readonly string[],
+	lead?: string,
+	notesInVault: readonly TFile[] = app.vault.getMarkdownFiles(),
+): LinkOption[] {
 	const existing = new Map<string, { label: string; target: TFile | string }>();
 	for (const value of values) {
 		const found = linkTarget(app, value);
@@ -64,7 +69,7 @@ export function linkOptions(app: App, values: readonly string[], lead?: string):
 
 	const files = [
 		...[...existing.values()].flatMap(({ target }) => (typeof target === "string" ? [] : [target])),
-		...app.vault.getMarkdownFiles().filter((file) => !existing.has(file.path)),
+		...notesInVault.filter((file) => !existing.has(file.path)),
 	];
 	const infos = buildFileDisplayInfos(files, (file) => app.metadataCache.getFileCache(file));
 	const notes = new Map(
@@ -130,6 +135,26 @@ export function pickedLink(
 	return typeof target === "string"
 		? target
 		: app.fileManager.generateMarkdownLink(target, sourcePath);
+}
+
+/** The note `value` names, as a pick: the link to write before the note it goes in is known, and the note's name. */
+export function linkPick(app: App, value: string): { value: string; label: string } {
+	const [option] = linkOptions(app, [value], undefined, []);
+	return option
+		? { value: pickedLink(app, [option], option.key, ""), label: option.label }
+		: { value: asLink(value), label: linkText(value) };
+}
+
+/**
+ * A picked link as Obsidian writes it in the note at `sourcePath`, where the
+ * vault's links can be relative. A pick made before that note was known links
+ * from the vault root. Any other text stays as it is written.
+ */
+export function linkFrom(app: App, text: string, sourcePath: string): string {
+	const file = parseLink(text) && linkTarget(app, text)?.file;
+	return file && text === app.fileManager.generateMarkdownLink(file, "")
+		? app.fileManager.generateMarkdownLink(file, sourcePath)
+		: text;
 }
 
 /**

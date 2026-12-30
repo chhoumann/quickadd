@@ -1,39 +1,27 @@
 import type { App } from "obsidian";
 import { NAME_VALUE_REGEX } from "src/constants";
-import { pathAnswerWriter } from "src/formatters/fileNameDisplayFormatter";
+import { answerWriter } from "src/formatters/fileNameDisplayFormatter";
 import { protectUserText } from "src/formatters/helpers/userText";
-import { type InputToken, inputTokensIn, isMathAnswer, reusedAnswerKey, type StoredInputToken } from "src/formatters/inputTokens";
-import { isPathScope, type PromptScopeKind } from "src/formatters/promptScope";
-import { IncludeOutput, TokenPipeline } from "src/formatters/tokenPipeline";
+import { type InputToken, isMathAnswer, reusedAnswerKey, type StoredInputToken } from "src/formatters/inputTokens";
+import { isPathScope, type PromptScopeKind, writesVaultPath } from "src/formatters/promptScope";
+import { IncludeOutput, type TokenPlace, TokenPipeline } from "src/formatters/tokenPipeline";
 import type { IChoiceExecutor } from "src/IChoiceExecutor";
 import { log } from "src/logger/logManager";
 import type { RunClocks } from "src/types/dateOrigin";
 import type { SettingsProvider } from "src/types/pluginContext";
 import type { ValueInputType } from "src/utils/valueSyntaxTypes";
 import { currentSelection } from "src/utils/currentFile";
+import { fieldOptions } from "src/utils/fieldSuggestions";
 import { normalizeVaultPath } from "src/utils/pathUtils";
 import { getTemplateFile } from "src/utils/templateFolderUtils";
 import { hasTemplatePathSyntax } from "src/utils/templatePathSyntax";
+import { AnswerMarks, hasMark, placesOf, UNKNOWN, withAnswer, withoutMarks, withoutPartsOfMarks, withoutPlaces } from "./answerMarks";
 import { answersWaitingField, type FieldRequirement } from "./fieldRequirements";
 import { type InputContext, repeatRequirement, requirementFor } from "./inputRequirements";
 
-/**
- * A mark stands in the text where the run will write something the form does not
- * have yet: `U+FDD1 <field number> U+FDD2`, without a number when no field asks
- * for it. The marks come out in the order the text reads, and a placeholder with
- * a mark inside it depends on that answer. Both characters are Unicode
- * noncharacters, reserved for internal use like the one in helpers/userText.
- */
-const MARK = /\uFDD1(\d*)\uFDD2/g;
-const UNKNOWN = "\uFDD1\uFDD2";
-const hasMark = (text: string | undefined) => text?.includes("\uFDD1") ?? false;
-const withoutMarks = (text: string) => text.replace(MARK, "");
 /** Whether an answer stands in the options of a pick list, or in their labels. */
 const listHoldsAnswer = (token: InputToken) =>
 	token.kind === "variable" && [token.parsed.variableName, ...(token.parsed.displayValues ?? [])].some(hasMark);
-/** For an error's text, which can quote part of a mark. */
-const withoutPartsOfMarks = (text: string) => text.replace(/\uFDD1\d*\uFDD2?|\d*\uFDD2/g, "");
-
 /**
  * Kinds that are no input once the run has an answer. A named VALUE, a VDATE or a
  * FILE stays listed: `getUnresolvedRequirements` leaves it out of the form, and
@@ -52,7 +40,7 @@ export interface CollectorOptions {
 	writeAnswer?: AnswerWriter;
 }
 
-type AnswerWriter = ReturnType<typeof pathAnswerWriter>;
+type AnswerWriter = ReturnType<typeof answerWriter>;
 
 /**
  * Finds what a run will ask by formatting its texts the way the run does, with a
@@ -62,8 +50,9 @@ type AnswerWriter = ReturnType<typeof pathAnswerWriter>;
  */
 export class RequirementCollector extends TokenPipeline {
 	readonly requirements: Map<string, FieldRequirement>;
-	/** The field ids that marks stand for, by number. */
-	private readonly markedIds: string[];
+	private readonly marks: AnswerMarks;
+	/** The later placeholders that share the answer of a field with `dependsOn`, by its id. */
+	private readonly reuses: Map<string, InputToken[]>;
 	/** Each included template's result, and the depth it was read at. Without it a dense include graph fans out exponentially. */
 	private readonly includes: Map<string, IncludeOutput>;
 	protected override readonly isOpen = hasMark;
@@ -83,14 +72,15 @@ export class RequirementCollector extends TokenPipeline {
 	) {
 		super(app);
 		this.requirements = includer?.requirements ?? new Map();
-		this.markedIds = includer?.markedIds ?? [];
+		this.marks = includer?.marks ?? new AnswerMarks();
+		this.reuses = includer?.reuses ?? new Map();
 		this.includes = includer?.includes ?? new Map();
 		this.variables = executor?.variables ?? this.variables;
 		this.dayIsUnknown = options.clocks === "unknown";
 		if (options.clocks !== "unknown") this.clocks = options.clocks;
 		this.isLater = options.isLater ?? false;
 		this.known = includer?.known ?? new Map<string, unknown>([...this.variables, ...(options.earlier ?? [])]);
-		this.writeAnswer = includer?.writeAnswer ?? options.writeAnswer ?? pathAnswerWriter(app, plugin, this.variables);
+		this.writeAnswer = includer?.writeAnswer ?? options.writeAnswer ?? answerWriter(app, plugin, this.variables);
 	}
 
 	/**
@@ -108,9 +98,8 @@ export class RequirementCollector extends TokenPipeline {
 			if (error instanceof Error) error.message = withoutPartsOfMarks(error.message);
 			throw error;
 		});
-		for (const [, number] of output.matchAll(MARK)) {
-			const id = this.markedIds[Number(number)];
-			const requirement = number ? this.requirements.get(id) : undefined;
+		for (const id of this.marks.idsIn(output)) {
+			const requirement = this.requirements.get(id);
 			if (!requirement || listed.has(id)) continue;
 			listed.add(id);
 			this.requirements.delete(id);
@@ -138,43 +127,48 @@ export class RequirementCollector extends TokenPipeline {
 	}
 
 	protected override async settleInput(token: StoredInputToken): Promise<string> {
-		return this.record(token) ?? "";
+		return this.record(withoutPlaces(token)) ?? "";
 	}
 
-	protected override async fillInput(token: InputToken): Promise<string> {
+	protected override async fillInput(found: InputToken, { before }: TokenPlace): Promise<string> {
+		const inside = placesOf(found.raw);
+		const token = withoutPlaces(found);
 		const id = this.record(token);
-		// The marks inside it keep their place after its own.
-		const inside = token.raw.match(MARK)?.join("") ?? "";
 		// A placeholder around an answer the run already has is read with that answer in it.
 		if (this.isAnswered(token)) {
-			return this.userText(await this.writeAnswer(token.raw)) + inside;
+			return this.userText(await this.writeAnswer(token.raw, writesVaultPath(this.promptScope, before))) + inside;
 		}
-		return (id === undefined ? UNKNOWN : this.mark(id)) + inside;
-	}
-
-	private mark(id: string): string {
-		if (!this.markedIds.includes(id)) this.markedIds.push(id);
-		return `\uFDD1${this.markedIds.indexOf(id)}\uFDD2`;
+		if (id === undefined) return UNKNOWN + inside;
+		// A field comes before the ones inside it, unless it cannot be answered without them.
+		const mark = this.marks.markFor(id, token);
+		const whole = token.raw.includes(UNKNOWN) ? mark + UNKNOWN : mark;
+		return this.requirements.get(id)?.dependsOn ? inside + whole : whole + inside;
 	}
 
 	/** The id of the field that asks for `written`, or undefined when no field does. */
 	private record(written: InputToken): string | undefined {
-		// The run knows this placeholder's key once the answer inside it is in, and asks then.
-		if (hasMark(written.key)) return written.key.includes(UNKNOWN) ? this.listUnnamed(written) : undefined;
 		if (UNLISTED_ONCE_ANSWERED.has(written.kind) && this.isAnswered(written)) return undefined;
 		const dependsOnAnswer = this.dependsOnAnswer(written);
+		if (dependsOnAnswer && (written.kind === "file" || written.kind === "field") && !written.raw.includes(UNKNOWN)) {
+			return this.recordDependent(written);
+		}
+		// The run knows this placeholder's key once the answer inside it is in, and asks then.
+		if (hasMark(written.key)) return written.key.includes(UNKNOWN) ? this.listUnnamed(written) : undefined;
 		// A blank label or default is none, but a blank list is no placeholder at all.
-		const token = this.withAnswer(written, listHoldsAnswer(written) ? "…" : "");
+		const token = withAnswer(written, listHoldsAnswer(written) ? "…" : "");
 
 		const id = reusedAnswerKey(token, this.known) ?? token.key;
-		let requirement = this.requirements.get(id);
-		if (!requirement) {
-			requirement = { ...requirementFor(token, this.inputContext()), id };
-			// The run asks it after the form, when what it depends on is known.
-			if (dependsOnAnswer || answersWaitingField(id, this.known, this.variables)) requirement.runtimeOnly = true;
-		} else if (!dependsOnAnswer && !requirement.runtimeOnly) {
-			requirement = repeatRequirement(requirement, token, this.inputContext());
-		}
+		const known = this.requirements.get(id);
+		// The run asks a prompt that depends on an answer after the form, when the answer is known.
+		if (!known) return this.list({ ...requirementFor(token, this.inputContext()), id, ...(dependsOnAnswer ? { runtimeOnly: true } : {}) });
+		if (dependsOnAnswer || known.runtimeOnly) return this.list(known);
+		this.reuses.get(id)?.push(token);
+		return this.list(repeatRequirement(known, token, this.inputContext()));
+	}
+
+	private list(requirement: FieldRequirement): string {
+		const { id } = requirement;
+		if (!this.requirements.has(id) && answersWaitingField(id, this.known, this.variables)) requirement.runtimeOnly = true;
 		// One path usage disables image paste for every use of the answer.
 		if (isPathScope(this.promptScope)) requirement.pathContext = true;
 		this.requirements.set(id, requirement);
@@ -183,19 +177,58 @@ export class RequirementCollector extends TokenPipeline {
 		return id;
 	}
 
+	/** Lists a picker that offers something else for each answer inside its placeholder. */
+	private recordDependent(written: InputToken): string {
+		// Until the answers are in, the placeholder itself is what tells one picker from another.
+		const id = reusedAnswerKey(written, this.known) ?? this.marks.asWritten(written.key);
+		const context = this.inputContext();
+		const token = withAnswer(written, "…");
+		const known = this.requirements.get(id);
+		if (known) {
+			this.reuses.get(id)?.push(token);
+			return this.list(known.dependsOn ? repeatRequirement(known, token, context) : known);
+		}
+
+		const reuses: InputToken[] = [];
+		this.reuses.set(id, reuses);
+		return this.list({
+			...requirementFor(token, context),
+			id,
+			unnamed: hasMark(written.key) || undefined,
+			dependsOn: {
+				ids: this.marks.idsBehind(written.raw),
+				resolve: (answers) => this.resolve(written, reuses, context, answers),
+			},
+		});
+	}
+
+	/** The first placeholder asks. The others only say whether its answer can be empty, custom or several. */
+	private async resolve(
+		written: InputToken,
+		reuses: readonly InputToken[],
+		context: InputContext,
+		answers: Map<string, unknown>,
+	): Promise<FieldRequirement | undefined> {
+		const write = answerWriter(this.app, this.plugin, answers);
+		// A {{VALUE:day}} is written in the format of the {{VDATE:day}} that asks for it, so that one is written first.
+		for (const id of this.marks.idsBehind(written.raw)) {
+			const date = [this.requirements.get(id), this.known.get(id) as FieldRequirement].find((asked) => asked?.type === "date");
+			if (date && answers.has(id)) await write(`{{VDATE:${id},${date.reuseFormat ?? date.dateFormat}}}`, true);
+		}
+		const token = await this.marks.read(written, answers, write);
+		if (!token) return undefined;
+		const field = reuses.reduce((merged, reuse) => repeatRequirement(merged, reuse, context), requirementFor(token, context));
+		return token.kind === "field" ? { ...field, options: await fieldOptions(this.app, token.specifier, context.activeFile) } : field;
+	}
+
 	/**
 	 * Lists a placeholder whose name holds what no input can say up front, such as
 	 * the clipboard. `quickadd:check` then reports that the run will ask.
 	 */
 	private listUnnamed(written: InputToken): string {
-		const token = this.withAnswer(written, "…");
+		const token = withAnswer(written, "…");
 		this.requirements.set(token.key, { ...requirementFor(token, this.inputContext()), runtimeOnly: true, unnamed: true });
 		return token.key;
-	}
-
-	/** `token` as it reads with `answer` where its marks stand, also when its labels then no longer match its list. */
-	private withAnswer(token: InputToken, answer: string): InputToken {
-		return hasMark(token.raw) ? inputTokensIn(token.raw.replace(MARK, answer), token.kind, () => true)[0] : token;
 	}
 
 	/** Whether the prompt for `token`, such as its default, reads differently for different answers. The {{VALUE}}s of a text say it together. */
@@ -206,7 +239,7 @@ export class RequirementCollector extends TokenPipeline {
 		if (!hasMark(token.raw)) return false;
 		// One answer can hold several options, which turn a text field into a pick list.
 		if (listHoldsAnswer(token)) return true;
-		const promptFor = (answer: string) => JSON.stringify(requirementFor(this.withAnswer(token, answer), this.inputContext()));
+		const promptFor = (answer: string) => JSON.stringify(requirementFor(withAnswer(token, answer), this.inputContext()));
 		return promptFor("1") !== promptFor("2");
 	}
 

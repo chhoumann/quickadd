@@ -16,6 +16,7 @@ import type { IDateParser } from "../parsers/IDateParser";
 import { escapeValueInsideQuotedYamlScalar, quoteYamlDouble, shouldQuoteTextScalar } from "../utils/yamlScalarQuoting";
 import { applyFieldOutput } from "../utils/fieldLinks";
 import { stringifyPropertyTokenValue } from "../utils/propertyCaptureFormat";
+import { rememberPickedLink } from "./helpers/pickedLinks";
 import { everyToken, type TokenReplacement } from "./helpers/tokenScan";
 import { type DateToken, type FieldToken, type FileToken, type InputToken, isMathAnswer, reusedAnswerKey, type StoredInputToken } from "./inputTokens";
 import type { TokenPlace } from "./tokenPipeline";
@@ -38,10 +39,13 @@ export abstract class Formatter extends ValueFormatter {
 	/** The key `token`'s answer is under, asking for one when there is none to reuse. */
 	protected override async settleInput(token: StoredInputToken): Promise<string> {
 		if (token.kind === "variable") this.warnOnNamedOptionConflict(token.parsed);
-		const reused = reusedAnswerKey(token, this.variables);
-		if (reused !== undefined) return reused;
-		this.variables.set(token.key, await this.ask(token));
-		return token.key;
+		let key = reusedAnswerKey(token, this.variables);
+		if (key === undefined) {
+			key = token.key;
+			this.variables.set(key, await this.ask(token));
+		}
+		if (token.kind === "field" && token.parsed.output === "link") rememberPickedLink(this.variables, key);
+		return key;
 	}
 
 	private ask(token: StoredInputToken): Promise<unknown> | unknown {
@@ -190,9 +194,9 @@ export abstract class Formatter extends ValueFormatter {
 		// The FIELD key, not the bare specifier: the specifier would cross-read
 		// the {{VALUE}} namespace. A FIELD shares its answer only through its
 		// own `|name:`.
-		const stored = this.hasConcreteVariable(answerKey)
+		const stored = this.linkedFromHere(answerKey, this.hasConcreteVariable(answerKey)
 			? this.variables.get(answerKey)
-			: this.getVariableValue(answerKey);
+			: this.getVariableValue(answerKey), before);
 		// Applied when writing, so an answer from a script, the CLI or the
 		// one-page form is written the same way as a pick.
 		const rawValue = parsed.output ? applyFieldOutput(stored, parsed.output) : stored;
@@ -215,7 +219,7 @@ export abstract class Formatter extends ValueFormatter {
 		}
 
 		// A named FIELD reads as {{VALUE:<name>}} writes it, so a date stays formatted.
-		const answer = String((parsed.name ? this.getValueTokenText(answerKey) : stored) ?? "");
+		const answer = String((parsed.name ? this.linkedFromHere(answerKey, this.getValueTokenText(answerKey), before) : stored) ?? "");
 		// In a vault path a link is written as its note's name, with or without a flag.
 		const text = this.pickTextAfter(
 			before,

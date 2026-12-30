@@ -1,7 +1,7 @@
 import type { App } from "obsidian";
 import type { IChoiceExecutor } from "src/IChoiceExecutor";
 import { QA_INTERNAL_DATE_ORIGIN } from "src/constants";
-import { pathAnswerWriter } from "src/formatters/fileNameDisplayFormatter";
+import { answerWriter } from "src/formatters/fileNameDisplayFormatter";
 import { hasAnswer } from "src/formatters/inputTokens";
 import type { ChoiceLookup, SettingsProvider } from "src/types/pluginContext";
 import type ICaptureChoice from "src/types/choices/ICaptureChoice";
@@ -215,7 +215,7 @@ export async function collectRunRequirements(
 			roster.members.flatMap((entry) => entry.kind === "choice" ? [entry.choice] : []));
 	}
 	const steps: StepRequirements[] = [];
-	const writeAnswer = pathAnswerWriter(app, plugin, choiceExecutor.variables);
+	const writeAnswer = answerWriter(app, plugin, choiceExecutor.variables);
 	const asked = new Map<string, FieldRequirement>();
 	const addStep = (step: StepRequirements) => {
 		steps.push(step);

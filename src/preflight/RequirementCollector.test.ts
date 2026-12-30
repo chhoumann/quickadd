@@ -346,16 +346,16 @@ Body`);
       );
     });
 
-    it("marks a |link FIELD as runtime-only, so its link picker opens after the form", async () => {
+    it("lists a |link FIELD as a note picker, and leaves one with |multi to its own prompt", async () => {
       const rc = new RequirementCollector(makeApp(), makePlugin());
-      await rc.collect("author: {{FIELD:author|link}}\nplain: {{FIELD:author|text}}");
+      await rc.collect("{{FIELD:author|link|default:Ann}} {{FIELD:author|text|default:Ann}} {{FIELD:author|multi|link}}");
 
-      expect(rc.requirements.get("FIELD:author|link")).toMatchObject({
-        label: "author",
-        type: "field-suggest",
-        runtimeOnly: true,
-      });
-      expect(rc.requirements.get("FIELD:author|text")?.runtimeOnly).toBeFalsy();
+      const fields = [...rc.requirements.values()];
+      expect(fields.map(({ picksLink, runtimeOnly, defaultValue }) => [Boolean(picksLink), Boolean(runtimeOnly), defaultValue])).toEqual([
+        [true, false, "Ann"],
+        [false, false, undefined],
+        [false, true, undefined],
+      ]);
     });
 
     it("marks FIELD multi-select requirements as runtime-only", async () => {

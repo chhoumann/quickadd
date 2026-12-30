@@ -255,9 +255,11 @@ export class CompleteFormatter extends Formatter {
 		return restoreUserText(output);
 	}
 
-	// CaptureChoiceFormatter overrides this with the capture destination.
+	/** The note being written, once its path is known. CaptureChoiceFormatter names the capture destination. */
 	protected getLinkSourcePath(): string | null {
-		return this.includer?.getLinkSourcePath() ?? null;
+		if (this.includer) return this.includer.getLinkSourcePath();
+		const { destination, destinationKind } = this.promptRunContext ?? {};
+		return destinationKind === "file" ? (destination ?? null) : null;
 	}
 
 	protected getCurrentFileLink(): string | null {
@@ -265,7 +267,7 @@ export class CompleteFormatter extends Formatter {
 		const file = currentFile(this.app, this.choiceExecutor);
 		if (!file) return null;
 
-		return this.app.fileManager.generateMarkdownLink(file, "");
+		return this.app.fileManager.generateMarkdownLink(file, this.getLinkSourcePath() ?? "");
 	}
 
 	protected missingCurrentNoteMessage(inApp: string): string {

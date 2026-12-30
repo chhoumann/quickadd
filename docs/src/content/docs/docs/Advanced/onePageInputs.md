@@ -91,7 +91,12 @@ QuickAdd scans the choice for placeholders and turns each one into a field:
 - [`{{VALUE:aliases|multi}}`](/docs/FormatSyntax/#value-text-list) becomes a text box that adds each value you type as a removable chip when you press **Enter**.
 - The capture target file, when you are capturing to a folder or a tag. It is a searchable picker like a [FILE input](#file-ux), and it also finds notes by their aliases. With **Create file if it doesn't exist**, typing a new name offers **Create new note: name**, as the run's picker does, and the capture creates that note. A note's name or alias picks the note instead. The picker starts empty, and the form waits for a note before it submits (QuickAdd 2.30.0 or later; earlier versions picked the first note for you).
 - Inputs declared by a user script inside a macro, if the script provides them.
-- A placeholder that reuses an answer from the same form, like `{{FILE:Writing/{{VALUE:work}}/Characters}}`, is not in the form. QuickAdd asks for it after you submit, with the answer filled in. See [Reuse a pick in a path](/docs/VariablesDataFlow/#reuse-in-paths). The same goes for one whose default or list of options comes from another answer, a macro, the clipboard, a day you pick in the form, or, after the first step of a Macro, the selected text, like `{{VALUE:link|default:{{CLIPBOARD}}}}`, when nothing before it asks for that name.
+- A `FILE` or `FIELD` picker that holds another answer, like `{{FILE:Writing/{{VALUE:work}}/Characters}}`. It [follows that answer](#dependent-fields) in the form.
+
+Some placeholders are asked for after you submit, unless something before them
+asks for the same name. Their default or list of options comes from another
+answer, a macro, the clipboard, a day you pick in the form, or, after the first
+step of a Macro, the selected text, like `{{VALUE:link|default:{{CLIPBOARD}}}}`.
 
 For [property captures](/docs/Choices/CaptureChoice/#property), a plain `VALUE`
 input uses the property's Number or Checkbox widget when its type is known.
@@ -114,7 +119,8 @@ field if you have not focused one.
 
 - `{{FIELD:...}}` inputs suggest the values the property already has in your notes' frontmatter (plus inline `key:: value` fields with `|inline:true`).
 - The field is named after the property, or after its [`|label:`](/docs/FormatSyntax/#field-label) when it has one.
-- `{{FIELD:...|multi}}` and [`{{FIELD:...|link}}`](/docs/FormatSyntax/#field-link) are not shown inline in the form yet. QuickAdd collects the rest of the form first, then opens the regular picker for that field.
+- [`{{FIELD:...|link}}`](/docs/FormatSyntax/#field-link) appears as a searchable note picker. It lists the same notes in the same order as its step-by-step prompt, and shows the note you pick above the search field. The form doesn't submit until it has one. QuickAdd 2.38.0 or later; earlier versions open the picker after the form.
+- `{{FIELD:...|multi}}` is not shown inline in the form yet. QuickAdd collects the rest of the form first, then opens the regular picker for that field.
 
 ### How FILE inputs behave {#file-ux}
 
@@ -125,6 +131,27 @@ field if you have not focused one.
 - Multi-select results keep the folder's file order. File names and friendly labels containing commas are handled as complete values.
 
 _Inline FILE pickers introduced in QuickAdd 2.21.0._
+
+### Pickers that depend on another field {#dependent-fields}
+
+A `FILE` or `FIELD` picker can hold another answer, such as the characters of
+the work you pick in the same form:
+
+```markdown title="Template"
+---
+work: "{{FIELD:work|name:work|link}}"
+pov: {{FILE:Writing/Fiction/{{VALUE:work}}/Characters|label:pov|multi|link}}
+---
+```
+
+- The `pov` field waits until `work` has an answer. Then it lists that work's files.
+- When you change `work`, `pov` lists the new work's files. A pick stays if it is still listed. If not, it is left out, and it returns if you go back to a work that has it. This holds for every picker, with or without `|multi`.
+- A value you typed yourself stays, as long as the picker accepts typed values.
+- A field that depends on others comes after them in the form.
+- If you submit while a field still waits, QuickAdd asks for it after the form.
+- Text, date and pick-list placeholders that hold another answer, such as `{{VALUE:title|default:{{VALUE:work}}}}`, are still asked after the form.
+
+_Requires QuickAdd 2.38.0 or later. Earlier versions ask for these after the form._
 
 ## Fields you can leave empty {#optional-fields}
 

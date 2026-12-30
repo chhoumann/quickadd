@@ -3,7 +3,7 @@ import type ITemplateChoice from "../../src/types/choices/ITemplateChoice";
 import type IChoice from "../../src/types/choices/IChoice";
 import { createTemplateChoice } from "../../src/types/choices/createChoice";
 import { createQuickAddE2EHarness, seedVaultFile } from "./e2eVault";
-import { POLL_OPTS, clickWhenStill, closeOpenPrompts, expectNoPrompt, insertText, pressKey, setVaultConfig, typeInto, waitForElement } from "./uiHelpers";
+import { POLL_OPTS, clickWhenStill, closeOpenPrompts, expectNoPrompt, pressKey, setVaultConfig, typeInto, waitForElement } from "./uiHelpers";
 
 // #2301: a pick named with |name: is reused in the folder and inside a later
 // placeholder. A link pick (`[[Dune]]`, `[Dune](Dune.md)`) is written there as the note's name.
@@ -94,7 +94,7 @@ describe("reuse a named pick in paths (#2301)", () => {
 		await expectNoPrompt(obsidian);
 	});
 
-	it("asks for the work in the one-page form with the vault's links, then for a character of that work", async () => {
+	it("asks for the work and for a character of that work in the one-page form", async () => {
 		const { obsidian, sandbox } = getContext();
 		await seedWorks();
 		const choice = await fragmentChoice(
@@ -106,18 +106,25 @@ describe("reuse a named pick in paths (#2301)", () => {
 
 		await obsidian.exec("command", { id: `quickadd:choice:${choice.id}` });
 
+		const field = (index: number) => `.onePageInputModal .setting-item[data-field="${index}"] input:not(:disabled)`;
 		await waitForElement(obsidian, ".onePageInputModal");
+		// A FILE without a label is named by its folder, which the work decides.
 		expect(await obsidian.dev.evalJson<string[]>(
-			'Array.from(document.querySelectorAll(".onePageInputModal .setting-item-name")).map((name) => name.textContent)',
-		)).toEqual(["fiction-work", "scene"]);
-		await pick(".onePageInputModal input", "Emm", "[[Emma]]");
-		expect(await obsidian.dev.evalJson<boolean>(
-			'(() => { const input = document.querySelectorAll(".onePageInputModal .setting-item")[1]?.querySelector("input"); input?.focus(); return Boolean(input); })()',
-		)).toBe(true);
-		await insertText(obsidian, "Ball");
+			`Array.from(document.querySelectorAll(".onePageInputModal .setting-item"), (row, index) => {
+				row.dataset.field = index;
+				return row.querySelector(".setting-item-name").textContent;
+			})`,
+		)).toEqual(["fiction-work", "scene", `File from ${sandbox.path("Fiction/…/Characters")} (link)`]);
+		await pick(field(0), "Emm", "[[Emma]]");
+		await typeInto(obsidian, field(1), "Ball");
+		await waitForElement(obsidian, field(2));
+		await typeInto(obsidian, field(2), "Har");
+		await expect.poll(() => obsidian.dev.evalJson<string>(
+			'document.querySelector(".suggestion-container .qa-onepage-file-suggestion__label")?.textContent ?? ""',
+		), POLL_OPTS).toBe("Harriet");
+		await pressKey(obsidian, "Enter");
 		await pressKey(obsidian, "Enter", true);
 
-		await pick(".prompt input", "Har", "Harriet");
 		await expectNote("Fiction/Emma/Fragments/Ball.md", '---\nfiction-work: "[[Emma]]"\ncharacter: "[[Harriet]]"\n---\n');
 		await expectNoPrompt(obsidian);
 	});

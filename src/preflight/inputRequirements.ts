@@ -240,7 +240,9 @@ function repeatDate(field: FieldRequirement, token: DateToken): FieldRequirement
 		optional,
 		defaultValue: field.defaultValue ?? token.defaultValue,
 		withTime: field.withTime || token.withTime,
-		dateFormat: gainsTime && token.usesDefaultFormat ? defaultDateVariableFormat(true) : field.dateFormat,
+		...(gainsTime && token.usesDefaultFormat
+			? { dateFormat: defaultDateVariableFormat(true), reuseFormat: field.reuseFormat ?? field.dateFormat }
+			: {}),
 	};
 }
 
@@ -249,17 +251,22 @@ function repeatDate(field: FieldRequirement, token: DateToken): FieldRequirement
 function fieldRequirement({ key, specifier, parsed }: FieldToken, { app, activeFile }: InputContext): FieldRequirement {
 	const readsActiveNote = !parsed.multiSelect && parsed.filters.defaultFrom === "active";
 	const activeValue = readsActiveNote ? resolveActiveNoteFieldDefault(app, activeFile, parsed.fieldName) : null;
+	const { multiSelect = false, output, filters } = parsed;
+	const picksLink = !multiSelect && output === "link";
+	// The other pickers list their default first. This one takes no typed text, so it starts with it.
+	const linkDefault = picksLink && !filters.defaultEmpty ? filters.defaultValue : undefined;
 	return {
 		id: key,
 		label: parsed.label ?? (parsed.fieldName || specifier),
 		type: "field-suggest",
 		source: "collected",
-		// A multi-select and a link picker are their own prompts, opened after the form.
-		runtimeOnly: parsed.multiSelect || parsed.output === "link",
+		// A multi-select is its own prompt, opened after the form.
+		runtimeOnly: multiSelect,
+		picksLink: picksLink || undefined,
 		fieldSpecifier: specifier,
 		defaultValue: readsActiveNote
-			? (typeof activeValue === "string" ? activeValue : parsed.filters.defaultValue)
-			: undefined,
+			? (typeof activeValue === "string" ? activeValue : filters.defaultValue)
+			: linkDefault,
 	};
 }
 

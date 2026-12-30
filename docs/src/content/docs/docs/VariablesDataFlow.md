@@ -109,10 +109,10 @@ link. A link with display text or a heading, like `[[Fiction/Dune|The saga]]` or
 `[The saga](Fiction/Dune.md)`, names `Dune` as well. Text that is not a single
 link to a note, such as a link to a website, is written as it is.
 
-A placeholder that depends on a pick asks after it. In the
-[one-page input form](/docs/Advanced/onePageInputs/), the form asks for `work`,
-and QuickAdd opens the dependent FILE picker after you submit. A `|link` picker
-also opens after the form.
+A placeholder that depends on a pick asks after it. The
+[one-page input form](/docs/Advanced/onePageInputs/#dependent-fields) shows both
+at once: the FILE picker waits for `work`, then lists the files of the work you
+have picked.
 
 To reuse a [FILE](/docs/FormatSyntax/#file) pick, repeat the same
 `{{FILE:...|name:<id>}}` placeholder. Each copy writes the one pick in its own

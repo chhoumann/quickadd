@@ -3,14 +3,13 @@ import type { IChoiceExecutor } from "src/IChoiceExecutor";
 import { previewFileName } from "src/formatters/fileNameDisplayFormatter";
 import type IChoice from "src/types/choices/IChoice";
 import { MacroAbortError } from "src/errors/MacroAbortError";
-import type { FormAnswer } from "src/interactive/promptProvider";
 import { log } from "src/logger/logManager";
 import { toWikiLink } from "src/utils/linkWrap";
 import { likelyTargetFolderPath } from "src/utils/previewTargetFolder";
 import { collectChoiceRequirements, getUnresolvedRequirements, type PreflightPlugin } from "./collectChoiceRequirements";
 import { buildDiscoveryFormPlan, type DiscoveryFormPlan, storeDiscoveryFormAnswers } from "./discoveryFormPlan";
-import type { FieldRequirement } from "./fieldRequirements";
-import { storedAnswer } from "./formAnswers";
+import { canResolve, type FieldRequirement } from "./fieldRequirements";
+import { storeFormAnswers } from "./formAnswers";
 import { OnePageInputModal, type PreviewRow } from "./OnePageInputModal";
 import { plannedClocks } from "./plannedClocks";
 import { hasActivePreparedChoiceInputs } from "./preparedChoiceInputs";
@@ -41,8 +40,10 @@ export async function runOnePagePreflight(
 		// arrays across this internal boundary so display labels are never parsed.
 		const provider = choiceExecutor.promptProvider;
 		if (provider) {
-			const answers = await provider.requestInputs(form.fields);
-			storeAnswers(choiceExecutor.variables, form.fields, answers);
+			const fields = form.fields.filter(remoteFormShows);
+			if (fields.length === 0) return false;
+			const answers = await provider.requestInputs(fields);
+			storeFormAnswers(choiceExecutor.variables, fields, answers);
 			return true;
 		}
 		// Nobody is at the window in a non-interactive run. Each prompt then
@@ -54,14 +55,13 @@ export async function runOnePagePreflight(
 			discoveryForm: form.discovery?.config,
 		});
 		const answers = await modal.waitForClose;
-		const picksOf = (id: string) => modal.fileSelections.get(id) ?? modal.multiSelections.get(id);
 		if (!form.discovery) {
-			storeAnswers(choiceExecutor.variables, modal.activeRequirements, answers, picksOf);
+			storeFormAnswers(choiceExecutor.variables, modal.activeRequirements, answers, modal.picksOf);
 			return true;
 		}
 		const answersByField = new Map<string, unknown>();
-		storeAnswers(answersByField, modal.activeRequirements, answers, picksOf);
-		storeDiscoveryFormAnswers(choiceExecutor, form.discovery, answersByField, modal.discoverySelections);
+		storeFormAnswers(answersByField, modal.activeRequirements, answers, modal.picksOf);
+		storeDiscoveryFormAnswers(choiceExecutor, form.discovery, answersByField, modal.discoverySelections, modal.activeRequirements);
 		return true;
 	} catch (error) {
 		// Propagate a cancellation or abort so the run stops instead of continuing
@@ -86,6 +86,11 @@ export async function runOnePagePreflight(
 	}
 }
 
+/** A remote form is sent once, and offers a note by its name only. The run prompts for the rest, as it does without a form. */
+function remoteFormShows({ dependsOn, picksLink }: FieldRequirement): boolean {
+	return !dependsOn && !picksLink;
+}
+
 /** The fields to show: what the choice needs and does not have, without what only the run can ask. */
 async function planForm(
 	app: App,
@@ -107,24 +112,9 @@ async function planForm(
 		// top-level code a second time.
 		preloadedUserScripts: choiceExecutor.preloadedUserScripts,
 	});
-	return {
-		fields: getUnresolvedRequirements(requirements, choiceExecutor.variables)
-			.filter((field) => !field.runtimeOnly),
-		discovery: null,
-	};
-}
-
-function storeAnswers(
-	variables: Map<string, unknown>,
-	fields: readonly FieldRequirement[],
-	answers: Record<string, FormAnswer>,
-	picksOf: (id: string) => string[] | undefined = () => undefined,
-): void {
-	const fieldsById = new Map(fields.map((field) => [field.id, field]));
-	for (const [id, answer] of Object.entries(answers)) {
-		const field = fieldsById.get(id);
-		variables.set(id, field ? storedAnswer(field, answer, picksOf(id)) : answer);
-	}
+	const fields = getUnresolvedRequirements(requirements, choiceExecutor.variables).filter((field) => !field.runtimeOnly);
+	const shown = new Set(fields.map((field) => field.id));
+	return { fields: fields.filter((field) => canResolve(field, (id) => shown.has(id))), discovery: null };
 }
 
 /** The name a Template will give its note with the answers so far. Best-effort: the form works without it. */

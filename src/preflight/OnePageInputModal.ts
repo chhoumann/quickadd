@@ -19,7 +19,9 @@ import { PromptPreview } from "src/gui/GenericInputPrompt/PromptPreview";
 import { attachPromptSuggester } from "src/gui/suggesters/attachPromptSuggester";
 import { vaultSuggestions } from "src/gui/suggesters/vaultSuggestions";
 import type { InputPromptSuggest } from "src/types/inputPrompt";
-import type { FieldGroup, FieldRequirement } from "./fieldRequirements";
+import { canResolve, type FieldGroup, type FieldRequirement } from "./fieldRequirements";
+import { DependentFields } from "./DependentFields";
+import { storeFormAnswers } from "./formAnswers";
 import type { ImagePasteHandle } from "src/gui/imagePasteHandler";
 import { attachImagePasteHandler } from "src/gui/imagePasteHandler";
 import { promptCancelled } from "../errors/UserCancelError";
@@ -82,6 +84,8 @@ function controlDefinition(requirement: FieldRequirement): string {
 export class OnePageInputModal extends Modal {
 	private readonly requirements: FieldRequirement[];
 	private readonly initialValues: Map<string, string>;
+	/** What the run knew before the form opened. */
+	private readonly runVariables: ReadonlyMap<string, unknown>;
 	private readonly result = new Map<string, string>();
 	public readonly multiSelections = new Map<string, string[]>();
 	public readonly fileSelections = new Map<string, string[]>();
@@ -90,6 +94,15 @@ export class OnePageInputModal extends Modal {
 	private readonly fieldElements = new Map<string, HTMLElement[]>();
 	private readonly fieldAnchors = new Map<string, Comment>();
 	private readonly fieldControls = new Map<FieldRequirement, FieldControl>();
+	private readonly dependents = new DependentFields({
+		fields: () => this.requirements.filter(({ id }) => this.isAsked(id)),
+		answers: () => {
+			const answers = new Map(this.runVariables);
+			storeFormAnswers(answers, this.activeRequirements, this.collectAnswers(), this.picksOf);
+			return answers;
+		},
+		show: (field) => this.showOffer(field),
+	});
 	private readonly discoveryInputs = new Map<string, {
 		input: HTMLInputElement;
 		select: (selection: TemplateNoteSelection) => void;
@@ -130,6 +143,7 @@ export class OnePageInputModal extends Modal {
 		this.formDescription = options?.description?.trim() || undefined;
 		this.requirements = requirements.map((requirement) => ({ ...requirement }));
 		this.updateFieldMetadata();
+		this.runVariables = new Map(initial);
 		this.initialValues = new Map<string, string>();
 		initial?.forEach((v, k) => {
 			if (typeof v === "string") this.initialValues.set(k, v);
@@ -152,14 +166,14 @@ export class OnePageInputModal extends Modal {
 				if (!target) return;
 				this.result.set(target.id, value);
 				target.preview?.update();
-				this.updatePreviewDebounced();
+				this.answersChanged();
 			},
 			persistDraft: () => {},
 			markDraftChanged: () => {
 				const target = this.insertTarget();
 				if (!target) return;
 				this.result.set(target.id, target.el.value);
-				this.updatePreviewDebounced();
+				this.answersChanged();
 			},
 			close: () => this.close(),
 		});
@@ -207,6 +221,7 @@ export class OnePageInputModal extends Modal {
 			this.requirements.forEach((req) => this.renderField(req));
 		}
 		this.updateFieldVisibility(false);
+		this.dependents.refresh();
 
 		// After the fields: renderField populates `this.result`, so an earlier
 		// pass would flash stand-ins over prefilled answers.
@@ -323,21 +338,60 @@ export class OnePageInputModal extends Modal {
 		else this.dateParseErrors.delete(req.id);
 	}
 
+	/** The fields the form answers, as the current answers make them. */
 	public get activeRequirements(): readonly FieldRequirement[] {
-		return this.requirements.filter((req) => this.isFieldVisible(req.id));
+		return this.requirements
+			.filter((req) => this.isFieldVisible(req.id))
+			.flatMap((req) => this.dependents.current(req) ?? []);
+	}
+
+	public readonly picksOf = (id: string): string[] | undefined => this.fileSelections.get(id) ?? this.multiSelections.get(id);
+
+	private answersChanged(): void {
+		this.updatePreviewDebounced();
+		this.dependents.refresh();
+	}
+
+	/** Shows what a field that depends on other answers offers now, in place. */
+	private showOffer(req: FieldRequirement): void {
+		const control = this.controlFor(req);
+		const field = this.dependents.current(req);
+		// A FIELD that has a name keeps it for every answer, so what it reads from tells its offers apart.
+		const offers = field ? `${field.answerKey} ${field.fieldSpecifier ?? ""}` : "";
+		if (!field || control.offers !== offers) {
+			control.offer?.(field ? { field } : { waitsFor: this.dependents.waitsFor(req)?.label });
+			control.offers = offers;
+		}
+		for (const element of control.elements) {
+			element.querySelector(".setting-item-name")?.replaceChildren(this.decorateLabel(field ?? req));
+		}
+		// It can now ask for the same as another field, or no longer.
+		this.hideFields();
+	}
+
+	private hideFields(): void {
+		for (const [id, elements] of this.fieldElements) {
+			for (const element of elements) element.hidden = !this.isFieldVisible(id);
+		}
 	}
 
 	private isFieldVisible(id: string): boolean {
-		if (this.requirements.find((req) => req.id === id)?.runtimeOnly) return false;
+		const field = this.requirements.find((req) => req.id === id);
+		// What a repeat asks for is answered too, by the earlier field.
+		return field !== undefined && this.isAsked(id) && !this.dependents.isRepeat(field) && canResolve(field, (needed) => this.isAsked(needed));
+	}
+
+	/** Whether the form asks for `id` with the notes picked so far, as far as that is up to the field itself. */
+	private isAsked(id: string): boolean {
+		const field = this.requirements.find((req) => req.id === id);
+		if (!field || field.runtimeOnly) return false;
 		const conditions = this.discoveryForm?.visibleForNotes.get(id);
 		return !conditions || conditions.some((condition) => acceptsDiscoverySelection(condition, this.discoverySelections));
 	}
 
 	private updateFieldVisibility(updatePreview = true): void {
 		this.updateFieldMetadata();
-		for (const [id, elements] of this.fieldElements) {
-			for (const element of elements) element.hidden = !this.isFieldVisible(id);
-		}
+		this.hideFields();
 		for (const control of this.fieldControls.values()) {
 			if (this.requirements.includes(control.requirement) && this.isFieldVisible(control.requirement.id)) continue;
 			for (const suggester of control.suggesters) suggester.close();
@@ -345,7 +399,7 @@ export class OnePageInputModal extends Modal {
 		for (const [requirement, input] of this.imagePasteInputs) {
 			this.syncImagePaste(requirement, input);
 		}
-		if (updatePreview) this.updatePreviewDebounced();
+		if (updatePreview) this.answersChanged();
 	}
 
 	/** Gives each field what the steps that ask for it say about it, given the notes picked so far. */
@@ -461,7 +515,7 @@ export class OnePageInputModal extends Modal {
 			controlFor: (requirement) => this.controlFor(requirement),
 			initialValue: (id) => this.initialValues.get(id),
 			publish: (control) => this.publishControl(control),
-			updatePreview: () => this.updatePreviewDebounced(),
+			answersChanged: () => this.answersChanged(),
 			decorateLabel: (requirement) => this.decorateLabel(requirement),
 			attachFreeText: (requirement, input, container) => {
 				this.enableImagePaste(requirement, input);
@@ -565,18 +619,24 @@ export class OnePageInputModal extends Modal {
 		for (const control of activeControls) control.commitDraft?.();
 		// A required single-file picker starts empty, so Submit waits for a pick.
 		// Multi-file pickers may stay empty, as the run's multi-select allows.
+		// One that waits for another answer is left to the run, which then asks for it.
 		const needsPick = (req: FieldRequirement) =>
-			req.type === "file-picker" && !req.optional && !req.suggesterConfig?.multiSelect;
+			(req.picksLink || (req.type === "file-picker" && !req.optional && !req.suggesterConfig?.multiSelect)) && this.dependents.current(req) !== undefined;
 		const revealed = this.requirements.find((req) => previouslyHidden.has(req.id) && this.isFieldVisible(req.id) &&
 			!req.optional && !needsPick(req) && !(this.result.get(req.id) ?? this.initialValues.get(req.id) ?? req.defaultValue));
 		if (revealed) {
 			this.focusField(revealed.id);
 			return;
 		}
+		// The answers a field depends on may have changed a moment ago. It must not submit what it offered for the earlier ones.
+		if (this.dependents.settling) {
+			void this.dependents.settling.then(() => this.submit());
+			return;
+		}
 		const unpicked = this.requirements.find((req) =>
 			this.isFieldVisible(req.id) && needsPick(req) && !this.result.get(req.id));
 		if (unpicked) {
-			new Notice(`QuickAdd: Choose a file for "${unpicked.label}".`);
+			new Notice(`QuickAdd: Choose a ${unpicked.picksLink ? "note" : "file"} for "${unpicked.label}".`);
 			this.focusField(unpicked.id);
 			return;
 		}
@@ -648,6 +708,7 @@ export class OnePageInputModal extends Modal {
 		this.result.forEach((v, k) => {
 			if (!this.isFieldVisible(k)) return;
 			const requirement = requirementsById.get(k);
+			if (requirement && !this.dependents.current(requirement)) return;
 			if (requirement?.type === "date" && v === "") {
 				const hasParseError = this.dateParseErrors.has(k);
 				if (!requirement.optional || hasParseError) return;
@@ -661,20 +722,11 @@ export class OnePageInputModal extends Modal {
 	}
 
 	private collectPreviewAnswers(): Record<string, unknown> {
-		const out: Record<string, unknown> = this.collectAnswers();
-		const requirementsById = new Map(
-			this.requirements.map((req) => [req.id, req] as const),
-		);
-		for (const [id, picks] of this.fileSelections) {
-			if (!this.isFieldVisible(id)) continue;
-			out[id] = requirementsById.get(id)?.suggesterConfig?.multiSelect
-				? [...picks]
-				: (picks[0] ?? "");
-		}
-		for (const [id, picks] of this.multiSelections) {
-			if (this.isFieldVisible(id)) out[id] = [...picks];
-		}
-		return out;
+		const answers = this.collectAnswers();
+		return Object.fromEntries(this.activeRequirements.flatMap(({ id, answerKey, suggesterConfig }) => {
+			const answer = (suggesterConfig?.multiSelect ? this.picksOf(id) : undefined) ?? answers[id];
+			return answer === undefined ? [] : [[answerKey ?? id, answer]];
+		}));
 	}
 
 	private cancel() {
