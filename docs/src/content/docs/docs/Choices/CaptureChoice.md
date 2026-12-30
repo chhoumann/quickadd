@@ -463,6 +463,7 @@ to a missing property whose type is already set in Obsidian. An explicit
 | `done` | **Set value** | `{{VALUE:done\|type:checkbox}}` | A Checkbox property. |
 | `tags` | **Add to list** | `work` and `personal` on two lines | Adds both tags without a prompt. |
 | `tags` | **Add to list** | `{{VALUE:work,personal\|multi}}` | Adds the selected tags. |
+| `aliases` | **Add to list** | `{{VALUE:aliases\|multi}}` | Adds each value you type. |
 | `tags` | **Add to list** | `{{VALUE:work,personal\|multi}}` then `inbox` on two lines | Adds the selected tags and `inbox`. |
 | `tags` | **Add to list** | `work` then `{{PROPERTY}}` on two lines | Inserts `work` above the existing tags. |
 | `status` | **Set value** | `{{PROPERTY}} → Ready` | Keeps the current text and appends ` → Ready`. |

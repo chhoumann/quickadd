@@ -138,6 +138,36 @@ describe("a FILE picker that depends on a link picked in the same form (#2394)",
 		await expectNote(note, '---\nwork: "[[Emma]]"\ndescription: A ball at Highbury\npov:\n  - "[[Harriet]]"\n---\n');
 	});
 
+	it("is submitted together with a typed list, also with text left in its box", async () => {
+		const { obsidian } = getContext();
+		const note = await openSceneForm("Typed", [
+			"---",
+			'work: "{{FIELD:work|name:work|link}}"',
+			"aliases: {{VALUE:aliases|multi}}",
+			"pov: {{FILE:FICTION/{{VALUE:work}}/Characters|label:pov|multi|link}}",
+			"---",
+			"",
+		].join("\n"));
+		const entries = () => obsidian.dev.evalJson<string[]>(
+			`[...document.querySelectorAll(${jsLiteral(`${FORM} .qa-chip-input__chip-label`)})].map((chip) => chip.textContent)`,
+		);
+		await focusField("aliases");
+		await insertText(obsidian, "Doe, Jane");
+		await pressKey(obsidian, "Enter");
+		await expect.poll(entries, POLL_OPTS).toEqual(["Doe, Jane"]);
+		await pick("work", "Dun", "Dune");
+		await pick("pov", "Pau", "Paul");
+		await pick("work", "Emm", "Emma");
+		await pick("pov", "Har", "Harriet");
+		expect(await entries()).toEqual(["Doe, Jane"]);
+
+		await focusField("aliases");
+		await insertText(obsidian, "JD");
+		await pressKey(obsidian, "Enter", true);
+
+		await expectNote(note, '---\nwork: "[[Emma]]"\naliases:\n  - Doe, Jane\n  - JD\npov:\n  - "[[Harriet]]"\n---\n');
+	});
+
 	it("links from the new note when the vault writes relative Markdown links", async () => {
 		const { obsidian } = getContext();
 		const configured = await obsidian.dev.evalJson<unknown[]>('[app.vault.getConfig("useMarkdownLinks"), app.vault.getConfig("newLinkFormat")]');

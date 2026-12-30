@@ -18,9 +18,10 @@ const VALUE_OPTION_KEYS = new Set([
 	"format",
 ]);
 
-// `name` is recognized ONLY on the named `{{VALUE:...}}` grammar, never on the
-// anonymous `{{VALUE|...}}` grammar (which shares parseOptions). Gating it here
-// keeps `{{VALUE|name:x}}` parsing its old "name:x" default unchanged.
+// `name` and the bare `multi` flag are recognized ONLY on the named `{{VALUE:...}}`
+// grammar, never on the anonymous `{{VALUE|...}}` grammar (which shares
+// parseOptions). Gating them here keeps the defaults of `{{VALUE|name:x}}` and
+// `{{VALUE|multi}}` unchanged.
 const NAMED_VALUE_OPTION_KEYS = new Set([...VALUE_OPTION_KEYS, "name"]);
 
 export function extractBareValueFlags(parts: string[]): {
@@ -40,7 +41,7 @@ export function extractBareValueFlags(parts: string[]): {
 export function parseOptions(
 	optionParts: string[],
 	hasOptions: boolean,
-	allowName: boolean,
+	named: boolean,
 	tokenDisplay: string,
 	warn: WarnSink,
 ): ParsedOptions {
@@ -48,7 +49,7 @@ export function parseOptions(
 		const raw = part.trim();
 		return { raw, option: parsePipeKeyValue(raw) };
 	});
-	const optionKeys = allowName ? NAMED_VALUE_OPTION_KEYS : VALUE_OPTION_KEYS;
+	const optionKeys = named ? NAMED_VALUE_OPTION_KEYS : VALUE_OPTION_KEYS;
 	const allowNumericOptions = parts.some(({ option }) =>
 		option?.key === "type" && ["number", "slider"].includes(option.value.toLowerCase()),
 	);
@@ -56,7 +57,8 @@ export function parseOptions(
 		(allowNumericOptions && NUMERIC_RANGE_OPTION_KEYS.has(key));
 	const usesOptions = parts.some(({ raw, option }) =>
 		(option && recognizes(option.key)) ||
-		(hasOptions && ["custom", "multi"].includes(raw.toLowerCase())),
+		(named && raw.toLowerCase() === "multi") ||
+		(hasOptions && raw.toLowerCase() === "custom"),
 	);
 
 	if (!usesOptions) {
@@ -81,7 +83,7 @@ export function parseOptions(
 			continue;
 		}
 
-		if (hasOptions && raw.toLowerCase() === "multi") {
+		if (named && raw.toLowerCase() === "multi") {
 			options.multiSelect = true;
 			continue;
 		}

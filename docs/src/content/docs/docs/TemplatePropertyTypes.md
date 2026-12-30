@@ -48,6 +48,7 @@ gives you one directly, with no setting to turn on:
 
 - [`{{VALUE:x|type:number}}` / `|type:slider` / `|type:checkbox` / `|type:text`](/docs/FormatSyntax/#value-property-types): pick the right input widget; `|type:slider|min:0|max:100` is useful for bounded Number properties, and `|type:text` keeps a number-looking value (e.g. `0042`) a string.
 - [`{{VALUE:a,b,c|multi}}`](/docs/FormatSyntax/#value-multi): a multi-select picker that writes a real List (also `|multi:linklist` for link lists).
+- [`{{VALUE:aliases|multi}}`](/docs/FormatSyntax/#value-text-list): a prompt for several values you type, also written as a real List.
 - [`{{VDATE:when,fmt|time}}`](/docs/FormatSyntax/#vdate-time): a date **and time** picker for `Date & time` properties.
 :::
 

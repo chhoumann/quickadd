@@ -61,6 +61,9 @@ function answerPrompts(): void {
 			const value = context.type === "VDATE" ? PICKED_DAY : `typed ${name}`;
 			return answer({ key: variableKey, label, defaultValue: defaultValue || undefined }, value);
 		},
+		async promptForVariableList(name: string, defaults: string[], { variableKey = name, label = name }: PromptContext) {
+			return answer({ key: variableKey, label, defaultValue: defaults.join(" + ") || undefined }, ["typed entry"]);
+		},
 		async suggestForValue(options: string[], _custom: boolean, { variableKey = "" }: PromptContext) {
 			return answer({ key: variableKey }, options[0]);
 		},
@@ -218,6 +221,10 @@ afterEach(() => {
 
 describe("the form lists exactly what the run asks", () => {
 	const cases: Array<[string, Scenario, string[]]> = [
+		["a typed list, wherever its name is reused in the same text", {
+			choice: capture("{{VALUE:Aliases}} {{VALUE:aliases|multi}} {{VALUE:aliases}}"),
+		}, ["aliases"]],
+
 		["every kind of placeholder, in the order the text reads", {
 			choice: capture("{{VALUE}} {{FILE:People}} {{MVALUE}} {{FIELD:status}} {{VALUE:topic}} {{VDATE:due,YYYY-MM-DD}}"),
 		}, ["value", FILE_IN("People"), "mvalue", "FIELD:status", "topic", "due"]],

@@ -6,7 +6,8 @@ import { resolveActiveNoteFieldDefault } from "src/utils/activeNoteFieldDefault"
 import { defaultDateVariableFormat } from "src/utils/dateTokenCodec";
 import { FieldSuggestionParser } from "src/utils/FieldSuggestionParser";
 import { buildFileDisplayInfos, FILE_PICK_PREFIX } from "src/utils/fileSyntax";
-import { type ParsedValueToken, unwrapQuotedValue } from "src/utils/valueSyntax";
+import { quotedListItems } from "src/utils/valueQuotedList";
+import { isFreeTextList, type ParsedValueToken, unwrapQuotedValue } from "src/utils/valueSyntax";
 import type { ValueInputType } from "src/utils/valueSyntaxTypes";
 import { getFileTokenFiles } from "src/utils/vaultQueries";
 import type { FieldRequirement, FieldType } from "./fieldRequirements";
@@ -46,8 +47,8 @@ export function requirementFor(token: InputToken, context: InputContext): FieldR
 /**
  * The field once `token` reuses its answer. The placeholder that asks first
  * decides the field. The form makes one exception, because it shows every text
- * at once: a text field becomes the date, the property picker or the option
- * list that a later text defines for its name.
+ * at once: a text field becomes the date, the property picker, the option list
+ * or the typed list that a later text defines for its name.
  */
 export function repeatRequirement(
 	field: FieldRequirement,
@@ -149,14 +150,35 @@ function optionControl({ suggestedValues, displayValues, allowCustomInput, multi
 	};
 }
 
-function variableRequirement({ key, parsed }: VariableToken, context: InputContext): FieldRequirement {
+/** A suggester without options, so every entry is typed. Entries that differ only in case are different ones. */
+function textListControl({ multiEmit }: ParsedValueToken) {
+	const type: FieldType = "suggester";
 	return {
+		type,
+		options: [],
+		multiEmit,
+		suggesterConfig: { allowCustomInput: true, caseSensitive: true, multiSelect: true },
+	};
+}
+
+function pickerControl(parsed: ParsedValueToken) {
+	return isFreeTextList(parsed) ? textListControl(parsed) : optionControl(parsed);
+}
+
+/** A typed list starts with every entry of its default, not with the text as one entry. */
+function withListDefault(field: FieldRequirement): FieldRequirement {
+	if (field.type !== "suggester" || field.options?.length || field.defaultValue === undefined) return field;
+	return { ...field, defaultValues: quotedListItems(field.defaultValue) };
+}
+
+function variableRequirement({ key, parsed }: VariableToken, context: InputContext): FieldRequirement {
+	return withListDefault({
 		id: key,
 		label: variableLabel(parsed),
 		defaultValue: parsed.defaultValue || undefined,
 		optional: parsed.optional,
-		...(parsed.hasOptions ? optionControl(parsed) : inputControl(parsed, context)),
-	};
+		...(parsed.hasOptions || parsed.multiSelect ? pickerControl(parsed) : inputControl(parsed, context)),
+	});
 }
 
 function repeatVariable(field: FieldRequirement, { parsed }: VariableToken): FieldRequirement {
@@ -164,17 +186,19 @@ function repeatVariable(field: FieldRequirement, { parsed }: VariableToken): Fie
 	if (field.type === "date") return field;
 
 	const optional = staysOptional(field, parsed.optional);
-	const definesOptions = parsed.hasOptions && !field.options?.length && field.type !== "field-suggest";
-	const defined: FieldRequirement = definesOptions
-		? { id: field.id, label: variableLabel(parsed), pathContext: field.pathContext, ...optionControl(parsed) }
+	const definesPicker = isFreeTextList(parsed)
+		? isPlainText(field)
+		: parsed.hasOptions && !field.options?.length && field.type !== "field-suggest";
+	const defined: FieldRequirement = definesPicker
+		? { id: field.id, label: variableLabel(parsed), pathContext: field.pathContext, ...pickerControl(parsed) }
 		: field;
-	return {
+	return withListDefault({
 		...defined,
 		optional,
 		defaultValue: ownDefault(field)
 			?? listedDefault(defined, field.defaultValue)
 			?? listedDefault(defined, parsed.defaultValue || undefined),
-	};
+	});
 }
 
 /**

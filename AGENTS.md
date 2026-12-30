@@ -29,7 +29,7 @@ QuickAdd is an Obsidian community plugin. Source code lives in `src/`: core logi
 - `pnpm run lint`: run Oxlint, Svelte template policies, and `pnpm run check` in parallel. The first failure stops the others.
 - `pnpm run check`: strict Svelte compiler checks plus native TypeScript checks of every `.ts` and `.svelte` file. It fails with TS18003 when the tsconfig matches no files.
 - `pnpm run knip`: report unused files, exports, types, and dependencies. CI fails on any finding. When a tool loads a file by path, add it to `entry` in `knip.json`; otherwise delete the unused code.
-- `pnpm run test`: execute Vitest with `--passWithNoTests` for fast local verification.
+- `pnpm run test`: execute Vitest for fast local verification.
 
 ## Coding Style & Naming Conventions
 The project uses tab indentation and LF endings (see `.editorconfig`); align editor settings. Use camelCase for variables and functions, PascalCase for classes and Svelte components, and kebab-case for directories and utilities. Preserve the hand-ordered imports in `src/main.ts`; disable auto-sorting there. Prefer type-only imports and route logging through the `logger` utilities for consistent output.

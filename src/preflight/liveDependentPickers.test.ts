@@ -749,6 +749,52 @@ describe("a FIELD |link picker in the form", () => {
 	});
 });
 
+describe("a typed list in the same form", () => {
+	const add = (label: string, text: string) => {
+		input(label).value = text;
+		input(label).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+	};
+
+	it("is submitted with the pickers that depend on another answer", async () => {
+		const scene = templateWith(
+			`---\nwork: "{{FIELD:work|name:work|link}}"\naliases: {{VALUE:aliases|multi}}\npov: ${POV}\n---\n`,
+			"Writing/Fiction/{{VALUE:work}}/Scenes",
+		);
+		const { read } = await openForm(scene.choice, scene.notes);
+		expect(labels()).toEqual(["work", "aliases", "pov"]);
+		add("aliases", "Doe, Jane");
+		await pick("work", "Dune");
+		await pick("pov", "Paul");
+		await pick("work", "Emma");
+		await pick("pov", "Harriet");
+		expect([chips("aliases"), chips("pov")]).toEqual([["Doe, Jane"], ["Harriet"]]);
+		// Text left in the box is the last entry.
+		type("aliases", "JD");
+		submit();
+		await Promise.race([done, new Promise((_, reject) => setTimeout(reject, 500, new Error("still open")))]);
+
+		expect(read("Writing/Fiction/Emma/Scenes/Scene.md")).toBe('---\nwork: "[[Emma]]"\naliases:\n  - Doe, Jane\n  - JD\npov:\n  - "[[Harriet]]"\n---\n');
+		expect(asked).toEqual([]);
+	});
+
+	it("decides what a picker offers, also with the text that Submit adds", async () => {
+		const { read } = await openForm(captureOf("{{VALUE:work|multi}}: {{FILE:Writing/Fiction/{{VALUE:work}}/Characters|label:pov|multi}}"));
+		expect(input("pov").placeholder).toBe("Fill in “work” first");
+		add("work", "Dune");
+		await settled();
+		expect(await offered("pov")).toEqual(["Paul", "Jessica"]);
+		await pick("pov", "Paul");
+
+		// "Dune,Emma" is no folder with files, so the pick made for "Dune" does not count.
+		type("work", "Emma");
+		submit();
+		await Promise.race([done, new Promise((_, reject) => setTimeout(reject, 500, new Error("still open")))]);
+
+		expect(read("Inbox.md")).toBe("Dune,Emma: ");
+		expect(asked).toEqual([]);
+	});
+});
+
 describe("fields the form cannot settle", () => {
 	it("leaves a FILE to the run when what it needs is asked after the form", async () => {
 		await openForm(captureOf("{{VALUE:note}} {{FIELD:work|multi|name:work}} {{FILE:Writing/{{VALUE:work}}|label:pov}}"));

@@ -16,7 +16,8 @@ import {
 } from "../utils/multiValueFormat";
 import { linkFrom } from "../utils/fieldLinks";
 import { linkedNoteName, toWikiLink } from "../utils/linkWrap";
-import { type ParsedValueToken, parseAnonymousValueOptions } from "../utils/valueSyntax";
+import { quotedListItems } from "../utils/valueQuotedList";
+import { isFreeTextList, type ParsedValueToken, parseAnonymousValueOptions } from "../utils/valueSyntax";
 import { isPickedLink } from "./helpers/pickedLinks";
 import type { TokenReplacement } from "./helpers/tokenScan";
 import { formatUnknownValue } from "../utils/conditionalHelpers";
@@ -333,7 +334,12 @@ export abstract class ValueFormatter extends TokenPipeline {
 	/** Asks for a `{{VALUE:<name>|...}}` that has no answer yet and returns the value to store. */
 	protected async askForVariable(parsed: ParsedValueToken): Promise<unknown> {
 		const { variableName, variableKey, label, defaultValue, hasOptions } = parsed;
+		const emitPicks = (picks: string[]) => parsed.multiEmit === "linklist" ? picks.map(toWikiLink) : picks;
 
+		if (isFreeTextList(parsed)) {
+			return emitPicks(await this.promptForVariableList(
+				variableName, quotedListItems(defaultValue), { label, variableKey, optional: parsed.optional }));
+		}
 		if (!hasOptions) {
 			const answer = await this.promptForVariable(variableName, {
 				defaultValue,
@@ -360,8 +366,7 @@ export abstract class ValueFormatter extends TokenPipeline {
 			return this.orDefault(pick, parsed);
 		}
 		// |multi stores a real array so the property collector writes a YAML list.
-		const picks = await this.suggestForValueMulti(parsed.suggestedValues, parsed.allowCustomInput, context);
-		return parsed.multiEmit === "linklist" ? picks.map(toWikiLink) : picks;
+		return emitPicks(await this.suggestForValueMulti(parsed.suggestedValues, parsed.allowCustomInput, context));
 	}
 
 	/**
@@ -454,6 +459,15 @@ export abstract class ValueFormatter extends TokenPipeline {
 		variableName: string,
 		context?: PromptContext,
 	): Promise<string>;
+
+	/** The entries typed for `{{VALUE:<name>|multi}}`. Formatters that never prompt give the one entry they stand in for text. */
+	protected async promptForVariableList(
+		variableName: string,
+		_defaultEntries: string[],
+		context?: PromptContext,
+	): Promise<string[]> {
+		return [await this.promptForVariable(variableName, context)];
+	}
 
 	protected abstract isTemplatePropertyTypesEnabled(): boolean;
 }

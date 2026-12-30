@@ -260,12 +260,12 @@ export class OnePageInputModal extends Modal {
 	// empty picker is that field itself.
 	open() {
 		super.open();
-		if (!this.modalEl.ownerDocument.activeElement?.matches(".qa-onepage-file-picker__remove, .qa-onepage-multi-suggester__remove")) return;
+		if (!this.modalEl.ownerDocument.activeElement?.matches(".qa-onepage-file-picker__remove, .qa-chip-input__remove")) return;
 		const controls = Array.from(this.contentEl.querySelectorAll<HTMLElement>("input, textarea, select"))
 			.filter((control) => !control.closest("[hidden]") && !control.matches(":disabled"));
 		const unpicked = controls.find((control) =>
-			!control.closest(".qa-onepage-file-picker, .qa-onepage-multi-suggester")
-				?.querySelector(".qa-onepage-file-picker__chip, .qa-onepage-multi-suggester__chip"));
+			!control.closest(".qa-onepage-file-picker, .qa-chip-input")
+				?.querySelector(".qa-onepage-file-picker__chip, .qa-chip-input__chip"));
 		(unpicked ?? controls[0])?.focus();
 	}
 

@@ -1,6 +1,6 @@
 import { stripCursorMarkers } from "../utils/capturePlacement";
 import { protectUserText, restoreUserText } from "./helpers/userText";
-import { promptForVariable, suggestForValue, suggestForValueMulti, type PromptRuntime } from "./helpers/valuePrompts";
+import { promptForVariable, promptForVariableList, suggestForValue, suggestForValueMulti, type PromptRuntime } from "./helpers/valuePrompts";
 import { suggestForField, suggestForFile } from "./helpers/vaultPrompts";
 import { findNextInlineScript, inlineScriptRescanFrom } from "../utils/inlineScriptSpans";
 import type { App, TFile } from "obsidian";
@@ -556,6 +556,12 @@ export class CompleteFormatter extends Formatter {
 	protected async promptForVariable(header?: string,
 	context?: PromptContext): Promise<string> {
 		return promptForVariable(this.promptRuntime(), header, context);
+	}
+
+	protected async promptForVariableList(name: string,
+	defaultEntries: string[],
+	context?: PromptContext): Promise<string[]> {
+		return promptForVariableList(this.promptRuntime(), name, defaultEntries, context);
 	}
 
 	protected async promptForMathValue(): Promise<string> {

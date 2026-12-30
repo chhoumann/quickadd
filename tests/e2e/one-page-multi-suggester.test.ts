@@ -37,7 +37,7 @@ async function suggestions(): Promise<string[]> {
 
 async function chips(): Promise<string[]> {
 	return getContext().obsidian.dev.evalJson<string[]>(
-		`Array.from(document.querySelectorAll("${FORM} .qa-onepage-multi-suggester__chip-label"), (chip) => chip.textContent)`,
+		`Array.from(document.querySelectorAll("${FORM} .qa-chip-input__chip-label"), (chip) => chip.textContent)`,
 	);
 }
 

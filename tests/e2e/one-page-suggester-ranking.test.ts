@@ -94,7 +94,7 @@ describe("one-page suggester ranking", () => {
 		await pressKey(getContext().obsidian, "Enter");
 		await expect.poll(() => inputValue(TAGS_INPUT), POLL_OPTS).toBe("");
 		expect(await getContext().obsidian.dev.evalJson<string[]>(
-			`Array.from(document.querySelectorAll("${FORM} .qa-onepage-multi-suggester__chip-label"), (chip) => chip.textContent)`,
+			`Array.from(document.querySelectorAll("${FORM} .qa-chip-input__chip-label"), (chip) => chip.textContent)`,
 		)).toEqual(["client"]);
 
 		await typeInto(getContext().obsidian, TAGS_INPUT, "p");

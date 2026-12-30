@@ -22,7 +22,7 @@ const HORIZONTAL_WS = /[^\S\r\n]/;
  *     end of input.
  *
  * Input that is not cleanly quote-balanced falls back to a plain comma split.
- * Returns raw fields with the quotes stripped; callers trim and filter.
+ * Returns raw fields with the quotes stripped; {@link quotedListItems} cleans them up.
  */
 export function splitQuotedCommaList(input: string): string[] {
 	const fields: string[] = [];
@@ -72,6 +72,11 @@ export function splitQuotedCommaList(input: string): string[] {
 	if (inQuotes) return input.split(","); // unterminated quote -> legacy
 	fields.push(buf);
 	return fields;
+}
+
+/** The items of a comma-separated list, trimmed, without blank ones. */
+export function quotedListItems(list: string): string[] {
+	return splitQuotedCommaList(list).map((item) => item.trim()).filter(Boolean);
 }
 
 /**

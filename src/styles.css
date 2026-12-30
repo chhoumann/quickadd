@@ -407,7 +407,7 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 }
 
 .quickAddModal .qa-onepage-file-picker,
-.quickAddModal .qa-onepage-multi-suggester {
+.quickAddModal .qa-chip-input {
 	display: flex;
 	flex-direction: column;
 	gap: 0.375rem;
@@ -416,20 +416,19 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 }
 
 .quickAddModal .qa-onepage-file-picker__selection,
-.quickAddModal .qa-onepage-multi-suggester__selection {
+.quickAddModal .qa-chip-input__chips {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0.25rem;
 }
 
 /* Without picks, take the gap back, so the input lines up with other fields' inputs. The row stays for screen readers, which announce picks as they are added to it. */
-.quickAddModal .qa-onepage-file-picker__selection:empty,
-.quickAddModal .qa-onepage-multi-suggester__selection:empty {
+.quickAddModal .qa-onepage-file-picker__selection:empty {
 	margin-bottom: -0.375rem;
 }
 
 .quickAddModal .qa-onepage-file-picker__chip,
-.quickAddModal .qa-onepage-multi-suggester__chip {
+.quickAddModal .qa-chip-input__chip {
 	display: inline-flex;
 	align-items: center;
 	gap: 0.25rem;
@@ -444,14 +443,14 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 }
 
 .quickAddModal .qa-onepage-file-picker__chip-label,
-.quickAddModal .qa-onepage-multi-suggester__chip-label {
+.quickAddModal .qa-chip-input__chip-label {
 	min-width: 0;
 	overflow-wrap: anywhere;
 	text-align: start;
 }
 
 .quickAddModal .qa-onepage-file-picker__remove,
-.quickAddModal .qa-onepage-multi-suggester__remove {
+.quickAddModal .qa-chip-input__remove {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -471,21 +470,21 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 /* On phones Obsidian stretches every button in a modal's setting control to
    full width with 10px padding, which leaves the note's name a few letters. */
 .is-phone .quickAddModal .setting-item-control button.qa-onepage-file-picker__remove,
-.is-phone .quickAddModal .setting-item-control button.qa-onepage-multi-suggester__remove {
+.is-phone .quickAddModal .setting-item-control button.qa-chip-input__remove {
 	width: 1.4rem;
 	padding: 0;
 }
 
 .quickAddModal .qa-onepage-file-picker__remove:hover,
 .quickAddModal .qa-onepage-file-picker__remove:focus-visible,
-.quickAddModal .qa-onepage-multi-suggester__remove:hover,
-.quickAddModal .qa-onepage-multi-suggester__remove:focus-visible {
+.quickAddModal .qa-chip-input__remove:hover,
+.quickAddModal .qa-chip-input__remove:focus-visible {
 	background: var(--background-modifier-hover);
 	color: var(--text-normal);
 }
 
 .quickAddModal .qa-onepage-file-picker__input,
-.quickAddModal .qa-onepage-multi-suggester__input {
+.quickAddModal .qa-chip-input__input {
 	width: 100%;
 }
 
@@ -542,21 +541,21 @@ body:not(.is-phone) .setting-item.qa-field > .setting-item-control {
 	.quickAddModal .qa-onepage-slider-setting .setting-item-control,
 	.quickAddModal .qa-onepage-file-picker-setting .setting-item-info,
 	.quickAddModal .qa-onepage-file-picker-setting .setting-item-control,
-	.quickAddModal .qa-onepage-multi-suggester-setting .setting-item-info,
-	.quickAddModal .qa-onepage-multi-suggester-setting .setting-item-control {
+	.quickAddModal .qa-chip-input-setting .setting-item-info,
+	.quickAddModal .qa-chip-input-setting .setting-item-control {
 		width: 100%;
 		margin-inline-end: 0;
 	}
 
 	.quickAddModal .qa-onepage-file-picker-setting,
-	.quickAddModal .qa-onepage-multi-suggester-setting {
+	.quickAddModal .qa-chip-input-setting {
 		flex-direction: column;
 		align-items: stretch;
 		gap: 0.5rem;
 	}
 
 	.quickAddModal .qa-onepage-file-picker,
-	.quickAddModal .qa-onepage-multi-suggester {
+	.quickAddModal .qa-chip-input {
 		min-width: 0;
 	}
 
@@ -2830,7 +2829,7 @@ textarea.is-valid {
 .quickAddModal.qa-discovery-form .setting-item-control > input,
 .quickAddModal.qa-discovery-form .setting-item-control > textarea,
 .quickAddModal.qa-discovery-form .qa-onepage-file-picker,
-.quickAddModal.qa-discovery-form .qa-onepage-multi-suggester {
+.quickAddModal.qa-discovery-form .qa-chip-input {
 	width: 100%;
 	min-width: 0;
 }

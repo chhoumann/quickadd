@@ -6,7 +6,7 @@ describe("property input type inheritance", () => {
 		expect(inheritPropertyValueType(format, "number")).toBe(`${format.slice(0, -2)}|type:number}}`);
 		expect(inheritPropertyValueType(format, "checkbox")).toBe(`${format.slice(0, -2)}|type:checkbox}}`);
 	});
-	it.each(["{{VALUE:rating|type:text}}", "{{VALUE:rating|type:number}}", "{{VALUE:rating}} points", "{{VALUE:a,b|multi}}", "{{VALUE:rating|case:upper}}", "{{FIELD:rating}}", "42"])("keeps an explicit or composite format %s", (format) => {
+	it.each(["{{VALUE:rating|type:text}}", "{{VALUE:rating|type:number}}", "{{VALUE:rating}} points", "{{VALUE:a,b|multi}}", "{{VALUE:ratings|multi}}", "{{VALUE:rating|case:upper}}", "{{FIELD:rating}}", "42"])("keeps an explicit or composite format %s", (format) => {
 		expect(inheritPropertyValueType(format, "number")).toBe(format);
 		expect(untypedPropertyValueVariable(format)).toBeNull();
 	});
