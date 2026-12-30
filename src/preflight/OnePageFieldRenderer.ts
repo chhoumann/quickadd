@@ -1,5 +1,7 @@
 import { DropdownComponent, Setting, TextAreaComponent, TextComponent, type App } from "obsidian";
 import { FIELD_VARIABLE_PREFIX } from "src/constants";
+import { ChipInput } from "src/gui/ChipInput/ChipInput";
+import { TextListInput } from "src/gui/ChipInput/TextListInput";
 import { attachCalendarToggle, createDatePicker } from "src/gui/date-picker/datePicker";
 import { FieldValueInputSuggest } from "src/gui/suggesters/FieldValueInputSuggest";
 import { FilePickerInputSuggest, type FilePickerOption } from "src/gui/suggesters/FilePickerInputSuggest";
@@ -457,67 +459,54 @@ export class OnePageFieldRenderer {
 		setValue: SetValue,
 	): void {
 		const setting = this.setting(req);
-		setting.settingEl.addClass("qa-onepage-multi-suggester-setting");
+		setting.settingEl.addClass("qa-chip-input-setting");
 		const options = suggesterOptions(req);
 		const allowCustomInput = req.suggesterConfig?.allowCustomInput ?? true;
 		const caseSensitive = req.suggesterConfig?.caseSensitive ?? false;
 		const separator = req.suggesterConfig?.separator ?? ", ";
-		const selected: SuggesterOption[] = [];
-		const isSelected = (option: SuggesterOption) =>
-			option.isCustom
-				? selected.some((pick) => labelsMatch(pick.label, option.label, caseSensitive))
-				: selected.some((pick) => pick.key === option.key);
-		const add = (option: SuggesterOption) => {
-			if (!isSelected(option)) selected.push(option);
-		};
-
-		const seed = this.host.initialValue(req.id) ?? req.defaultValues ?? req.defaultValue;
-		for (const initialPick of resolveSeededMultiPicks(seed, options, {
-			allowCustomInput,
-			caseSensitive,
-			separator,
-		})) {
-			add(initialPick);
-		}
-
-		const container = setting.controlEl.createDiv({ cls: "qa-onepage-multi-suggester" });
-		const selectionEl = container.createDiv({ cls: "qa-onepage-multi-suggester__selection" });
-		selectionEl.setAttribute("aria-live", "polite");
-		const input = new TextComponent(container);
-		input.inputEl.addClass("qa-onepage-multi-suggester__input");
-		input.setPlaceholder(
-			req.placeholder ?? (allowCustomInput ? "Search or type to add..." : "Search and select..."),
-		);
-
-		let suggester: SuggesterInputSuggest | undefined;
-		const sync = () => {
-			const values = selected.map((option) => option.value);
+		const publish = (values: string[]) => {
 			control.multiSelections = values;
 			setValue(values.join(separator));
-
-			selectionEl.empty();
-			selectionEl.toggleClass("qa-hidden", selected.length === 0);
-			for (const option of selected) {
-				const chip = selectionEl.createDiv({ cls: "qa-onepage-multi-suggester__chip" });
-				chip.createSpan({ cls: "qa-onepage-multi-suggester__chip-label", text: option.label });
-				const remove = chip.createEl("button", { cls: "qa-onepage-multi-suggester__remove", text: "×" });
-				remove.type = "button";
-				remove.setAttribute("aria-label", `Remove ${option.label}`);
-				remove.addEventListener("click", () => {
-					selected.splice(selected.indexOf(option), 1);
-					sync();
-					input.inputEl.focus();
-					suggester?.refresh();
-				});
-			}
 		};
 
-		suggester = new SuggesterInputSuggest(this.app, input.inputEl, {
+		const seeds = resolveSeededMultiPicks(
+			this.host.initialValue(req.id) ?? req.defaultValues ?? req.defaultValue,
+			options,
+			{ allowCustomInput, caseSensitive, separator },
+		);
+		if (options.length === 0 && allowCustomInput) {
+			const list = new TextListInput(setting.controlEl, {
+				entries: seeds.map((seed) => seed.value),
+				placeholder: req.placeholder,
+				isSame: (a, b) => labelsMatch(a, b, caseSensitive),
+				onChange: (entries) => publish([...entries]),
+			});
+			this.host.attachFreeText(req, list.input.inputEl, setting.controlEl);
+			control.commitDraft = () => {
+				list.addText();
+				publish([...list.chips]);
+			};
+			publish([...list.chips]);
+			return;
+		}
+
+		let suggester: SuggesterInputSuggest | undefined;
+		const picks = new ChipInput<SuggesterOption>(setting.controlEl, {
+			chips: seeds.filter((seed, index) => seeds.findIndex((other) => isSamePick(other, seed, caseSensitive)) === index),
+			placeholder: req.placeholder ?? (allowCustomInput ? "Search or type to add..." : "Search and select..."),
+			label: (option) => option.label,
+			onChange: (chips) => publish(chips.map((option) => option.value)),
+			onRemove: () => suggester?.refresh(),
+		});
+		const inputEl = picks.input.inputEl;
+		const isSelected = (option: SuggesterOption) => picks.chips.some((pick) => isSamePick(pick, option, caseSensitive));
+		const add = (option: SuggesterOption) => {
+			if (!isSelected(option)) picks.add(option);
+		};
+
+		suggester = new SuggesterInputSuggest(this.app, inputEl, {
 			getOptions: () => options,
-			onSelect: (option) => {
-				add(option);
-				sync();
-			},
+			onSelect: add,
 			caseSensitive,
 			multiSelect: true,
 			allowCustomInput,
@@ -526,32 +515,18 @@ export class OnePageFieldRenderer {
 		});
 		control.suggesters.push(suggester);
 
-		input.inputEl.addEventListener("keydown", (event) => {
-			if (event.isComposing) return;
-			if (event.key === "Backspace" && input.inputEl.value === "" && selected.length > 0) {
-				event.preventDefault();
-				selected.pop();
-				sync();
-				suggester?.refresh();
-			}
-		});
-
 		control.commitDraft = () => {
-			const text = input.inputEl.value.trim();
+			const text = inputEl.value.trim();
 			if (!text) return;
 			const option =
 				options.find((candidate) => !isSelected(candidate) && labelsMatch(candidate.label, text, caseSensitive)) ??
 				options.find((candidate) => labelsMatch(candidate.label, text, caseSensitive));
-			if (option) add(option);
-			else if (!allowCustomInput) return;
-			else if (!selected.some((pick) => labelsMatch(pick.label, text, caseSensitive))) {
-				add(customSuggesterOption(text));
-			}
-			input.inputEl.value = "";
-			sync();
+			if (!option && !allowCustomInput) return;
+			add(option ?? customSuggesterOption(text));
+			inputEl.value = "";
 		};
 
-		sync();
+		publish(picks.chips.map((option) => option.value));
 	}
 
 	private renderFilePickerField(
@@ -640,7 +615,7 @@ export class OnePageFieldRenderer {
 			);
 
 			selectionEl.empty();
-			selectionEl.toggleClass("qa-hidden", picked.length === 0);
+			selectionEl.hidden = picked.length === 0;
 			for (const option of picked) {
 				const chip = selectionEl.createDiv({
 					cls: "qa-onepage-file-picker__chip",
@@ -709,6 +684,11 @@ export class OnePageFieldRenderer {
 		sync();
 	}
 
+}
+
+/** A typed pick is the same one as any pick it reads the same as. */
+function isSamePick(pick: SuggesterOption, option: SuggesterOption, caseSensitive: boolean): boolean {
+	return option.isCustom ? labelsMatch(pick.label, option.label, caseSensitive) : pick.key === option.key;
 }
 
 function suggesterOptions(req: FieldRequirement): SuggesterOption[] {

@@ -261,11 +261,48 @@ describe("parseValueToken", () => {
 		expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("needs |multi"));
 	});
 
-	it("warns and ignores |multi without an option list", () => {
-		const warnSpy = vi.spyOn(log, "logWarning").mockImplementation(() => {});
-		expect(parseValueToken("Only|multi")?.multiSelect).toBe(false);
-		expect(parseValueToken("Only|multi:linklist")?.multiSelect).toBe(false);
-		expect(warnSpy).toHaveBeenCalled();
+	describe("|multi on a single name", () => {
+		const parse = (token: string) => {
+			const warnings: string[] = [];
+			return { parsed: parseValueToken(token, { warn: (message) => warnings.push(message) }), warnings };
+		};
+
+		it.each([
+			["aliases|multi", {}],
+			["aliases|MULTI", {}],
+			["aliases|multi:linklist", { multiEmit: "linklist" }],
+			["aliases|multi|custom", {}],
+			["aliases|multi|optional", { optional: true }],
+			["aliases|multi|trim", { trim: true }],
+			["aliases|multi|label:Also known as", { label: "Also known as" }],
+			["aliases|label:Also known as|multi", { label: "Also known as" }],
+			["aliases|multi|format:yaml", { multiFormat: "yaml" }],
+			['aliases|multi|default:"Doe, Jane", JD', { defaultValue: '"Doe, Jane", JD' }],
+		])("reads %s as a typed list, not as a default text", (token, expected) => {
+			const { parsed, warnings } = parse(token);
+			expect(parsed).toMatchObject({
+				variableKey: "aliases", multiSelect: true, hasOptions: false, defaultValue: "", ...expected,
+			});
+			expect(warnings).toEqual([]);
+		});
+
+		it.each([
+			["aliases|multi|case:upper", "|case is ignored with |multi"],
+			["aliases|multi|type:number", "Ignoring type:number for |multi VALUE token"],
+			["aliases|multi|type:multiline", "Ignoring type:multiline for |multi VALUE token"],
+		])("ignores the option in %s with a warning", (token, warning) => {
+			const { parsed, warnings } = parse(token);
+			expect(parsed).toMatchObject({ multiSelect: true, caseStyle: undefined, inputTypeOverride: undefined });
+			expect(warnings).toEqual([expect.stringContaining(warning)]);
+		});
+
+		it("keeps the literal default text multi in its keyed form", () => {
+			expect(parse("mode|default:multi").parsed).toMatchObject({ multiSelect: false, defaultValue: "multi" });
+		});
+
+		it("does not read other text that holds the word as the flag", () => {
+			expect(parse("mode|multi line").parsed).toMatchObject({ multiSelect: false, defaultValue: "multi line" });
+		});
 	});
 
 	it("composes |multi with |custom and |name", () => {
@@ -294,6 +331,10 @@ describe("parseValueToken", () => {
 describe("parseAnonymousValueOptions", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
+	});
+
+	it("keeps |multi as the default text of an unnamed VALUE", () => {
+		expect(parseAnonymousValueOptions("|multi").defaultValue).toBe("multi");
 	});
 
 	it("parses multiline type for unnamed VALUE tokens", () => {

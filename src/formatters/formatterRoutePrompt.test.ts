@@ -15,6 +15,7 @@ const modalSpies = vi.hoisted(() => ({
 	genericSuggester: vi.fn(),
 	inputSuggester: vi.fn(),
 	multiSuggester: vi.fn(),
+	listInputPrompt: vi.fn(),
 	vdatePrompt: vi.fn(),
 	mathModal: vi.fn(),
 }));
@@ -53,6 +54,10 @@ vi.mock("../gui/MultiSuggester/multiSuggester", () => ({
 		},
 		{ Suggest: modalSpies.multiSuggester },
 	),
+}));
+
+vi.mock("../gui/ListInputPrompt/ListInputPrompt", () => ({
+	default: { Prompt: modalSpies.listInputPrompt },
 }));
 
 vi.mock("../gui/VDateInputPrompt/VDateInputPrompt", () => ({
@@ -116,6 +121,7 @@ function expectNoModalsOpened() {
 	expect(modalSpies.genericSuggester).not.toHaveBeenCalled();
 	expect(modalSpies.inputSuggester).not.toHaveBeenCalled();
 	expect(modalSpies.multiSuggester).not.toHaveBeenCalled();
+	expect(modalSpies.listInputPrompt).not.toHaveBeenCalled();
 	expect(modalSpies.vdatePrompt).not.toHaveBeenCalled();
 	expect(modalSpies.mathModal).not.toHaveBeenCalled();
 }
@@ -174,6 +180,21 @@ describe("formatter prompts routed through routePrompt", () => {
 		expectNoModalsOpened();
 	});
 
+	it("asks a remote client for a typed list as a multi-select without options", async () => {
+		const suggesterMulti = vi.fn(async () => ["Doe, Jane", "JD"]);
+		const formatter = makeFormatter(makeVaultApp().app, {
+			interactive: false,
+			promptProvider: { suggesterMulti } as Partial<PromptProvider> as PromptProvider,
+		});
+
+		await expect(formatter.formatFileContent('{{VALUE:aliases|multi|label:Also known as|default:"Doe, Jane"|format:yaml}}'))
+			.resolves.toBe('["Doe, Jane", "JD"]');
+		expect(suggesterMulti).toHaveBeenCalledWith([], [], {
+			placeholder: "Also known as", allowCustomInput: true, preselected: ["Doe, Jane"],
+		});
+		expectNoModalsOpened();
+	});
+
 	it.each([
 		["anonymous VALUE", "{{VALUE}}"],
 		["anonymous checkbox VALUE", "{{VALUE|type:checkbox}}"],
@@ -181,6 +202,7 @@ describe("formatter prompts routed through routePrompt", () => {
 		["VDATE", "{{VDATE:due,YYYY-MM-DD}}"],
 		["single-select VALUE", "{{VALUE:a,b}}"],
 		["multi-select VALUE", "{{VALUE:a,b|multi}}"],
+		["typed list VALUE", "{{VALUE:aliases|multi}}"],
 		["MVALUE", "{{MVALUE}}"],
 		["FIELD", "{{FIELD:status}}"],
 		["FIELD link", "{{FIELD:owner|link}}"],
@@ -207,6 +229,7 @@ describe("formatter prompts routed through routePrompt", () => {
 		["VDATE", "{{VDATE:due,YYYY-MM-DD}}"],
 		["single-select VALUE", "{{VALUE:a,b}}"],
 		["multi-select VALUE", "{{VALUE:a,b|multi}}"],
+		["typed list VALUE", "{{VALUE:aliases|multi}}"],
 		["MVALUE", "{{MVALUE}}"],
 		["FIELD", "{{FIELD:status}}"],
 		["FIELD link", "{{FIELD:owner|link}}"],

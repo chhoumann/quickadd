@@ -55,6 +55,7 @@ vi.mock("../gui/GenericInputPrompt/GenericInputPrompt", () => ({
 }));
 
 vi.mock("../gui/InputSuggester/inputSuggester", () => ({ default: {} }));
+vi.mock("../gui/ListInputPrompt/ListInputPrompt", () => ({ default: {} }));
 vi.mock("../gui/MultiSuggester/multiSuggester", () => ({ default: {} }));
 vi.mock("../gui/VDateInputPrompt/VDateInputPrompt", () => ({
 	default: { Prompt: mocks.datePrompt },

@@ -480,6 +480,32 @@ title: Project kickoff
 
 You can create as many named values as you need.
 
+#### Type several values: `{{VALUE:<name>|multi}}` {#value-text-list}
+
+_Requires QuickAdd 2.38.0 or later. In earlier versions, `multi` is the default text here._
+
+`|multi` on a single name asks for a list of your own values, with nothing to
+pick from. Type a value and press **Enter** to add it, then type the next.
+
+```markdown title="You write"
+---
+aliases: {{VALUE:aliases|multi}}
+---
+```
+
+```yaml title="You get (after typing "Doe, Jane" and "Second alias")"
+aliases:
+  - Doe, Jane
+  - Second alias
+```
+
+- Each value is a chip above the text box. Remove one with its **×**, or press **Backspace** in the empty box to remove the last.
+- Submit with **Ctrl/Cmd+Enter** or the button. A prompt of its own also submits with **Enter** in the empty box. Text still in the box is added as the last value.
+- A comma is part of the value. The same value is added only once.
+- `|default:` fills in the first values. Commas separate them, and double quotes keep a comma inside one: `{{VALUE:aliases|multi|default:"Doe, Jane", JD}}`. Removing them all leaves the list empty.
+- `|multi:linklist`, `|format:`, `|label:`, `|optional`, and `|trim` work as they do for [picking several](#value-multi), and the list is written by the same rules. `|case:` and `|type:` are ignored.
+- For the literal default text "multi", write `{{VALUE:mode|default:multi}}`. An unnamed `{{VALUE|multi}}` still means that default text.
+
 ### Offer a list to pick from: `{{VALUE:<option>,<option>}}` {#value-suggest}
 
 Two or more comma-separated options turn the prompt into a searchable picker.
@@ -532,7 +558,8 @@ use `|default:` instead.
 #### Pick several: `|multi` {#value-multi}
 
 `|multi` turns the picker into a multi-select, and the picks are written as a
-YAML list. Requires an option list (2+ comma-separated values).
+YAML list. On a single name instead of a list of options, it asks you to
+[type the values](#value-text-list).
 
 ```markdown title="You write"
 ---
@@ -656,7 +683,7 @@ to accept, or edit it.
 
 - Pickers without `|custom` ignore defaults: you have to pick one of the options.
 - If the placeholder also uses keyed options (`|label:`, `|default:`, `|type:`, `|case:`), the shorthand form is ignored; write [`|default:Anonymous`](#value-default-option) instead. The bare `|optional` flag is the exception: `{{VALUE:name|Anonymous|optional}}` keeps the shorthand default.
-- `optional` is a reserved word, so a literal default of "optional" needs the keyed form: `|default:optional`.
+- `optional` and, after a name, `multi` are reserved words, so a literal default of "optional" or "multi" needs the keyed form: `|default:optional`.
 
 #### The keyed form: `|default:` {#value-default-option}
 

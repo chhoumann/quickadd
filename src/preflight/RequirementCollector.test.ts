@@ -566,6 +566,25 @@ describe("RequirementCollector - which placeholder decides a shared field", () =
 		}
 	});
 
+	it("shows a typed list for its name, whichever text defines it, with the default's entries", async () => {
+		const list = '{{VALUE:aliases|multi|default:"Doe, Jane", JD}}';
+		const field = expect.objectContaining({
+			id: "aliases", label: "aliases", type: "suggester", options: [], defaultValues: ["Doe, Jane", "JD"], multiEmit: "text",
+			suggesterConfig: { allowCustomInput: true, caseSensitive: true, multiSelect: true },
+		});
+
+		for (const texts of [[list], [`${list} {{VALUE:aliases}}`], ["{{VALUE:aliases}}", list], ['{{VALUE:aliases|default:"Doe, Jane", JD}}', "{{VALUE:aliases|multi}}"], [list, list]]) {
+			expect(await collect(...texts), texts.join(" + ")).toEqual([field]);
+		}
+		expect(await collect("{{VALUE:aliases|multi}}")).toEqual([expect.not.objectContaining({ defaultValues: expect.anything() })]);
+	});
+
+	it("shows an option list rather than the typed list of its name", async () => {
+		for (const texts of [["{{VALUE:tags|multi}}", "{{VALUE:a,b|name:tags|multi}}"], ["{{VALUE:a,b|name:tags|multi}}", "{{VALUE:tags|multi}}"]]) {
+			expect(await collect(...texts)).toEqual([expect.objectContaining({ id: "tags", options: ["a", "b"] })]);
+		}
+	});
+
 	it("keeps the property picker that asks before a list of the same name", async () => {
 		// In one text a named FIELD asks before the named VALUEs.
 		for (const texts of [["{{VALUE:a,b|name:client}} {{FIELD:client|name:client}}"], ["{{FIELD:client|name:client}}", "{{VALUE:a,b|name:client}}"]]) {

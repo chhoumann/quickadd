@@ -88,6 +88,7 @@ QuickAdd scans the choice for placeholders and turns each one into a field:
 - Nested `{{TEMPLATE:path}}` includes are scanned recursively, so their prompts show up too, at the place where the template is included.
 - `{{VALUE|type:multiline}}` and `{{VALUE:name|type:multiline}}` become textareas.
 - `{{VALUE:name|type:number|min:1|max:10}}` becomes a bounded numeric input, and `{{VALUE:name|type:slider|min:0|max:100|step:5}}` becomes a slider plus numeric input.
+- [`{{VALUE:aliases|multi}}`](/docs/FormatSyntax/#value-text-list) becomes a text box that adds each value you type as a removable chip when you press **Enter**.
 - The capture target file, when you are capturing to a folder or a tag. It is a searchable picker like a [FILE input](#file-ux), and it also finds notes by their aliases. With **Create file if it doesn't exist**, typing a new name offers **Create new note: name**, as the run's picker does, and the capture creates that note. A note's name or alias picks the note instead. The picker starts empty, and the form waits for a note before it submits (QuickAdd 2.30.0 or later; earlier versions picked the first note for you).
 - Inputs declared by a user script inside a macro, if the script provides them.
 - A placeholder that reuses an answer from the same form, like `{{FILE:Writing/{{VALUE:work}}/Characters}}`, is not in the form. QuickAdd asks for it after you submit, with the answer filled in. See [Reuse a pick in a path](/docs/VariablesDataFlow/#reuse-in-paths). The same goes for one whose default or list of options comes from another answer, a macro, the clipboard, a day you pick in the form, or, after the first step of a Macro, the selected text, like `{{VALUE:link|default:{{CLIPBOARD}}}}`, when nothing before it asks for that name.
@@ -98,7 +99,7 @@ If the property or its type is not known yet, QuickAdd asks for that value after
 resolving the target note and property. **Choose when capturing** also opens its
 property picker at runtime.
 
-Text and textarea fields support `[[` file links and `#` tags. **Peek at note**
+Text, textarea, and typed-list fields support `[[` file links and `#` tags. **Peek at note**
 hides the whole form while you read or select text in the open note. **Insert
 selection** returns text to the last text field you focused, or the first text
 field if you have not focused one.

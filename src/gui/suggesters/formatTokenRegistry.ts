@@ -160,6 +160,8 @@ const FORMAT_TOKEN_ENTRIES: readonly FormatTokenEntry[] = [
 				"{{VALUE:option1,option2,option3|custom}}",
 				"Same, but you can also type your own",
 			),
+			token("{{VALUE:option1,option2,option3|multi}}", "Asks you to pick several, written as a list"),
+			token("{{VALUE:aliases|multi}}", "Asks you to type several values, written as a list"),
 			token("{{VALUE:title|label:Note title}}", "Words the prompt yourself"),
 			token("{{VALUE:option1,option2|label:Pick one}}", "A list with your own prompt text"),
 			token(

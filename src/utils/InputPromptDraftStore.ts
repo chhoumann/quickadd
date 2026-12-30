@@ -1,4 +1,4 @@
-type InputPromptDraftKind = "single" | "multi";
+export type InputPromptDraftKind = "single" | "multi" | "list";
 
 export interface InputPromptDraftKey {
 	kind: InputPromptDraftKind;

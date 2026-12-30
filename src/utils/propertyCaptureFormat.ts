@@ -4,7 +4,7 @@ export function untypedPropertyValueVariable(format: string): string | null {
 	const named = /^\{\{VALUE:([^{}]+)\}\}$/i.exec(format);
 	if (named) {
 		const parsed = parseValueToken(named[1]);
-		return parsed && !parsed.inputTypeOverride && !parsed.hasOptions && !parsed.caseStyle
+		return parsed && !parsed.inputTypeOverride && !parsed.hasOptions && !parsed.multiSelect && !parsed.caseStyle
 			? parsed.variableKey : null;
 	}
 	const anonymous = /^\{\{(?:VALUE|NAME)(\|[^{}]+)?\}\}$/i.exec(format);
